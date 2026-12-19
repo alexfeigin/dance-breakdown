@@ -1,69 +1,287 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { toBlob } from 'html-to-image'
 import { findPlan } from '../composables/store'
-import { formatTime } from '../lib/time'
+import { fileSlug } from '../lib/markdown'
+import { partRange, splitIntoParts } from '../lib/splitParts'
+import { flash } from '../composables/flash'
+import HandoutSheet from '../components/HandoutSheet.vue'
 
 const props = defineProps<{ id: string }>()
 const plan = computed(() => findPlan(props.id))
-const lines = (text: string) =>
-  text
-    .split(/\r?\n/)
-    .map(l => l.trim().replace(/^[-*]\s+/, ''))
-    .filter(Boolean)
 const print = () => window.print()
+
+/*
+ * Images for WhatsApp & co. are rendered off-screen at a fixed, phone-friendly
+ * width. A plan taller than MAX_PART_HEIGHT is split (between patterns) into
+ * several images, so none gets shrunk to unreadable size in a chat.
+ */
+const IMAGE_WIDTH = 540
+const MAX_PART_HEIGHT = Math.round(IMAGE_WIDTH * 1.9)
+
+interface ImagePart {
+  number: number
+  label: string
+  blob: Blob
+  url: string
+  fileName: string
+  copied: boolean
+}
+
+/*
+ * html-to-image copies every computed style onto its clone, including each
+ * box's measured height, but it also shrinks font sizes by a hair, so text can
+ * wrap onto fewer lines in the image and leave blank space inside fixed-height
+ * boxes. Leaving heights (and pixel grid rows) out lets boxes fit their text.
+ */
+let styleProps: string[] | null = null
+const stylePropsWithoutHeight = () =>
+  (styleProps ??= Array.from(getComputedStyle(document.documentElement)).filter(
+    // grid-template-rows comes back resolved to pixels, which pins grid rows too.
+    name => !['height', 'block-size', 'grid-template-rows'].includes(name),
+  ))
+
+const busy = ref(false)
+const staging = ref(false)
+const stageParts = ref<number[][]>([])
+const measureSheet = ref<InstanceType<typeof HandoutSheet>>()
+const continuedSheet = ref<InstanceType<typeof HandoutSheet>>()
+const stage = ref<HTMLElement>()
+const images = ref<ImagePart[]>([])
+let prepared: Promise<ImagePart[]> | null = null
+
+const el = (sheet?: InstanceType<typeof HandoutSheet>) => sheet?.$el as HTMLElement | undefined
+
+function measure(): number[][] {
+  const sheet = el(measureSheet.value)
+  const continued = el(continuedSheet.value)
+  if (!sheet || !continued) return [[]]
+  const items = [...sheet.querySelectorAll<HTMLElement>('.item')].map(item => item.getBoundingClientRect())
+  if (!items.length) return [[]]
+  const top = sheet.getBoundingClientRect().top
+  const bottomPadding = sheet.getBoundingClientRect().bottom - items[items.length - 1].bottom
+  return splitIntoParts({
+    itemHeights: items.map(r => r.height),
+    headerHeight: items[0].top - top,
+    continuedHeaderHeight: continued.getBoundingClientRect().height - bottomPadding,
+    maxHeight: MAX_PART_HEIGHT - bottomPadding,
+  })
+}
+
+async function render(): Promise<ImagePart[]> {
+  staging.value = true
+  stageParts.value = []
+  try {
+    await nextTick()
+    await document.fonts?.ready
+    stageParts.value = measure()
+    await nextTick()
+    const total = stageParts.value.length
+    const slug = fileSlug(plan.value?.title ?? 'plan')
+    const result: ImagePart[] = []
+    const sheets = [...(stage.value?.querySelectorAll<HTMLElement>('[data-part]') ?? [])]
+    for (const [i, sheet] of sheets.entries()) {
+      const blob = await toBlob(sheet, {
+        pixelRatio: 2,
+        backgroundColor: '#ffffff',
+        cacheBust: true,
+        includeStyleProperties: stylePropsWithoutHeight(),
+      })
+      if (!blob) throw new Error('Rendering failed')
+      result.push({
+        number: i + 1,
+        label: partRange(stageParts.value[i]),
+        blob,
+        url: URL.createObjectURL(blob),
+        fileName: total > 1 ? `${slug}-${i + 1}-of-${total}.png` : `${slug}.png`,
+        copied: false,
+      })
+    }
+    images.value = result
+    return result
+  } finally {
+    staging.value = false
+  }
+}
+/** Render once per visit; the plan can't change while this page is open. */
+function prepare(): Promise<ImagePart[]> {
+  prepared ??= render().catch(error => {
+    prepared = null
+    throw error
+  })
+  return prepared
+}
+onBeforeUnmount(() => images.value.forEach(p => URL.revokeObjectURL(p.url)))
+
+function download(part: ImagePart) {
+  const a = document.createElement('a')
+  a.href = part.url
+  a.download = part.fileName
+  a.click()
+}
+const canCopyImages = typeof ClipboardItem !== 'undefined' && Boolean(navigator.clipboard?.write)
+const canShareFiles =
+  typeof navigator.canShare === 'function' &&
+  navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] })
+
+/* ---------- the parts dialog ---------- */
+const dialog = ref<HTMLDialogElement>()
+
+async function copyPart(part: ImagePart) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': part.blob })])
+    images.value.forEach(p => (p.copied = p === part))
+    flash(`Part ${part.number} copied. Paste it into WhatsApp`, 3500)
+  } catch {
+    flash('Couldn’t copy here. Use Download instead')
+  }
+}
+
+/* ---------- toolbar actions ---------- */
+async function copyImage() {
+  busy.value = true
+  const parts = prepare()
+  try {
+    if (!canCopyImages) throw new Error('unsupported')
+    // Copy part 1 straight away. Handing ClipboardItem a promise keeps Safari
+    // treating the write as part of the click.
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': parts.then(p => p[0].blob) })])
+    const all = await parts
+    all[0].copied = true
+    if (all.length === 1) flash('Image copied. Paste it into WhatsApp', 3500)
+    else dialog.value?.showModal()
+  } catch {
+    try {
+      const all = await parts
+      if (all.length > 1) dialog.value?.showModal()
+      else {
+        download(all[0])
+        flash('Couldn’t copy here, so the image was downloaded instead', 4000)
+      }
+    } catch {
+      flash('Couldn’t create the image')
+    }
+  } finally {
+    busy.value = false
+  }
+}
+
+async function shareImages() {
+  busy.value = true
+  try {
+    const files = (await prepare()).map(p => new File([p.blob], p.fileName, { type: 'image/png' }))
+    await navigator.share({ files, title: plan.value?.title })
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') flash('Sharing failed')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function downloadImages() {
+  busy.value = true
+  try {
+    for (const part of await prepare()) {
+      download(part)
+      await new Promise(r => setTimeout(r, 250)) // browsers drop rapid-fire downloads
+    }
+  } catch {
+    flash('Couldn’t create the image')
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
   <div class="page print-page">
     <div class="no-print bar">
       <RouterLink v-if="plan" :to="{ name: 'plan', params: { id } }">← Back to editor</RouterLink>
-      <button v-if="plan" type="button" class="primary" @click="print">Print</button>
+      <div v-if="plan" class="bar-actions">
+        <button type="button" class="primary" :disabled="busy" @click="copyImage">
+          {{ busy ? 'Creating image…' : 'Copy image' }}
+        </button>
+        <button v-if="canShareFiles" type="button" :disabled="busy" @click="shareImages">Share…</button>
+        <button type="button" :disabled="busy" @click="downloadImages">Download PNG</button>
+        <button type="button" @click="print">Print</button>
+      </div>
     </div>
     <div v-if="!plan" class="empty-state">This plan doesn’t exist. <RouterLink to="/">Back to plans</RouterLink></div>
-    <article v-else class="sheet">
-      <header>
-        <h1>{{ plan.title || 'Untitled plan' }}</h1>
-        <p v-if="plan.description" class="desc">{{ plan.description }}</p>
-        <p v-if="plan.video?.kind === 'youtube'" class="video">Video: {{ plan.video.url }}</p>
-      </header>
-      <section v-for="(p, i) in plan.patterns" :key="p.id" class="item">
-        <h2>
-          <span class="n">{{ i + 1 }}</span>{{ p.title || 'Untitled pattern' }}
-          <span v-if="p.timestamp != null" class="time">{{ formatTime(p.timestamp) }}</span>
-        </h2>
-        <ul v-if="lines(p.notes).length">
-          <li v-for="(line, j) in lines(p.notes)" :key="j">{{ line }}</li>
-        </ul>
-        <div v-if="p.leaders.trim() || p.followers.trim()" class="roles">
-          <div v-if="p.leaders.trim()"><strong>Leaders</strong><p>{{ p.leaders.trim() }}</p></div>
-          <div v-if="p.followers.trim()"><strong>Followers</strong><p>{{ p.followers.trim() }}</p></div>
-        </div>
-      </section>
-    </article>
+    <HandoutSheet v-else :plan="plan" />
+
+    <!-- Off-screen render area for images. -->
+    <div v-if="plan && staging" ref="stage" class="stage no-print" aria-hidden="true" :style="{ width: IMAGE_WIDTH + 'px' }">
+      <HandoutSheet ref="measureSheet" :plan="plan" image :part="{ number: 1, total: 2 }" />
+      <HandoutSheet ref="continuedSheet" :plan="plan" image :indices="[]" :part="{ number: 2, total: 2 }" />
+      <HandoutSheet
+        v-for="(indices, i) in stageParts"
+        :key="i"
+        :data-part="i + 1"
+        :plan="plan"
+        image
+        :indices="indices"
+        :part="{ number: i + 1, total: stageParts.length }"
+      />
+    </div>
+
+    <dialog ref="dialog" class="parts-dialog no-print" aria-labelledby="parts-heading">
+      <h2 id="parts-heading">Send in {{ images.length }} images</h2>
+      <p class="intro">
+        This plan is long, so it’s split into {{ images.length }} images that stay readable in WhatsApp.
+        <template v-if="images[0]?.copied">
+          <strong>Part 1 is already on your clipboard.</strong> Paste it, then come back here and copy the next part.
+        </template>
+        <template v-else-if="canCopyImages">Copy each part and paste it, in order.</template>
+        <template v-else>This browser can’t copy images, so download them and send them in order.</template>
+      </p>
+      <ol class="parts">
+        <li v-for="part in images" :key="part.number" :class="{ copied: part.copied }">
+          <img :src="part.url" :alt="`Part ${part.number}`" />
+          <div class="part-info">
+            <strong>Part {{ part.number }} of {{ images.length }}</strong>
+            <span class="muted">{{ part.label }}</span>
+          </div>
+          <div class="part-actions">
+            <button v-if="canCopyImages" type="button" :class="part.copied ? '' : 'primary'" @click="copyPart(part)">
+              {{ part.copied ? 'Copied ✓' : 'Copy' }}
+            </button>
+            <button type="button" class="ghost small" @click="download(part)">Download</button>
+          </div>
+        </li>
+      </ol>
+      <div class="dialog-actions">
+        <button v-if="canShareFiles" type="button" @click="shareImages">Share all…</button>
+        <button type="button" @click="downloadImages">Download all</button>
+        <button type="button" class="primary" @click="dialog?.close()">Done</button>
+      </div>
+    </dialog>
   </div>
 </template>
 
 <style scoped>
 .print-page { max-width: 820px; }
-.bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-.sheet { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 36px 40px; }
-h1 { margin: 0 0 4px; font-size: 26px; }
-.desc { margin: 0; color: var(--muted); }
-.video { margin: 4px 0 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-header { border-bottom: 2px solid var(--ink); padding-bottom: 12px; margin-bottom: 8px; }
-.item { padding: 12px 0; border-bottom: 1px solid var(--line); break-inside: avoid; }
-.item:last-child { border-bottom: 0; }
-h2 { font-size: 17px; margin: 0 0 6px; display: flex; align-items: baseline; gap: 10px; }
-.n { display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 13px; }
-.time { margin-left: auto; font-size: 13px; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
-ul { margin: 0; padding-left: 52px; }
-li { margin: 2px 0; }
-.roles { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 8px 0 0 34px; font-size: 14px; }
-.roles p { margin: 2px 0 0; white-space: pre-line; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.bar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.stage { position: fixed; left: -10000px; top: 0; pointer-events: none; }
+.parts-dialog { width: min(94vw, 560px); }
+.intro { margin-top: 0; font-size: 14px; color: var(--muted); }
+.intro strong { color: var(--ink); font-weight: 600; }
+.parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-height: 60vh; overflow-y: auto; }
+.parts li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.parts li.copied { border-color: var(--focus); background: #f6faf7; }
+.parts img { width: 64px; height: 84px; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 4px; flex: 0 0 auto; background: #fff; }
+.part-info { flex: 1; min-width: 0; display: grid; font-size: 14px; }
+.part-info .muted { font-size: 13px; }
+.part-actions { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 @media print {
   .no-print { display: none !important; }
   .print-page { padding: 0; max-width: none; }
-  .sheet { border: 0; padding: 0; }
-  .n { background: none; border: 1px solid #999; }
 }
 </style>
