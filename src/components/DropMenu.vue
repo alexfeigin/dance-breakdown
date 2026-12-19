@@ -1,12 +1,71 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 withDefaults(defineProps<{ align?: 'left' | 'right'; label?: string; title?: string; compact?: boolean }>(), {
   align: 'right',
 })
 
 const root = ref<HTMLDetailsElement>()
+const panel = ref<HTMLDivElement>()
 const open = ref(false)
+
+/* ---------- keep the open panel inside the viewport (phones) ---------- */
+const EDGE = 8
+const shiftX = ref(0)
+const maxHeight = ref<number | null>(null)
+const above = ref(false)
+
+function viewport() {
+  const vv = window.visualViewport
+  return {
+    width: vv?.width ?? document.documentElement.clientWidth,
+    height: vv?.height ?? window.innerHeight,
+  }
+}
+
+/** Nudge the panel sideways and limit its height so it stays on screen. */
+function place() {
+  const el = panel.value
+  const summary = root.value?.querySelector('summary')
+  if (!open.value || !el || !summary) return
+  const { width, height } = viewport()
+
+  // Horizontal: measure where the panel sits without our shift, then clamp.
+  const rect = el.getBoundingClientRect()
+  const naturalLeft = rect.left - shiftX.value
+  const naturalRight = naturalLeft + rect.width
+  let shift = 0
+  if (naturalRight > width - EDGE) shift = width - EDGE - naturalRight
+  if (naturalLeft + shift < EDGE) shift = EDGE - naturalLeft
+  shiftX.value = shift
+
+  // Vertical: open downward unless there is much more room above.
+  const anchor = summary.getBoundingClientRect()
+  const below = height - anchor.bottom - EDGE - 6
+  const room = anchor.top - EDGE - 6
+  above.value = below < Math.min(el.scrollHeight, 240) && room > below
+  const cssCap = Math.min(520, height * 0.7) // matches the stylesheet's max-height
+  maxHeight.value = Math.max(120, Math.floor(Math.min(cssCap, above.value ? room : below)))
+}
+
+let observer: ResizeObserver | null = null
+watch(open, async (isOpen) => {
+  observer?.disconnect()
+  shiftX.value = 0
+  maxHeight.value = null
+  above.value = false
+  if (!isOpen) return
+  await nextTick()
+  place()
+  // Menu content can change size while open (e.g. library search results).
+  if (panel.value && 'ResizeObserver' in window) {
+    observer = new ResizeObserver(() => place())
+    observer.observe(panel.value)
+  }
+})
+function onViewportChange() {
+  if (open.value) place()
+}
 
 function close() {
   if (root.value) root.value.open = false
@@ -30,10 +89,15 @@ function onPanelClick(event: MouseEvent) {
 onMounted(() => {
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onKeydown)
+  window.addEventListener('resize', onViewportChange)
+  window.visualViewport?.addEventListener('resize', onViewportChange)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocumentClick)
   document.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', onViewportChange)
+  window.visualViewport?.removeEventListener('resize', onViewportChange)
+  observer?.disconnect()
 })
 </script>
 
@@ -42,7 +106,16 @@ onBeforeUnmount(() => {
     <summary :title="title" :aria-label="title">
       <slot name="label">{{ label }} <span aria-hidden="true">▾</span></slot>
     </summary>
-    <div class="menu-panel" :class="align" @click="onPanelClick">
+    <div
+      ref="panel"
+      class="menu-panel"
+      :class="[align, { above }]"
+      :style="{
+        transform: shiftX ? `translateX(${shiftX}px)` : undefined,
+        maxHeight: maxHeight ? `${maxHeight}px` : undefined,
+      }"
+      @click="onPanelClick"
+    >
       <slot v-if="open" :close="close" />
     </div>
   </details>
@@ -81,9 +154,11 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   border-radius: 10px;
   padding: 5px;
   min-width: 220px;
+  max-width: calc(100vw - 16px);
   max-height: min(70vh, 520px);
   overflow-y: auto;
 }
+.menu-panel.above { top: auto; bottom: calc(100% + 6px); }
 .menu-panel.right { right: 0; }
 .menu-panel.left { left: 0; }
 .menu-panel :deep(button) {
@@ -121,6 +196,6 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (max-width: 600px) {
   summary { padding: 7px 10px; font-size: 13px; }
   .icon-menu summary { padding: 3px 9px; font-size: 21px; }
-  .menu-panel { min-width: 200px; }
+  .menu-panel { min-width: min(200px, calc(100vw - 16px)); }
 }
 </style>
