@@ -7,11 +7,12 @@ import { makePattern } from '../lib/seed'
 import { fileSlug, formatPlan } from '../lib/markdown'
 import { formatTime } from '../lib/time'
 import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
-import { exportPlan } from '../lib/transfer'
+import { exportPlan, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
 import { addLibraryEntry, copyPattern, deletePlan, duplicatePlan, findPlan, patternFromLibrary, state } from '../composables/store'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 import { flash } from '../composables/flash'
+import { settings } from '../composables/settings'
 import PatternCard from '../components/PatternCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import VideoPanel from '../components/VideoPanel.vue'
@@ -24,11 +25,19 @@ const plan = computed(() => findPlan(props.id))
 
 /* Bump updatedAt whenever content (anything except updatedAt) changes. */
 watch(
-  () => plan.value && JSON.stringify([plan.value.title, plan.value.description, plan.value.video, plan.value.patterns]),
+  () => plan.value && JSON.stringify([plan.value.title, plan.value.description, plan.value.song, plan.value.bpm, plan.value.video, plan.value.patterns]),
   (now, before) => {
     if (plan.value && before !== undefined && now !== before) plan.value.updatedAt = Date.now()
   },
 )
+
+/* ---------- song ---------- */
+const bpmText = computed({
+  get: () => (plan.value?.bpm != null ? String(plan.value.bpm) : ''),
+  set: (text: string) => {
+    if (plan.value) plan.value.bpm = text.trim() ? normalizeBpm(text) : null
+  },
+})
 
 /* ---------- description ---------- */
 const showDescription = ref(false)
@@ -179,6 +188,10 @@ function downloadMarkdown() {
 function downloadJson() {
   downloadText(fileSlug(plan.value!.title) + '.json', JSON.stringify(exportPlan(plan.value!), null, 2), 'application/json')
 }
+function toggleAutoCapitalize() {
+  settings.autoCapitalize = !settings.autoCapitalize
+  flash(settings.autoCapitalize ? 'Auto-capitalize on' : 'Auto-capitalize off')
+}
 function duplicateThisPlan() {
   const copy = duplicatePlan(plan.value!)
   router.push({ name: 'plan', params: { id: copy.id } })
@@ -226,12 +239,28 @@ if (router.currentRoute.value.query.new) {
             placeholder="Lesson plan title"
             @keydown.enter.prevent
           />
+          <div class="song-row">
+            <span class="note" aria-hidden="true">♪</span>
+            <input
+              v-model="plan.song"
+              class="song"
+              type="text"
+              aria-label="Song"
+              placeholder="Song – artist"
+              autocomplete="off"
+            />
+            <label class="bpm" title="Tempo in beats per minute">
+              <input v-model.lazy="bpmText" type="text" inputmode="numeric" aria-label="Tempo (BPM)" placeholder="—" />
+              BPM
+            </label>
+          </div>
           <AutoTextarea
             v-if="descriptionVisible"
             ref="descriptionInput"
             v-model="plan.description"
             class="description"
             :min-height="36"
+            tidy
             placeholder="What is this lesson about? Level, focus, music…"
             aria-label="Plan description"
             @blur="showDescription = false"
@@ -277,6 +306,16 @@ if (router.currentRoute.value.query.new) {
             <button type="button" @click="downloadMarkdown">Download Markdown (.md)</button>
             <button type="button" @click="router.push({ name: 'print', params: { id: plan.id } })">Printable handout</button>
             <button type="button" @click="downloadJson">Export plan file (.json)</button>
+            <div class="menu-divider" />
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              :aria-checked="settings.autoCapitalize"
+              title="When you leave a notes field: capitalise each sentence and a lone “i”"
+              @click="toggleAutoCapitalize"
+            >
+              {{ settings.autoCapitalize ? '✓' : '　' }} Auto-capitalize notes
+            </button>
             <div class="menu-divider" />
             <button type="button" @click="duplicateThisPlan">Duplicate plan</button>
             <button type="button" class="danger" @click="deleteThisPlan">Delete plan</button>
@@ -376,6 +415,19 @@ if (router.currentRoute.value.query.new) {
   resize: none;
 }
 .description:hover { border-color: var(--line); }
+.song-row { display: flex; align-items: center; gap: 6px; margin: 2px 0 2px -6px; max-width: 560px; }
+.note { color: var(--accent); font-size: 16px; width: 18px; text-align: center; flex: 0 0 auto; }
+.song-row input {
+  border-color: transparent;
+  background: transparent;
+  padding: 3px 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.song-row input:hover { border-color: var(--line); }
+.song { flex: 1; min-width: 0; width: 0; }
+.bpm { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 650; color: var(--muted); flex: 0 0 auto; }
+.bpm input { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
 .add-description {
   justify-self: start;
   border: 0;

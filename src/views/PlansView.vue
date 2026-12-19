@@ -19,6 +19,7 @@ const plans = computed(() => {
         !q ||
         p.title.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q) ||
+        p.song.toLowerCase().includes(q) ||
         p.patterns.some(x => x.title.toLowerCase().includes(q)),
     )
     .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -100,6 +101,9 @@ function relative(ts: number): string {
       <li v-for="plan in plans" :key="plan.id" class="plan-card panel">
         <RouterLink :to="{ name: 'plan', params: { id: plan.id } }" class="card-link">
           <h2>{{ plan.title || 'Untitled plan' }}</h2>
+          <p v-if="plan.song || plan.bpm" class="song" :title="plan.song">
+            <span class="song-name">♪ {{ plan.song || 'Tempo' }}</span><span v-if="plan.bpm" class="bpm">· {{ plan.bpm }} BPM</span>
+          </p>
           <p v-if="plan.description" class="desc">{{ plan.description }}</p>
           <ol class="preview">
             <li v-for="p in plan.patterns.slice(0, 4)" :key="p.id">{{ p.title || 'Untitled pattern' }}</li>
@@ -141,6 +145,9 @@ h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
 .card-link { display: block; padding: 18px 18px 8px; color: inherit; text-decoration: none; flex: 1; }
 .card-link:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: var(--radius); }
 h2 { font-size: 18px; margin: 0 0 4px; }
+.song { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--accent); display: flex; gap: 5px; white-space: nowrap; }
+.song-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.song .bpm { color: var(--muted); font-weight: 500; flex: 0 0 auto; }
 .desc { margin: 0 0 8px; color: var(--muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .preview { margin: 8px 0 0; padding-left: 22px; font-size: 14px; color: var(--ink); }
 .preview .more { list-style: none; margin-left: -22px; color: var(--muted); }

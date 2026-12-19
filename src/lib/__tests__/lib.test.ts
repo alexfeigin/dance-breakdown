@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { formatTime, parseTime } from '../time'
 import { canonicalYouTubeUrl, parseYouTube } from '../youtube'
-import { fileSlug, formatPlan } from '../markdown'
-import { exportBackup, exportPlan, parseImport } from '../transfer'
+import { fileSlug, formatPlan, songLine } from '../markdown'
+import { exportBackup, exportPlan, normalizeBpm, parseImport } from '../transfer'
 import { makePattern, makePlan, seedLibrary, seedPlans } from '../seed'
 
 describe('time', () => {
@@ -78,6 +78,12 @@ describe('formatPlan', () => {
     })
     expect(formatPlan(plan)).toBe('# T\n\nIntermediate\n\nVideo: https://youtu.be/dQw4w9WgXcQ\n\n### 1. Whip (1:15)')
   })
+  it('includes the song and tempo', () => {
+    const plan = makePlan({ title: 'T', song: 'Leave the Door Open – Silk Sonic', bpm: 74, description: 'D' })
+    expect(formatPlan(plan)).toBe('# T\n\nSong: Leave the Door Open – Silk Sonic (74 BPM)\n\nD')
+    expect(songLine({ song: '', bpm: 96 })).toBe('Tempo: 96 BPM')
+    expect(songLine({ song: '  ', bpm: null })).toBe('')
+  })
   it('makes file slugs', () => {
     expect(fileSlug('WCS Lesson Plan: Footwork!')).toBe('wcs-lesson-plan-footwork')
     expect(fileSlug('***')).toBe('plan')
@@ -102,6 +108,21 @@ describe('import / export', () => {
     const result = parseImport(JSON.parse(JSON.stringify(exportPlan(plan))))
     expect(result.plans[0].video).toEqual({ kind: 'local', fileName: 'a.mp4' })
     expect(result.plans[0].patterns[0].timestamp).toBe(3)
+  })
+  it('keeps song and tempo, and defaults them for older files', () => {
+    const plan = makePlan({ title: 'S', song: 'Song – Artist', bpm: 96 })
+    const back = parseImport(JSON.parse(JSON.stringify(exportPlan(plan))))
+    expect(back.plans[0]).toMatchObject({ song: 'Song – Artist', bpm: 96 })
+    const old = parseImport({ app: 'wcs-sequence-planner', schemaVersion: 1, plans: [{ title: 'Old', patterns: [] }] })
+    expect(old.plans[0]).toMatchObject({ song: '', bpm: null })
+  })
+  it('normalises BPM', () => {
+    expect(normalizeBpm('96')).toBe(96)
+    expect(normalizeBpm(95.6)).toBe(96)
+    expect(normalizeBpm('fast')).toBeNull()
+    expect(normalizeBpm(5)).toBeNull()
+    expect(normalizeBpm(1000)).toBeNull()
+    expect(normalizeBpm(undefined)).toBeNull()
   })
   it('accepts the legacy mockup array', () => {
     const legacy = [{ title: 'Starter step', notes: 'One-foot crawl.', leaders: '', followers: 'x' }]

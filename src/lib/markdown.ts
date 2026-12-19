@@ -13,6 +13,8 @@ function bulletLines(text: string): string {
 /** Markdown rendition of a plan; matches the original mockup's "Copy full plan" format. */
 export function formatPlan(plan: Plan): string {
   const head = ['# ' + (plan.title.trim() || 'Untitled plan')]
+  const song = songLine(plan)
+  if (song) head.push(song)
   if (plan.description.trim()) head.push(plan.description.trim())
   if (plan.video?.kind === 'youtube') head.push('Video: ' + plan.video.url)
   const patterns = plan.patterns.map((item, index) => {
@@ -25,6 +27,14 @@ export function formatPlan(plan: Plan): string {
     return parts.join('\n\n')
   })
   return [...head, ...patterns].join('\n\n')
+}
+
+/** "Song: X (96 BPM)", "Tempo: 96 BPM", or '' */
+export function songLine(plan: Pick<Plan, 'song' | 'bpm'>): string {
+  const song = plan.song.trim()
+  const bpm = plan.bpm ? `${plan.bpm} BPM` : ''
+  if (song) return `Song: ${song}` + (bpm ? ` (${bpm})` : '')
+  return bpm ? `Tempo: ${bpm}` : ''
 }
 
 export function fileSlug(title: string): string {

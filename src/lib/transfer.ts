@@ -67,6 +67,12 @@ function toVideo(raw: unknown): VideoRef | null {
   return null
 }
 
+/** A plausible tempo, or null. */
+export function normalizeBpm(value: unknown): number | null {
+  const n = typeof value === 'string' ? Number.parseFloat(value) : value
+  return typeof n === 'number' && Number.isFinite(n) && n >= 20 && n <= 300 ? Math.round(n) : null
+}
+
 function toPlan(raw: unknown): Plan | null {
   if (!isObject(raw) || !Array.isArray(raw.patterns)) return null
   const patterns = raw.patterns.map(toPattern)
@@ -74,6 +80,8 @@ function toPlan(raw: unknown): Plan | null {
   const plan = makePlan({
     title: str(raw.title, 'Imported plan'),
     description: str(raw.description),
+    song: str(raw.song),
+    bpm: normalizeBpm(raw.bpm),
     video: toVideo(raw.video),
     patterns: patterns as Pattern[],
   })

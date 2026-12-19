@@ -20,6 +20,8 @@ export function makePlan(fields: Partial<Omit<Plan, 'id' | 'createdAt' | 'update
     id: newId(),
     title: fields.title ?? 'Untitled plan',
     description: fields.description ?? '',
+    song: fields.song ?? '',
+    bpm: fields.bpm ?? null,
     video: fields.video ?? null,
     patterns: fields.patterns ?? [],
     createdAt: now,

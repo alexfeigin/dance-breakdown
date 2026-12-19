@@ -81,6 +81,11 @@ export function loadStore(): Promise<void> {
       const snapshot = readSnapshot()
       state.plans = snapshot?.plans ?? (Array.isArray(plans) ? plans : seedPlans())
       state.library = snapshot?.library ?? (Array.isArray(library) ? library : seedLibrary())
+      // Plans saved before the song fields existed.
+      state.plans.forEach(plan => {
+        plan.song ??= ''
+        plan.bpm ??= null
+      })
       saveStatus.value = 'saved'
       if (snapshot || !Array.isArray(plans) || !Array.isArray(library)) await flush()
       navigator.storage?.persist?.().catch(() => {})
@@ -122,6 +127,8 @@ export function duplicatePlan(plan: Plan): Plan {
   const copy = makePlan({
     title: plan.title + ' (copy)',
     description: plan.description,
+    song: plan.song,
+    bpm: plan.bpm,
     video: plan.video ? { ...plan.video } : null,
     patterns: plan.patterns.map(p => copyPattern(p)),
   })

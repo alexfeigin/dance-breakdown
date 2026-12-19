@@ -16,6 +16,10 @@ export interface Plan {
   id: string
   title: string
   description: string
+  /** The song the sequence is choreographed to, e.g. "Leave the Door Open – Silk Sonic". */
+  song: string
+  /** Tempo of the song in beats per minute. */
+  bpm: number | null
   video: VideoRef | null
   patterns: Pattern[]
   createdAt: number
