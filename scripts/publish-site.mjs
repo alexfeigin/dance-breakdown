@@ -109,10 +109,13 @@ function main() {
   rmSync(target, { recursive: true, force: true })
   cpSync(path.join(sourceRoot, 'dist'), target, { recursive: true })
 
-  const changed = git(checkout, 'status', '--porcelain', '--untracked-files=all')
-    .split('\n')
+  // Untrimmed -z output: each entry is "XY path", and X may be a space.
+  const changed = spawnSync('git', ['-C', checkout, 'status', '--porcelain', '-z', '--untracked-files=all'], {
+    encoding: 'utf8',
+  })
+    .stdout.split('\0')
     .filter(Boolean)
-    .map((line) => line.slice(3))
+    .map((entry) => entry.slice(3))
   const outside = changed.filter((p) => !p.startsWith(`${subtree}/`))
   if (outside.length) {
     throw new Error(`Refusing to publish: changes outside ${subtree}/:\n${outside.join('\n')}`)
