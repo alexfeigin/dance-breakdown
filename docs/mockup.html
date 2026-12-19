@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WCS Lesson Plan: Footwork Variations</title>
+<style>
+:root{color-scheme:light;--ink:#25312e;--muted:#65716c;--bg:#f3f5f1;--paper:#fff;--line:#dce3dc;--accent:#27614b;--focus:#69a58c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:20;background:rgba(243,245,241,.97);border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}
+.header-inner{max-width:1260px;margin:auto;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+h1{font-size:clamp(20px,3vw,28px);margin:0;font-weight:700;letter-spacing:-.03em}
+.sub{font-size:13px;color:var(--muted);margin:2px 0 0}
+.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+button,.file-label{font:inherit;font-weight:600;border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;background:white;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+button:hover,.file-label:hover{border-color:var(--focus)}
+button:focus-visible,.file-label:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.primary{background:var(--accent);color:white;border-color:var(--accent)}
+.primary:hover{background:#1d4e3c;color:white}
+#status{font-size:13px;color:var(--muted);min-width:90px;text-align:right}
+main{max-width:1260px;margin:0 auto;padding:24px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+main.with-video{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);align-items:start}
+#video-panel{display:none;position:sticky;top:108px;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.with-video #video-panel{display:block}
+video{width:100%;display:block;background:#151a18;max-height:65vh}
+.video-tools{padding:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.video-tools button{font-size:13px;padding:6px 10px}
+#video-name{font-size:13px;color:var(--muted);overflow-wrap:anywhere;padding:0 12px 12px}
+.cards{display:grid;gap:14px;min-width:0}
+.pattern{background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:18px;box-shadow:0 2px 8px rgba(25,45,36,.035)}
+.pattern-heading{display:flex;align-items:center;gap:10px;margin-bottom:13px}
+.num{width:30px;height:30px;flex:0 0 30px;background:#e8f0e8;color:var(--accent);border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:14px}
+input.title{font-size:20px;font-weight:700;border:0;background:transparent;letter-spacing:-.02em;padding:3px 5px;min-width:0;flex:1;color:var(--ink);border-radius:6px}
+label.field{display:block;font-size:13px;font-weight:650;color:var(--muted);margin-bottom:5px}
+textarea{width:100%;font:inherit;color:var(--ink);display:block;padding:9px 11px;min-height:85px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:#fafbf9;line-height:1.55}
+textarea.pattern-notes{min-height:70px}
+textarea:focus,input.title:focus{outline:2px solid var(--focus);outline-offset:1px;background:#fff}
+textarea::placeholder{color:#84908a}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-top:14px}
+.role{min-width:0}
+#file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(92vw,650px);color:var(--ink);background:white}
+dialog::backdrop{background:#23332e88}
+dialog h2{margin-top:0;font-size:20px}
+dialog textarea{height:50vh}
+.dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+@media(max-width:850px){main.with-video{grid-template-columns:1fr}#video-panel{position:static}video{max-height:50vh}}
+@media(max-width:600px){.header-inner{padding:12px 14px;align-items:flex-start;flex-direction:column;gap:9px}.actions{justify-content:flex-start;width:100%;gap:8px}#status{text-align:left;min-width:0}.pattern{padding:14px}.roles{grid-template-columns:1fr}main{padding:14px}.sub{font-size:12px}.actions button,.file-label{font-size:14px;padding:7px 10px}}
+
+/* Sequence builder */
+.editor{min-width:0;display:grid;gap:14px}
+.sequence-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sequence-title{display:flex;align-items:baseline;gap:9px}
+.sequence-title h2{font-size:17px;margin:0;letter-spacing:-.02em}
+#pattern-count{font-size:13px;color:var(--muted)}
+.sequence-tools{display:flex;gap:7px;flex-wrap:wrap}
+.sequence-tools button{font-size:13px;padding:7px 10px}
+button:disabled{opacity:.42;cursor:default}
+button:disabled:hover{border-color:var(--line)}
+[hidden]{display:none!important}
+.menu{position:relative;flex-shrink:0}
+.menu summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:600;font-size:14px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:9px 12px;user-select:none;white-space:nowrap}
+.menu summary::-webkit-details-marker{display:none}
+.menu summary:hover,.menu[open] summary{border-color:var(--focus)}
+.menu summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.menu-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:5;background:var(--paper);border:1px solid var(--line);box-shadow:0 10px 30px #25312e20;border-radius:10px;padding:5px;min-width:210px}
+.menu-panel button{display:block;width:100%;border:0;text-align:left;font-size:14px;padding:8px 10px;white-space:normal;border-radius:6px;font-weight:500}
+.menu-panel button:hover:not(:disabled){background:#eef3ed}
+.menu-panel button.danger{color:#a13732}
+.menu-label{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:8px 10px 3px;font-weight:650}
+.menu-divider{border-top:1px solid var(--line);margin:3px 4px}
+.pattern{position:relative;transition:box-shadow .12s,opacity .12s;scroll-margin-top:145px}
+.pattern-heading{gap:8px}
+.drag-handle{display:grid;place-items:center;align-self:stretch;width:24px;flex:0 0 24px;color:#86928a;cursor:grab;font-size:23px;line-height:1;user-select:none;border-radius:6px}
+.drag-handle:hover{background:#eff3ef;color:var(--accent)}
+.drag-handle:active{cursor:grabbing}
+.card-menu summary{font-size:21px;padding:3px 10px;height:34px;line-height:1;min-width:34px}
+.pattern.dragging{opacity:.46}
+.pattern.drop-before:before,.pattern.drop-after:after{content:"";position:absolute;left:0;right:0;height:4px;background:var(--accent);border-radius:4px;pointer-events:none}
+.pattern.drop-before:before{top:-9px}
+.pattern.drop-after:after{bottom:-9px}
+.compact .pattern{padding:10px 12px}
+.compact .pattern-heading{margin:0}
+.compact .pattern-body{display:none}
+.compact .title{font-size:16px}
+.empty-state{padding:25px;border:1px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted);background:#ffffff90}
+.add-bottom{justify-self:center;border-style:dashed;background:transparent;color:var(--accent);font-size:14px}
+.add-bottom:hover{background:#e8f0e8}
+@media(max-width:600px){.sequence-toolbar{align-items:flex-start}.sequence-tools{gap:5px}.menu summary{padding:7px 10px;font-size:13px}.card-menu summary{padding:3px 9px;font-size:21px}.pattern-heading{gap:5px}input.title{font-size:17px}.drag-handle{width:19px;flex-basis:19px}.num{width:26px;height:26px;flex-basis:26px}.menu-panel{min-width:190px}.actions .menu-panel{left:0;right:auto}.pattern{scroll-margin-top:180px}}
+
+/* Blank fields stay out of the way until requested. */
+.pattern-body .roles{grid-template-columns:1fr}
+.pattern-body .roles.two-roles{grid-template-columns:1fr 1fr}
+.pattern-body .roles.no-notes{margin-top:0}
+.optional-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.optional-actions button{font-size:13px;padding:5px 9px;background:transparent;border:1px dashed var(--line);font-weight:550;color:var(--accent)}
+.optional-actions button:hover{background:#e8f0e8;border-color:var(--focus)}
+.optional-actions.no-fields{margin-top:0}
+@media(max-width:600px){.pattern-body .roles.two-roles{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<div class="header-inner">
+<div><h1>WCS Lesson Plan: Footwork Variations</h1><p class="sub">Edit the notes as you review the routine.</p></div>
+<div class="actions">
+<span id="status" role="status" aria-live="polite"></span>
+<label class="file-label" for="file">Open video <input id="file" type="file" accept="video/*,.mov,.mp4,.webm,.m4v"></label>
+<details class="menu" id="add-menu">
+<summary>+ Add pattern <span aria-hidden="true">▾</span></summary>
+<div class="menu-panel" id="add-options">
+<button type="button" id="add-blank">Blank pattern</button>
+<div class="menu-divider"></div>
+<div class="menu-label">Pattern names</div>
+</div>
+</details>
+<button id="copy" class="primary" type="button">Copy full plan</button>
+</div>
+</div>
+</header>
+<main id="workspace">
+<aside id="video-panel" aria-label="Local video player">
+<video id="video" controls playsinline preload="metadata"></video>
+<div class="video-tools">
+<button id="back" type="button">↶ 5s</button>
+<button id="forward" type="button">5s ↷</button>
+<button id="replay" type="button">Restart</button>
+<label for="speed">Speed</label>
+<select id="speed" aria-label="Playback speed"><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select>
+<button id="close-video" type="button">Close video</button>
+</div>
+<div id="video-name"></div>
+</aside>
+<section class="editor" aria-label="Pattern sequence">
+<div class="sequence-toolbar">
+<div class="sequence-title"><h2>Sequence</h2><span id="pattern-count"></span></div>
+<div class="sequence-tools">
+<button id="undo-remove" type="button" hidden>Undo removal</button>
+<button id="compact" type="button" aria-pressed="false">Compact view</button>
+<button id="reset-preset" type="button">Restore preset</button>
+</div>
+</div>
+<div class="cards" id="cards"></div>
+<button id="add-bottom" class="add-bottom" type="button">+ Add pattern at end</button>
+</section>
+</main>
+<dialog id="copy-dialog" aria-labelledby="copy-heading">
+<h2 id="copy-heading">Copy your lesson plan</h2>
+<p>Automatic clipboard access is unavailable here. The text is selected for you to copy manually.</p>
+<textarea id="copy-output" readonly aria-label="Complete lesson plan"></textarea>
+<div class="dialog-actions"><button id="select-text" type="button">Select all</button><button id="close-dialog" type="button">Done</button></div>
+</dialog>
+<script>
+'use strict';
+const defaults = [
+  {title:'Starter step',notes:'One-foot crawl.',leaders:'',followers:''},
+  {title:'Inside turn',notes:'Delayed 1, tap-ball-change.\nFinish back-to-back.\nSyncopated kick-ball-change: & 5 & 6.',leaders:'',followers:''},
+  {title:'Sugar blues',notes:"Delayed 1, knee-ball-change.\nEnergy away rather than circular, to initiate a new pattern instead of creating swivel energy.\nFinish with leader's right to follower's left hand connection.",leaders:'',followers:''},
+  {title:'Free spin',notes:'Free spin in place.\nOn 4, the leader moves away.\nSlide into anchor.',leaders:'',followers:''},
+  {title:'Underarm turn',notes:'Syncopated ronde: step on 4 &, ronde on 5 &, point on 6.',leaders:'',followers:''},
+  {title:'Sugar tuck',notes:'Double turn in place.\nOn the second turn, the follower stops facing away from the leader, creating opposition.\nEnd of sequence.',leaders:'',followers:''}
+];
+const storageKey = 'wcs-footwork-lesson-notes-v1';
+const status = document.querySelector('#status');
+let storageAvailable = true;
+let plan = defaults.map(item=>({...item}));
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+  // Legacy saved plans also load; the length is now intentionally unrestricted.
+  if (Array.isArray(saved) && saved.every(item=>item && ['title','notes','leaders','followers'].every(key=>typeof item[key]==='string'))) {
+    plan=saved.map(({title,notes,leaders,followers})=>({title,notes,leaders,followers}));
+  }
+  localStorage.setItem(storageKey,JSON.stringify(plan));
+} catch { storageAvailable=false; }
+let statusTimer;
+function showStatus(message,temporary=false){
+  clearTimeout(statusTimer);
+  status.textContent=message;
+  if(temporary) statusTimer=setTimeout(()=>status.textContent=storageAvailable?'Saved on this browser':'Copy to keep edits',2400);
+}
+function save(){
+  try{ localStorage.setItem(storageKey,JSON.stringify(plan));storageAvailable=true;showStatus('Saved on this browser'); }
+  catch{ storageAvailable=false;showStatus('Copy to keep edits'); }
+}
+showStatus(storageAvailable?'Saved on this browser':'Copy to keep edits');
+function resizeArea(el){
+  if(!el.offsetParent)return;
+  el.style.height='auto';el.style.height=Math.max(el.scrollHeight+2,Number.parseFloat(getComputedStyle(el).minHeight)||0)+'px';
+}
+const cards=document.querySelector('#cards');
+const count=document.querySelector('#pattern-count');
+const compactButton=document.querySelector('#compact');
+const undoButton=document.querySelector('#undo-remove');
+let compact=false;
+let removed=null;
+let dragging=null;
+let dropTarget=null;
+function closeMenus(except=null){document.querySelectorAll('details.menu[open]').forEach(menu=>{if(menu!==except)menu.open=false;});}
+document.addEventListener('click',event=>closeMenus(event.target.closest('details.menu')));
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){
+    const openMenu=document.querySelector('details.menu[open]');
+    if(openMenu){openMenu.open=false;openMenu.querySelector('summary').focus();}
+  }
+});
+function menuButton(text,action,{disabled=false,danger=false}={}){
+  const button=document.createElement('button');
+  button.type='button';button.textContent=text;button.disabled=disabled;
+  if(danger)button.className='danger';
+  button.addEventListener('click',()=>{closeMenus();action();});
+  return button;
+}
+function field(item,index,key,label,placeholder,addLabel,refresh,className=''){
+  const container=document.createElement('div');
+  const caption=document.createElement('label');
+  caption.className='field';caption.htmlFor=key+'-'+index;caption.textContent=label;
+  const input=document.createElement('textarea');
+  input.id=caption.htmlFor;input.className=className;input.placeholder=placeholder;input.value=item[key];input.rows=2;
+  const add=document.createElement('button');
+  add.type='button';add.textContent=addLabel;add.className='add-field';add.setAttribute('aria-controls',input.id);
+  function setVisible(visible){
+    container.hidden=!visible;add.hidden=visible;
+    add.setAttribute('aria-expanded',String(visible));
+  }
+  setVisible(Boolean(item[key].trim()));
+  input.addEventListener('input',()=>{item[key]=input.value;resizeArea(input);save();});
+  input.addEventListener('blur',()=>{
+    if(!item[key].trim()){
+      item[key]='';input.value='';setVisible(false);save();refresh();
+    }
+  });
+  add.addEventListener('click',()=>{setVisible(true);refresh();input.focus();resizeArea(input);});
+  container.append(caption,input);return {container,add,input};
+}
+function fitAll(){document.querySelectorAll('.pattern textarea').forEach(resizeArea);}
+function setCompact(value){
+  compact=value;cards.classList.toggle('compact',compact);
+  compactButton.setAttribute('aria-pressed',String(compact));
+  compactButton.textContent=compact?'Expand all':'Compact view';
+  if(!compact)fitAll();
+}
+compactButton.addEventListener('click',()=>setCompact(!compact));
+function focusPattern(item,select=false){
+  const card=cards.children[plan.indexOf(item)];
+  if(!card)return;
+  card.scrollIntoView({block:'nearest',behavior:'smooth'});
+  if(select){const title=card.querySelector('.title');title.focus({preventScroll:true});title.select();}
+}
+function commit(item=null,select=false,message=''){
+  save();render();
+  if(item)focusPattern(item,select);
+  if(message)showStatus(message,true);
+}
+function blankPattern(){return {title:'New pattern',notes:'',leaders:'',followers:''};}
+function addPattern(item=blankPattern(),index=plan.length){
+  const added={...item};plan.splice(index,0,added);commit(added,true,'Pattern added');
+}
+function movePattern(item,delta){
+  const from=plan.indexOf(item),to=from+delta;
+  if(from<0||to<0||to>=plan.length)return;
+  plan.splice(from,1);plan.splice(to,0,item);commit(item,false,'Order updated');
+}
+function removePattern(item){
+  const index=plan.indexOf(item);if(index<0)return;
+  removed={item,index,previous:plan[index-1],next:plan[index+1]};
+  plan.splice(index,1);commit(null,false,'Pattern removed');
+}
+undoButton.addEventListener('click',()=>{
+  if(!removed)return;
+  const {item,index,previous,next}=removed;
+  const nextIndex=plan.indexOf(next),previousIndex=plan.indexOf(previous);
+  const target=nextIndex>=0?nextIndex:previousIndex>=0?previousIndex+1:Math.min(index,plan.length);
+  plan.splice(target,0,item);removed=null;commit(item,false,'Pattern restored');
+});
+document.querySelector('#reset-preset').addEventListener('click',()=>{
+  if(!confirm('Restore the original six-pattern preset? This replaces the current sequence and its notes. Copy your plan first if you want to keep it.'))return;
+  plan=defaults.map(item=>({...item}));removed=null;setCompact(false);commit(null,false,'Original preset restored');
+});
+const addOptions=document.querySelector('#add-options');
+document.querySelector('#add-blank').addEventListener('click',()=>{closeMenus();addPattern();});
+defaults.forEach(preset=>addOptions.append(menuButton(preset.title,()=>addPattern({...blankPattern(),title:preset.title}))));
+document.querySelector('#add-bottom').addEventListener('click',()=>addPattern());
+function clearDrop(){
+  if(dropTarget){dropTarget.classList.remove('drop-before','drop-after');dropTarget=null;}
+}
+function finishDrag(){
+  clearDrop();dragging=null;
+  cards.querySelectorAll('.dragging').forEach(card=>card.classList.remove('dragging'));
+}
+function render(){
+  closeMenus();cards.replaceChildren();
+  count.textContent=plan.length+' '+(plan.length===1?'pattern':'patterns');
+  undoButton.hidden=!removed;
+  if(!plan.length){
+    const empty=document.createElement('div');empty.className='empty-state';empty.textContent='Your sequence is empty. Add a pattern to get started.';cards.append(empty);
+  }
+  plan.forEach((item,index)=>{
+    const card=document.createElement('article');card.className='pattern';
+    const heading=document.createElement('div');heading.className='pattern-heading';
+    const handle=document.createElement('span');handle.className='drag-handle';handle.draggable=true;handle.textContent='⠿';handle.title='Drag to reorder';handle.setAttribute('aria-hidden','true');
+    handle.addEventListener('dragstart',event=>{
+      closeMenus();dragging=item;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',String(index));
+      if(event.dataTransfer.setDragImage)event.dataTransfer.setDragImage(card,20,20);
+      card.classList.add('dragging');
+    });
+    handle.addEventListener('dragend',finishDrag);
+    card.addEventListener('dragover',event=>{
+      if(!dragging||dragging===item)return;
+      event.preventDefault();event.dataTransfer.dropEffect='move';
+      if(dropTarget!==card)clearDrop();
+      dropTarget=card;
+      const bounds=card.getBoundingClientRect(),before=event.clientY<bounds.top+bounds.height/2;
+      card.classList.toggle('drop-before',before);card.classList.toggle('drop-after',!before);
+    });
+    card.addEventListener('dragleave',event=>{if(dropTarget===card&&!card.contains(event.relatedTarget))clearDrop();});
+    card.addEventListener('drop',event=>{
+      if(!dragging||dragging===item)return;
+      event.preventDefault();
+      const moved=dragging,bounds=card.getBoundingClientRect(),before=event.clientY<bounds.top+bounds.height/2;
+      const from=plan.indexOf(moved);
+      if(from<0){finishDrag();return;}
+      plan.splice(from,1);
+      const target=plan.indexOf(item)+(before?0:1);
+      plan.splice(target,0,moved);finishDrag();commit(moved,false,'Order updated');
+    });
+    const number=document.createElement('span');number.className='num';number.textContent=index+1;
+    const title=document.createElement('input');title.className='title';title.value=item.title;title.setAttribute('aria-label','Pattern '+(index+1)+' name');
+    title.addEventListener('input',()=>{item.title=title.value;save();});
+    const menu=document.createElement('details');menu.className='menu card-menu';
+    const summary=document.createElement('summary');summary.textContent='⋯';summary.title='Pattern actions';summary.setAttribute('aria-label','Actions for pattern '+(index+1));
+    const panel=document.createElement('div');panel.className='menu-panel';
+    panel.append(
+      menuButton('↑ Move up',()=>movePattern(item,-1),{disabled:index===0}),
+      menuButton('↓ Move down',()=>movePattern(item,1),{disabled:index===plan.length-1}),
+      menuButton('+ Insert blank below',()=>addPattern(blankPattern(),index+1)),
+      menuButton('Duplicate pattern',()=>addPattern(item,index+1)),
+      menuButton('Delete pattern',()=>removePattern(item),{danger:true})
+    );
+    menu.append(summary,panel);
+    heading.append(handle,number,title,menu);
+    const body=document.createElement('div');body.className='pattern-body';
+    const roles=document.createElement('div');roles.className='roles';
+    const actions=document.createElement('div');actions.className='optional-actions';
+    const refresh=()=>{
+      const roleCount=Number(!leaders.container.hidden)+Number(!followers.container.hidden);
+      roles.hidden=roleCount===0;
+      roles.classList.toggle('two-roles',roleCount===2);
+      roles.classList.toggle('no-notes',notes.container.hidden);
+      actions.hidden=notes.add.hidden&&leaders.add.hidden&&followers.add.hidden;
+      actions.classList.toggle('no-fields',notes.container.hidden&&roleCount===0);
+      fitAll();
+    };
+    const notes=field(item,index,'notes','Pattern notes','Add shared details…','+ Notes',refresh,'pattern-notes');
+    const leaders=field(item,index,'leaders','Leaders','Add leader remarks…','+ Leader remarks',refresh);leaders.container.className='role';
+    const followers=field(item,index,'followers','Followers','Add follower remarks…','+ Follower remarks',refresh);followers.container.className='role';
+    roles.append(leaders.container,followers.container);
+    actions.append(notes.add,leaders.add,followers.add);
+    body.append(notes.container,roles,actions);card.append(heading,body);cards.append(card);refresh();
+  });
+  cards.classList.toggle('compact',compact);fitAll();
+}
+render();window.addEventListener('resize',fitAll);
+function formatPlan(){
+ return '# WCS Lesson Plan: Footwork Variations\n\n'+plan.map((item,index)=>{
+   const notes=item.notes.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>/^[-*]\s/.test(line)?line:'- '+line).join('\n');
+   const parts=['### '+(index+1)+'. '+(item.title.trim()||'Untitled pattern')];
+   if(notes)parts.push(notes);
+   if(item.leaders.trim())parts.push('**Leaders:**\n'+item.leaders.trim());
+   if(item.followers.trim())parts.push('**Followers:**\n'+item.followers.trim());
+   return parts.join('\n\n');
+ }).join('\n\n');
+}
+const copyDialog=document.querySelector('#copy-dialog'),copyOutput=document.querySelector('#copy-output');
+document.querySelector('#copy').addEventListener('click',async()=>{
+  const text=formatPlan();
+  try{
+    if(!navigator.clipboard||!navigator.clipboard.writeText) throw new Error('Unavailable');
+    await navigator.clipboard.writeText(text);
+    showStatus('Copied!',true);return;
+  }catch{}
+  const temp=document.createElement('textarea');temp.value=text;temp.style.position='fixed';temp.style.left='-9999px';document.body.append(temp);temp.select();
+  let copied=false;try{copied=document.execCommand('copy');}catch{}temp.remove();
+  if(copied){showStatus('Copied!',true);return;}
+  copyOutput.value=text;
+  if(typeof copyDialog.showModal==='function'){copyDialog.showModal();copyOutput.focus();copyOutput.select();}
+  else{copyDialog.setAttribute('open','');copyOutput.focus();copyOutput.select();}
+});
+document.querySelector('#select-text').addEventListener('click',()=>{copyOutput.focus();copyOutput.select();});
+document.querySelector('#close-dialog').addEventListener('click',()=>{if(typeof copyDialog.close==='function')copyDialog.close();else copyDialog.removeAttribute('open');});
+const file=document.querySelector('#file'),video=document.querySelector('#video'),workspace=document.querySelector('#workspace'),speed=document.querySelector('#speed');
+let videoUrl=null;
+function unloadVideo(){
+  video.pause();video.removeAttribute('src');video.load();
+  if(videoUrl)URL.revokeObjectURL(videoUrl);
+  videoUrl=null;file.value='';workspace.classList.remove('with-video');fitAll();
+}
+file.addEventListener('change',()=>{
+  const selected=file.files[0];if(!selected)return;
+  video.pause();if(videoUrl)URL.revokeObjectURL(videoUrl);
+  videoUrl=URL.createObjectURL(selected);video.src=videoUrl;video.playbackRate=Number(speed.value);
+  document.querySelector('#video-name').textContent=selected.name+' · local playback';
+  workspace.classList.add('with-video');fitAll();
+});
+video.addEventListener('error',()=>{if(videoUrl)document.querySelector('#video-name').textContent='This video could not be played in this browser. Try another video format.';});
+document.querySelector('#back').addEventListener('click',()=>{video.currentTime=Math.max(0,video.currentTime-5);});
+document.querySelector('#forward').addEventListener('click',()=>{if(Number.isFinite(video.duration))video.currentTime=Math.min(video.duration,video.currentTime+5);});
+document.querySelector('#replay').addEventListener('click',()=>{video.currentTime=0;video.play().catch(()=>{});});
+speed.addEventListener('change',()=>{video.playbackRate=Number(speed.value);});
+video.addEventListener('loadedmetadata',()=>{video.playbackRate=Number(speed.value);});
+document.querySelector('#close-video').addEventListener('click',unloadVideo);
+window.addEventListener('pagehide',()=>{if(videoUrl)URL.revokeObjectURL(videoUrl);});
+</script>
+</body>
+</html>

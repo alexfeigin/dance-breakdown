@@ -1,0 +1,34 @@
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+const model = defineModel<string>({ required: true })
+const props = withDefaults(defineProps<{ minHeight?: number }>(), { minHeight: 70 })
+const el = ref<HTMLTextAreaElement>()
+defineExpose({ focus: () => el.value?.focus(), el })
+
+function resize() {
+  const area = el.value
+  if (!area || !area.offsetParent) return
+  area.style.height = 'auto'
+  area.style.height = Math.max(area.scrollHeight + 2, props.minHeight) + 'px'
+}
+
+let lastWidth = 0
+const observer = new ResizeObserver(entries => {
+  const width = entries[0]?.contentRect.width ?? 0
+  if (width !== lastWidth) {
+    lastWidth = width
+    resize()
+  }
+})
+onMounted(() => {
+  if (el.value) observer.observe(el.value)
+  resize()
+})
+onBeforeUnmount(() => observer.disconnect())
+watch(model, () => nextTick(resize))
+</script>
+
+<template>
+  <textarea ref="el" v-model="model" rows="2" :style="{ minHeight: minHeight + 'px' }" @input="resize" />
+</template>

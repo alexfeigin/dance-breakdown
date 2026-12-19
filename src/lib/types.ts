@@ -1,0 +1,29 @@
+export type VideoRef =
+  | { kind: 'youtube'; url: string; videoId: string }
+  | { kind: 'local'; fileName: string }
+
+export interface Pattern {
+  id: string
+  title: string
+  notes: string
+  leaders: string
+  followers: string
+  /** Seconds into the plan's video where this pattern starts. */
+  timestamp: number | null
+}
+
+export interface Plan {
+  id: string
+  title: string
+  description: string
+  video: VideoRef | null
+  patterns: Pattern[]
+  createdAt: number
+  updatedAt: number
+}
+
+export interface LibraryEntry {
+  id: string
+  name: string
+  notes: string
+}
