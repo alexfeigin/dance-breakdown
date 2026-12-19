@@ -2,3 +2,6 @@ node_modules
 dist
 *.local
 .DS_Store
+
+# Ignored Pages checkout used by `npm run publish:site`.
+/.pages

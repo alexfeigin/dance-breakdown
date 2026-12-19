@@ -49,6 +49,38 @@ npm run preview    # serve the production build
 
 `dist/` is plain static files and can be deployed to GitHub Pages, Netlify, Cloudflare Pages, etc.
 
+## Publishing
+
+The app is served at <https://alexfeigin.github.io/wcs-sequence-planner/>, a subfolder of the
+`alexfeigin.github.io` user-site repo (the same setup as recipe-grams):
+
+```bash
+npm run publish:site -- --dry-run          # build and show what would change
+npm run publish:site                       # commit and push to the Pages repo
+npm run publish:site -- -m "Custom message"
+```
+
+The script needs clean source that is pushed to its upstream branch. It clones the Pages repo into the ignored `.pages/` folder
+the first time, fast-forwards it, runs the tests and build, and replaces only `wcs-sequence-planner/`
+with `dist/`. It then commits and pushes to `master`, and refuses to proceed if anything outside
+that folder would change.
+
+### Base path: relative today, fixed sub-path possible later
+
+`vite.config.ts` uses `base: './'` and the router uses hash history, so the same build works from
+any folder: `/` locally, `/wcs-sequence-planner/` on Pages, or any other host. recipe-grams instead
+sets a fixed `base: "/recipe-grams"`, so its dev server runs at `localhost:port/recipe-grams/`.
+Astro needs that for absolute URLs and its sitemap.
+
+- **Keep `./` while** this stays a single-page app with hash routes and no root-relative URLs.
+- **Watch out for** links that start with `/`, such as `/logo.png` for a file in `public/`. They
+  work at `localhost:port/` but break on Pages, because they resolve to the site root. Write
+  `./logo.png` or `` `${import.meta.env.BASE_URL}logo.png` `` instead.
+- **Switch to `base: '/wcs-sequence-planner/'` if** the app moves to HTML5 history routes (clean
+  URLs without `#`), needs absolute URLs (sitemap, Open Graph tags), or you want dev to match
+  production exactly. The cost: the build then only works at that path, and history routes on
+  Pages also need a `404.html` fallback.
+
 ## Layout
 
 ```
