@@ -4,6 +4,8 @@ import type { Pattern } from '../lib/types'
 import { formatTime, parseTime } from '../lib/time'
 import AutoTextarea from './AutoTextarea.vue'
 import DropMenu from './DropMenu.vue'
+import PatternTitleInput from './PatternTitleInput.vue'
+import type { LibraryEntry } from '../lib/types'
 
 type FieldKey = 'notes' | 'leaders' | 'followers'
 
@@ -71,11 +73,15 @@ function commitTime() {
   }
 }
 
-const titleInput = ref<HTMLInputElement>()
+/** Picking a library pattern brings its default notes along if this one has none yet. */
+function fillFromLibrary(entry: LibraryEntry) {
+  if (entry.notes.trim() && !props.pattern.notes.trim()) props.pattern.notes = entry.notes
+}
+
+const titleInput = ref<InstanceType<typeof PatternTitleInput>>()
 defineExpose({
   focusTitle(select = false) {
-    titleInput.value?.focus({ preventScroll: true })
-    if (select) titleInput.value?.select()
+    titleInput.value?.focus(select)
   },
 })
 </script>
@@ -85,13 +91,11 @@ defineExpose({
     <div class="pattern-heading">
       <span class="drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>
       <span class="num">{{ index + 1 }}</span>
-      <input
+      <PatternTitleInput
         ref="titleInput"
         v-model="pattern.title"
-        class="title"
-        type="text"
-        :aria-label="`Pattern ${index + 1} name`"
-        placeholder="Pattern name"
+        :label="`Pattern ${index + 1} name`"
+        @pick="fillFromLibrary"
       />
       <input
         v-if="editingTime"
@@ -141,6 +145,7 @@ defineExpose({
           :ref="el => (inputs.notes = el as InstanceType<typeof AutoTextarea>)"
           v-model="pattern.notes"
           :min-height="70"
+          tidy
           placeholder="Add shared details…"
           @blur="collapseIfEmpty('notes')"
         />
@@ -154,6 +159,7 @@ defineExpose({
               :ref="el => (inputs[f.key] = el as InstanceType<typeof AutoTextarea>)"
               v-model="pattern[f.key]"
               :min-height="85"
+              tidy
               :placeholder="f.placeholder"
               @blur="collapseIfEmpty(f.key)"
             />
@@ -208,18 +214,6 @@ defineExpose({
   font-weight: 700;
   font-size: 14px;
 }
-input.title {
-  font-size: 20px;
-  font-weight: 700;
-  border: 0;
-  background: transparent;
-  letter-spacing: -0.02em;
-  padding: 3px 5px;
-  min-width: 0;
-  width: 0;
-  flex: 1;
-  border-radius: 6px;
-}
 .time-chip {
   flex: 0 0 auto;
   font-size: 13px;
@@ -242,7 +236,6 @@ input.title {
 @media (max-width: 600px) {
   .pattern { padding: 14px; }
   .pattern-heading { gap: 5px; }
-  input.title { font-size: 17px; }
   .drag-handle { width: 19px; flex-basis: 19px; }
   .num { width: 26px; height: 26px; flex-basis: 26px; }
   .roles.two { grid-template-columns: 1fr; }
@@ -254,7 +247,6 @@ input.title {
 .cards.compact .pattern { padding: 10px 12px; }
 .cards.compact .pattern-heading { margin: 0; }
 .cards.compact .pattern-body { display: none; }
-.cards.compact input.title { font-size: 16px; }
 .cards .sortable-ghost { opacity: 0.4; }
 .cards .sortable-chosen { box-shadow: 0 8px 24px #25312e25; }
 </style>

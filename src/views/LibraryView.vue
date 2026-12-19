@@ -75,7 +75,7 @@ function restoreDefaults() {
             Remove
           </button>
         </div>
-        <AutoTextarea v-model="entry.notes" :min-height="40" placeholder="Default notes (optional)…" aria-label="Default notes" />
+        <AutoTextarea v-model="entry.notes" :min-height="40" tidy placeholder="Default notes (optional)…" aria-label="Default notes" />
       </li>
     </ul>
   </div>

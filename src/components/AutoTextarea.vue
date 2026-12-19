@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { tidyText } from '../lib/autocap'
+import { settings } from '../composables/settings'
 
 const model = defineModel<string>({ required: true })
-const props = withDefaults(defineProps<{ minHeight?: number }>(), { minHeight: 70 })
+const props = withDefaults(defineProps<{ minHeight?: number; tidy?: boolean }>(), { minHeight: 70, tidy: false })
+
+/** Fix capitalisation once the user is done with the field, never while typing. */
+function onBlur() {
+  if (!props.tidy || !settings.autoCapitalize) return
+  const tidied = tidyText(model.value)
+  if (tidied !== model.value) model.value = tidied
+}
 const el = ref<HTMLTextAreaElement>()
 defineExpose({ focus: () => el.value?.focus(), el })
 
@@ -30,5 +39,5 @@ watch(model, () => nextTick(resize))
 </script>
 
 <template>
-  <textarea ref="el" v-model="model" rows="2" :style="{ minHeight: minHeight + 'px' }" @input="resize" />
+  <textarea ref="el" v-model="model" rows="2" :style="{ minHeight: minHeight + 'px' }" @input="resize" @blur="onBlur" />
 </template>
