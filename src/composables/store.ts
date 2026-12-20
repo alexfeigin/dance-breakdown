@@ -1,5 +1,5 @@
 import { reactive, ref, toRaw, watch } from 'vue'
-import { createStore, get, set } from 'idb-keyval'
+import { clear, createStore, get, set } from 'idb-keyval'
 import type { LibraryEntry, Pattern, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
 import { makePattern, makeBreakdown, seedLibrary, seedBreakdowns } from '../lib/seed'
@@ -59,6 +59,7 @@ let pending = false
 async function flush(): Promise<void> {
   clearTimeout(saveTimer)
   pending = false
+  if (wiped) return
   try {
     await set('plans', clone(state.breakdowns), db())
     await set('library', clone(state.library), db())
@@ -71,6 +72,7 @@ async function flush(): Promise<void> {
 }
 
 function scheduleSave() {
+  if (wiped) return
   pending = true
   saveStatus.value = 'saving'
   clearTimeout(saveTimer)
@@ -200,6 +202,25 @@ export function addLibraryEntry(name: string): LibraryEntry | null {
 
 export function patternFromLibrary(entry: LibraryEntry): Pattern {
   return makePattern({ title: entry.name })
+}
+
+/* ---------- reset ---------- */
+
+/** Set once everything is deleted, so nothing still in memory gets saved back before the reload. */
+let wiped = false
+
+/**
+ * Delete everything this app keeps in the browser: breakdowns, the library, the unsaved-changes
+ * snapshot and settings. The next load starts fresh with the sample breakdown.
+ */
+export async function wipeAllData(): Promise<void> {
+  wiped = true
+  clearTimeout(saveTimer)
+  pending = false
+  await clear(db())
+  for (const key of Object.keys(localStorage)) {
+    if (key.startsWith('wcs-sequence-planner:')) localStorage.removeItem(key)
+  }
 }
 
 /* ---------- import ---------- */

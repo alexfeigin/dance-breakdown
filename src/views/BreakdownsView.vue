@@ -2,12 +2,14 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Breakdown } from '../lib/types'
-import { applyImport, createBreakdown, deleteBreakdown, duplicateBreakdown, routeKey, state } from '../composables/store'
+import { applyImport, createBreakdown, deleteBreakdown, duplicateBreakdown, routeKey, state, wipeAllData } from '../composables/store'
 import { exportBackup, exportBreakdown, parseImport } from '../lib/transfer'
 import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
 import { flash } from '../composables/flash'
 import DropMenu from '../components/DropMenu.vue'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faBug } from '@fortawesome/free-solid-svg-icons'
 
 const router = useRouter()
 const search = ref('')
@@ -44,6 +46,15 @@ function exportOne(breakdown: Breakdown) {
 function exportAll() {
   const stamp = new Date().toISOString().slice(0, 10)
   downloadText(`dance-breakdown-backup-${stamp}.json`, JSON.stringify(exportBackup(state.breakdowns, state.library), null, 2), 'application/json')
+}
+async function resetEverything() {
+  const ok = confirm(
+    'Delete every breakdown, the pattern library and your settings in this browser, and start over with the sample breakdown?\n\n' +
+      'Export a backup first if you want to keep anything. This can’t be undone.',
+  )
+  if (!ok) return
+  await wipeAllData()
+  location.reload()
 }
 async function importFile(event: Event) {
   const input = event.target as HTMLInputElement
@@ -87,6 +98,10 @@ function relative(ts: number): string {
           </label>
           <button type="button" :disabled="!state.breakdowns.length" @click="exportAll">Export everything (.json)</button>
           <p class="hint">Breakdowns are stored only in this browser. Export a backup to move them to another device.</p>
+          <div class="menu-divider" />
+          <button type="button" class="danger" title="Debugging: delete everything in this browser and start over with the sample breakdown" @click="resetEverything">
+            <FontAwesomeIcon :icon="faBug" /> Clear
+          </button>
         </DropMenu>
         <button type="button" class="primary" @click="newBreakdown">+ New breakdown</button>
       </div>
