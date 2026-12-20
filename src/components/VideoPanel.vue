@@ -7,7 +7,11 @@ import { faPlay, faRepeat } from '@fortawesome/free-solid-svg-icons'
 import { loadYouTubeApi, type YTPlayer } from '../lib/youtubeApi'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 
-const props = defineProps<{ plan: Plan }>()
+const props = defineProps<{
+  plan: Plan
+  /** Hide controls that change the plan (Close video), for the view mode. */
+  readOnly?: boolean
+}>()
 const emit = defineEmits<{ loopCleared: [] }>()
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5]
@@ -19,6 +23,8 @@ const local = computed(() => (props.plan.video?.kind === 'local' ? getLocalVideo
 const youtubeId = computed(() => (props.plan.video?.kind === 'youtube' ? props.plan.video.videoId : null))
 /** True when a player is actually showing something we can query. */
 const ready = computed(() => Boolean(local.value || (youtubeId.value && ytReady.value)))
+/** Whether the video is playing (buffering counts as playing, so it doesn't flicker). */
+const playing = ref(false)
 
 /* ---------- local <video> ---------- */
 const videoEl = ref<HTMLVideoElement>()
@@ -59,6 +65,7 @@ async function mountYouTube(videoId: string) {
           yt?.setPlaybackRate(speed.value)
         },
         onError: () => (error.value = 'YouTube could not play this video (it may be private or block embedding).'),
+        onStateChange: ({ data }) => (playing.value = data === 1 || data === 3),
       },
     })
   } catch (e) {
@@ -69,6 +76,7 @@ function destroyYouTube() {
   yt?.destroy()
   yt = null
   ytReady.value = false
+  playing.value = false
 }
 watch(
   youtubeId,
@@ -104,6 +112,29 @@ function pause() {
   if (local.value && videoEl.value) videoEl.value.pause()
   else if (yt && ytReady.value) yt.pauseVideo()
 }
+function togglePlay() {
+  if (local.value && videoEl.value) {
+    if (videoEl.value.paused) videoEl.value.play().catch(() => {})
+    else videoEl.value.pause()
+  } else if (yt && ytReady.value) {
+    if (playing.value) yt.pauseVideo()
+    else yt.playVideo()
+  }
+}
+
+/*
+ * Space plays/pauses from anywhere on the page, except while typing in a field. The <video>
+ * itself is left alone: when it has focus it already toggles on Space.
+ */
+function onSpace(event: KeyboardEvent) {
+  if (event.code !== 'Space' || event.ctrlKey || event.metaKey || event.altKey || !ready.value) return
+  const target = event.target as HTMLElement
+  if (target.closest('input, textarea, select, video, [contenteditable]:not([contenteditable="false"])')) return
+  // Also stops a focused button from being clicked and the page from scrolling.
+  event.preventDefault()
+  if (!event.repeat) togglePlay()
+}
+window.addEventListener('keydown', onSpace)
 function nudge(delta: number) {
   const now = getCurrentTime()
   if (now == null) return
@@ -175,11 +206,12 @@ watch(
   },
 )
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onSpace)
   clearInterval(loopTimer)
   destroyYouTube()
 })
 
-defineExpose({ getCurrentTime, seek, pause, setLoop, clearLoop, ready, loop })
+defineExpose({ getCurrentTime, seek, pause, setLoop, clearLoop, ready, playing, loop })
 </script>
 
 <template>
@@ -194,11 +226,15 @@ defineExpose({ getCurrentTime, seek, pause, setLoop, clearLoop, ready, loop })
         preload="metadata"
         @loadedmetadata="videoEl && (videoEl.playbackRate = speed)"
         @error="error = 'This video could not be played in this browser. Try another video format.'"
+        @play="playing = true"
+        @pause="playing = false"
+        @ended="playing = false"
+        @emptied="playing = false"
       />
       <div v-else-if="youtubeId" class="yt-wrap"><div ref="ytHost" class="yt-host" /></div>
       <div v-else-if="plan.video?.kind === 'local'" class="reopen">
         <p>
-          This plan uses <strong>{{ plan.video.fileName }}</strong>. Local videos stay on your device, so it needs to
+          This breakdown uses <strong>{{ plan.video.fileName }}</strong>. Local videos stay on your device, so it needs to
           be re-opened after a reload.
         </p>
         <label class="btn primary">
@@ -220,7 +256,7 @@ defineExpose({ getCurrentTime, seek, pause, setLoop, clearLoop, ready, loop })
       <button type="button" class="small" :aria-pressed="mirrored" title="Flip horizontally, like a studio mirror" @click="mirrored = !mirrored">
         ⇋ Mirror
       </button>
-      <button type="button" class="small" @click="closeVideo">Close video</button>
+      <button v-if="!readOnly" type="button" class="small" @click="closeVideo">Close video</button>
       <slot name="tools" />
     </div>
     <slot />

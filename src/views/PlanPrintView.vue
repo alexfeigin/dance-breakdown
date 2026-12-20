@@ -206,7 +206,7 @@ async function downloadImages() {
         <button type="button" @click="print">Print</button>
       </div>
     </div>
-    <div v-if="!plan" class="empty-state">This plan doesn’t exist. <RouterLink to="/">Back to plans</RouterLink></div>
+    <div v-if="!plan" class="empty-state">This breakdown doesn’t exist. <RouterLink to="/">Back to breakdowns</RouterLink></div>
     <HandoutSheet v-else :plan="plan" />
 
     <!-- Off-screen render area for images. -->
@@ -227,7 +227,7 @@ async function downloadImages() {
     <dialog ref="dialog" class="parts-dialog no-print" aria-labelledby="parts-heading">
       <h2 id="parts-heading">Send in {{ images.length }} images</h2>
       <p class="intro">
-        This plan is long, so it’s split into {{ images.length }} images that stay readable in WhatsApp.
+        This breakdown is long, so it’s split into {{ images.length }} images that stay readable in WhatsApp.
         <template v-if="images[0]?.copied">
           <strong>Part 1 is already on your clipboard.</strong> Paste it, then come back here and copy the next part.
         </template>

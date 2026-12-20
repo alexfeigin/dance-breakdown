@@ -26,8 +26,8 @@ export interface Plan {
   updatedAt: number
 }
 
+/** A reusable pattern name. Notes belong to a pattern in a breakdown, never to the library. */
 export interface LibraryEntry {
   id: string
   name: string
-  notes: string
 }

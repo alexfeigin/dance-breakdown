@@ -97,7 +97,7 @@ describe('formatPlan', () => {
   })
   it('makes file slugs', () => {
     expect(fileSlug('WCS Lesson Plan: Footwork!')).toBe('wcs-lesson-plan-footwork')
-    expect(fileSlug('***')).toBe('plan')
+    expect(fileSlug('***')).toBe('breakdown')
   })
 })
 

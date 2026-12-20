@@ -11,7 +11,6 @@ import { flash } from '../composables/flash'
  */
 const model = defineModel<string>({ required: true })
 defineProps<{ label: string }>()
-const emit = defineEmits<{ pick: [entry: LibraryEntry] }>()
 
 /** Names that are placeholders, not real patterns, and never go into the library. */
 const PLACEHOLDERS = new Set(['new pattern', 'untitled pattern'])
@@ -47,7 +46,6 @@ function onInput() {
 }
 function pick(entry: LibraryEntry) {
   model.value = entry.name
-  emit('pick', entry)
   open.value = false
   typed.value = false
 }
@@ -121,7 +119,6 @@ defineExpose({
           @mousemove="active = i"
         >
           <span class="name">{{ entry.name }}</span>
-          <span v-if="entry.notes" class="notes">{{ entry.notes }}</span>
         </li>
       </ul>
       <p v-if="isNew" class="hint">
@@ -164,7 +161,6 @@ li.active { background: var(--hover); }
 li.current .name { color: var(--accent); }
 li.current .name::after { content: ' ✓'; }
 .name { font-size: 14px; font-weight: 600; }
-.notes { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hint { margin: 4px 6px 3px; }
 ul + .hint { padding-top: 6px; border-top: 1px solid var(--line); }
 .hint { font-size: 12px; color: var(--muted); }

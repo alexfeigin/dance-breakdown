@@ -7,7 +7,7 @@ import { makePattern } from '../lib/seed'
 import { fileSlug, formatPlan } from '../lib/markdown'
 import { roundTime } from '../lib/time'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faRotateLeft, faScissors } from '@fortawesome/free-solid-svg-icons'
+import { faEye, faRotateLeft, faScissors } from '@fortawesome/free-solid-svg-icons'
 import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
 import { exportPlan, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
@@ -102,7 +102,7 @@ function undoRemove() {
   flash('Pattern restored')
 }
 function saveToLibrary(pattern: Pattern) {
-  const entry = addLibraryEntry(pattern.title, pattern.notes)
+  const entry = addLibraryEntry(pattern.title)
   flash(entry ? `“${entry.name}” is in your library` : 'Give the pattern a name first')
 }
 
@@ -293,6 +293,17 @@ function onCutKey(event: KeyboardEvent) {
 window.addEventListener('keydown', onCutKey)
 onBeforeUnmount(() => window.removeEventListener('keydown', onCutKey))
 
+/* ---------- view mode, keeping the video position both ways (?t=seconds) ---------- */
+function openViewMode() {
+  const t = videoPanel.value?.getCurrentTime()
+  router.push({ name: 'view', params: { id: plan.value!.id }, query: t ? { t: t.toFixed(2) } : {} })
+}
+const resumeAt = Number(router.currentRoute.value.query.t)
+if (resumeAt > 0) {
+  watch(hasVideo, ready => ready && videoPanel.value?.seek(resumeAt, false), { once: true })
+  router.replace({ query: {} })
+}
+
 /* ---------- export ---------- */
 const copyDialog = ref<InstanceType<typeof CopyDialog>>()
 async function copyPlan() {
@@ -313,14 +324,14 @@ function toggleAutoCapitalize() {
 function duplicateThisPlan() {
   const copy = duplicatePlan(plan.value!)
   router.push({ name: 'plan', params: { id: copy.id } })
-  flash('Plan duplicated')
+  flash('Breakdown duplicated')
 }
 function deleteThisPlan() {
   if (!confirm(`Delete “${plan.value!.title}”? This can’t be undone. Export it first if you want a backup.`)) return
   releaseLocalVideo(plan.value!.id)
   deletePlan(plan.value!)
   router.push({ name: 'plans' })
-  flash('Plan deleted')
+  flash('Breakdown deleted')
 }
 
 const vFocus = { mounted: (el: HTMLElement) => el.focus() }
@@ -339,7 +350,7 @@ if (router.currentRoute.value.query.new) {
 <template>
   <div v-if="!plan" class="page">
     <div class="empty-state">
-      This plan doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your plans</RouterLink>
+      This breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your breakdowns</RouterLink>
     </div>
   </div>
 
@@ -353,8 +364,8 @@ if (router.currentRoute.value.query.new) {
             class="plan-title"
             :min-height="0"
             rows="1"
-            aria-label="Plan title"
-            placeholder="Lesson plan title"
+            aria-label="Breakdown title"
+            placeholder="Breakdown title"
             @keydown.enter.prevent
           />
           <div class="song-row">
@@ -379,8 +390,8 @@ if (router.currentRoute.value.query.new) {
             class="description"
             :min-height="36"
             tidy
-            placeholder="What is this lesson about? Level, focus, music…"
-            aria-label="Plan description"
+            placeholder="What is this breakdown for? A lesson, feedback for a student, learning a routine…"
+            aria-label="Breakdown description"
             @blur="showDescription = false"
           />
           <button v-else type="button" class="add-description" @click="revealDescription">+ Add description</button>
@@ -418,12 +429,16 @@ if (router.currentRoute.value.query.new) {
             <RouterLink class="menu-link" to="/library">Manage library →</RouterLink>
           </DropMenu>
 
-          <button type="button" class="primary" @click="copyPlan">Copy plan</button>
+          <button type="button" title="Watch the video with each pattern's notes following along" @click="openViewMode">
+            <FontAwesomeIcon :icon="faEye" /> View
+          </button>
+
+          <button type="button" class="primary" @click="copyPlan">Copy breakdown</button>
 
           <DropMenu label="More" align="right">
             <button type="button" @click="downloadMarkdown">Download Markdown (.md)</button>
             <button type="button" @click="router.push({ name: 'print', params: { id: plan.id } })">Printable handout</button>
-            <button type="button" @click="downloadJson">Export plan file (.json)</button>
+            <button type="button" @click="downloadJson">Export breakdown file (.json)</button>
             <div class="menu-divider" />
             <button
               type="button"
@@ -435,8 +450,8 @@ if (router.currentRoute.value.query.new) {
               {{ settings.autoCapitalize ? '✓' : '　' }} Auto-capitalize notes
             </button>
             <div class="menu-divider" />
-            <button type="button" @click="duplicateThisPlan">Duplicate plan</button>
-            <button type="button" class="danger" @click="deleteThisPlan">Delete plan</button>
+            <button type="button" @click="duplicateThisPlan">Duplicate breakdown</button>
+            <button type="button" class="danger" @click="deleteThisPlan">Delete breakdown</button>
           </DropMenu>
         </div>
       </div>

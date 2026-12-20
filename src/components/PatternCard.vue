@@ -7,7 +7,6 @@ import { formatTime, parseTime } from '../lib/time'
 import AutoTextarea from './AutoTextarea.vue'
 import DropMenu from './DropMenu.vue'
 import PatternTitleInput from './PatternTitleInput.vue'
-import type { LibraryEntry } from '../lib/types'
 
 type FieldKey = 'notes' | 'leaders' | 'followers'
 
@@ -77,10 +76,6 @@ function commitTime() {
   }
 }
 
-/** Picking a library pattern brings its default notes along if this one has none yet. */
-function fillFromLibrary(entry: LibraryEntry) {
-  if (entry.notes.trim() && !props.pattern.notes.trim()) props.pattern.notes = entry.notes
-}
 
 const titleInput = ref<InstanceType<typeof PatternTitleInput>>()
 defineExpose({
@@ -99,7 +94,6 @@ defineExpose({
         ref="titleInput"
         v-model="pattern.title"
         :label="`Pattern ${index + 1} name`"
-        @pick="fillFromLibrary"
       />
       <input
         v-if="editingTime"

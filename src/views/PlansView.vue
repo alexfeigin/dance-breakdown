@@ -31,12 +31,12 @@ function newPlan() {
 }
 function duplicate(plan: Plan) {
   duplicatePlan(plan)
-  flash('Plan duplicated')
+  flash('Breakdown duplicated')
 }
 function remove(plan: Plan) {
   if (!confirm(`Delete “${plan.title}”? This can’t be undone.`)) return
   deletePlan(plan)
-  flash('Plan deleted')
+  flash('Breakdown deleted')
 }
 function exportOne(plan: Plan) {
   downloadText(fileSlug(plan.title) + '.json', JSON.stringify(exportPlan(plan), null, 2), 'application/json')
@@ -52,7 +52,7 @@ async function importFile(event: Event) {
   if (!file) return
   try {
     const result = applyImport(parseImport(JSON.parse(await file.text())))
-    const parts = [`${result.plans} ${result.plans === 1 ? 'plan' : 'plans'}`]
+    const parts = [`${result.plans} ${result.plans === 1 ? 'breakdown' : 'breakdowns'}`]
     if (result.library) parts.push(`${result.library} library ${result.library === 1 ? 'pattern' : 'patterns'}`)
     flash('Imported ' + parts.join(' and '), 3500)
   } catch (error) {
@@ -75,32 +75,32 @@ function relative(ts: number): string {
   <div class="page">
     <div class="toolbar">
       <div>
-        <h1>Lesson plans</h1>
+        <h1>Breakdowns</h1>
         <p class="muted sub">Build West Coast Swing sequences, take notes per pattern and role, and review them against video.</p>
       </div>
       <div class="actions">
-        <input v-if="state.plans.length > 3" v-model="search" type="search" placeholder="Search plans…" aria-label="Search plans" />
+        <input v-if="state.plans.length > 3" v-model="search" type="search" placeholder="Search breakdowns…" aria-label="Search breakdowns" />
         <DropMenu label="Backup" align="right">
           <label class="btn file-option">
-            Import a plan or backup (.json)…
+            Import a breakdown or backup (.json)…
             <input class="visually-hidden" type="file" accept="application/json,.json" @change="importFile" />
           </label>
           <button type="button" :disabled="!state.plans.length" @click="exportAll">Export everything (.json)</button>
-          <p class="hint">Plans are stored only in this browser. Export a backup to move them to another device.</p>
+          <p class="hint">Breakdowns are stored only in this browser. Export a backup to move them to another device.</p>
         </DropMenu>
-        <button type="button" class="primary" @click="newPlan">+ New plan</button>
+        <button type="button" class="primary" @click="newPlan">+ New breakdown</button>
       </div>
     </div>
 
     <div v-if="!state.plans.length" class="empty-state">
-      You have no lesson plans yet. <button type="button" class="dashed small" @click="newPlan">Create your first plan</button>
+      You have no breakdowns yet. <button type="button" class="dashed small" @click="newPlan">Create your first breakdown</button>
     </div>
-    <div v-else-if="!plans.length" class="empty-state">No plans match “{{ search }}”.</div>
+    <div v-else-if="!plans.length" class="empty-state">No breakdowns match “{{ search }}”.</div>
 
     <ul class="grid">
       <li v-for="plan in plans" :key="plan.id" class="plan-card panel">
         <RouterLink :to="{ name: 'plan', params: { id: plan.id } }" class="card-link">
-          <h2>{{ plan.title || 'Untitled plan' }}</h2>
+          <h2>{{ plan.title || 'Untitled breakdown' }}</h2>
           <p v-if="plan.song || plan.bpm" class="song" :title="plan.song">
             <span class="song-name">♪ {{ plan.song || 'Tempo' }}</span><span v-if="plan.bpm" class="bpm">· {{ plan.bpm }} BPM</span>
           </p>
@@ -116,9 +116,10 @@ function relative(ts: number): string {
             <template v-if="plan.video"> · {{ plan.video.kind === 'youtube' ? '▶ YouTube' : '▶ Local video' }}</template>
             · {{ relative(plan.updatedAt) }}
           </span>
-          <DropMenu compact title="Plan actions" align="right">
+          <DropMenu compact title="Breakdown actions" align="right">
             <template #label>⋯</template>
             <button type="button" @click="router.push({ name: 'plan', params: { id: plan.id } })">Open</button>
+            <button type="button" @click="router.push({ name: 'view', params: { id: plan.id } })">View mode</button>
             <button type="button" @click="router.push({ name: 'print', params: { id: plan.id } })">Printable handout</button>
             <button type="button" @click="duplicate(plan)">Duplicate</button>
             <button type="button" @click="exportOne(plan)">Export (.json)</button>

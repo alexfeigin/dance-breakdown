@@ -78,7 +78,7 @@ function toPlan(raw: unknown): Plan | null {
   const patterns = raw.patterns.map(toPattern)
   if (patterns.some(p => p === null)) return null
   const plan = makePlan({
-    title: str(raw.title, 'Imported plan'),
+    title: str(raw.title, 'Imported breakdown'),
     description: str(raw.description),
     song: str(raw.song),
     bpm: normalizeBpm(raw.bpm),
@@ -91,7 +91,7 @@ function toPlan(raw: unknown): Plan | null {
 
 function toLibraryEntry(raw: unknown): LibraryEntry | null {
   if (!isObject(raw) || typeof raw.name !== 'string' || !raw.name.trim()) return null
-  return { id: newId(), name: raw.name, notes: str(raw.notes) }
+  return { id: newId(), name: raw.name }
 }
 
 /**
@@ -102,9 +102,9 @@ function toLibraryEntry(raw: unknown): LibraryEntry | null {
 export function parseImport(data: unknown): ImportResult {
   if (Array.isArray(data)) {
     const patterns = data.map(toPattern)
-    if (!data.length || patterns.some(p => p === null)) throw new Error('This file is not a recognised lesson plan.')
+    if (!data.length || patterns.some(p => p === null)) throw new Error('This file is not a recognised breakdown.')
     return {
-      plans: [makePlan({ title: 'Imported lesson plan', patterns: patterns as Pattern[] })],
+      plans: [makePlan({ title: 'Imported breakdown', patterns: patterns as Pattern[] })],
       library: [],
     }
   }
@@ -114,7 +114,7 @@ export function parseImport(data: unknown): ImportResult {
   }
   const rawPlans = Array.isArray(data.plans) ? data.plans : []
   const plans = rawPlans.map(toPlan)
-  if (plans.some(p => p === null)) throw new Error('One of the plans in this file is damaged.')
+  if (plans.some(p => p === null)) throw new Error('One of the breakdowns in this file is damaged.')
   const library = (Array.isArray(data.library) ? data.library : [])
     .map(toLibraryEntry)
     .filter((e): e is LibraryEntry => e !== null)

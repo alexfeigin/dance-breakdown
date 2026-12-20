@@ -17,7 +17,12 @@ interface YTNamespace {
       width?: string | number
       height?: string | number
       playerVars?: Record<string, string | number>
-      events?: { onReady?: () => void; onError?: (event: { data: number }) => void }
+      events?: {
+        onReady?: () => void
+        onError?: (event: { data: number }) => void
+        /** -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued. */
+        onStateChange?: (event: { data: number }) => void
+      }
     },
   ) => YTPlayer
 }

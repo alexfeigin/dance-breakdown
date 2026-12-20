@@ -81,6 +81,8 @@ export function loadStore(): Promise<void> {
       const snapshot = readSnapshot()
       state.plans = snapshot?.plans ?? (Array.isArray(plans) ? plans : seedPlans())
       state.library = snapshot?.library ?? (Array.isArray(library) ? library : seedLibrary())
+      // Libraries saved when entries still carried default notes.
+      state.library = state.library.map(({ id, name }) => ({ id, name }))
       // Plans saved before the song fields existed.
       state.plans.forEach(plan => {
         plan.song ??= ''
@@ -118,7 +120,7 @@ export function findPlan(id: string): Plan | undefined {
 }
 
 export function createPlan(fields: Parameters<typeof makePlan>[0] = {}): Plan {
-  const plan = makePlan({ title: 'New lesson plan', ...fields })
+  const plan = makePlan({ title: 'New breakdown', ...fields })
   state.plans.unshift(plan)
   return state.plans[0]
 }
@@ -147,21 +149,18 @@ export function copyPattern(pattern: Pattern): Pattern {
 
 /* ---------- library ---------- */
 
-export function addLibraryEntry(name: string, notes = ''): LibraryEntry | null {
+export function addLibraryEntry(name: string): LibraryEntry | null {
   const trimmed = name.trim()
   if (!trimmed) return null
   const existing = state.library.find(e => e.name.trim().toLowerCase() === trimmed.toLowerCase())
-  if (existing) {
-    if (notes.trim() && !existing.notes.trim()) existing.notes = notes
-    return existing
-  }
-  const entry = { id: newId(), name: trimmed, notes }
+  if (existing) return existing
+  const entry = { id: newId(), name: trimmed }
   state.library.push(entry)
   return entry
 }
 
 export function patternFromLibrary(entry: LibraryEntry): Pattern {
-  return makePattern({ title: entry.name, notes: entry.notes })
+  return makePattern({ title: entry.name })
 }
 
 /* ---------- import ---------- */
@@ -169,7 +168,7 @@ export function patternFromLibrary(entry: LibraryEntry): Pattern {
 export function applyImport(result: ImportResult): { plans: number; library: number } {
   state.plans.unshift(...result.plans)
   const before = state.library.length
-  result.library.forEach(e => addLibraryEntry(e.name, e.notes))
+  result.library.forEach(e => addLibraryEntry(e.name))
   return { plans: result.plans.length, library: state.library.length - before }
 }
 

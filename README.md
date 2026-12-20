@@ -1,18 +1,19 @@
 # WCS Sequence Planner
 
-A small web app for building West Coast Swing lesson plans: ordered sequences of
+A small web app for building West Coast Swing breakdowns: ordered sequences of
 patterns with shared notes, leader and follower remarks, and a video player
-beside them for reviewing a routine. Grew out of the single-page mockup kept in
-[`docs/mockup.html`](docs/mockup.html).
+beside them. A breakdown can help you learn from a video, let a pro or teacher
+critique a student's dancing, or become a lesson plan built from a video.
+Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html).
 
 ## Features
 
-- **Multiple lesson plans**, each with a title, description, optional video, and a list
+- **Multiple breakdowns**, each with a title, description, optional video, and a list
   of patterns. Create, duplicate, search, delete.
 - **Pattern cards**: drag (mouse or touch) or use the ⋯ menu to reorder, insert,
   duplicate or delete (with *Undo removal*). Notes, leader and follower fields stay hidden
   until you add them. *Compact view* collapses the cards to their titles.
-- **Pattern library**: reusable pattern names with default notes, used by the
+- **Pattern library**: reusable pattern names (no notes: notes belong to each breakdown), used by the
   *+ Add pattern* menu (searchable; typing an unknown name creates it). *Save to library*
   from any card.
 - **Video**: a local file (played in the browser, never uploaded) or a YouTube link.
@@ -24,17 +25,21 @@ beside them for reviewing a routine. Grew out of the single-page mockup kept in
   - **Cut times** (under the video) plays the video while you press the big button or Enter as
     each pattern starts, showing which two patterns you're cutting between. It starts at the first
     pattern without a time, has undo and skip, and ends after the last pattern.
-    On an empty plan each cut adds a blank pattern starting there instead (press *Done* at the end),
+    On an empty breakdown each cut adds a blank pattern starting there instead (press *Done* at the end),
     so you can time a whole video first, at any speed, and name the patterns later.
-  - A local file can't be stored, so after a reload the plan asks you to re-open it.
+  - A local file can't be stored, so after a reload the breakdown asks you to re-open it.
+  - **Space** plays/pauses the video from anywhere on the page, except while typing in a field.
+- **View mode** (*View* in the editor): the video with the current pattern's card under it.
+  While the video plays, the card follows the pattern times; pause to step through every
+  pattern's notes (‹ ›, arrow keys, or the numbered row) and *Play from here*.
 - **Export**: copy as Markdown (the same format as the mockup), download `.md`, a printable
-  handout view, and JSON export/import of one plan or a full backup.
+  handout view, and JSON export/import of one breakdown or a full backup.
   - Import also accepts the mockup's saved data. To get it, open the mockup page, run
     `copy(localStorage.getItem('wcs-footwork-lesson-notes-v1'))` in the browser console,
     paste the result into a `.json` file, and import that file.
 
 All data lives in the browser's IndexedDB. There is no server or account. Use
-**Backup → Export everything** to move plans between devices or browsers.
+**Backup → Export everything** to move breakdowns between devices or browsers.
 
 Known limitation: editing in two tabs at once means the tab that saves last wins.
 

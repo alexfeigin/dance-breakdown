@@ -12,7 +12,7 @@ function bulletLines(text: string): string {
 
 /** Markdown rendition of a plan; matches the original mockup's "Copy full plan" format. */
 export function formatPlan(plan: Plan): string {
-  const head = ['# ' + (plan.title.trim() || 'Untitled plan')]
+  const head = ['# ' + (plan.title.trim() || 'Untitled breakdown')]
   const song = songLine(plan)
   if (song) head.push(song)
   if (plan.description.trim()) head.push(plan.description.trim())
@@ -43,6 +43,6 @@ export function fileSlug(title: string): string {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
-      .slice(0, 60) || 'plan'
+      .slice(0, 60) || 'breakdown'
   )
 }

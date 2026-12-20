@@ -18,7 +18,7 @@ export function makePlan(fields: Partial<Omit<Plan, 'id' | 'createdAt' | 'update
   const now = Date.now()
   return {
     id: newId(),
-    title: fields.title ?? 'Untitled plan',
+    title: fields.title ?? 'Untitled breakdown',
     description: fields.description ?? '',
     song: fields.song ?? '',
     bpm: fields.bpm ?? null,
@@ -79,26 +79,26 @@ export function seedPlans(): Plan[] {
   ]
 }
 
-const libraryNames: [string, string][] = [
-  ['Starter step', ''],
-  ['Sugar push', '6-count. Compression on 3-4, anchor 5&6.'],
-  ['Left side pass', '6-count. Follower passes on the leader\'s left side.'],
-  ['Right side pass', '6-count. Follower passes on the leader\'s right side.'],
-  ['Underarm turn', '6-count right side pass with a right turn for the follower.'],
-  ['Inside turn', '6-count. Follower turns left (inside) under the joined hands.'],
-  ['Outside turn', ''],
-  ['Tuck turn', '6-count. Tuck on 3-4, follower turns right on 5-6.'],
-  ['Sugar tuck', ''],
-  ['Free spin', ''],
-  ['Sugar blues', ''],
-  ['Whip', '8-count. Rotating pattern, leader faces the follower on 3-4.'],
-  ['Basket whip', ''],
-  ['Reverse whip', ''],
-  ['Inside roll', ''],
-  ['Cradle', ''],
-  ['Throwout', ''],
+const libraryNames = [
+  'Starter step',
+  'Sugar push',
+  'Left side pass',
+  'Right side pass',
+  'Underarm turn',
+  'Inside turn',
+  'Outside turn',
+  'Tuck turn',
+  'Sugar tuck',
+  'Free spin',
+  'Sugar blues',
+  'Whip',
+  'Basket whip',
+  'Reverse whip',
+  'Inside roll',
+  'Cradle',
+  'Throwout',
 ]
 
 export function seedLibrary(): LibraryEntry[] {
-  return libraryNames.map(([name, notes]) => ({ id: newId(), name, notes }))
+  return libraryNames.map(name => ({ id: newId(), name }))
 }
