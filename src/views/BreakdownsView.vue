@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import type { Plan } from '../lib/types'
-import { applyImport, createPlan, deletePlan, duplicatePlan, routeKey, state } from '../composables/store'
-import { exportBackup, exportPlan, parseImport } from '../lib/transfer'
+import type { Breakdown } from '../lib/types'
+import { applyImport, createBreakdown, deleteBreakdown, duplicateBreakdown, routeKey, state } from '../composables/store'
+import { exportBackup, exportBreakdown, parseImport } from '../lib/transfer'
 import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
 import { flash } from '../composables/flash'
@@ -11,9 +11,9 @@ import DropMenu from '../components/DropMenu.vue'
 
 const router = useRouter()
 const search = ref('')
-const plans = computed(() => {
+const breakdowns = computed(() => {
   const q = search.value.trim().toLowerCase()
-  return [...state.plans]
+  return [...state.breakdowns]
     .filter(
       p =>
         !q ||
@@ -25,25 +25,25 @@ const plans = computed(() => {
     .sort((a, b) => b.updatedAt - a.updatedAt)
 })
 
-function newPlan() {
-  const plan = createPlan()
-  router.push({ name: 'plan', params: { id: plan.id }, query: { new: '1' } })
+function newBreakdown() {
+  const breakdown = createBreakdown()
+  router.push({ name: 'breakdown', params: { id: breakdown.id }, query: { new: '1' } })
 }
-function duplicate(plan: Plan) {
-  duplicatePlan(plan)
+function duplicate(breakdown: Breakdown) {
+  duplicateBreakdown(breakdown)
   flash('Breakdown duplicated')
 }
-function remove(plan: Plan) {
-  if (!confirm(`Delete “${plan.title}”? This can’t be undone.`)) return
-  deletePlan(plan)
+function remove(breakdown: Breakdown) {
+  if (!confirm(`Delete “${breakdown.title}”? This can’t be undone.`)) return
+  deleteBreakdown(breakdown)
   flash('Breakdown deleted')
 }
-function exportOne(plan: Plan) {
-  downloadText(fileSlug(plan.title) + '.json', JSON.stringify(exportPlan(plan), null, 2), 'application/json')
+function exportOne(breakdown: Breakdown) {
+  downloadText(fileSlug(breakdown.title) + '.json', JSON.stringify(exportBreakdown(breakdown), null, 2), 'application/json')
 }
 function exportAll() {
   const stamp = new Date().toISOString().slice(0, 10)
-  downloadText(`dance-breakdown-backup-${stamp}.json`, JSON.stringify(exportBackup(state.plans, state.library), null, 2), 'application/json')
+  downloadText(`dance-breakdown-backup-${stamp}.json`, JSON.stringify(exportBackup(state.breakdowns, state.library), null, 2), 'application/json')
 }
 async function importFile(event: Event) {
   const input = event.target as HTMLInputElement
@@ -52,7 +52,7 @@ async function importFile(event: Event) {
   if (!file) return
   try {
     const result = applyImport(parseImport(JSON.parse(await file.text())))
-    const parts = [`${result.plans} ${result.plans === 1 ? 'breakdown' : 'breakdowns'}`]
+    const parts = [`${result.breakdowns} ${result.breakdowns === 1 ? 'breakdown' : 'breakdowns'}`]
     if (result.library) parts.push(`${result.library} library ${result.library === 1 ? 'pattern' : 'patterns'}`)
     flash('Imported ' + parts.join(' and '), 3500)
   } catch (error) {
@@ -79,52 +79,52 @@ function relative(ts: number): string {
         <p class="muted sub">Build West Coast Swing sequences, take notes per pattern and role, and review them against video.</p>
       </div>
       <div class="actions">
-        <input v-if="state.plans.length > 3" v-model="search" type="search" placeholder="Search breakdowns…" aria-label="Search breakdowns" />
+        <input v-if="state.breakdowns.length > 3" v-model="search" type="search" placeholder="Search breakdowns…" aria-label="Search breakdowns" />
         <DropMenu label="Backup" align="right">
           <label class="btn file-option">
             Import a breakdown or backup (.json)…
             <input class="visually-hidden" type="file" accept="application/json,.json" @change="importFile" />
           </label>
-          <button type="button" :disabled="!state.plans.length" @click="exportAll">Export everything (.json)</button>
+          <button type="button" :disabled="!state.breakdowns.length" @click="exportAll">Export everything (.json)</button>
           <p class="hint">Breakdowns are stored only in this browser. Export a backup to move them to another device.</p>
         </DropMenu>
-        <button type="button" class="primary" @click="newPlan">+ New breakdown</button>
+        <button type="button" class="primary" @click="newBreakdown">+ New breakdown</button>
       </div>
     </div>
 
-    <div v-if="!state.plans.length" class="empty-state">
-      You have no breakdowns yet. <button type="button" class="dashed small" @click="newPlan">Create your first breakdown</button>
+    <div v-if="!state.breakdowns.length" class="empty-state">
+      You have no breakdowns yet. <button type="button" class="dashed small" @click="newBreakdown">Create your first breakdown</button>
     </div>
-    <div v-else-if="!plans.length" class="empty-state">No breakdowns match “{{ search }}”.</div>
+    <div v-else-if="!breakdowns.length" class="empty-state">No breakdowns match “{{ search }}”.</div>
 
     <ul class="grid">
-      <li v-for="plan in plans" :key="plan.id" class="plan-card panel">
-        <RouterLink :to="{ name: 'plan', params: { id: routeKey(plan) } }" class="card-link">
-          <h2>{{ plan.title || 'Untitled breakdown' }}</h2>
-          <p v-if="plan.song || plan.bpm" class="song" :title="plan.song">
-            <span class="song-name">♪ {{ plan.song || 'Tempo' }}</span><span v-if="plan.bpm" class="bpm">· {{ plan.bpm }} BPM</span>
+      <li v-for="breakdown in breakdowns" :key="breakdown.id" class="breakdown-card panel">
+        <RouterLink :to="{ name: 'breakdown', params: { id: routeKey(breakdown) } }" class="card-link">
+          <h2>{{ breakdown.title || 'Untitled breakdown' }}</h2>
+          <p v-if="breakdown.song || breakdown.bpm" class="song" :title="breakdown.song">
+            <span class="song-name">♪ {{ breakdown.song || 'Tempo' }}</span><span v-if="breakdown.bpm" class="bpm">· {{ breakdown.bpm }} BPM</span>
           </p>
-          <p v-if="plan.description" class="desc">{{ plan.description }}</p>
+          <p v-if="breakdown.description" class="desc">{{ breakdown.description }}</p>
           <ol class="preview">
-            <li v-for="p in plan.patterns.slice(0, 4)" :key="p.id">{{ p.title || 'Untitled pattern' }}</li>
-            <li v-if="plan.patterns.length > 4" class="more">+ {{ plan.patterns.length - 4 }} more</li>
+            <li v-for="p in breakdown.patterns.slice(0, 4)" :key="p.id">{{ p.title || 'Untitled pattern' }}</li>
+            <li v-if="breakdown.patterns.length > 4" class="more">+ {{ breakdown.patterns.length - 4 }} more</li>
           </ol>
         </RouterLink>
         <div class="meta">
           <span>
-            {{ plan.patterns.length }} {{ plan.patterns.length === 1 ? 'pattern' : 'patterns' }}
-            <template v-if="plan.video"> · {{ plan.video.kind === 'youtube' ? '▶ YouTube' : '▶ Local video' }}</template>
-            · {{ relative(plan.updatedAt) }}
+            {{ breakdown.patterns.length }} {{ breakdown.patterns.length === 1 ? 'pattern' : 'patterns' }}
+            <template v-if="breakdown.video"> · {{ breakdown.video.kind === 'youtube' ? '▶ YouTube' : '▶ Local video' }}</template>
+            · {{ relative(breakdown.updatedAt) }}
           </span>
           <DropMenu compact title="Breakdown actions" align="right">
             <template #label>⋯</template>
-            <button type="button" @click="router.push({ name: 'plan', params: { id: routeKey(plan) } })">Open</button>
-            <button type="button" @click="router.push({ name: 'view', params: { id: routeKey(plan) } })">View mode</button>
-            <button type="button" @click="router.push({ name: 'print', params: { id: routeKey(plan) } })">Printable handout</button>
-            <button type="button" @click="duplicate(plan)">Duplicate</button>
-            <button type="button" @click="exportOne(plan)">Export (.json)</button>
+            <button type="button" @click="router.push({ name: 'breakdown', params: { id: routeKey(breakdown) } })">Open</button>
+            <button type="button" @click="router.push({ name: 'view', params: { id: routeKey(breakdown) } })">View mode</button>
+            <button type="button" @click="router.push({ name: 'print', params: { id: routeKey(breakdown) } })">Printable handout</button>
+            <button type="button" @click="duplicate(breakdown)">Duplicate</button>
+            <button type="button" @click="exportOne(breakdown)">Export (.json)</button>
             <div class="menu-divider" />
-            <button type="button" class="danger" @click="remove(plan)">Delete</button>
+            <button type="button" class="danger" @click="remove(breakdown)">Delete</button>
           </DropMenu>
         </div>
       </li>
@@ -141,8 +141,8 @@ h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
 .file-option:hover { background: var(--hover); }
 .hint { font-size: 12px; color: var(--muted); margin: 6px 10px 4px; max-width: 250px; white-space: normal; }
 .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
-.plan-card { display: flex; flex-direction: column; transition: border-color 0.12s, box-shadow 0.12s; }
-.plan-card:hover { border-color: var(--focus); box-shadow: 0 6px 18px rgba(25, 45, 36, 0.07); }
+.breakdown-card { display: flex; flex-direction: column; transition: border-color 0.12s, box-shadow 0.12s; }
+.breakdown-card:hover { border-color: var(--focus); box-shadow: 0 6px 18px rgba(25, 45, 36, 0.07); }
 .card-link { display: block; padding: 18px 18px 8px; color: inherit; text-decoration: none; flex: 1; }
 .card-link:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: var(--radius); }
 h2 { font-size: 18px; margin: 0 0 4px; }

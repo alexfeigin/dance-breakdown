@@ -4,14 +4,14 @@ import { useRouter } from 'vue-router'
 import { VueDraggable } from 'vue-draggable-plus'
 import type { Pattern } from '../lib/types'
 import { makePattern } from '../lib/seed'
-import { fileSlug, formatPlan } from '../lib/markdown'
+import { fileSlug, formatBreakdown } from '../lib/markdown'
 import { roundTime } from '../lib/time'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faEye, faRotateLeft, faScissors } from '@fortawesome/free-solid-svg-icons'
 import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
-import { exportPlan, normalizeBpm } from '../lib/transfer'
+import { exportBreakdown, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
-import { addLibraryEntry, copyPattern, deletePlan, duplicatePlan, findPlan, nameSlug, patternFromLibrary, routeKey, state } from '../composables/store'
+import { addLibraryEntry, copyPattern, deleteBreakdown, duplicateBreakdown, findBreakdown, nameSlug, patternFromLibrary, routeKey, state } from '../composables/store'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 import { flash } from '../composables/flash'
 import { settings } from '../composables/settings'
@@ -24,27 +24,27 @@ import AutoTextarea from '../components/AutoTextarea.vue'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
-const plan = computed(() => findPlan(props.id))
+const breakdown = computed(() => findBreakdown(props.id))
 
 /* Bump updatedAt whenever content (anything except updatedAt) changes. */
 watch(
-  () => plan.value && JSON.stringify([plan.value.title, plan.value.description, plan.value.song, plan.value.bpm, plan.value.video, plan.value.patterns]),
+  () => breakdown.value && JSON.stringify([breakdown.value.title, breakdown.value.description, breakdown.value.song, breakdown.value.bpm, breakdown.value.video, breakdown.value.patterns]),
   (now, before) => {
-    if (plan.value && before !== undefined && now !== before) plan.value.updatedAt = Date.now()
+    if (breakdown.value && before !== undefined && now !== before) breakdown.value.updatedAt = Date.now()
   },
 )
 
 /* ---------- song ---------- */
 const bpmText = computed({
-  get: () => (plan.value?.bpm != null ? String(plan.value.bpm) : ''),
+  get: () => (breakdown.value?.bpm != null ? String(breakdown.value.bpm) : ''),
   set: (text: string) => {
-    if (plan.value) plan.value.bpm = text.trim() ? normalizeBpm(text) : null
+    if (breakdown.value) breakdown.value.bpm = text.trim() ? normalizeBpm(text) : null
   },
 })
 
 /* ---------- description ---------- */
 const showDescription = ref(false)
-const descriptionVisible = computed(() => showDescription.value || Boolean(plan.value?.description.trim()))
+const descriptionVisible = computed(() => showDescription.value || Boolean(breakdown.value?.description.trim()))
 const descriptionInput = ref<InstanceType<typeof AutoTextarea>>()
 async function revealDescription() {
   showDescription.value = true
@@ -64,15 +64,15 @@ async function focusPattern(pattern: Pattern, select = false) {
 }
 
 function addPattern(pattern: Pattern = makePattern(), index?: number) {
-  if (!plan.value) return
-  const list = plan.value.patterns
+  if (!breakdown.value) return
+  const list = breakdown.value.patterns
   list.splice(index ?? list.length, 0, pattern)
   compact.value = false
   void focusPattern(pattern, true)
   flash('Pattern added')
 }
 function movePattern(pattern: Pattern, delta: number) {
-  const list = plan.value!.patterns
+  const list = breakdown.value!.patterns
   const from = list.indexOf(pattern)
   const to = from + delta
   if (from < 0 || to < 0 || to >= list.length) return
@@ -82,7 +82,7 @@ function movePattern(pattern: Pattern, delta: number) {
   flash('Order updated')
 }
 function removePattern(pattern: Pattern) {
-  const list = plan.value!.patterns
+  const list = breakdown.value!.patterns
   const index = list.indexOf(pattern)
   if (index < 0) return
   removed.value = { pattern, index, prevId: list[index - 1]?.id, nextId: list[index + 1]?.id }
@@ -91,8 +91,8 @@ function removePattern(pattern: Pattern) {
   flash('Pattern removed')
 }
 function undoRemove() {
-  if (!removed.value || !plan.value) return
-  const list = plan.value.patterns
+  if (!removed.value || !breakdown.value) return
+  const list = breakdown.value.patterns
   const { pattern, index, prevId, nextId } = removed.value
   const nextIndex = list.findIndex(p => p.id === nextId)
   const prevIndex = list.findIndex(p => p.id === prevId)
@@ -133,42 +133,42 @@ const videoMenu = ref<InstanceType<typeof DropMenu>>()
 function openLocal(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
-  if (!file || !plan.value) return
-  setLocalVideo(plan.value.id, file)
-  plan.value.video = { kind: 'local', fileName: file.name }
+  if (!file || !breakdown.value) return
+  setLocalVideo(breakdown.value.id, file)
+  breakdown.value.video = { kind: 'local', fileName: file.name }
   input.value = ''
   videoMenu.value?.close()
 }
 function loadYouTube() {
   const parsed = parseYouTube(youtubeDraft.value)
-  if (!parsed || !plan.value) {
+  if (!parsed || !breakdown.value) {
     youtubeError.value = 'That doesn’t look like a YouTube link.'
     return
   }
-  releaseLocalVideo(plan.value.id)
-  plan.value.video = { kind: 'youtube', url: canonicalYouTubeUrl(parsed), videoId: parsed.videoId }
+  releaseLocalVideo(breakdown.value.id)
+  breakdown.value.video = { kind: 'youtube', url: canonicalYouTubeUrl(parsed), videoId: parsed.videoId }
   youtubeDraft.value = ''
   youtubeError.value = ''
   videoMenu.value?.close()
   if (parsed.start) setTimeout(() => videoPanel.value?.seek(parsed.start!, false), 1500)
 }
 const videoLabel = computed(() => {
-  const v = plan.value?.video
+  const v = breakdown.value?.video
   if (!v) return 'Add video'
   if (v.kind === 'youtube') return 'Video: YouTube'
-  return getLocalVideo(plan.value!.id) ? 'Video: local file' : 'Video: re-open file'
+  return getLocalVideo(breakdown.value!.id) ? 'Video: local file' : 'Video: re-open file'
 })
 
 /** Seconds a pattern's playback runs past the start of the next pattern. */
 const LOOP_OVERLAP = 1.25
 /** Play a pattern's stretch of the video, once or on repeat. */
 function playPattern(pattern: Pattern, repeat: boolean) {
-  if (pattern.timestamp == null || !plan.value) return
+  if (pattern.timestamp == null || !breakdown.value) return
   const start = pattern.timestamp
-  const later = plan.value.patterns.map(p => p.timestamp).filter((t): t is number => t != null && t > start)
+  const later = breakdown.value.patterns.map(p => p.timestamp).filter((t): t is number => t != null && t > start)
   // Run a little past the next pattern's start so the transition into it is visible.
   const end = later.length ? Math.min(...later) + LOOP_OVERLAP : null
-  const index = plan.value.patterns.indexOf(pattern)
+  const index = breakdown.value.patterns.indexOf(pattern)
   videoPanel.value?.setLoop(start, end, `${index + 1}. ${pattern.title || 'Untitled'}`, !repeat)
   loopingId.value = repeat ? pattern.id : null
 }
@@ -185,8 +185,8 @@ function loopPattern(pattern: Pattern) {
 
 /* ---------- cut times: play the video and tap at each pattern's start ---------- */
 /**
- * With patterns already in the plan, each cut sets the next one's start and the mode ends after
- * the last. On an empty plan ("adding"), each cut appends a blank pattern starting there, until Done.
+ * With patterns already in the breakdown, each cut sets the next one's start and the mode ends after
+ * the last. On an empty breakdown ("adding"), each cut appends a blank pattern starting there, until Done.
  */
 const cut = ref<{
   index: number
@@ -196,17 +196,17 @@ const cut = ref<{
 const cutButton = ref<HTMLButtonElement>()
 /** The pattern order the cutting mode expects; any other change to it ends the mode. */
 let cutIds = ''
-const patternIds = () => plan.value?.patterns.map(p => p.id).join() ?? ''
+const patternIds = () => breakdown.value?.patterns.map(p => p.id).join() ?? ''
 const patternLabel = (i: number) => {
-  const p = plan.value?.patterns[i]
+  const p = breakdown.value?.patterns[i]
   if (p) return `${i + 1}. ${p.title.trim() || 'Untitled'}`
   return cut.value?.adding ? `${i + 1}. New pattern` : ''
 }
 /** The id of the pattern whose start the next cut sets. */
-const cutTargetId = computed(() => (cut.value ? plan.value?.patterns[cut.value.index]?.id ?? null : null))
+const cutTargetId = computed(() => (cut.value ? breakdown.value?.patterns[cut.value.index]?.id ?? null : null))
 
 function startCutting() {
-  const list = plan.value?.patterns
+  const list = breakdown.value?.patterns
   if (!list || !videoPanel.value) return
   // Pick up where timing left off: the first pattern without a time, else from the top.
   const firstUntimed = list.findIndex(p => p.timestamp == null)
@@ -223,7 +223,7 @@ async function showCutTarget(id = cutTargetId.value) {
   if (id) document.querySelector(`[data-pattern-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 }
 function markCut() {
-  const list = plan.value?.patterns
+  const list = breakdown.value?.patterns
   const t = videoPanel.value?.getCurrentTime()
   if (!cut.value || !list || t == null) return
   if (cut.value.adding) {
@@ -242,13 +242,13 @@ function markCut() {
 }
 function skipCut() {
   if (!cut.value || cut.value.adding) return
-  cut.value.undo.push({ index: cut.value.index, previous: plan.value!.patterns[cut.value.index].timestamp, added: false })
+  cut.value.undo.push({ index: cut.value.index, previous: breakdown.value!.patterns[cut.value.index].timestamp, added: false })
   advanceCut()
 }
 function advanceCut() {
-  if (!cut.value || !plan.value) return
+  if (!cut.value || !breakdown.value) return
   cut.value.index++
-  if (cut.value.index >= plan.value.patterns.length) {
+  if (cut.value.index >= breakdown.value.patterns.length) {
     flash('All pattern times set')
     cut.value = null
     return
@@ -256,7 +256,7 @@ function advanceCut() {
   void showCutTarget()
 }
 function undoCut() {
-  const list = plan.value?.patterns
+  const list = breakdown.value?.patterns
   const step = cut.value?.undo.pop()
   const pattern = step && list?.[step.index]
   if (!cut.value || !list || !step || !pattern) return
@@ -297,7 +297,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onCutKey))
 /* ---------- view mode, keeping the video position both ways (?t=seconds) ---------- */
 function openViewMode() {
   const t = videoPanel.value?.getCurrentTime()
-  router.push({ name: 'view', params: { id: routeKey(plan.value!) }, query: t ? { t: t.toFixed(2) } : {} })
+  router.push({ name: 'view', params: { id: routeKey(breakdown.value!) }, query: t ? { t: t.toFixed(2) } : {} })
 }
 const resumeAt = Number(router.currentRoute.value.query.t)
 if (resumeAt > 0) {
@@ -309,43 +309,43 @@ if (resumeAt > 0) {
 const slugDialog = ref<InstanceType<typeof SlugDialog>>()
 /** Called when the title field is left; the URL then switches over (see App.vue). */
 function lockSlug() {
-  if (plan.value && nameSlug(plan.value)) flash('Breakdown URL set from its name')
+  if (breakdown.value && nameSlug(breakdown.value)) flash('Breakdown URL set from its name')
 }
-onBeforeUnmount(() => plan.value && nameSlug(plan.value))
+onBeforeUnmount(() => breakdown.value && nameSlug(breakdown.value))
 
 /* ---------- export ---------- */
 const copyDialog = ref<InstanceType<typeof CopyDialog>>()
-async function copyPlan() {
-  const text = formatPlan(plan.value!)
+async function copyBreakdown() {
+  const text = formatBreakdown(breakdown.value!)
   if (await copyText(text)) flash('Copied!')
   else copyDialog.value?.show(text)
 }
 function downloadMarkdown() {
-  downloadText(fileSlug(plan.value!.title) + '.md', formatPlan(plan.value!), 'text/markdown')
+  downloadText(fileSlug(breakdown.value!.title) + '.md', formatBreakdown(breakdown.value!), 'text/markdown')
 }
 function downloadJson() {
-  downloadText(fileSlug(plan.value!.title) + '.json', JSON.stringify(exportPlan(plan.value!), null, 2), 'application/json')
+  downloadText(fileSlug(breakdown.value!.title) + '.json', JSON.stringify(exportBreakdown(breakdown.value!), null, 2), 'application/json')
 }
 function toggleAutoCapitalize() {
   settings.autoCapitalize = !settings.autoCapitalize
   flash(settings.autoCapitalize ? 'Auto-capitalize on' : 'Auto-capitalize off')
 }
-function duplicateThisPlan() {
-  const copy = duplicatePlan(plan.value!)
-  router.push({ name: 'plan', params: { id: routeKey(copy) } })
+function duplicateThisBreakdown() {
+  const copy = duplicateBreakdown(breakdown.value!)
+  router.push({ name: 'breakdown', params: { id: routeKey(copy) } })
   flash('Breakdown duplicated')
 }
-function deleteThisPlan() {
-  if (!confirm(`Delete “${plan.value!.title}”? This can’t be undone. Export it first if you want a backup.`)) return
-  releaseLocalVideo(plan.value!.id)
-  deletePlan(plan.value!)
-  router.push({ name: 'plans' })
+function deleteThisBreakdown() {
+  if (!confirm(`Delete “${breakdown.value!.title}”? This can’t be undone. Export it first if you want a backup.`)) return
+  releaseLocalVideo(breakdown.value!.id)
+  deleteBreakdown(breakdown.value!)
+  router.push({ name: 'breakdowns' })
   flash('Breakdown deleted')
 }
 
 const vFocus = { mounted: (el: HTMLElement) => el.focus() }
 
-/* Focus the title of a brand-new plan. */
+/* Focus the title of a brand-new breakdown. */
 const titleInput = ref<InstanceType<typeof AutoTextarea>>()
 if (router.currentRoute.value.query.new) {
   nextTick(() => {
@@ -357,20 +357,20 @@ if (router.currentRoute.value.query.new) {
 </script>
 
 <template>
-  <div v-if="!plan" class="page">
+  <div v-if="!breakdown" class="page">
     <div class="empty-state">
       This breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your breakdowns</RouterLink>
     </div>
   </div>
 
   <template v-else>
-    <div class="plan-header">
-      <div class="plan-header-inner">
+    <div class="breakdown-header">
+      <div class="breakdown-header-inner">
         <div class="title-block">
           <AutoTextarea
             ref="titleInput"
-            v-model="plan.title"
-            class="plan-title"
+            v-model="breakdown.title"
+            class="breakdown-title"
             :min-height="0"
             rows="1"
             aria-label="Breakdown title"
@@ -381,7 +381,7 @@ if (router.currentRoute.value.query.new) {
           <div class="song-row">
             <span class="note" aria-hidden="true">♪</span>
             <input
-              v-model="plan.song"
+              v-model="breakdown.song"
               class="song"
               type="text"
               aria-label="Song"
@@ -396,7 +396,7 @@ if (router.currentRoute.value.query.new) {
           <AutoTextarea
             v-if="descriptionVisible"
             ref="descriptionInput"
-            v-model="plan.description"
+            v-model="breakdown.description"
             class="description"
             :min-height="36"
             tidy
@@ -443,11 +443,11 @@ if (router.currentRoute.value.query.new) {
             <FontAwesomeIcon :icon="faEye" /> View
           </button>
 
-          <button type="button" class="primary" @click="copyPlan">Copy breakdown</button>
+          <button type="button" class="primary" @click="copyBreakdown">Copy breakdown</button>
 
           <DropMenu label="More" align="right">
             <button type="button" @click="downloadMarkdown">Download Markdown (.md)</button>
-            <button type="button" @click="router.push({ name: 'print', params: { id: routeKey(plan) } })">Printable handout</button>
+            <button type="button" @click="router.push({ name: 'print', params: { id: routeKey(breakdown) } })">Printable handout</button>
             <button type="button" @click="downloadJson">Export breakdown file (.json)</button>
             <button type="button" @click="slugDialog?.show()">Edit URL…</button>
             <div class="menu-divider" />
@@ -461,22 +461,22 @@ if (router.currentRoute.value.query.new) {
               {{ settings.autoCapitalize ? '✓' : '　' }} Auto-capitalize notes
             </button>
             <div class="menu-divider" />
-            <button type="button" @click="duplicateThisPlan">Duplicate breakdown</button>
-            <button type="button" class="danger" @click="deleteThisPlan">Delete breakdown</button>
+            <button type="button" @click="duplicateThisBreakdown">Duplicate breakdown</button>
+            <button type="button" class="danger" @click="deleteThisBreakdown">Delete breakdown</button>
           </DropMenu>
         </div>
       </div>
     </div>
 
-    <main class="workspace page" :class="{ 'with-video': plan.video }">
-      <VideoPanel v-if="plan.video" ref="videoPanel" :plan="plan" class="video-col" @loop-cleared="loopingId = null">
+    <main class="workspace page" :class="{ 'with-video': breakdown.video }">
+      <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" class="video-col" @loop-cleared="loopingId = null">
         <template #tools>
           <button
             v-if="!cut"
             type="button"
             class="small"
             :disabled="!hasVideo"
-            :title="plan.patterns.length
+            :title="breakdown.patterns.length
               ? 'Play the video and tap at the start of each pattern'
               : 'Play the video and tap as each pattern starts: each tap adds a pattern'"
             @click="startCutting"
@@ -488,7 +488,7 @@ if (router.currentRoute.value.query.new) {
           <div class="cut-head">
             <span class="cut-title"><FontAwesomeIcon :icon="faScissors" /> Cutting times</span>
             <span class="muted">
-              {{ cut.adding ? `${cut.undo.length} added` : `${cut.index + 1} of ${plan.patterns.length}` }}
+              {{ cut.adding ? `${cut.undo.length} added` : `${cut.index + 1} of ${breakdown.patterns.length}` }}
             </span>
           </div>
           <div class="cut-between">
@@ -523,7 +523,7 @@ if (router.currentRoute.value.query.new) {
         <div class="sequence-toolbar">
           <div class="sequence-title">
             <h2>Sequence</h2>
-            <span class="muted count">{{ plan.patterns.length }} {{ plan.patterns.length === 1 ? 'pattern' : 'patterns' }}</span>
+            <span class="muted count">{{ breakdown.patterns.length }} {{ breakdown.patterns.length === 1 ? 'pattern' : 'patterns' }}</span>
           </div>
           <div class="sequence-tools">
             <button v-if="removed" type="button" class="small" @click="undoRemove">Undo removal</button>
@@ -533,9 +533,9 @@ if (router.currentRoute.value.query.new) {
           </div>
         </div>
 
-        <div v-if="!plan.patterns.length" class="empty-state">Your sequence is empty. Add a pattern to get started.</div>
+        <div v-if="!breakdown.patterns.length" class="empty-state">Your sequence is empty. Add a pattern to get started.</div>
         <VueDraggable
-          v-model="plan.patterns"
+          v-model="breakdown.patterns"
           class="cards"
           :class="{ compact }"
           handle=".drag-handle"
@@ -543,12 +543,12 @@ if (router.currentRoute.value.query.new) {
           @end="(e: { oldIndex?: number; newIndex?: number }) => e.oldIndex !== e.newIndex && flash('Order updated')"
         >
           <PatternCard
-            v-for="(pattern, index) in plan.patterns"
+            v-for="(pattern, index) in breakdown.patterns"
             :key="pattern.id"
             :ref="el => (el ? cardRefs.set(pattern.id, el as InstanceType<typeof PatternCard>) : cardRefs.delete(pattern.id))"
             :pattern="pattern"
             :index="index"
-            :total="plan.patterns.length"
+            :total="breakdown.patterns.length"
             :has-video="hasVideo"
             :looping="loopingId === pattern.id"
             :cutting="cutTargetId === pattern.id"
@@ -565,16 +565,16 @@ if (router.currentRoute.value.query.new) {
       </section>
     </main>
     <CopyDialog ref="copyDialog" />
-    <SlugDialog ref="slugDialog" :plan="plan" />
+    <SlugDialog ref="slugDialog" :breakdown="breakdown" />
   </template>
 </template>
 
 <style scoped>
-.plan-header {
+.breakdown-header {
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
-.plan-header-inner {
+.breakdown-header-inner {
   max-width: 1260px;
   margin: auto;
   padding: 16px 24px;
@@ -584,7 +584,7 @@ if (router.currentRoute.value.query.new) {
   gap: 20px;
 }
 .title-block { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.plan-title {
+.breakdown-title {
   font-size: clamp(20px, 3vw, 28px);
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -672,11 +672,11 @@ if (router.currentRoute.value.query.new) {
 @media (max-width: 850px) {
   .workspace.with-video { grid-template-columns: 1fr; }
   .video-col { position: static; }
-  .plan-header-inner { flex-direction: column; gap: 10px; }
+  .breakdown-header-inner { flex-direction: column; gap: 10px; }
   .actions { justify-content: flex-start; }
 }
 @media (max-width: 600px) {
-  .plan-header-inner { padding: 12px 14px; }
+  .breakdown-header-inner { padding: 12px 14px; }
   .actions { gap: 7px; }
   .actions :deep(.menu-panel) { left: 0; right: auto; }
 }

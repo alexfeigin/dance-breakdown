@@ -7,7 +7,7 @@ import { flash } from '../composables/flash'
 /**
  * Pattern name field with a dropdown of library patterns. Picking one fills
  * the name; a name typed by hand is added to the library when the field loses
- * focus, so plan patterns and the library stay in step.
+ * focus, so breakdown patterns and the library stay in step.
  */
 const model = defineModel<string>({ required: true })
 defineProps<{ label: string }>()

@@ -8,11 +8,11 @@ export interface Pattern {
   notes: string
   leaders: string
   followers: string
-  /** Seconds into the plan's video where this pattern starts. */
+  /** Seconds into the breakdown's video where this pattern starts. */
   timestamp: number | null
 }
 
-export interface Plan {
+export interface Breakdown {
   id: string
   /**
    * The breakdown's URL key, made from its title the first time it is named and kept after

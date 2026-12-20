@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import type { Plan } from '../lib/types'
+import type { Breakdown } from '../lib/types'
 import { formatTime } from '../lib/time'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faPlay, faRepeat } from '@fortawesome/free-solid-svg-icons'
@@ -8,8 +8,8 @@ import { loadYouTubeApi, type YTPlayer } from '../lib/youtubeApi'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 
 const props = defineProps<{
-  plan: Plan
-  /** Hide controls that change the plan (Close video), for the view mode. */
+  breakdown: Breakdown
+  /** Hide controls that change the breakdown (Close video), for the view mode. */
   readOnly?: boolean
 }>()
 const emit = defineEmits<{ loopCleared: [] }>()
@@ -19,8 +19,8 @@ const speed = ref(1)
 const mirrored = ref(false)
 const error = ref('')
 
-const local = computed(() => (props.plan.video?.kind === 'local' ? getLocalVideo(props.plan.id) : null))
-const youtubeId = computed(() => (props.plan.video?.kind === 'youtube' ? props.plan.video.videoId : null))
+const local = computed(() => (props.breakdown.video?.kind === 'local' ? getLocalVideo(props.breakdown.id) : null))
+const youtubeId = computed(() => (props.breakdown.video?.kind === 'youtube' ? props.breakdown.video.videoId : null))
 /** True when a player is actually showing something we can query. */
 const ready = computed(() => Boolean(local.value || (youtubeId.value && ytReady.value)))
 /** Whether the video is playing (buffering counts as playing, so it doesn't flicker). */
@@ -32,8 +32,8 @@ const videoEl = ref<HTMLVideoElement>()
 function reopen(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
-  setLocalVideo(props.plan.id, file)
-  props.plan.video = { kind: 'local', fileName: file.name }
+  setLocalVideo(props.breakdown.id, file)
+  props.breakdown.video = { kind: 'local', fileName: file.name }
   error.value = ''
 }
 
@@ -194,15 +194,15 @@ function clearLoop() {
 
 function closeVideo() {
   clearLoop()
-  releaseLocalVideo(props.plan.id)
+  releaseLocalVideo(props.breakdown.id)
   destroyYouTube()
-  props.plan.video = null
+  props.breakdown.video = null
 }
 
 watch(
-  () => props.plan.video,
+  () => props.breakdown.video,
   () => {
-    if (!props.plan.video) clearLoop()
+    if (!props.breakdown.video) clearLoop()
   },
 )
 onBeforeUnmount(() => {
@@ -232,9 +232,9 @@ defineExpose({ getCurrentTime, seek, pause, setLoop, clearLoop, ready, playing, 
         @emptied="playing = false"
       />
       <div v-else-if="youtubeId" class="yt-wrap"><div ref="ytHost" class="yt-host" /></div>
-      <div v-else-if="plan.video?.kind === 'local'" class="reopen">
+      <div v-else-if="breakdown.video?.kind === 'local'" class="reopen">
         <p>
-          This breakdown uses <strong>{{ plan.video.fileName }}</strong>. Local videos stay on your device, so it needs to
+          This breakdown uses <strong>{{ breakdown.video.fileName }}</strong>. Local videos stay on your device, so it needs to
           be re-opened after a reload.
         </p>
         <label class="btn primary">
@@ -271,8 +271,8 @@ defineExpose({ getCurrentTime, seek, pause, setLoop, clearLoop, ready, playing, 
     <div class="caption">
       <template v-if="error">{{ error }}</template>
       <template v-else-if="local">{{ local.name }} · local playback, nothing is uploaded</template>
-      <template v-else-if="plan.video?.kind === 'youtube'">
-        <a :href="plan.video.url" target="_blank" rel="noopener">{{ plan.video.url }}</a>
+      <template v-else-if="breakdown.video?.kind === 'youtube'">
+        <a :href="breakdown.video.url" target="_blank" rel="noopener">{{ breakdown.video.url }}</a>
       </template>
     </div>
   </aside>

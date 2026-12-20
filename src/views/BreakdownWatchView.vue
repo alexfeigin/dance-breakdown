@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faChevronLeft, faChevronRight, faPause, faPen, faPlay } from '@fortawesome/free-solid-svg-icons'
-import { findPlan, routeKey } from '../composables/store'
+import { findBreakdown, routeKey } from '../composables/store'
 import { songLine } from '../lib/markdown'
 import { formatTime } from '../lib/time'
 import { nextStartAfter, patternAt } from '../lib/playhead'
@@ -16,8 +16,8 @@ import VideoPanel from '../components/VideoPanel.vue'
 const props = defineProps<{ id: string }>()
 const route = useRoute()
 const router = useRouter()
-const plan = computed(() => findPlan(props.id))
-const patterns = computed(() => plan.value?.patterns ?? [])
+const breakdown = computed(() => findBreakdown(props.id))
+const patterns = computed(() => breakdown.value?.patterns ?? [])
 
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
 const ready = computed(() => Boolean(videoPanel.value?.ready))
@@ -96,12 +96,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 function edit() {
   const t = videoPanel.value?.getCurrentTime()
-  router.push({ name: 'plan', params: { id: plan.value ? routeKey(plan.value) : props.id }, query: t ? { t: t.toFixed(2) } : {} })
+  router.push({ name: 'breakdown', params: { id: breakdown.value ? routeKey(breakdown.value) : props.id }, query: t ? { t: t.toFixed(2) } : {} })
 }
 </script>
 
 <template>
-  <div v-if="!plan" class="page">
+  <div v-if="!breakdown" class="page">
     <div class="empty-state">
       This breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your breakdowns</RouterLink>
     </div>
@@ -110,13 +110,13 @@ function edit() {
   <main v-else class="watch page">
     <header class="watch-head">
       <div class="heading">
-        <h1>{{ plan.title || 'Untitled breakdown' }}</h1>
-        <p v-if="songLine(plan)" class="muted song">{{ songLine(plan) }}</p>
+        <h1>{{ breakdown.title || 'Untitled breakdown' }}</h1>
+        <p v-if="songLine(breakdown)" class="muted song">{{ songLine(breakdown) }}</p>
       </div>
       <button type="button" class="small" @click="edit"><FontAwesomeIcon :icon="faPen" /> Edit breakdown</button>
     </header>
 
-    <VideoPanel v-if="plan.video" ref="videoPanel" :plan="plan" read-only class="watch-video" />
+    <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" read-only class="watch-video" />
     <div v-else class="panel no-video muted">
       This breakdown has no video. Add one in the editor to have the notes follow along; until then, step through
       the patterns below.

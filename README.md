@@ -2,7 +2,7 @@
 
 A small web app for breaking down dance videos: an ordered sequence of patterns
 with shared notes, leader and follower remarks, and the video beside them. A dance
-pro can turn a video into a lesson plan or critique a student's dancing, and a
+pro can break a video down into a lesson or critique a student's dancing, and a
 student can use it to critique their own dancing and learn on their own.
 The MVP is built around partner dances (it started with West Coast Swing).
 Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html).
@@ -13,7 +13,7 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
   of patterns. Create, duplicate, search, delete.
   Each one gets a readable URL from its name the first time it is named (`#/breakdown/Footwork_Variations`:
   spaces become underscores, other non-URL characters are dropped). Renaming keeps the URL;
-  *More → Edit URL…* changes it, refusing one another breakdown already uses. Old id links and `#/plan/…` links still work.
+  *More → Edit URL…* changes it, refusing one another breakdown already uses. Old id links and links from the app's earlier `#/plan/…` URLs still work.
 - **Pattern cards**: drag (mouse or touch) or use the ⋯ menu to reorder, insert,
   duplicate or delete (with *Undo removal*). Notes, leader and follower fields stay hidden
   until you add them. *Compact view* collapses the cards to their titles.
@@ -104,5 +104,5 @@ src/
   lib/            pure logic: types, markdown export, time & YouTube parsing, import/export, seed data
   composables/    reactive store + IndexedDB persistence, local-video registry, status flash
   components/     PatternCard, VideoPanel, DropMenu, AutoTextarea, CopyDialog
-  views/          Plans list, Plan editor, Print handout, Library
+  views/          breakdowns list, breakdown editor, view mode, print handout, pattern library
 ```

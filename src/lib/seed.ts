@@ -1,4 +1,4 @@
-import type { LibraryEntry, Pattern, Plan } from './types'
+import type { LibraryEntry, Pattern, Breakdown } from './types'
 import { newId } from './ids'
 
 type PatternDraft = Partial<Omit<Pattern, 'id'>> & { title: string }
@@ -14,7 +14,7 @@ export function makePattern(draft: PatternDraft = { title: 'New pattern' }): Pat
   }
 }
 
-export function makePlan(fields: Partial<Omit<Plan, 'id' | 'createdAt' | 'updatedAt'>> = {}): Plan {
+export function makeBreakdown(fields: Partial<Omit<Breakdown, 'id' | 'createdAt' | 'updatedAt'>> = {}): Breakdown {
   const now = Date.now()
   return {
     id: newId(),
@@ -68,9 +68,9 @@ export const footworkPreset: PatternDraft[] = [
   },
 ]
 
-export function seedPlans(): Plan[] {
+export function seedBreakdowns(): Breakdown[] {
   return [
-    makePlan({
+    makeBreakdown({
       title: "WCS Lesson Plan: Footwork Variations",
       description: "Footwork variations layered onto a pattern routine.",
       song: "Lucy The Tease - Allan Rayman",

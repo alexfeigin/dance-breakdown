@@ -1,6 +1,6 @@
-import type { LibraryEntry, Pattern, Plan, VideoRef } from './types'
+import type { LibraryEntry, Pattern, Breakdown, VideoRef } from './types'
 import { newId } from './ids'
-import { makePattern, makePlan } from './seed'
+import { makePattern, makeBreakdown } from './seed'
 import { canonicalYouTubeUrl, parseYouTube } from './youtube'
 import { slugify } from './slug'
 
@@ -10,35 +10,36 @@ export interface BackupFile {
   /** The app's original id, kept so every backup ever exported still imports. */
   app: 'wcs-sequence-planner'
   schemaVersion: number
+  /** 'plan' and `plans` are the old name for a breakdown, kept so the file format stays the same. */
   kind: 'backup' | 'plan'
   exportedAt: string
-  plans: Plan[]
+  plans: Breakdown[]
   library?: LibraryEntry[]
 }
 
-export function exportBackup(plans: Plan[], library: LibraryEntry[]): BackupFile {
+export function exportBackup(breakdowns: Breakdown[], library: LibraryEntry[]): BackupFile {
   return {
     app: 'wcs-sequence-planner',
     schemaVersion: SCHEMA_VERSION,
     kind: 'backup',
     exportedAt: new Date().toISOString(),
-    plans,
+    plans: breakdowns,
     library,
   }
 }
 
-export function exportPlan(plan: Plan): BackupFile {
+export function exportBreakdown(breakdown: Breakdown): BackupFile {
   return {
     app: 'wcs-sequence-planner',
     schemaVersion: SCHEMA_VERSION,
     kind: 'plan',
     exportedAt: new Date().toISOString(),
-    plans: [plan],
+    plans: [breakdown],
   }
 }
 
 export interface ImportResult {
-  plans: Plan[]
+  breakdowns: Breakdown[]
   library: LibraryEntry[]
 }
 
@@ -75,11 +76,11 @@ export function normalizeBpm(value: unknown): number | null {
   return typeof n === 'number' && Number.isFinite(n) && n >= 20 && n <= 300 ? Math.round(n) : null
 }
 
-function toPlan(raw: unknown): Plan | null {
+function toBreakdown(raw: unknown): Breakdown | null {
   if (!isObject(raw) || !Array.isArray(raw.patterns)) return null
   const patterns = raw.patterns.map(toPattern)
   if (patterns.some(p => p === null)) return null
-  const plan = makePlan({
+  const breakdown = makeBreakdown({
     slug: slugify(str(raw.slug)) || null,
     title: str(raw.title, 'Imported breakdown'),
     description: str(raw.description),
@@ -88,8 +89,8 @@ function toPlan(raw: unknown): Plan | null {
     video: toVideo(raw.video),
     patterns: patterns as Pattern[],
   })
-  if (typeof raw.createdAt === 'number') plan.createdAt = raw.createdAt
-  return plan
+  if (typeof raw.createdAt === 'number') breakdown.createdAt = raw.createdAt
+  return breakdown
 }
 
 function toLibraryEntry(raw: unknown): LibraryEntry | null {
@@ -99,7 +100,7 @@ function toLibraryEntry(raw: unknown): LibraryEntry | null {
 
 /**
  * Validate and normalise an imported JSON value. Accepts this app's backup /
- * plan files and the original mockup's bare array of
+ * breakdown files and the original mockup's bare array of
  * {title, notes, leaders, followers}. Everything gets fresh ids.
  */
 export function parseImport(data: unknown): ImportResult {
@@ -107,7 +108,7 @@ export function parseImport(data: unknown): ImportResult {
     const patterns = data.map(toPattern)
     if (!data.length || patterns.some(p => p === null)) throw new Error('This file is not a recognised breakdown.')
     return {
-      plans: [makePlan({ title: 'Imported breakdown', patterns: patterns as Pattern[] })],
+      breakdowns: [makeBreakdown({ title: 'Imported breakdown', patterns: patterns as Pattern[] })],
       library: [],
     }
   }
@@ -115,11 +116,11 @@ export function parseImport(data: unknown): ImportResult {
   if (typeof data.schemaVersion !== 'number' || data.schemaVersion > SCHEMA_VERSION) {
     throw new Error('This file was made by a newer version of the app.')
   }
-  const rawPlans = Array.isArray(data.plans) ? data.plans : []
-  const plans = rawPlans.map(toPlan)
-  if (plans.some(p => p === null)) throw new Error('One of the breakdowns in this file is damaged.')
+  const rawBreakdowns = Array.isArray(data.plans) ? data.plans : []
+  const breakdowns = rawBreakdowns.map(toBreakdown)
+  if (breakdowns.some(p => p === null)) throw new Error('One of the breakdowns in this file is damaged.')
   const library = (Array.isArray(data.library) ? data.library : [])
     .map(toLibraryEntry)
     .filter((e): e is LibraryEntry => e !== null)
-  return { plans: plans as Plan[], library }
+  return { breakdowns: breakdowns as Breakdown[], library }
 }

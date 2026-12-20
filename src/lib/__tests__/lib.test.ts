@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { formatTime, parseTime } from '../time'
 import { canonicalYouTubeUrl, parseYouTube } from '../youtube'
-import { fileSlug, formatPlan, songLine } from '../markdown'
-import { exportBackup, exportPlan, normalizeBpm, parseImport } from '../transfer'
-import { makePattern, makePlan, seedLibrary, seedPlans } from '../seed'
+import { fileSlug, formatBreakdown, songLine } from '../markdown'
+import { exportBackup, exportBreakdown, normalizeBpm, parseImport } from '../transfer'
+import { makePattern, makeBreakdown, seedLibrary, seedBreakdowns } from '../seed'
 
 describe('time', () => {
   it('formats seconds', () => {
@@ -58,9 +58,9 @@ describe('parseYouTube', () => {
   })
 })
 
-describe('formatPlan', () => {
+describe('formatBreakdown', () => {
   it('matches the original mockup format', () => {
-    const plan = makePlan({
+    const breakdown = makeBreakdown({
       title: 'WCS Lesson Plan: Footwork Variations',
       patterns: [
         makePattern({ title: 'Starter step', notes: 'One-foot crawl.' }),
@@ -68,7 +68,7 @@ describe('formatPlan', () => {
         makePattern({ title: '  ', notes: '' }),
       ],
     })
-    expect(formatPlan(plan)).toBe(
+    expect(formatBreakdown(breakdown)).toBe(
       [
         '# WCS Lesson Plan: Footwork Variations',
         '### 1. Starter step',
@@ -81,17 +81,17 @@ describe('formatPlan', () => {
     )
   })
   it('includes description, video link and timestamps', () => {
-    const plan = makePlan({
+    const breakdown = makeBreakdown({
       title: 'T',
       description: 'Intermediate',
       video: { kind: 'youtube', url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ' },
       patterns: [makePattern({ title: 'Whip', timestamp: 75 })],
     })
-    expect(formatPlan(plan)).toBe('# T\n\nIntermediate\n\nVideo: https://youtu.be/dQw4w9WgXcQ\n\n### 1. Whip (1:15)')
+    expect(formatBreakdown(breakdown)).toBe('# T\n\nIntermediate\n\nVideo: https://youtu.be/dQw4w9WgXcQ\n\n### 1. Whip (1:15)')
   })
   it('includes the song and tempo', () => {
-    const plan = makePlan({ title: 'T', song: 'Leave the Door Open – Silk Sonic', bpm: 74, description: 'D' })
-    expect(formatPlan(plan)).toBe('# T\n\nSong: Leave the Door Open – Silk Sonic (74 BPM)\n\nD')
+    const breakdown = makeBreakdown({ title: 'T', song: 'Leave the Door Open – Silk Sonic', bpm: 74, description: 'D' })
+    expect(formatBreakdown(breakdown)).toBe('# T\n\nSong: Leave the Door Open – Silk Sonic (74 BPM)\n\nD')
     expect(songLine({ song: '', bpm: 96 })).toBe('Tempo: 96 BPM')
     expect(songLine({ song: '  ', bpm: null })).toBe('')
   })
@@ -103,29 +103,29 @@ describe('formatPlan', () => {
 
 describe('import / export', () => {
   it('round-trips a full backup with fresh ids', () => {
-    const plans = seedPlans()
+    const breakdowns = seedBreakdowns()
     const library = seedLibrary()
-    const result = parseImport(JSON.parse(JSON.stringify(exportBackup(plans, library))))
-    expect(result.plans).toHaveLength(1)
-    expect(result.plans[0].title).toBe(plans[0].title)
-    expect(result.plans[0].patterns.map(p => p.notes)).toEqual(plans[0].patterns.map(p => p.notes))
-    expect(result.plans[0].id).not.toBe(plans[0].id)
+    const result = parseImport(JSON.parse(JSON.stringify(exportBackup(breakdowns, library))))
+    expect(result.breakdowns).toHaveLength(1)
+    expect(result.breakdowns[0].title).toBe(breakdowns[0].title)
+    expect(result.breakdowns[0].patterns.map(p => p.notes)).toEqual(breakdowns[0].patterns.map(p => p.notes))
+    expect(result.breakdowns[0].id).not.toBe(breakdowns[0].id)
     expect(result.library.map(e => e.name)).toEqual(library.map(e => e.name))
   })
-  it('round-trips a single plan including video', () => {
-    const plan = makePlan({ title: 'X', video: { kind: 'local', fileName: 'a.mp4' }, patterns: [makePattern({ title: 'A', timestamp: 3 })] })
-    const yt = parseImport({ app: 'wcs-sequence-planner', schemaVersion: 1, plans: [{ ...plan, video: { kind: 'youtube', url: 'youtu.be/dQw4w9WgXcQ' } }] })
-    expect(yt.plans[0].video).toEqual({ kind: 'youtube', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ' })
-    const result = parseImport(JSON.parse(JSON.stringify(exportPlan(plan))))
-    expect(result.plans[0].video).toEqual({ kind: 'local', fileName: 'a.mp4' })
-    expect(result.plans[0].patterns[0].timestamp).toBe(3)
+  it('round-trips a single breakdown including video', () => {
+    const breakdown = makeBreakdown({ title: 'X', video: { kind: 'local', fileName: 'a.mp4' }, patterns: [makePattern({ title: 'A', timestamp: 3 })] })
+    const yt = parseImport({ app: 'wcs-sequence-planner', schemaVersion: 1, plans: [{ ...breakdown, video: { kind: 'youtube', url: 'youtu.be/dQw4w9WgXcQ' } }] })
+    expect(yt.breakdowns[0].video).toEqual({ kind: 'youtube', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ' })
+    const result = parseImport(JSON.parse(JSON.stringify(exportBreakdown(breakdown))))
+    expect(result.breakdowns[0].video).toEqual({ kind: 'local', fileName: 'a.mp4' })
+    expect(result.breakdowns[0].patterns[0].timestamp).toBe(3)
   })
   it('keeps song and tempo, and defaults them for older files', () => {
-    const plan = makePlan({ title: 'S', song: 'Song – Artist', bpm: 96 })
-    const back = parseImport(JSON.parse(JSON.stringify(exportPlan(plan))))
-    expect(back.plans[0]).toMatchObject({ song: 'Song – Artist', bpm: 96 })
+    const breakdown = makeBreakdown({ title: 'S', song: 'Song – Artist', bpm: 96 })
+    const back = parseImport(JSON.parse(JSON.stringify(exportBreakdown(breakdown))))
+    expect(back.breakdowns[0]).toMatchObject({ song: 'Song – Artist', bpm: 96 })
     const old = parseImport({ app: 'wcs-sequence-planner', schemaVersion: 1, plans: [{ title: 'Old', patterns: [] }] })
-    expect(old.plans[0]).toMatchObject({ song: '', bpm: null })
+    expect(old.breakdowns[0]).toMatchObject({ song: '', bpm: null })
   })
   it('normalises BPM', () => {
     expect(normalizeBpm('96')).toBe(96)
@@ -138,7 +138,7 @@ describe('import / export', () => {
   it('accepts the legacy mockup array', () => {
     const legacy = [{ title: 'Starter step', notes: 'One-foot crawl.', leaders: '', followers: 'x' }]
     const result = parseImport(legacy)
-    expect(result.plans[0].patterns[0]).toMatchObject({ title: 'Starter step', followers: 'x', timestamp: null })
+    expect(result.breakdowns[0].patterns[0]).toMatchObject({ title: 'Starter step', followers: 'x', timestamp: null })
   })
   it('rejects junk', () => {
     expect(() => parseImport({ foo: 1 })).toThrow()

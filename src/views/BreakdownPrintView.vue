@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { toBlob } from 'html-to-image'
-import { findPlan, routeKey } from '../composables/store'
+import { findBreakdown, routeKey } from '../composables/store'
 import { fileSlug } from '../lib/markdown'
 import { partRange, splitIntoParts } from '../lib/splitParts'
 import { flash } from '../composables/flash'
 import HandoutSheet from '../components/HandoutSheet.vue'
 
 const props = defineProps<{ id: string }>()
-const plan = computed(() => findPlan(props.id))
+const breakdown = computed(() => findBreakdown(props.id))
 const print = () => window.print()
 
 /*
  * Images for WhatsApp & co. are rendered off-screen at a fixed, phone-friendly
- * width. A plan taller than MAX_PART_HEIGHT is split (between patterns) into
+ * width. A breakdown taller than MAX_PART_HEIGHT is split (between patterns) into
  * several images, so none gets shrunk to unreadable size in a chat.
  */
 const IMAGE_WIDTH = 540
@@ -77,7 +77,7 @@ async function render(): Promise<ImagePart[]> {
     stageParts.value = measure()
     await nextTick()
     const total = stageParts.value.length
-    const slug = fileSlug(plan.value?.title ?? 'plan')
+    const slug = fileSlug(breakdown.value?.title ?? 'breakdown')
     const result: ImagePart[] = []
     const sheets = [...(stage.value?.querySelectorAll<HTMLElement>('[data-part]') ?? [])]
     for (const [i, sheet] of sheets.entries()) {
@@ -103,7 +103,7 @@ async function render(): Promise<ImagePart[]> {
     staging.value = false
   }
 }
-/** Render once per visit; the plan can't change while this page is open. */
+/** Render once per visit; the breakdown can't change while this page is open. */
 function prepare(): Promise<ImagePart[]> {
   prepared ??= render().catch(error => {
     prepared = null
@@ -170,7 +170,7 @@ async function shareImages() {
   busy.value = true
   try {
     const files = (await prepare()).map(p => new File([p.blob], p.fileName, { type: 'image/png' }))
-    await navigator.share({ files, title: plan.value?.title })
+    await navigator.share({ files, title: breakdown.value?.title })
   } catch (error) {
     if ((error as Error).name !== 'AbortError') flash('Sharing failed')
   } finally {
@@ -196,8 +196,8 @@ async function downloadImages() {
 <template>
   <div class="page print-page">
     <div class="no-print bar">
-      <RouterLink v-if="plan" :to="{ name: 'plan', params: { id: routeKey(plan) } }">← Back to editor</RouterLink>
-      <div v-if="plan" class="bar-actions">
+      <RouterLink v-if="breakdown" :to="{ name: 'breakdown', params: { id: routeKey(breakdown) } }">← Back to editor</RouterLink>
+      <div v-if="breakdown" class="bar-actions">
         <button type="button" class="primary" :disabled="busy" @click="copyImage">
           {{ busy ? 'Creating image…' : 'Copy image' }}
         </button>
@@ -206,18 +206,18 @@ async function downloadImages() {
         <button type="button" @click="print">Print</button>
       </div>
     </div>
-    <div v-if="!plan" class="empty-state">This breakdown doesn’t exist. <RouterLink to="/">Back to breakdowns</RouterLink></div>
-    <HandoutSheet v-else :plan="plan" />
+    <div v-if="!breakdown" class="empty-state">This breakdown doesn’t exist. <RouterLink to="/">Back to breakdowns</RouterLink></div>
+    <HandoutSheet v-else :breakdown="breakdown" />
 
     <!-- Off-screen render area for images. -->
-    <div v-if="plan && staging" ref="stage" class="stage no-print" aria-hidden="true" :style="{ width: IMAGE_WIDTH + 'px' }">
-      <HandoutSheet ref="measureSheet" :plan="plan" image :part="{ number: 1, total: 2 }" />
-      <HandoutSheet ref="continuedSheet" :plan="plan" image :indices="[]" :part="{ number: 2, total: 2 }" />
+    <div v-if="breakdown && staging" ref="stage" class="stage no-print" aria-hidden="true" :style="{ width: IMAGE_WIDTH + 'px' }">
+      <HandoutSheet ref="measureSheet" :breakdown="breakdown" image :part="{ number: 1, total: 2 }" />
+      <HandoutSheet ref="continuedSheet" :breakdown="breakdown" image :indices="[]" :part="{ number: 2, total: 2 }" />
       <HandoutSheet
         v-for="(indices, i) in stageParts"
         :key="i"
         :data-part="i + 1"
-        :plan="plan"
+        :breakdown="breakdown"
         image
         :indices="indices"
         :part="{ number: i + 1, total: stageParts.length }"

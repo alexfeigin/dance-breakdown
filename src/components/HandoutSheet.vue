@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Plan } from '../lib/types'
+import type { Breakdown } from '../lib/types'
 import { formatTime } from '../lib/time'
 import { songLine } from '../lib/markdown'
 
@@ -9,7 +9,7 @@ import { songLine } from '../lib/markdown'
  * (`indices`) as one part of a multi-image export.
  */
 const props = defineProps<{
-  plan: Plan
+  breakdown: Breakdown
   /** Pattern indices to show; all when omitted. */
   indices?: number[]
   /** Which part this is, for multi-image exports. */
@@ -19,7 +19,7 @@ const props = defineProps<{
 }>()
 
 const shown = computed(() =>
-  (props.indices ?? props.plan.patterns.map((_, i) => i)).map(i => ({ index: i, pattern: props.plan.patterns[i] })),
+  (props.indices ?? props.breakdown.patterns.map((_, i) => i)).map(i => ({ index: i, pattern: props.breakdown.patterns[i] })),
 )
 const fullHeader = computed(() => !props.part || props.part.number === 1)
 const lines = (text: string) =>
@@ -33,15 +33,15 @@ const lines = (text: string) =>
   <article class="sheet" :class="{ image }">
     <header v-if="fullHeader" class="full">
       <div class="title-row">
-        <h1>{{ plan.title || 'Untitled breakdown' }}</h1>
+        <h1>{{ breakdown.title || 'Untitled breakdown' }}</h1>
         <span v-if="part && part.total > 1" class="part-label">Part 1 of {{ part.total }}</span>
       </div>
-      <p v-if="songLine(plan)" class="song">{{ songLine(plan) }}</p>
-      <p v-if="plan.description" class="desc">{{ plan.description }}</p>
-      <p v-if="plan.video?.kind === 'youtube'" class="video">Video: {{ plan.video.url }}</p>
+      <p v-if="songLine(breakdown)" class="song">{{ songLine(breakdown) }}</p>
+      <p v-if="breakdown.description" class="desc">{{ breakdown.description }}</p>
+      <p v-if="breakdown.video?.kind === 'youtube'" class="video">Video: {{ breakdown.video.url }}</p>
     </header>
     <header v-else class="continued">
-      <span class="cont-title">{{ plan.title || 'Untitled breakdown' }} <span class="muted">(continued)</span></span>
+      <span class="cont-title">{{ breakdown.title || 'Untitled breakdown' }} <span class="muted">(continued)</span></span>
       <span class="part-label">Part {{ part!.number }} of {{ part!.total }}</span>
     </header>
     <section v-for="{ index, pattern: p } in shown" :key="p.id" class="item">

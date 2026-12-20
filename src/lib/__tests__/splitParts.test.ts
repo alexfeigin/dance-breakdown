@@ -5,7 +5,7 @@ const split = (itemHeights: number[], maxHeight = 100) =>
   splitIntoParts({ itemHeights, headerHeight: 30, continuedHeaderHeight: 10, maxHeight })
 
 describe('splitIntoParts', () => {
-  it('keeps a short plan in one part', () => {
+  it('keeps a short breakdown in one part', () => {
     expect(split([20, 20, 20])).toEqual([[0, 1, 2]])
   })
   it('splits at item boundaries, first part has the big header', () => {
@@ -15,7 +15,7 @@ describe('splitIntoParts', () => {
   it('gives an oversized item its own part', () => {
     expect(split([20, 150, 20])).toEqual([[0], [1], [2]])
   })
-  it('handles an empty plan', () => {
+  it('handles an empty breakdown', () => {
     expect(split([])).toEqual([[]])
   })
   it('labels ranges', () => {

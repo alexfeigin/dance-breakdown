@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import type { Plan } from '../lib/types'
+import type { Breakdown } from '../lib/types'
 import { slugify } from '../lib/slug'
 import { setSlug, slugInUse } from '../composables/store'
 import { flash } from '../composables/flash'
 
 /** Edit a breakdown's URL. Refuses an empty one or one another breakdown already uses. */
-const props = defineProps<{ plan: Plan }>()
+const props = defineProps<{ breakdown: Breakdown }>()
 
 const dialog = ref<HTMLDialogElement>()
 const input = ref<HTMLInputElement>()
@@ -15,26 +15,26 @@ const draft = ref('')
 const slug = computed(() => slugify(draft.value))
 const error = computed(() => {
   if (!slug.value) return 'Use at least one letter or digit.'
-  if (slugInUse(slug.value, props.plan)) return 'Another breakdown already uses this URL.'
+  if (slugInUse(slug.value, props.breakdown)) return 'Another breakdown already uses this URL.'
   return ''
 })
-const unchanged = computed(() => slug.value === props.plan.slug)
+const unchanged = computed(() => slug.value === props.breakdown.slug)
 const preview = computed(() => `${location.origin}${location.pathname}#/breakdown/${slug.value || '…'}`)
 
 async function show() {
-  draft.value = props.plan.slug ?? slugify(props.plan.title)
+  draft.value = props.breakdown.slug ?? slugify(props.breakdown.title)
   dialog.value?.showModal()
   await nextTick()
   input.value?.select()
 }
 function fromTitle() {
-  draft.value = slugify(props.plan.title)
+  draft.value = slugify(props.breakdown.title)
   input.value?.focus()
 }
 function save() {
   if (error.value) return
   if (!unchanged.value) {
-    setSlug(props.plan, slug.value)
+    setSlug(props.breakdown, slug.value)
     flash('URL updated')
   }
   dialog.value?.close()

@@ -1,4 +1,4 @@
-import type { Plan } from './types'
+import type { Breakdown } from './types'
 import { formatTime } from './time'
 
 function bulletLines(text: string): string {
@@ -10,14 +10,14 @@ function bulletLines(text: string): string {
     .join('\n')
 }
 
-/** Markdown rendition of a plan; matches the original mockup's "Copy full plan" format. */
-export function formatPlan(plan: Plan): string {
-  const head = ['# ' + (plan.title.trim() || 'Untitled breakdown')]
-  const song = songLine(plan)
+/** Markdown rendition of a breakdown; matches the original mockup's "Copy full plan" format. */
+export function formatBreakdown(breakdown: Breakdown): string {
+  const head = ['# ' + (breakdown.title.trim() || 'Untitled breakdown')]
+  const song = songLine(breakdown)
   if (song) head.push(song)
-  if (plan.description.trim()) head.push(plan.description.trim())
-  if (plan.video?.kind === 'youtube') head.push('Video: ' + plan.video.url)
-  const patterns = plan.patterns.map((item, index) => {
+  if (breakdown.description.trim()) head.push(breakdown.description.trim())
+  if (breakdown.video?.kind === 'youtube') head.push('Video: ' + breakdown.video.url)
+  const patterns = breakdown.patterns.map((item, index) => {
     const time = item.timestamp != null ? ` (${formatTime(item.timestamp, false)})` : ''
     const parts = ['### ' + (index + 1) + '. ' + (item.title.trim() || 'Untitled pattern') + time]
     const notes = bulletLines(item.notes)
@@ -30,9 +30,9 @@ export function formatPlan(plan: Plan): string {
 }
 
 /** "Song: X (96 BPM)", "Tempo: 96 BPM", or '' */
-export function songLine(plan: Pick<Plan, 'song' | 'bpm'>): string {
-  const song = plan.song.trim()
-  const bpm = plan.bpm ? `${plan.bpm} BPM` : ''
+export function songLine(breakdown: Pick<Breakdown, 'song' | 'bpm'>): string {
+  const song = breakdown.song.trim()
+  const bpm = breakdown.bpm ? `${breakdown.bpm} BPM` : ''
   if (song) return `Song: ${song}` + (bpm ? ` (${bpm})` : '')
   return bpm ? `Tempo: ${bpm}` : ''
 }

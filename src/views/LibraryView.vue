@@ -13,8 +13,8 @@ const entries = computed(() => {
 })
 const usage = computed(() => {
   const counts = new Map<string, number>()
-  state.plans.forEach(plan =>
-    plan.patterns.forEach(p => {
+  state.breakdowns.forEach(breakdown =>
+    breakdown.patterns.forEach(p => {
       const key = p.title.trim().toLowerCase()
       counts.set(key, (counts.get(key) ?? 0) + 1)
     }),

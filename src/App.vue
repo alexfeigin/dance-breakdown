@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { findPlan, routeKey, saveStatus, state } from './composables/store'
+import { findBreakdown, routeKey, saveStatus, state } from './composables/store'
 import { flashMessage } from './composables/flash'
 
 const route = useRoute()
 const router = useRouter()
 
 /** The breakdown in the URL, if any. */
-const routePlan = computed(() => {
+const routeBreakdown = computed(() => {
   const key = route.params.id
-  return typeof key === 'string' && state.loaded ? findPlan(key) : undefined
+  return typeof key === 'string' && state.loaded ? findBreakdown(key) : undefined
 })
 /*
  * Keep the address bar on the breakdown's current URL: old uuid links, a breakdown that was
@@ -18,12 +18,12 @@ const routePlan = computed(() => {
  * doesn't reload it (the video keeps playing).
  */
 watchEffect(() => {
-  const plan = routePlan.value
-  if (plan && route.params.id !== routeKey(plan)) {
-    void router.replace({ name: route.name!, params: { ...route.params, id: routeKey(plan) }, query: route.query })
+  const breakdown = routeBreakdown.value
+  if (breakdown && route.params.id !== routeKey(breakdown)) {
+    void router.replace({ name: route.name!, params: { ...route.params, id: routeKey(breakdown) }, query: route.query })
   }
 })
-const viewKey = computed(() => (routePlan.value ? `${String(route.name)}:${routePlan.value.id}` : String(route.params.id ?? route.name)))
+const viewKey = computed(() => (routeBreakdown.value ? `${String(route.name)}:${routeBreakdown.value.id}` : String(route.params.id ?? route.name)))
 
 const statusText = computed(() => {
   if (flashMessage.value) return flashMessage.value
@@ -40,7 +40,7 @@ const statusText = computed(() => {
 })
 
 watchEffect(() => {
-  const page = routePlan.value?.title || (route.meta.title as string | undefined)
+  const page = routeBreakdown.value?.title || (route.meta.title as string | undefined)
   document.title = page ? `${page} · Dance Breakdown` : 'Dance Breakdown'
 })
 </script>
@@ -50,7 +50,7 @@ watchEffect(() => {
     <div class="app-bar-inner">
       <RouterLink to="/" class="brand"><span class="logo" aria-hidden="true">D</span>Dance Breakdown</RouterLink>
       <nav aria-label="Main">
-        <RouterLink to="/" :class="{ active: route.name === 'plans' || route.name === 'plan' || route.name === 'view' }">Breakdowns</RouterLink>
+        <RouterLink to="/" :class="{ active: route.name === 'breakdowns' || route.name === 'breakdown' || route.name === 'view' }">Breakdowns</RouterLink>
         <RouterLink to="/library" active-class="active">Library</RouterLink>
       </nav>
       <span class="status" :class="{ error: saveStatus === 'error' && !flashMessage }" role="status" aria-live="polite">

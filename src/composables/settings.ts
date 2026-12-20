@@ -1,6 +1,6 @@
 import { reactive, watch } from 'vue'
 
-/** Per-browser UI preferences (not part of plan backups). */
+/** Per-browser UI preferences (not part of breakdown backups). */
 const KEY = 'wcs-sequence-planner:settings'
 
 interface Settings {
