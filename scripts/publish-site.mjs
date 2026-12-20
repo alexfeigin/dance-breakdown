@@ -1,4 +1,4 @@
-// Publish the built app to GitHub Pages under {site}/wcs-sequence-planner/.
+// Publish the built app to GitHub Pages under {site}/dance-breakdown/.
 //
 // Same approach as recipe-grams: keep an ignored clone of the user-site repo
 // in .pages/, replace only our subtree with a fresh build, commit, and push.
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 const sourceRoot = path.resolve(fileURLToPath(new URL('..', import.meta.url)))
 const pagesRemote = 'git@github.com:alexfeigin/alexfeigin.github.io.git'
 const pagesBranch = 'master'
-const subtree = 'wcs-sequence-planner'
+const subtree = 'dance-breakdown'
 const siteUrl = `https://alexfeigin.github.io/${subtree}/`
 const checkout = path.join(sourceRoot, '.pages', 'alexfeigin.github.io')
 
@@ -135,7 +135,7 @@ function main() {
     return
   }
 
-  const commitMessage = message.trim() || `Publish wcs-sequence-planner ${revision}: ${subject}`
+  const commitMessage = message.trim() || `Publish dance-breakdown ${revision}: ${subject}`
   run('git', ['-C', checkout, 'commit', '--quiet', '-m', commitMessage])
   run('git', ['-C', checkout, 'push', '--quiet', 'origin', pagesBranch])
   console.log(`Pushed ${git(checkout, 'rev-parse', '--short', 'HEAD')} to ${pagesBranch}.\nSite: ${siteUrl}`)
