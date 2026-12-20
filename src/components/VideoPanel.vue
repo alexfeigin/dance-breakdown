@@ -211,7 +211,7 @@ onBeforeUnmount(() => {
   destroyYouTube()
 })
 
-defineExpose({ getCurrentTime, seek, pause, setLoop, clearLoop, ready, playing, loop })
+defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoop, ready, playing, loop })
 </script>
 
 <template>

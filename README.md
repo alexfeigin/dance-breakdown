@@ -26,9 +26,13 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
     pen beside a pattern's name to type one (the × next to it clears it).
   - The time chip plays just that pattern once (to 1.25 seconds past the next one), then pauses.
   - The repeat icon left of it loops the pattern the same way, so you see the transition; click it again to stop.
-  - **Cut times** (under the video) plays the video while you press the big button or Enter as
-    each pattern starts, showing which two patterns you're cutting between. It starts at the first
-    pattern without a time, has undo and skip, and ends after the last pattern.
+  - **Cut times** (under the video) opens a full-window cut screen: the video, plus a big area to
+    cut in that never scrolls or moves. Cut as each pattern starts by pressing almost any key, or by
+    tapping or clicking anywhere outside the video and the buttons. Space plays and pauses, ← →
+    jump 5 s, Backspace undoes, and Esc returns to the editor. Each cut flashes the video and shows
+    the cut time, and on phones that support it, it also vibrates. The screen shows which two patterns you're
+    cutting between, starts at the first pattern without a time, has undo and skip, and ends after
+    the last pattern.
     On an empty breakdown each cut adds a blank pattern starting there instead (press *Done* at the end),
     so you can time a whole video first, at any speed, and name the patterns later.
   - A local file can't be stored, so after a reload the breakdown asks you to re-open it.
@@ -104,5 +108,5 @@ src/
   lib/            pure logic: types, markdown export, time & YouTube parsing, import/export, seed data
   composables/    reactive store + IndexedDB persistence, local-video registry, status flash
   components/     PatternCard, VideoPanel, DropMenu, AutoTextarea, CopyDialog
-  views/          breakdowns list, breakdown editor, view mode, print handout, pattern library
+  views/          breakdowns list, breakdown editor, view mode, cut screen, print handout, pattern library
 ```

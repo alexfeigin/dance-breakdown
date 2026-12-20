@@ -50,7 +50,7 @@ watchEffect(() => {
     <div class="app-bar-inner">
       <RouterLink to="/" class="brand"><span class="logo" aria-hidden="true">D</span>Dance Breakdown</RouterLink>
       <nav aria-label="Main">
-        <RouterLink to="/" :class="{ active: route.name === 'breakdowns' || route.name === 'breakdown' || route.name === 'view' }">Breakdowns</RouterLink>
+        <RouterLink to="/" :class="{ active: route.name === 'breakdowns' || route.name === 'breakdown' || route.name === 'view' || route.name === 'cut' }">Breakdowns</RouterLink>
         <RouterLink to="/library" active-class="active">Library</RouterLink>
       </nav>
       <span class="status" :class="{ error: saveStatus === 'error' && !flashMessage }" role="status" aria-live="polite">

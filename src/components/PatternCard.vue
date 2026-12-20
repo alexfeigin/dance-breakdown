@@ -17,8 +17,6 @@ const props = defineProps<{
   hasVideo: boolean
   /** This pattern is on repeat in the video. */
   looping: boolean
-  /** This pattern is the next one to get a start time while cutting times. */
-  cutting: boolean
 }>()
 const emit = defineEmits<{
   move: [delta: number]
@@ -86,7 +84,7 @@ defineExpose({
 </script>
 
 <template>
-  <article class="pattern panel" :class="{ looping, cutting }" :data-pattern-id="pattern.id">
+  <article class="pattern panel" :class="{ looping }" :data-pattern-id="pattern.id">
     <div class="pattern-heading">
       <span class="drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>
       <span class="num">{{ index + 1 }}</span>
@@ -205,7 +203,7 @@ defineExpose({
 
 <style scoped>
 .pattern { padding: 18px; position: relative; scroll-margin-top: 150px; transition: box-shadow 0.12s; }
-.pattern.looping, .pattern.cutting { box-shadow: 0 0 0 2px var(--focus); }
+.pattern.looping { box-shadow: 0 0 0 2px var(--focus); }
 .pattern-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; }
 .drag-handle {
   display: grid;
