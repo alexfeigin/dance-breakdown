@@ -5,3 +5,8 @@ dist
 
 # Ignored Pages checkout used by `npm run publish:site`.
 /.pages
+
+# Locally installed agent skills (Claude and OpenAI/Codex).
+/.claude/skills/
+/.agents/skills/
+/skills-lock.json
