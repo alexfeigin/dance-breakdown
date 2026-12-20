@@ -18,7 +18,7 @@ export function formatPlan(plan: Plan): string {
   if (plan.description.trim()) head.push(plan.description.trim())
   if (plan.video?.kind === 'youtube') head.push('Video: ' + plan.video.url)
   const patterns = plan.patterns.map((item, index) => {
-    const time = item.timestamp != null ? ` (${formatTime(item.timestamp)})` : ''
+    const time = item.timestamp != null ? ` (${formatTime(item.timestamp, false)})` : ''
     const parts = ['### ' + (index + 1) + '. ' + (item.title.trim() || 'Untitled pattern') + time]
     const notes = bulletLines(item.notes)
     if (notes) parts.push(notes)

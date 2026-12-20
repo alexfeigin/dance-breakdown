@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { Plan } from '../lib/types'
 import { formatTime } from '../lib/time'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faPlay, faRepeat } from '@fortawesome/free-solid-svg-icons'
 import { loadYouTubeApi, type YTPlayer } from '../lib/youtubeApi'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 
@@ -98,6 +100,10 @@ function seek(seconds: number, play = true) {
     if (play) yt.playVideo()
   }
 }
+function pause() {
+  if (local.value && videoEl.value) videoEl.value.pause()
+  else if (yt && ytReady.value) yt.pauseVideo()
+}
 function nudge(delta: number) {
   const now = getCurrentTime()
   if (now == null) return
@@ -109,21 +115,45 @@ watch(speed, rate => {
   yt?.setPlaybackRate(rate)
 })
 
-/* ---------- A–B loop ---------- */
-const loop = ref<{ start: number; end: number | null; label: string } | null>(null)
+/* ---------- A–B loop (or a single play-through of a segment) ---------- */
+const loop = ref<{ start: number; end: number | null; label: string; once: boolean } | null>(null)
 let loopTimer: ReturnType<typeof setInterval> | undefined
-function setLoop(start: number, end: number | null, label: string) {
-  loop.value = { start, end, label }
-  seek(start)
+/** When the loop last seeked by itself; the player may report the old position for a moment after. */
+let loopSeekAt = 0
+let lastTickAt = 0
+let lastTickTime: number | null = null
+function loopSeek(t: number) {
+  loopSeekAt = performance.now()
+  seek(t)
+}
+/** Play start→end over and over, or with `once` play it a single time and pause. */
+function setLoop(start: number, end: number | null, label: string, once = false) {
+  loop.value = { start, end, label, once }
+  lastTickTime = null
+  loopSeek(start)
   clearInterval(loopTimer)
   loopTimer = setInterval(() => {
     if (!loop.value) return
     const now = getCurrentTime()
     if (now == null) return
     const d = duration()
-    const end = loop.value.end ?? (Number.isFinite(d) ? d - 0.3 : null)
-    if (end != null && now >= end) seek(loop.value.start)
-  }, 150)
+    // The overlap can push the end past the video's last frame: wrap just before it.
+    const last = Number.isFinite(d) ? d - 0.3 : Number.POSITIVE_INFINITY
+    const end = Math.min(loop.value.end ?? last, last)
+    const at = performance.now()
+    // A jump bigger than playback explains, landing outside the loop, is the viewer moving
+    // the playhead elsewhere (player's seek bar, another pattern): let them go.
+    const played = ((at - lastTickAt) / 1000) * speed.value
+    const jumped = lastTickTime != null && Math.abs(now - lastTickTime) > played + 1
+    lastTickAt = at
+    lastTickTime = now
+    const settled = at - loopSeekAt > 1000
+    if (settled && jumped && (now < loop.value.start - 0.5 || now > end + 0.5)) clearLoop()
+    else if (now >= end && loop.value.once) {
+      pause()
+      clearLoop()
+    } else if (now >= end) loopSeek(loop.value.start)
+  }, 50)
 }
 function clearLoop() {
   loop.value = null
@@ -149,7 +179,7 @@ onBeforeUnmount(() => {
   destroyYouTube()
 })
 
-defineExpose({ getCurrentTime, seek, setLoop, clearLoop, ready, loop })
+defineExpose({ getCurrentTime, seek, pause, setLoop, clearLoop, ready, loop })
 </script>
 
 <template>
@@ -191,12 +221,16 @@ defineExpose({ getCurrentTime, seek, setLoop, clearLoop, ready, loop })
         ⇋ Mirror
       </button>
       <button type="button" class="small" @click="closeVideo">Close video</button>
+      <slot name="tools" />
     </div>
+    <slot />
     <div v-if="loop" class="loop">
       <span>
-        🔁 Looping <strong>{{ loop.label }}</strong> · {{ formatTime(loop.start) }}–{{ loop.end != null ? formatTime(loop.end) : 'end' }}
+        <FontAwesomeIcon :icon="loop.once ? faPlay : faRepeat" /> {{ loop.once ? 'Playing' : 'Looping' }}
+        <strong>{{ loop.label }}</strong> ·
+        {{ formatTime(loop.start) }}–{{ loop.end != null ? formatTime(loop.end) : 'end' }}
       </span>
-      <button type="button" class="small" @click="clearLoop">Stop loop</button>
+      <button type="button" class="small" @click="clearLoop">{{ loop.once ? 'Keep playing' : 'Stop loop' }}</button>
     </div>
     <div class="caption">
       <template v-if="error">{{ error }}</template>

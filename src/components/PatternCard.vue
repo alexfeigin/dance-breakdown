@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from 'vue'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faPen, faPlay, faRepeat, faXmark } from '@fortawesome/free-solid-svg-icons'
 import type { Pattern } from '../lib/types'
 import { formatTime, parseTime } from '../lib/time'
 import AutoTextarea from './AutoTextarea.vue'
@@ -14,7 +16,10 @@ const props = defineProps<{
   index: number
   total: number
   hasVideo: boolean
+  /** This pattern is on repeat in the video. */
   looping: boolean
+  /** This pattern is the next one to get a start time while cutting times. */
+  cutting: boolean
 }>()
 const emit = defineEmits<{
   move: [delta: number]
@@ -22,7 +27,6 @@ const emit = defineEmits<{
   duplicate: []
   remove: []
   saveToLibrary: []
-  markTime: []
   seek: []
   loop: []
 }>()
@@ -87,7 +91,7 @@ defineExpose({
 </script>
 
 <template>
-  <article class="pattern panel" :class="{ looping }" :data-pattern-id="pattern.id">
+  <article class="pattern panel" :class="{ looping, cutting }" :data-pattern-id="pattern.id">
     <div class="pattern-heading">
       <span class="drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>
       <span class="num">{{ index + 1 }}</span>
@@ -103,22 +107,54 @@ defineExpose({
         v-model="timeDraft"
         class="time-input"
         type="text"
-        placeholder="m:ss"
-        aria-label="Video time (m:ss). Leave empty to clear."
+        placeholder="mm:ss.cc"
+        aria-label="Video time (mm:ss.cc). Leave empty to clear."
         @keydown.enter.prevent="commitTime"
         @keydown.esc.prevent="editingTime = false"
         @blur="commitTime"
       />
-      <button
-        v-else-if="pattern.timestamp != null"
-        type="button"
-        class="time-chip"
-        :disabled="!hasVideo"
-        :title="hasVideo ? 'Jump to this moment in the video' : 'Open the video to jump here'"
-        @click="emit('seek')"
-      >
-        ▶ {{ formatTime(pattern.timestamp) }}
-      </button>
+      <span v-else class="time-tools">
+        <button
+          v-if="hasVideo && pattern.timestamp != null"
+          type="button"
+          class="icon"
+          :aria-pressed="looping"
+          :title="looping ? 'Stop looping this pattern' : 'Loop this pattern'"
+          :aria-label="looping ? 'Stop looping this pattern' : 'Loop this pattern'"
+          @click="emit('loop')"
+        >
+          <FontAwesomeIcon :icon="faRepeat" />
+        </button>
+        <button
+          v-if="pattern.timestamp != null"
+          type="button"
+          class="time-chip"
+          :disabled="!hasVideo"
+          :title="hasVideo ? 'Play this pattern once' : 'Open the video to play from here'"
+          @click="emit('seek')"
+        >
+          <FontAwesomeIcon :icon="faPlay" class="play" /> {{ formatTime(pattern.timestamp) }}
+        </button>
+        <button
+          type="button"
+          class="icon"
+          :title="pattern.timestamp != null ? 'Edit time' : 'Add a video time'"
+          :aria-label="pattern.timestamp != null ? 'Edit time' : 'Add a video time'"
+          @click="editTime"
+        >
+          <FontAwesomeIcon :icon="faPen" />
+        </button>
+        <button
+          v-if="pattern.timestamp != null"
+          type="button"
+          class="icon"
+          title="Clear time"
+          aria-label="Clear time"
+          @click="pattern.timestamp = null"
+        >
+          <FontAwesomeIcon :icon="faXmark" />
+        </button>
+      </span>
       <DropMenu compact title="Pattern actions">
         <template #label>⋯</template>
         <button type="button" :disabled="index === 0" @click="emit('move', -1)">↑ Move up</button>
@@ -126,12 +162,6 @@ defineExpose({
         <button type="button" @click="emit('insertBelow')">+ Insert blank below</button>
         <button type="button" @click="emit('duplicate')">Duplicate pattern</button>
         <button type="button" @click="emit('saveToLibrary')">Save to library</button>
-        <div class="menu-divider" />
-        <div class="menu-label">Video time</div>
-        <button type="button" :disabled="!hasVideo" @click="emit('markTime')">⏱ Set to current video time</button>
-        <button type="button" @click="editTime">Type a time…</button>
-        <button type="button" :disabled="!hasVideo || pattern.timestamp == null" @click="emit('loop')">🔁 Loop this pattern</button>
-        <button type="button" :disabled="pattern.timestamp == null" @click="pattern.timestamp = null">Clear time</button>
         <div class="menu-divider" />
         <button type="button" class="danger" @click="emit('remove')">Delete pattern</button>
       </DropMenu>
@@ -167,15 +197,12 @@ defineExpose({
         </template>
       </div>
       <div
-        v-if="hiddenFields.length || (hasVideo && pattern.timestamp == null)"
+        v-if="hiddenFields.length"
         class="optional-actions"
         :class="{ 'no-fields': hiddenFields.length === fields.length }"
       >
         <button v-for="f in hiddenFields" :key="f.key" type="button" class="dashed small" @click="reveal(f.key)">
           {{ f.add }}
-        </button>
-        <button v-if="hasVideo && pattern.timestamp == null" type="button" class="dashed small" @click="emit('markTime')">
-          ⏱ Mark video time
         </button>
       </div>
     </div>
@@ -184,7 +211,7 @@ defineExpose({
 
 <style scoped>
 .pattern { padding: 18px; position: relative; scroll-margin-top: 150px; transition: box-shadow 0.12s; }
-.pattern.looping { box-shadow: 0 0 0 2px var(--focus); }
+.pattern.looping, .pattern.cutting { box-shadow: 0 0 0 2px var(--focus); }
 .pattern-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; }
 .drag-handle {
   display: grid;
@@ -225,7 +252,24 @@ defineExpose({
   font-variant-numeric: tabular-nums;
 }
 .time-chip:disabled { opacity: 0.75; }
-.time-input { width: 80px; font-size: 14px; padding: 4px 8px !important; }
+.time-tools { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  border-radius: 7px;
+}
+.play { font-size: 10px; margin-right: 2px; }
+.icon:hover { background: var(--hover); color: var(--accent); }
+.icon[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--focus); }
+.time-input { width: 92px; font-size: 14px; padding: 4px 8px !important; }
 .roles { display: grid; grid-template-columns: 1fr; gap: 11px; }
 .roles.two { grid-template-columns: 1fr 1fr; }
 .roles.spaced { margin-top: 14px; }
@@ -238,6 +282,10 @@ defineExpose({
   .pattern-heading { gap: 5px; }
   .drag-handle { width: 19px; flex-basis: 19px; }
   .num { width: 26px; height: 26px; flex-basis: 26px; }
+  /* The time controls take their own line under the name, lined up with it. */
+  .pattern-heading { flex-wrap: wrap; }
+  .time-tools { order: 1; flex-basis: 100%; padding-left: 55px; }
+  .time-input { order: 1; margin-left: 55px; }
   .roles.two { grid-template-columns: 1fr; }
 }
 </style>

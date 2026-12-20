@@ -7,9 +7,13 @@ import { makePattern, makePlan, seedLibrary, seedPlans } from '../seed'
 
 describe('time', () => {
   it('formats seconds', () => {
-    expect(formatTime(0)).toBe('0:00')
-    expect(formatTime(83.9)).toBe('1:23')
-    expect(formatTime(3723)).toBe('1:02:03')
+    expect(formatTime(0)).toBe('00:00.00')
+    expect(formatTime(83.9)).toBe('01:23.90')
+    expect(formatTime(59.999)).toBe('01:00.00')
+    expect(formatTime(5999.99)).toBe('99:59.99')
+    expect(formatTime(6000)).toBe('1:40:00.00')
+    expect(formatTime(83.9, false)).toBe('1:23')
+    expect(formatTime(3723, false)).toBe('1:02:03')
   })
   it('parses many forms', () => {
     expect(parseTime('1:23')).toBe(83)
@@ -18,6 +22,13 @@ describe('time', () => {
     expect(parseTime('83s')).toBe(83)
     expect(parseTime('1m23s')).toBe(83)
     expect(parseTime('1h2m3s')).toBe(3723)
+    expect(parseTime('01:23.45')).toBe(83.45)
+    expect(parseTime('1:23.456')).toBe(83.46)
+    expect(parseTime('83.25')).toBe(83.25)
+    expect(parseTime('1m23.5s')).toBe(83.5)
+    expect(parseTime('1:02:03.5')).toBe(3723.5)
+    expect(parseTime(formatTime(1234.56))).toBe(1234.56)
+    expect(parseTime('1.5:00')).toBeNull()
     expect(parseTime('')).toBeNull()
     expect(parseTime('1:75')).toBeNull()
     expect(parseTime('abc')).toBeNull()

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { VueDraggable } from 'vue-draggable-plus'
 import type { Pattern } from '../lib/types'
 import { makePattern } from '../lib/seed'
 import { fileSlug, formatPlan } from '../lib/markdown'
-import { formatTime } from '../lib/time'
+import { roundTime } from '../lib/time'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faRotateLeft, faScissors } from '@fortawesome/free-solid-svg-icons'
 import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
 import { exportPlan, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
@@ -156,24 +158,140 @@ const videoLabel = computed(() => {
   return getLocalVideo(plan.value!.id) ? 'Video: local file' : 'Video: re-open file'
 })
 
-function markTime(pattern: Pattern) {
-  const t = videoPanel.value?.getCurrentTime()
-  if (t == null) return
-  pattern.timestamp = Math.floor(t)
-  flash(`Marked at ${formatTime(pattern.timestamp)}`)
-}
-function seekTo(pattern: Pattern) {
-  if (pattern.timestamp != null) videoPanel.value?.seek(pattern.timestamp)
-}
-function loopPattern(pattern: Pattern) {
+/** Seconds a pattern's playback runs past the start of the next pattern. */
+const LOOP_OVERLAP = 1.25
+/** Play a pattern's stretch of the video, once or on repeat. */
+function playPattern(pattern: Pattern, repeat: boolean) {
   if (pattern.timestamp == null || !plan.value) return
   const start = pattern.timestamp
   const later = plan.value.patterns.map(p => p.timestamp).filter((t): t is number => t != null && t > start)
-  const end = later.length ? Math.min(...later) : null
+  // Run a little past the next pattern's start so the transition into it is visible.
+  const end = later.length ? Math.min(...later) + LOOP_OVERLAP : null
   const index = plan.value.patterns.indexOf(pattern)
-  videoPanel.value?.setLoop(start, end, `${index + 1}. ${pattern.title || 'Untitled'}`)
-  loopingId.value = pattern.id
+  videoPanel.value?.setLoop(start, end, `${index + 1}. ${pattern.title || 'Untitled'}`, !repeat)
+  loopingId.value = repeat ? pattern.id : null
 }
+function seekTo(pattern: Pattern) {
+  // ▶ on the pattern already looping restarts it and keeps looping; otherwise play it once.
+  if (loopingId.value === pattern.id && pattern.timestamp != null) videoPanel.value?.seek(pattern.timestamp)
+  else playPattern(pattern, false)
+}
+/** 🔁 toggles: loop this pattern, or stop if it is already looping. */
+function loopPattern(pattern: Pattern) {
+  if (loopingId.value === pattern.id) videoPanel.value?.clearLoop()
+  else playPattern(pattern, true)
+}
+
+/* ---------- cut times: play the video and tap at each pattern's start ---------- */
+/**
+ * With patterns already in the plan, each cut sets the next one's start and the mode ends after
+ * the last. On an empty plan ("adding"), each cut appends a blank pattern starting there, until Done.
+ */
+const cut = ref<{
+  index: number
+  adding: boolean
+  undo: { index: number; previous: number | null; added: boolean }[]
+} | null>(null)
+const cutButton = ref<HTMLButtonElement>()
+/** The pattern order the cutting mode expects; any other change to it ends the mode. */
+let cutIds = ''
+const patternIds = () => plan.value?.patterns.map(p => p.id).join() ?? ''
+const patternLabel = (i: number) => {
+  const p = plan.value?.patterns[i]
+  if (p) return `${i + 1}. ${p.title.trim() || 'Untitled'}`
+  return cut.value?.adding ? `${i + 1}. New pattern` : ''
+}
+/** The id of the pattern whose start the next cut sets. */
+const cutTargetId = computed(() => (cut.value ? plan.value?.patterns[cut.value.index]?.id ?? null : null))
+
+function startCutting() {
+  const list = plan.value?.patterns
+  if (!list || !videoPanel.value) return
+  // Pick up where timing left off: the first pattern without a time, else from the top.
+  const firstUntimed = list.findIndex(p => p.timestamp == null)
+  const index = firstUntimed > 0 ? firstUntimed : 0
+  videoPanel.value.clearLoop()
+  cut.value = { index, adding: !list.length, undo: [] }
+  cutIds = patternIds()
+  videoPanel.value.seek(index > 0 ? list[index - 1].timestamp ?? 0 : 0)
+  void showCutTarget()
+}
+async function showCutTarget(id = cutTargetId.value) {
+  await nextTick()
+  cutButton.value?.focus()
+  if (id) document.querySelector(`[data-pattern-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
+function markCut() {
+  const list = plan.value?.patterns
+  const t = videoPanel.value?.getCurrentTime()
+  if (!cut.value || !list || t == null) return
+  if (cut.value.adding) {
+    const pattern = makePattern({ title: '', timestamp: roundTime(t) })
+    list.push(pattern)
+    cutIds = patternIds()
+    cut.value.undo.push({ index: list.length - 1, previous: null, added: true })
+    cut.value.index = list.length
+    void showCutTarget(pattern.id)
+    return
+  }
+  const pattern = list[cut.value.index]
+  cut.value.undo.push({ index: cut.value.index, previous: pattern.timestamp, added: false })
+  pattern.timestamp = roundTime(t)
+  advanceCut()
+}
+function skipCut() {
+  if (!cut.value || cut.value.adding) return
+  cut.value.undo.push({ index: cut.value.index, previous: plan.value!.patterns[cut.value.index].timestamp, added: false })
+  advanceCut()
+}
+function advanceCut() {
+  if (!cut.value || !plan.value) return
+  cut.value.index++
+  if (cut.value.index >= plan.value.patterns.length) {
+    flash('All pattern times set')
+    cut.value = null
+    return
+  }
+  void showCutTarget()
+}
+function undoCut() {
+  const list = plan.value?.patterns
+  const step = cut.value?.undo.pop()
+  const pattern = step && list?.[step.index]
+  if (!cut.value || !list || !step || !pattern) return
+  const marked = pattern.timestamp
+  if (step.added) {
+    list.splice(step.index, 1)
+    cutIds = patternIds()
+  } else pattern.timestamp = step.previous
+  cut.value.index = step.index
+  // Rewind a few seconds before the undone cut to catch it again, but not past the previous pattern's start.
+  const floor = step.index > 0 ? list[step.index - 1].timestamp ?? 0 : 0
+  if (marked != null) videoPanel.value?.seek(Math.max(floor, marked - 3))
+  void showCutTarget(cut.value.adding ? list[step.index - 1]?.id : undefined)
+}
+function stopCutting() {
+  if (cut.value?.adding && cut.value.undo.length) {
+    const n = cut.value.undo.length
+    flash(`${n} ${n === 1 ? 'pattern' : 'patterns'} added. Name them when you're ready`)
+  }
+  cut.value = null
+}
+// The pattern list or video can change under the cutting mode: leave it rather than cut the wrong pattern.
+watch(patternIds, ids => {
+  if (cut.value && ids !== cutIds) stopCutting()
+})
+watch(hasVideo, ready => !ready && stopCutting())
+/** Enter cuts too, unless focus is on a control that handles Enter itself. */
+function onCutKey(event: KeyboardEvent) {
+  if (!cut.value || event.key !== 'Enter' || event.repeat) return
+  const target = event.target as HTMLElement
+  if (target.closest('button, input, textarea, select, a, [contenteditable]')) return
+  event.preventDefault()
+  markCut()
+}
+window.addEventListener('keydown', onCutKey)
+onBeforeUnmount(() => window.removeEventListener('keydown', onCutKey))
 
 /* ---------- export ---------- */
 const copyDialog = ref<InstanceType<typeof CopyDialog>>()
@@ -325,7 +443,55 @@ if (router.currentRoute.value.query.new) {
     </div>
 
     <main class="workspace page" :class="{ 'with-video': plan.video }">
-      <VideoPanel v-if="plan.video" ref="videoPanel" :plan="plan" class="video-col" @loop-cleared="loopingId = null" />
+      <VideoPanel v-if="plan.video" ref="videoPanel" :plan="plan" class="video-col" @loop-cleared="loopingId = null">
+        <template #tools>
+          <button
+            v-if="!cut"
+            type="button"
+            class="small"
+            :disabled="!hasVideo"
+            :title="plan.patterns.length
+              ? 'Play the video and tap at the start of each pattern'
+              : 'Play the video and tap as each pattern starts: each tap adds a pattern'"
+            @click="startCutting"
+          >
+            <FontAwesomeIcon :icon="faScissors" /> Cut times
+          </button>
+        </template>
+        <div v-if="cut" class="cutting" aria-live="polite">
+          <div class="cut-head">
+            <span class="cut-title"><FontAwesomeIcon :icon="faScissors" /> Cutting times</span>
+            <span class="muted">
+              {{ cut.adding ? `${cut.undo.length} added` : `${cut.index + 1} of ${plan.patterns.length}` }}
+            </span>
+          </div>
+          <div class="cut-between">
+            <span class="cut-from">{{ cut.index === 0 ? 'Beginning' : patternLabel(cut.index - 1) }}</span>
+            <span class="cut-arrow" aria-hidden="true">→</span>
+            <strong class="cut-to">{{ patternLabel(cut.index) }}</strong>
+          </div>
+          <button ref="cutButton" type="button" class="primary cut-button" @click="markCut">
+            <FontAwesomeIcon :icon="faScissors" /> Cut here: start {{ patternLabel(cut.index) }}
+          </button>
+          <div class="cut-tools">
+            <button type="button" class="small" :disabled="!cut.undo.length" @click="undoCut"><FontAwesomeIcon :icon="faRotateLeft" /> Undo last cut</button>
+            <button
+              v-if="!cut.adding"
+              type="button"
+              class="small"
+              title="Keep this pattern's current time and move on"
+              @click="skipCut"
+            >
+              Skip
+            </button>
+            <button type="button" class="small" @click="stopCutting">Done</button>
+          </div>
+          <p class="muted cut-hint">
+            Press Enter or the button as each pattern starts.
+            {{ cut.adding ? 'Each cut adds a blank pattern; press Done at the end.' : 'Ends after the last pattern.' }}
+          </p>
+        </div>
+      </VideoPanel>
 
       <section class="editor" aria-label="Pattern sequence">
         <div class="sequence-toolbar">
@@ -359,12 +525,12 @@ if (router.currentRoute.value.query.new) {
             :total="plan.patterns.length"
             :has-video="hasVideo"
             :looping="loopingId === pattern.id"
+            :cutting="cutTargetId === pattern.id"
             @move="movePattern(pattern, $event)"
             @insert-below="addPattern(makePattern(), index + 1)"
             @duplicate="addPattern(copyPattern(pattern), index + 1)"
             @remove="removePattern(pattern)"
             @save-to-library="saveToLibrary(pattern)"
-            @mark-time="markTime(pattern)"
             @seek="seekTo(pattern)"
             @loop="loopPattern(pattern)"
           />
@@ -449,6 +615,23 @@ if (router.currentRoute.value.query.new) {
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .workspace.with-video { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); align-items: start; }
 .video-col { position: sticky; top: 72px; }
+.cutting {
+  margin: 0 12px 10px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+  background: var(--accent-soft);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.cut-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cut-title { font-weight: 700; }
+.cut-between { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 14px; }
+.cut-from { color: var(--muted); }
+.cut-arrow { color: var(--accent); }
+.cut-button { width: 100%; justify-content: center; padding: 12px; font-size: 15px; }
+.cut-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.cut-hint { margin: 0; font-size: 12px; }
 .editor { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .sequence-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .sequence-title { display: flex; align-items: baseline; gap: 9px; }

@@ -17,8 +17,15 @@ beside them for reviewing a routine. Grew out of the single-page mockup kept in
   from any card.
 - **Video**: a local file (played in the browser, never uploaded) or a YouTube link.
   ±5s, restart, speed, and *Mirror* (flips the picture like a studio mirror).
-  - **Timestamps**: *Mark video time* on a pattern, click the ▶ chip to jump there, or type a time.
-  - **Loop this pattern** repeats from the pattern's timestamp to the next one.
+  - **Timestamps** (to hundredths, `mm:ss.cc`): set them with *Cut times* below, or with the
+    pen beside a pattern's name to type one (the × next to it clears it).
+  - The time chip plays just that pattern once (to 1.25 seconds past the next one), then pauses.
+  - The repeat icon left of it loops the pattern the same way, so you see the transition; click it again to stop.
+  - **Cut times** (under the video) plays the video while you press the big button or Enter as
+    each pattern starts, showing which two patterns you're cutting between. It starts at the first
+    pattern without a time, has undo and skip, and ends after the last pattern.
+    On an empty plan each cut adds a blank pattern starting there instead (press *Done* at the end),
+    so you can time a whole video first, at any speed, and name the patterns later.
   - A local file can't be stored, so after a reload the plan asks you to re-open it.
 - **Export**: copy as Markdown (the same format as the mockup), download `.md`, a printable
   handout view, and JSON export/import of one plan or a full backup.

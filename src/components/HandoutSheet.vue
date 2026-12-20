@@ -47,7 +47,7 @@ const lines = (text: string) =>
     <section v-for="{ index, pattern: p } in shown" :key="p.id" class="item">
       <h2>
         <span class="n">{{ index + 1 }}</span>{{ p.title || 'Untitled pattern' }}
-        <span v-if="p.timestamp != null" class="time">{{ formatTime(p.timestamp) }}</span>
+        <span v-if="p.timestamp != null" class="time">{{ formatTime(p.timestamp, false) }}</span>
       </h2>
       <ul v-if="lines(p.notes).length">
         <li v-for="(line, j) in lines(p.notes)" :key="j">{{ line }}</li>
