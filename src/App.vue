@@ -1,10 +1,29 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
-import { useRoute } from 'vue-router'
-import { findPlan, saveStatus, state } from './composables/store'
+import { useRoute, useRouter } from 'vue-router'
+import { findPlan, routeKey, saveStatus, state } from './composables/store'
 import { flashMessage } from './composables/flash'
 
 const route = useRoute()
+const router = useRouter()
+
+/** The breakdown in the URL, if any. */
+const routePlan = computed(() => {
+  const key = route.params.id
+  return typeof key === 'string' && state.loaded ? findPlan(key) : undefined
+})
+/*
+ * Keep the address bar on the breakdown's current URL: old uuid links, a breakdown that was
+ * just named, or one whose URL was edited. The page is keyed on the breakdown's id, so this
+ * doesn't reload it (the video keeps playing).
+ */
+watchEffect(() => {
+  const plan = routePlan.value
+  if (plan && route.params.id !== routeKey(plan)) {
+    void router.replace({ name: route.name!, params: { ...route.params, id: routeKey(plan) }, query: route.query })
+  }
+})
+const viewKey = computed(() => (routePlan.value ? `${String(route.name)}:${routePlan.value.id}` : String(route.params.id ?? route.name)))
 
 const statusText = computed(() => {
   if (flashMessage.value) return flashMessage.value
@@ -21,17 +40,15 @@ const statusText = computed(() => {
 })
 
 watchEffect(() => {
-  const id = route.params.id
-  const plan = typeof id === 'string' ? findPlan(id) : undefined
-  const page = plan?.title || (route.meta.title as string | undefined)
-  document.title = page ? `${page} · WCS Sequence Planner` : 'WCS Sequence Planner'
+  const page = routePlan.value?.title || (route.meta.title as string | undefined)
+  document.title = page ? `${page} · Dance Breakdown` : 'Dance Breakdown'
 })
 </script>
 
 <template>
   <header class="app-bar" :class="{ 'no-print': true }">
     <div class="app-bar-inner">
-      <RouterLink to="/" class="brand"><span class="logo" aria-hidden="true">W</span>WCS Sequence Planner</RouterLink>
+      <RouterLink to="/" class="brand"><span class="logo" aria-hidden="true">D</span>Dance Breakdown</RouterLink>
       <nav aria-label="Main">
         <RouterLink to="/" :class="{ active: route.name === 'plans' || route.name === 'plan' || route.name === 'view' }">Breakdowns</RouterLink>
         <RouterLink to="/library" active-class="active">Library</RouterLink>
@@ -42,7 +59,7 @@ watchEffect(() => {
     </div>
   </header>
   <div v-if="!state.loaded" class="page muted">Loading your breakdowns…</div>
-  <RouterView v-else :key="String(route.params.id ?? route.name)" />
+  <RouterView v-else :key="viewKey" />
 </template>
 
 <style scoped>

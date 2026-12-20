@@ -1,15 +1,19 @@
-# WCS Sequence Planner
+# Dance Breakdown
 
-A small web app for building West Coast Swing breakdowns: ordered sequences of
-patterns with shared notes, leader and follower remarks, and a video player
-beside them. A breakdown can help you learn from a video, let a pro or teacher
-critique a student's dancing, or become a lesson plan built from a video.
+A small web app for breaking down dance videos: an ordered sequence of patterns
+with shared notes, leader and follower remarks, and the video beside them. A dance
+pro can turn a video into a lesson plan or critique a student's dancing, and a
+student can use it to critique their own dancing and learn on their own.
+The MVP is built around partner dances (it started with West Coast Swing).
 Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html).
 
 ## Features
 
 - **Multiple breakdowns**, each with a title, description, optional video, and a list
   of patterns. Create, duplicate, search, delete.
+  Each one gets a readable URL from its name the first time it is named (`#/breakdown/Footwork_Variations`:
+  spaces become underscores, other non-URL characters are dropped). Renaming keeps the URL;
+  *More → Edit URL…* changes it, refusing one another breakdown already uses. Old id links and `#/plan/…` links still work.
 - **Pattern cards**: drag (mouse or touch) or use the ⋯ menu to reorder, insert,
   duplicate or delete (with *Undo removal*). Notes, leader and follower fields stay hidden
   until you add them. *Compact view* collapses the cards to their titles.

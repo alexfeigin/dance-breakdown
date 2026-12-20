@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { toBlob } from 'html-to-image'
-import { findPlan } from '../composables/store'
+import { findPlan, routeKey } from '../composables/store'
 import { fileSlug } from '../lib/markdown'
 import { partRange, splitIntoParts } from '../lib/splitParts'
 import { flash } from '../composables/flash'
@@ -196,7 +196,7 @@ async function downloadImages() {
 <template>
   <div class="page print-page">
     <div class="no-print bar">
-      <RouterLink v-if="plan" :to="{ name: 'plan', params: { id } }">← Back to editor</RouterLink>
+      <RouterLink v-if="plan" :to="{ name: 'plan', params: { id: routeKey(plan) } }">← Back to editor</RouterLink>
       <div v-if="plan" class="bar-actions">
         <button type="button" class="primary" :disabled="busy" @click="copyImage">
           {{ busy ? 'Creating image…' : 'Copy image' }}

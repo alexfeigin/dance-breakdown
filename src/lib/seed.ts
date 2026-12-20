@@ -18,6 +18,7 @@ export function makePlan(fields: Partial<Omit<Plan, 'id' | 'createdAt' | 'update
   const now = Date.now()
   return {
     id: newId(),
+    slug: fields.slug ?? null,
     title: fields.title ?? 'Untitled breakdown',
     description: fields.description ?? '',
     song: fields.song ?? '',

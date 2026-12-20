@@ -10,9 +10,11 @@ export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/', name: 'plans', component: PlansView, meta: { title: 'Breakdowns' } },
-    { path: '/plan/:id', name: 'plan', component: PlanEditorView, props: true },
-    { path: '/plan/:id/view', name: 'view', component: PlanWatchView, props: true },
-    { path: '/plan/:id/print', name: 'print', component: PlanPrintView, props: true, meta: { bare: true } },
+    { path: '/breakdown/:id', name: 'plan', component: PlanEditorView, props: true },
+    { path: '/breakdown/:id/view', name: 'view', component: PlanWatchView, props: true },
+    { path: '/breakdown/:id/print', name: 'print', component: PlanPrintView, props: true, meta: { bare: true } },
+    // Links from before breakdowns were called that.
+    { path: '/plan/:rest(.*)', redirect: to => ({ path: `/breakdown/${String(to.params.rest)}`, query: to.query }) },
     { path: '/library', name: 'library', component: LibraryView, meta: { title: 'Pattern library' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

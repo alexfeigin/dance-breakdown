@@ -14,6 +14,11 @@ export interface Pattern {
 
 export interface Plan {
   id: string
+  /**
+   * The breakdown's URL key, made from its title the first time it is named and kept after
+   * that (it can be edited by hand). Unique, ignoring case. Null until named: the URL uses `id`.
+   */
+  slug: string | null
   title: string
   description: string
   /** The song the sequence is choreographed to, e.g. "Leave the Door Open – Silk Sonic". */

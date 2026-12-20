@@ -4,6 +4,7 @@ import type { LibraryEntry, Pattern, Plan } from '../lib/types'
 import { newId } from '../lib/ids'
 import { makePattern, makePlan, seedLibrary, seedPlans } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
+import { isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 
 export type SaveStatus = 'loading' | 'saving' | 'saved' | 'error'
 
@@ -17,6 +18,7 @@ export const state = reactive<State>({ loaded: false, plans: [], library: [] })
 export const saveStatus = ref<SaveStatus>('loading')
 
 let idb: ReturnType<typeof createStore> | null = null
+// The storage names keep the app's original id: renaming them would strand every saved breakdown.
 function db() {
   idb ??= createStore('wcs-sequence-planner', 'kv')
   return idb
@@ -87,7 +89,10 @@ export function loadStore(): Promise<void> {
       state.plans.forEach(plan => {
         plan.song ??= ''
         plan.bpm ??= null
+        plan.slug ??= null
       })
+      // Named breakdowns without a URL yet (saved before URLs existed, or never left the editor).
+      state.plans.forEach(nameSlug)
       saveStatus.value = 'saved'
       if (snapshot || !Array.isArray(plans) || !Array.isArray(library)) await flush()
       navigator.storage?.persist?.().catch(() => {})
@@ -115,8 +120,39 @@ export function loadStore(): Promise<void> {
 
 /* ---------- plans ---------- */
 
-export function findPlan(id: string): Plan | undefined {
-  return state.plans.find(p => p.id === id)
+/** Slugs a breakdown had earlier in this session, so a URL that was just replaced still resolves. */
+const formerSlugs = new Map<string, string>()
+
+/** The breakdown a URL points at: by its slug (ignoring case), its id, or a slug it had before. */
+export function findPlan(key: string): Plan | undefined {
+  return (
+    state.plans.find(p => p.slug && sameSlug(p.slug, key)) ??
+    state.plans.find(p => p.id === key) ??
+    state.plans.find(p => p.id === formerSlugs.get(key.toLowerCase()))
+  )
+}
+
+/** Change a breakdown's URL by hand. The caller checks `slugInUse` first. */
+export function setSlug(plan: Plan, slug: string): void {
+  if (plan.slug) formerSlugs.set(plan.slug.toLowerCase(), plan.id)
+  plan.slug = slug
+}
+
+/** What goes in the URL for a breakdown. */
+export const routeKey = (plan: Plan): string => plan.slug ?? plan.id
+
+/** Whether another breakdown already uses this slug (ignoring case). */
+export function slugInUse(slug: string, except?: Plan): boolean {
+  return state.plans.some(p => p !== except && p.slug != null && sameSlug(p.slug, slug))
+}
+
+const otherSlugs = (plan: Plan) => state.plans.filter(p => p !== plan && p.slug).map(p => p.slug!)
+
+/** Give a breakdown its URL from its title, the first time it has a real name. Returns whether it got one. */
+export function nameSlug(plan: Plan): boolean {
+  if (plan.slug || !isNamed(plan.title)) return false
+  plan.slug = uniqueSlug(slugify(plan.title), otherSlugs(plan))
+  return true
 }
 
 export function createPlan(fields: Parameters<typeof makePlan>[0] = {}): Plan {
@@ -135,6 +171,7 @@ export function duplicatePlan(plan: Plan): Plan {
     patterns: plan.patterns.map(p => copyPattern(p)),
   })
   state.plans.splice(state.plans.indexOf(plan) + 1, 0, copy)
+  nameSlug(copy)
   return copy
 }
 
@@ -167,6 +204,11 @@ export function patternFromLibrary(entry: LibraryEntry): Pattern {
 
 export function applyImport(result: ImportResult): { plans: number; library: number } {
   state.plans.unshift(...result.plans)
+  // Keep an imported URL if it is free, otherwise number it; unnamed ones get one from the title.
+  result.plans.forEach(plan => {
+    if (plan.slug) plan.slug = uniqueSlug(plan.slug, otherSlugs(plan))
+    else nameSlug(plan)
+  })
   const before = state.library.length
   result.library.forEach(e => addLibraryEntry(e.name))
   return { plans: result.plans.length, library: state.library.length - before }

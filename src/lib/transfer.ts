@@ -2,10 +2,12 @@ import type { LibraryEntry, Pattern, Plan, VideoRef } from './types'
 import { newId } from './ids'
 import { makePattern, makePlan } from './seed'
 import { canonicalYouTubeUrl, parseYouTube } from './youtube'
+import { slugify } from './slug'
 
 export const SCHEMA_VERSION = 1
 
 export interface BackupFile {
+  /** The app's original id, kept so every backup ever exported still imports. */
   app: 'wcs-sequence-planner'
   schemaVersion: number
   kind: 'backup' | 'plan'
@@ -78,6 +80,7 @@ function toPlan(raw: unknown): Plan | null {
   const patterns = raw.patterns.map(toPattern)
   if (patterns.some(p => p === null)) return null
   const plan = makePlan({
+    slug: slugify(str(raw.slug)) || null,
     title: str(raw.title, 'Imported breakdown'),
     description: str(raw.description),
     song: str(raw.song),
@@ -108,7 +111,7 @@ export function parseImport(data: unknown): ImportResult {
       library: [],
     }
   }
-  if (!isObject(data) || data.app !== 'wcs-sequence-planner') throw new Error('This file is not a WCS Sequence Planner export.')
+  if (!isObject(data) || data.app !== 'wcs-sequence-planner') throw new Error('This file is not a Dance Breakdown export.')
   if (typeof data.schemaVersion !== 'number' || data.schemaVersion > SCHEMA_VERSION) {
     throw new Error('This file was made by a newer version of the app.')
   }

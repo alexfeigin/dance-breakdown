@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faChevronLeft, faChevronRight, faPause, faPen, faPlay } from '@fortawesome/free-solid-svg-icons'
-import { findPlan } from '../composables/store'
+import { findPlan, routeKey } from '../composables/store'
 import { songLine } from '../lib/markdown'
 import { formatTime } from '../lib/time'
 import { nextStartAfter, patternAt } from '../lib/playhead'
@@ -96,7 +96,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 function edit() {
   const t = videoPanel.value?.getCurrentTime()
-  router.push({ name: 'plan', params: { id: props.id }, query: t ? { t: t.toFixed(2) } : {} })
+  router.push({ name: 'plan', params: { id: plan.value ? routeKey(plan.value) : props.id }, query: t ? { t: t.toFixed(2) } : {} })
 }
 </script>
 

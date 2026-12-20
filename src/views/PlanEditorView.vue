@@ -11,7 +11,7 @@ import { faEye, faRotateLeft, faScissors } from '@fortawesome/free-solid-svg-ico
 import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
 import { exportPlan, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
-import { addLibraryEntry, copyPattern, deletePlan, duplicatePlan, findPlan, patternFromLibrary, state } from '../composables/store'
+import { addLibraryEntry, copyPattern, deletePlan, duplicatePlan, findPlan, nameSlug, patternFromLibrary, routeKey, state } from '../composables/store'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 import { flash } from '../composables/flash'
 import { settings } from '../composables/settings'
@@ -19,6 +19,7 @@ import PatternCard from '../components/PatternCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import VideoPanel from '../components/VideoPanel.vue'
 import CopyDialog from '../components/CopyDialog.vue'
+import SlugDialog from '../components/SlugDialog.vue'
 import AutoTextarea from '../components/AutoTextarea.vue'
 
 const props = defineProps<{ id: string }>()
@@ -296,13 +297,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onCutKey))
 /* ---------- view mode, keeping the video position both ways (?t=seconds) ---------- */
 function openViewMode() {
   const t = videoPanel.value?.getCurrentTime()
-  router.push({ name: 'view', params: { id: plan.value!.id }, query: t ? { t: t.toFixed(2) } : {} })
+  router.push({ name: 'view', params: { id: routeKey(plan.value!) }, query: t ? { t: t.toFixed(2) } : {} })
 }
 const resumeAt = Number(router.currentRoute.value.query.t)
 if (resumeAt > 0) {
   watch(hasVideo, ready => ready && videoPanel.value?.seek(resumeAt, false), { once: true })
   router.replace({ query: {} })
 }
+
+/* ---------- URL: made from the title the first time it is named, then kept ---------- */
+const slugDialog = ref<InstanceType<typeof SlugDialog>>()
+/** Called when the title field is left; the URL then switches over (see App.vue). */
+function lockSlug() {
+  if (plan.value && nameSlug(plan.value)) flash('Breakdown URL set from its name')
+}
+onBeforeUnmount(() => plan.value && nameSlug(plan.value))
 
 /* ---------- export ---------- */
 const copyDialog = ref<InstanceType<typeof CopyDialog>>()
@@ -323,7 +332,7 @@ function toggleAutoCapitalize() {
 }
 function duplicateThisPlan() {
   const copy = duplicatePlan(plan.value!)
-  router.push({ name: 'plan', params: { id: copy.id } })
+  router.push({ name: 'plan', params: { id: routeKey(copy) } })
   flash('Breakdown duplicated')
 }
 function deleteThisPlan() {
@@ -366,7 +375,8 @@ if (router.currentRoute.value.query.new) {
             rows="1"
             aria-label="Breakdown title"
             placeholder="Breakdown title"
-            @keydown.enter.prevent
+            @keydown.enter.prevent="titleInput?.el?.blur()"
+            @blur="lockSlug"
           />
           <div class="song-row">
             <span class="note" aria-hidden="true">♪</span>
@@ -437,8 +447,9 @@ if (router.currentRoute.value.query.new) {
 
           <DropMenu label="More" align="right">
             <button type="button" @click="downloadMarkdown">Download Markdown (.md)</button>
-            <button type="button" @click="router.push({ name: 'print', params: { id: plan.id } })">Printable handout</button>
+            <button type="button" @click="router.push({ name: 'print', params: { id: routeKey(plan) } })">Printable handout</button>
             <button type="button" @click="downloadJson">Export breakdown file (.json)</button>
+            <button type="button" @click="slugDialog?.show()">Edit URL…</button>
             <div class="menu-divider" />
             <button
               type="button"
@@ -554,6 +565,7 @@ if (router.currentRoute.value.query.new) {
       </section>
     </main>
     <CopyDialog ref="copyDialog" />
+    <SlugDialog ref="slugDialog" :plan="plan" />
   </template>
 </template>
 

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Plan } from '../lib/types'
-import { applyImport, createPlan, deletePlan, duplicatePlan, state } from '../composables/store'
+import { applyImport, createPlan, deletePlan, duplicatePlan, routeKey, state } from '../composables/store'
 import { exportBackup, exportPlan, parseImport } from '../lib/transfer'
 import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
@@ -43,7 +43,7 @@ function exportOne(plan: Plan) {
 }
 function exportAll() {
   const stamp = new Date().toISOString().slice(0, 10)
-  downloadText(`wcs-planner-backup-${stamp}.json`, JSON.stringify(exportBackup(state.plans, state.library), null, 2), 'application/json')
+  downloadText(`dance-breakdown-backup-${stamp}.json`, JSON.stringify(exportBackup(state.plans, state.library), null, 2), 'application/json')
 }
 async function importFile(event: Event) {
   const input = event.target as HTMLInputElement
@@ -99,7 +99,7 @@ function relative(ts: number): string {
 
     <ul class="grid">
       <li v-for="plan in plans" :key="plan.id" class="plan-card panel">
-        <RouterLink :to="{ name: 'plan', params: { id: plan.id } }" class="card-link">
+        <RouterLink :to="{ name: 'plan', params: { id: routeKey(plan) } }" class="card-link">
           <h2>{{ plan.title || 'Untitled breakdown' }}</h2>
           <p v-if="plan.song || plan.bpm" class="song" :title="plan.song">
             <span class="song-name">♪ {{ plan.song || 'Tempo' }}</span><span v-if="plan.bpm" class="bpm">· {{ plan.bpm }} BPM</span>
@@ -118,9 +118,9 @@ function relative(ts: number): string {
           </span>
           <DropMenu compact title="Breakdown actions" align="right">
             <template #label>⋯</template>
-            <button type="button" @click="router.push({ name: 'plan', params: { id: plan.id } })">Open</button>
-            <button type="button" @click="router.push({ name: 'view', params: { id: plan.id } })">View mode</button>
-            <button type="button" @click="router.push({ name: 'print', params: { id: plan.id } })">Printable handout</button>
+            <button type="button" @click="router.push({ name: 'plan', params: { id: routeKey(plan) } })">Open</button>
+            <button type="button" @click="router.push({ name: 'view', params: { id: routeKey(plan) } })">View mode</button>
+            <button type="button" @click="router.push({ name: 'print', params: { id: routeKey(plan) } })">Printable handout</button>
             <button type="button" @click="duplicate(plan)">Duplicate</button>
             <button type="button" @click="exportOne(plan)">Export (.json)</button>
             <div class="menu-divider" />
