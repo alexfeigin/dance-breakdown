@@ -1,0 +1,36 @@
+# Dance Breakdown
+
+Dancers and teachers use Breakdowns to plan classes, give feedback and track what they want to improve.
+
+## Language
+
+**Breakdown**:
+An ordered collection of **Segments** and their annotations, optionally accompanied by a dance video.
+_Avoid_: Lesson plan
+
+**Segment**:
+A part of a dance that can have a name, a start time, general notes and remarks for individual dance roles.
+
+**Pattern**:
+A named move or sequence of moves in a dance style. A **Segment** can describe a **Pattern** or have a free-form name.
+
+**Move Library**:
+A collection of reusable move names, such as West Coast Swing **Pattern** names. Notes and remarks belong to the **Segment** in a particular **Breakdown**.
+
+**Cut**:
+The point in a video where a **Segment** begins.
+
+**Local Breakdown**:
+A **Breakdown** saved in one browser on one device.
+
+**Drive Breakdown**:
+A **Breakdown** saved in Google Drive. It may reference one **Video** and can be private or shared independently of that **Video**.
+
+**Video**:
+A dance recording that can be used by any number of **Breakdowns**. Each **Breakdown** has its own **Segments**, **Cuts** and notes.
+
+**Video Library**:
+A collection of **Videos** available for use in **Breakdowns**, including recordings that have yet to be annotated.
+
+**Video Reference**:
+The link from a **Breakdown** to its **Video**. A reference can remain in place even when the recording is unavailable to the person opening the **Breakdown**.
