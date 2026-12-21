@@ -1,5 +1,5 @@
 ---
-name: failure-modes
+name: dance-breakdown-failure-modes
 description: Where this app's bugs come from and how they hide from tests. Use before changing or testing behaviour that touches browser storage, Google sign-in or Drive, permissions, caching or asynchronous UI state.
 ---
 

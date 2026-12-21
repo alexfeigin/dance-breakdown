@@ -1,5 +1,5 @@
 ---
-name: review-passes
+name: dance-breakdown-review-passes
 description: How reviews of this repo's PRs converge across passes, for reviewers and for implementers answering them. Use when reviewing a PR or branch, running a code review, responding to findings, or deciding whether another pass is needed.
 ---
 

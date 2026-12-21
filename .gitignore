@@ -7,12 +7,17 @@ dist
 /.pages
 
 # Locally installed third-party agent skills (Claude and OpenAI/Codex).
-# Skills this repo writes for itself are tracked: list each one here.
+# Skills this repo writes for itself are named dance-breakdown-* and tracked:
+# list each one here. The files live in .claude/skills/, and .agents/skills/
+# holds a symlink to each for Codex.
 /.claude/skills/*
-!/.claude/skills/failure-modes/
-!/.claude/skills/ticket-to-pr/
-!/.claude/skills/review-passes/
-/.agents/skills/
+!/.claude/skills/dance-breakdown-failure-modes/
+!/.claude/skills/dance-breakdown-ticket-to-pr/
+!/.claude/skills/dance-breakdown-review-passes/
+/.agents/skills/*
+!/.agents/skills/dance-breakdown-failure-modes
+!/.agents/skills/dance-breakdown-ticket-to-pr
+!/.agents/skills/dance-breakdown-review-passes
 /skills-lock.json
 
 # Browser regression output (npm run test:browser).

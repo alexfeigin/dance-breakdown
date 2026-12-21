@@ -1,0 +1,3 @@
+interface:
+  display_name: "Ticket to PR"
+  short_description: "Repo knowledge from ticket to reviewed PR"
