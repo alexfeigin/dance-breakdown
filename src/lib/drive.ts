@@ -12,17 +12,20 @@ export interface DriveFile {
   resourceKey?: string
   sha256Checksum?: string
   size?: string
-  capabilities?: { canEdit?: boolean; canDownload?: boolean }
+  thumbnailLink?: string
+  capabilities?: { canEdit?: boolean; canDownload?: boolean; canTrash?: boolean; canAddChildren?: boolean }
   trashed?: boolean
   ownedByMe?: boolean
   parents?: string[]
 }
 
+export type FileChange = { trashed: true } | { addParents: string; removeParents: string }
+
 export interface Drive extends FileTransfers {
   account(): Promise<{ permissionId: string; emailAddress?: string; displayName?: string }>
   list(parent: string, pageToken?: string, attempt?: AbortSignal): Promise<{ files: DriveFile[]; nextPageToken?: string; incompleteSearch?: boolean }>
   get(id: string): Promise<DriveFile>
-  createFolder(parent: string, name: string): Promise<DriveFile>
+  createFolder(parent: string, name: string, attempt?: AbortSignal): Promise<DriveFile>
 }
 
 export const folderType = 'application/vnd.google-apps.folder'
@@ -53,12 +56,12 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
     list(parent, pageToken, attempt) {
       return request('files', {
         q: "trashed=false and '" + parent + "' in parents",
-        fields: 'nextPageToken,incompleteSearch,files(' + fields + ')',
+        fields: 'nextPageToken,incompleteSearch,files(' + fields + ',thumbnailLink)',
         ...(pageToken && { pageToken }),
       }, undefined, attempt)
     },
     get: id => request('files/' + encodeURIComponent(id), { fields }),
-    createFolder: (parent, name) => request('files', { fields }, { name, parents: [parent], mimeType: folderType }),
+    createFolder: (parent, name, attempt) => request('files', { fields }, { name, parents: [parent], mimeType: folderType }, attempt),
   }
 }
 
@@ -115,7 +118,7 @@ export async function discoverWorkspace(
       }
     }
     signal.throwIfAborted()
-    const result = matches[0] ?? await drive.createFolder(parent, name)
+    const result = matches[0] ?? await drive.createFolder(parent, name, signal)
     signal.throwIfAborted()
     cache.setItem(key, result.id)
     return result

@@ -16,7 +16,7 @@ function finish(accepted: boolean) {
     <h2 id="confirm-title">{{ confirmation?.title }}</h2>
     <p id="confirm-description">{{ confirmation?.message }}</p>
     <div class="dialog-actions">
-      <button type="button" autofocus @click="finish(false)">Cancel</button>
+      <button type="button" autofocus @click="finish(false)">{{ confirmation?.cancelLabel || 'Cancel' }}</button>
       <button type="button" class="primary" :class="{ destructive: confirmation?.destructive }" @click="finish(true)">
         {{ confirmation?.action }}
       </button>

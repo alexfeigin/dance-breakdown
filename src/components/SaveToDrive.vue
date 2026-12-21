@@ -35,7 +35,7 @@ async function save() {
   const file = getLocalVideo(original.id)?.file
   if (snapshot.video?.kind === 'local' && !file) {
     missingVideo.value = true
-    message.value = 'Re-open video below to include your recording, or cancel.'
+    message.value = 'Re-open video below to include your video, or cancel.'
     return
   }
   missingVideo.value = false
@@ -53,7 +53,8 @@ async function save() {
   try {
     const result = await saveLocal(target, snapshot, file, signal, text => { message.value = text })
     signal.throwIfAborted()
-    target.files = [result, ...target.files.filter(item => item.id !== result.id)]
+    target.documents.remember(result.file, result.plan)
+    target.added(result.file)
     const removed = await removeSavedLocal(original, snapshot, () =>
       !signal.aborted && target === workspace.value && file === getLocalVideo(original.id)?.file)
     if (!removed) {
@@ -62,7 +63,7 @@ async function save() {
       return
     }
     releaseLocalVideo(original.id)
-    await router.replace({ name: 'drive', params: { fileId: result.id } })
+    await router.replace({ name: 'drive', params: { fileId: result.file.id } })
   } catch (cause) {
     message.value = (cause instanceof UserFacingError ? cause.message : 'Save interrupted. Check Drive and retry.')
       + ' Browser copy kept.'

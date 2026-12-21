@@ -84,10 +84,13 @@ function confirmed(file: DriveFile, id: string, hash: string) {
   return file
 }
 
-export async function saveEdits(drive: Drive, ref: DriveReference, plan: Breakdown, signal: AbortSignal) {
+export async function saveEdits(drive: Drive, ref: DriveReference, plan: Breakdown, signal: AbortSignal, expectedHash?: string) {
   const data = documentData(plan)
   const hash = await checksum(data)
   const current = await drive.metadata(ref, signal)
+  if (expectedHash && current.sha256Checksum !== expectedHash) {
+    throw new DriveError('Breakdown changed in Drive. Reopen it before trying again.')
+  }
   if (!current.capabilities?.canEdit) throw new DriveError('Editing denied. Check your Drive access.')
   signal.throwIfAborted()
   const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data }, signal)
@@ -104,6 +107,14 @@ async function checkFolder(drive: Drive, folder: DriveFile, signal: AbortSignal)
 // Keep generated IDs across cancelled requests and lost acknowledgements. Retrying
 // a create with the same ID cannot overwrite an existing file, even after a 404.
 const reservations = new Map<string, DriveReference>()
+
+// A confirmed trash ends retries for that generated ID. An uncertain result
+// keeps the reservation so a retry cannot silently create another file.
+export function forgetTrashedFile(id: string) {
+  for (const [key, reservation] of reservations) {
+    if (reservation.id === id) reservations.delete(key)
+  }
+}
 
 async function createPrivate(
   workspace: ConnectedWorkspace, folder: DriveFile, name: string, data: Blob,
@@ -132,9 +143,9 @@ async function createPrivate(
   return result
 }
 
-async function recording(workspace: ConnectedWorkspace, file: File, signal: AbortSignal, report: Report) {
-  if (!file.size) throw new DriveError('Empty recording. Re-open your video and retry.')
-  report('Checking recording…')
+export async function uploadVideo(workspace: ConnectedWorkspace, file: File, signal: AbortSignal, report: Report) {
+  if (!file.size) throw new DriveError('Empty video file. Re-open your video and retry.')
+  report('Checking video…')
   const hash = await checksum(file)
   signal.throwIfAborted()
   const { drive, videos } = workspace
@@ -157,7 +168,7 @@ export async function saveLocal(
     // Check annotations and the document destination before uploading any bytes.
     documentData({ ...plan, video: null })
     await checkFolder(workspace.drive, workspace.breakdowns, signal)
-    const video = await recording(workspace, file, signal, report)
+    const video = await uploadVideo(workspace, file, signal, report)
     plan.video = { kind: 'drive', id: video.id, resourceKey: video.resourceKey }
   }
   signal.throwIfAborted()
@@ -165,5 +176,6 @@ export async function saveLocal(
   // Identical revisions produce identical bytes, including on a retry.
   const data = documentData(plan)
   const hash = await checksum(data)
-  return createPrivate(workspace, workspace.breakdowns, (plan.title || 'Untitled') + '.breakdown', data, hash, signal)
+  const saved = await createPrivate(workspace, workspace.breakdowns, (plan.title || 'Untitled') + '.breakdown', data, hash, signal)
+  return { file: saved, plan }
 }

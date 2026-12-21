@@ -10,6 +10,7 @@ interface OAuth {
     client_id: string
     scope: string
     include_granted_scopes: false
+    login_hint?: string
     callback: (grant: Grant) => void
     error_callback: () => void
   }): { requestAccessToken(options: { prompt: string }): void }
@@ -35,7 +36,11 @@ export function prepareGoogle() {
   return loading
 }
 
-export async function authorize(signal?: AbortSignal) {
+/**
+ * Opens Google's popup inside the click. With a remembered account hint, Google
+ * can reconnect that account without showing the chooser.
+ */
+export async function authorize(signal?: AbortSignal, hint?: string) {
   const client = import.meta.env.VITE_DRIVE_CLIENT
   if (!client) throw new UserFacingError('Google Drive is not configured on this site.')
   signal?.throwIfAborted()
@@ -52,6 +57,7 @@ export async function authorize(signal?: AbortSignal) {
       client_id: client,
       scope: 'https://www.googleapis.com/auth/drive.file',
       include_granted_scopes: false,
+      ...(hint && { login_hint: hint }),
       callback: grant => {
         signal?.removeEventListener('abort', abort)
         if (grant.error || !grant.access_token) reject(new UserFacingError('Drive access was denied.'))
@@ -61,6 +67,6 @@ export async function authorize(signal?: AbortSignal) {
         signal?.removeEventListener('abort', abort)
         reject(new UserFacingError('Google sign-in closed or was blocked. Allow pop-ups and retry.'))
       },
-    }).requestAccessToken({ prompt: 'select_account' })
+    }).requestAccessToken({ prompt: hint ? '' : 'select_account' })
   })
 }

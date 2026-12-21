@@ -1,0 +1,153 @@
+import { children, DriveError, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
+import { forgetTrashedFile, openDocument, saveEdits, uploadVideo } from './driveDocuments'
+import type { Breakdown, DriveReference } from './types'
+
+export function isDocument(file: DriveFile) {
+  return file.mimeType !== folderType && (file.name.endsWith('.breakdown') || file.mimeType === 'application/json')
+}
+
+export async function checkPath(drive: Drive, path: DriveFile[], signal: AbortSignal) {
+  const result: DriveFile[] = []
+  for (const folder of path) {
+    const current = await drive.metadata(folder, signal)
+    const parent = result.at(-1)
+    if (current.mimeType !== folderType || (parent && !current.parents?.includes(parent.id))) {
+      throw new DriveError('Folder moved. Browse again from the library root.')
+    }
+    result.push(current)
+  }
+  signal.throwIfAborted()
+  return result
+}
+
+/** Folders inside a library. Workspace folders belong to `discoverWorkspace`. */
+export async function addFolder(drive: Drive, path: DriveFile[], name: string, signal: AbortSignal) {
+  const parent = (await checkPath(drive, path, signal)).at(-1)!
+  if (!parent.capabilities?.canAddChildren) throw new DriveError('Folder creation denied. Refresh Drive.')
+  signal.throwIfAborted()
+  return drive.createFolder(parent.id, name, signal)
+}
+
+/**
+ * Describes how a move changes inherited access, or returns nothing. Owners may
+ * move shared items: this informs and never blocks. Keeping recipients' access is #20.
+ */
+export function accessChange(source: readonly DriveFile[], destination: readonly DriveFile[]) {
+  const shared = (path: readonly DriveFile[], other: readonly DriveFile[]) => path
+    .filter(folder => folder.shared && !other.some(item => item.id === folder.id)).map(folder => '“' + folder.name + '”')
+  const leaving = shared(source, destination)
+  const joining = shared(destination, source)
+  return [
+    leaving.length && 'People with access to ' + leaving.join(', ') + ' may lose access to this item.',
+    joining.length && 'People with access to ' + joining.join(', ') + ' will gain access to it.',
+  ].filter(Boolean).join(' ')
+}
+
+export async function moveItem(drive: Drive, source: DriveFile[], item: DriveFile, destination: DriveFile[], signal: AbortSignal) {
+  const from = (await checkPath(drive, source, signal)).at(-1)!
+  const to = (await checkPath(drive, destination, signal)).at(-1)!
+  const current = await drive.metadata(item, signal)
+  if (source[0].id !== destination[0].id || destination.some(folder => folder.id === item.id)
+    || from.id === to.id || !current.parents?.includes(from.id)) {
+    throw new DriveError('Choose another destination in this library. Refresh if the item moved.')
+  }
+  // Shared folders are allowed. Drive itself refuses a move the user cannot make.
+  if (!to.capabilities?.canAddChildren) throw new DriveError('Choose a writable destination.')
+  signal.throwIfAborted()
+  return drive.update(current, { addParents: to.id, removeParents: from.id }, signal)
+}
+
+async function currentDocument(drive: Drive, file: DriveFile, signal: AbortSignal) {
+  const current = await drive.metadata(file, signal)
+  if (!file.sha256Checksum || current.sha256Checksum !== file.sha256Checksum) {
+    throw new DriveError('Could not confirm the current Breakdown. Reopen it before trying again.')
+  }
+  return current
+}
+
+export async function changeVideo(
+  workspace: ConnectedWorkspace, file: DriveFile, plan: Breakdown, choice: DriveReference | File | null,
+  signal: AbortSignal, report: (message: string) => void,
+) {
+  const { drive } = workspace
+  const current = await currentDocument(drive, file, signal)
+  if (!current.capabilities?.canEdit) throw new DriveError('Editing denied. Check Drive access.')
+  let video: Breakdown['video'] = null
+  if (choice) {
+    if (choice instanceof File && !choice.type.startsWith('video/')) throw new DriveError('Choose a video file.')
+    const selected = choice instanceof File
+      ? await uploadVideo(workspace, choice, signal, report)
+      : await drive.metadata(choice, signal)
+    if (!selected.mimeType.startsWith('video/') || !selected.capabilities?.canDownload) {
+      throw new DriveError('Choose a downloadable video in Drive.')
+    }
+    video = { kind: 'drive', id: selected.id, resourceKey: selected.resourceKey }
+  }
+  const snapshot = { ...plan, video, updatedAt: Date.now() }
+  report('Saving video selection…')
+  return { file: await saveEdits(drive, file, snapshot, signal, file.sha256Checksum), plan: snapshot }
+}
+
+export async function deleteDocument(drive: Drive, file: DriveFile, signal: AbortSignal) {
+  const current = await currentDocument(drive, file, signal)
+  if (!current.capabilities?.canTrash || !current.capabilities.canEdit) throw new DriveError('Cannot trash this Breakdown. Check Drive permissions.')
+  signal.throwIfAborted()
+  await drive.update(current, { trashed: true }, signal)
+  forgetTrashedFile(current.id)
+}
+
+// Check live documents, including previously opened files outside the library.
+// Any unreadable candidate or incomplete listing stops cleanup before a prompt.
+async function unusedVideo(
+  workspace: ConnectedWorkspace, known: ReadonlyMap<string, DriveReference>, ref: DriveReference, signal: AbortSignal,
+) {
+  const { drive } = workspace
+  const video = await drive.metadata(ref, signal)
+  if (!video.ownedByMe || !video.capabilities?.canTrash || !video.mimeType.startsWith('video/')
+    || !video.size || !video.sha256Checksum) return
+  const candidates = new Map(known)
+  const folders = [workspace.root, workspace.breakdowns, workspace.videos]
+  const visited = new Set<string>()
+  for (const folder of folders) {
+    if (visited.has(folder.id)) continue
+    visited.add(folder.id)
+    const current = await drive.metadata(folder, signal)
+    if (current.mimeType !== folderType) throw new DriveError('Check the workspace folders in Drive.')
+    for (const file of await children(drive, current.id, signal)) {
+      if (file.mimeType === folderType) folders.push(file)
+      else if (isDocument(file)) candidates.set(file.id, file)
+    }
+  }
+  for (const candidate of candidates.values()) {
+    signal.throwIfAborted()
+    const { plan } = await openDocument(drive, candidate, signal)
+    if (plan.video?.kind === 'drive' && plan.video.id === ref.id) return
+  }
+  return { ...video }
+}
+
+export class VideoCleanupError extends DriveError {}
+
+export async function offerVideoTrash(
+  workspace: ConnectedWorkspace, known: ReadonlyMap<string, DriveReference>, ref: DriveReference, signal: AbortSignal,
+  confirm: (video: DriveFile) => Promise<boolean>,
+) {
+  const video = await unusedVideo(workspace, known, ref, signal)
+  signal.throwIfAborted()
+  if (!video || !await confirm(video)) return
+  signal.throwIfAborted()
+  const checked = await unusedVideo(workspace, known, ref, signal)
+  if (!checked || checked.sha256Checksum !== video.sha256Checksum || checked.name !== video.name) {
+    throw new VideoCleanupError('Usage or video details changed. Video kept.')
+  }
+  const latest = await workspace.drive.metadata(checked, signal)
+  if (!latest.ownedByMe || !latest.capabilities?.canTrash || latest.sha256Checksum !== checked.sha256Checksum
+    || latest.name !== checked.name || latest.mimeType !== checked.mimeType) throw new VideoCleanupError('Video changed. Video kept.')
+  signal.throwIfAborted()
+  try {
+    await workspace.drive.update(latest, { trashed: true }, signal)
+    forgetTrashedFile(latest.id)
+  } catch {
+    throw new VideoCleanupError('Could not confirm moving the video to trash. Check Drive.')
+  }
+}

@@ -8,9 +8,8 @@ import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faFolder, faFile } from '@fortawesome/free-solid-svg-icons'
-import { folderType } from '../lib/drive'
-import { isDocument } from '../composables/documentCache'
+import { faCloud, faLaptop, faPlus, faChevronDown, faRightFromBracket, faUserGroup } from '@fortawesome/free-solid-svg-icons'
+import DriveLibrary from '../components/DriveLibrary.vue'
 import BreakdownCard from '../components/BreakdownCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import { ask, confirmDelete } from '../composables/confirmation'
@@ -67,7 +66,7 @@ async function resetEverything() {
   if (!ok) return
   try {
     await wipeAllData()
-    disconnect()
+    await disconnect()
     location.reload()
   } catch {
     alert('Could not reset local data. Export a backup and check browser storage before retrying.')
@@ -94,7 +93,7 @@ async function importFile(event: Event) {
     <div class="toolbar">
       <div>
         <h1>Breakdowns</h1>
-        <p class="muted sub">Review a recording and add notes for each Segment and role.</p>
+        <p class="muted sub">Choose a Breakdown or create one to get started.</p>
       </div>
       <div class="actions">
         <input v-if="state.breakdowns.length > 3" v-model="search" type="search" placeholder="Search local breakdowns…" aria-label="Search local breakdowns" />
@@ -113,7 +112,7 @@ async function importFile(event: Event) {
         <button v-if="!workspace || connecting" type="button" :disabled="connecting" @click="connect">
           {{ connecting ? 'Connecting…' : 'Open from Google Drive' }}
         </button>
-        <button type="button" class="primary" @click="newBreakdown">Create locally</button>
+        <button type="button" class="primary" @click="newBreakdown"><FontAwesomeIcon :icon="faPlus" /> Create locally</button>
       </div>
     </div>
 
@@ -122,29 +121,20 @@ async function importFile(event: Event) {
     <button v-if="connecting" class="small" @click="cancel">Cancel connection</button>
     <section v-if="workspace && !connecting" class="drive">
       <div class="actions">
-        <h2>Google Drive</h2>
-        <span>{{ workspace.account.emailAddress || workspace.account.displayName }}</span>
-        <button class="small" @click="connect">Switch account</button>
-        <button class="small" @click="disconnect">Disconnect</button>
+        <h2><FontAwesomeIcon :icon="faCloud" /> Google Drive</h2>
+        <DropMenu title="Drive account" class="account">
+          <template #label>
+            <span>{{ workspace.account.emailAddress || workspace.account.displayName || 'Account' }}</span>
+            <FontAwesomeIcon :icon="faChevronDown" />
+          </template>
+          <div class="menu-label">Connected to Google Drive</div>
+          <button @click="connect"><FontAwesomeIcon :icon="faUserGroup" /> Switch account</button>
+          <button @click="disconnect"><FontAwesomeIcon :icon="faRightFromBracket" /> Disconnect</button>
+        </DropMenu>
       </div>
-      <p class="muted">{{ workspace.root.name }} / {{ workspace.breakdowns.name }} · {{ workspace.root.name }} / {{ workspace.videos.name }}</p>
-      <ul v-if="workspace.files.length" class="grid">
-        <template v-for="file in workspace.files" :key="file.id">
-          <BreakdownCard
-            v-if="isDocument(file)"
-            :to="{ name: 'drive', params: { fileId: file.id } }"
-            :file-name="file.name"
-            :breakdown="workspace.documents.preview(file.id)"
-          />
-          <li v-else class="panel file">
-            <FontAwesomeIcon :icon="file.mimeType === folderType ? faFolder : faFile" />
-            <span>{{ file.name }}</span>
-          </li>
-        </template>
-      </ul>
-      <p v-else class="muted">No files in your Drive folder “{{ workspace.breakdowns.name }}” yet.</p>
+      <DriveLibrary :key="workspace.account.permissionId + workspace.breakdowns.id + workspace.videos.id" :workspace="workspace" />
     </section>
-    <h2>On this browser</h2>
+    <h2><FontAwesomeIcon :icon="faLaptop" /> On this browser</h2>
     <div v-if="!state.breakdowns.length" class="empty-state">
       No local breakdowns yet. Create one or import a JSON file from Backup.
     </div>
@@ -170,9 +160,15 @@ async function importFile(event: Event) {
 
 <style scoped>
 .drive { margin: 18px 0 28px; overflow-wrap: anywhere; }
-.drive p:last-child { margin-bottom: 0; }
+
 h2 { font-size: 18px; }
+h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .drive h2 { margin: 0; }
+.drive .actions { justify-content: space-between; }
+.account { min-width: 0; max-width: 57%; }
+.account :deep(summary) { background: transparent; border-color: transparent; color: var(--accent); padding-inline: 5px; }
+.account span { overflow: hidden; text-overflow: ellipsis; }
+.account :deep(.menu-label) { text-transform: none; letter-spacing: 0; font-size: 13px; }
 [role="alert"] { color: var(--danger); }
 .toolbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
 h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
@@ -182,7 +178,5 @@ h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
 .file-option:hover { background: var(--hover); }
 .hint { font-size: 12px; color: var(--muted); margin: 6px 10px 4px; max-width: 250px; white-space: normal; }
 .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
-.file { padding: 18px; display: flex; gap: 10px; align-items: center; align-self: start; font-weight: 600; }
-.file svg { color: var(--accent); }
 .empty-state { margin-bottom: 16px; }
 </style>
