@@ -79,6 +79,15 @@ and reset never touch it.
   metadata request only. If Drive rejects the token, the grant ends and the
   view is hidden, so a revoked file can show briefly, as with an
   [opening snapshot](drive-documents.md#opening).
+- **Folder listings.** Every visited folder's listing is remembered too, along
+  with the folder last shown, so a reload returns to it. Switching tabs or
+  opening a visited folder shows the remembered listing at once and refreshes
+  it in the background. The answer replaces the screen only if that folder is
+  still shown. Otherwise it only updates the remembered copy. A failed refresh
+  shows its error over the remembered listing. **Refresh** always waits for
+  Drive, and a folder never visited loads before it shows. Moves and trash
+  update the remembered source listing. Every write re-checks Drive itself, so
+  nothing acts on a remembered copy.
 - **Any new connection** starts its cache from that account's remembered
   previews, so reconnecting after expiry or switching back shows them at once.
 - **Writes** happen only while their grant is active. Writes and wipes run in
@@ -102,7 +111,8 @@ fresh authorization before showing a document. Google Picker opens accessible
 files in place. Its selection supplies an ID and optional resource key.
 Drive still checks permission separately for the document and video.
 
-Browse and Refresh check the breadcrumb IDs and read every page. If a folder
+Browse and Refresh check the breadcrumb IDs and read every page. A visited
+folder shows its remembered listing while that check runs (see below). If a folder
 has moved, browse again from the library root. A new folder requires permission
 to add children. Move checks both paths and the current parent, then changes
 parents within one library. The destination must allow adding children.
@@ -165,7 +175,9 @@ root listing replaced by a save.
 
 [Remembered-view browser tests](../../e2e/remembered.spec.ts) cover a reload
 before Drive answers, zero downloads for unchanged documents, a rejected token,
-account switching, Disconnect with writes still queued and a blocked database.
+account switching, Disconnect with writes still queued, a blocked database,
+instant tab and folder switching with late answers, the last folder after a
+reload, a move updating the source listing and Refresh waiting for Drive.
 
 [Library browser tests](../../e2e/library.spec.ts) cover nested navigation,
 late previews, moves, renames, revoked recent access, switching accounts,
