@@ -89,7 +89,7 @@ export function findSkillProblems(root, paths) {
     const description = field('description') ?? ''
     if (!description || description.length > 1024) problems.push(`${where}: description must be 1–1024 characters`)
     const link = join(root, '.agents/skills', name)
-    if (!links.has(name)) problems.push(`.agents/skills/${name}: missing; link it to ../../.claude/skills/${name} and unignore it so Codex finds the skill`)
+    if (!links.has(name)) problems.push(`.agents/skills/${name}: missing; link it to ../../.claude/skills/${name} so Codex finds the skill`)
     else if (!lstatSync(link).isSymbolicLink() || realpathSync(link) !== realpathSync(join(root, '.claude/skills', name))) {
       problems.push(`.agents/skills/${name}: must be a symlink to ../../.claude/skills/${name}`)
     }
