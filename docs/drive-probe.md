@@ -1,16 +1,15 @@
 # Google Drive MVP handoff
 
-**Start with [#3 — Local-first workspace](https://github.com/alexfeigin/dance-breakdown/issues/3).**
-The branch contains the Google Cloud setup and publishing check. The app still
-stores Breakdowns locally. The proof of concept ran separately in two Chrome
-profiles on macOS. Its results support private sharing with per-file Picker
-authorization. The experimental UI and its in-memory fake are outside the commit.
+The [local-first workspace](https://github.com/alexfeigin/dance-breakdown/issues/3)
+supports local editing and optional Google Drive discovery. The next milestone
+is [#4](https://github.com/alexfeigin/dance-breakdown/issues/4), saving and
+opening private documents. Check GitHub blockers before starting work.
+The experimental probe stays separate from the app.
 
 ## First session
 
 1. Follow [the clean checkout instructions](drive-setup.md). Get the local tests
-   and build passing before setting up Google. The local store extraction can
-   proceed without credentials.
+   and build passing before setting up Google. The tests run without credentials.
 2. Read [the glossary](../GLOSSARY.md), [ADR 0001](adr/0001-store-videos-independently.md)
    and the [two-account report](https://github.com/alexfeigin/dance-breakdown/issues/1#issuecomment-7897135831).
    [#1](https://github.com/alexfeigin/dance-breakdown/issues/1) holds the full MVP
@@ -31,22 +30,66 @@ playback (#7) and sharing (#8) can proceed independently. Copies (#9) depend
 on #7. Whichever of #5 and #8 lands second should verify the prompt to share a
 replacement recording with existing recipients.
 
-### Protect existing local data in #3
+### Storage and Drive testing after #3
 
-- Start with characterization tests around [the local store](../src/composables/store.ts).
-  Preserve IndexedDB database `wcs-sequence-planner`, store `kv`, keys `plans` and
-  `library`. A valid `wcs-sequence-planner:pending` localStorage snapshot can
-  contain newer edits. Test that a failed read never triggers a write.
-- Use an isolated browser profile. Cover an existing sample, user-created data,
-  an intentionally empty store and a fresh browser separately. Change the fresh
-  and reset behavior only after the persistence boundary is in place.
-- Round-trip [exports and backups](../src/lib/transfer.ts), check [legacy URLs](../src/router.ts)
-  and reselect a [local recording](../src/composables/localVideos.ts) after reload.
-  A local object URL lasts for one session. Import regenerates IDs, so take care
-  to preserve stable Drive identity when implementing remote open.
-- Add a reusable in-memory Drive fake with the first connected behavior.
-  Exercise account switches during a pending request, denied consent and
-  repeated workspace discovery without writing to real accounts during unit tests.
+[LocalStore](../src/lib/localStore.ts) reads Local Breakdowns and the Move Library.
+A missing collection gets its first-run default (no Breakdowns and a starter
+library). An empty array stays empty. Invalid collections or rejected reads
+stop the editor before it can register autosave or clear data. The local
+adapter reads and writes both `plans` and `library` together in
+`wcs-sequence-planner` / `kv`. On page hide, `writePendingSave` synchronously
+copies unsaved data to `wcs-sequence-planner:pending`. A valid pending save
+takes precedence on load and is removed after its IndexedDB write succeeds.
+Autosave only removes a matching snapshot this tab wrote or recovered.
+Concurrent edits in different tabs still share one database and pending key.
+If IndexedDB fails to open, saving stays paused. A valid pending save can
+still be downloaded as a JSON backup and imported in another browser.
+A damaged pending save is available as raw text for manual recovery.
+Discarding it requires confirmation and checks for changes from other tabs.
+Reset clears local data, the pending save and preferences. It keeps Drive
+folder IDs.
+Local video URLs last one session. Backups preserve the filename.
+Import assigns fresh IDs, so keep remote identity separate when opening files.
+
+[FakeDrive](../src/lib/__tests__/fakeDrive.ts) implements the same Drive
+operations as the network adapter. Create one per account and pass a login
+function and an API factory to [createDriveSession](../src/composables/drive.ts).
+Use a short page size, set `writable` to false or mock a method once to delay
+or reject a request. Extend both adapters when adding document operations.
+The app caches folder IDs by account permission ID and parent. Reconnecting
+checks known IDs. If a known folder is trashed, missing, no longer owned
+or denied file access, the app asks before adopting a unique replacement
+or creating one. Cancel to retain the saved ID and restore access in Drive.
+Quota errors and expired grants leave folder references intact. With no saved
+ID, duplicate visible names require renaming the extras.
+A fresh browser can only find folders visible to this app under
+their expected names. Renaming on another device or simultaneous first
+connections from separate devices can still produce duplicate folders.
+
+### App verification · 21 December 2026
+
+- On macOS Chrome at localhost port 5174, two signed-in profiles connected
+  and reconnected. One showed the existing test documents, the other an
+  empty Breakdowns folder. Both showed the workspace folders. The existing
+  local sample remained visible. After the second review, live sign-in in
+  desktop Chrome again listed the test documents. No document was opened
+  or shared.
+- Isolated Chromium at 390 px started empty. With the loaded page offline,
+  creation, editing and JSON backup passed. A legacy pending fixture superseded
+  IndexedDB. Old plan, ID and slug routes worked. Reselecting a placeholder
+  video preserved a free-form name, Cut, notes and both role remarks in the
+  backup. Reset returned to an empty list and backup import restored the item.
+  The review follow-up also checked download and cancellation for a
+  damaged pending save, recovery from IndexedDB and retention of a test
+  Drive folder ID after reset. With IndexedDB blocked, the pending save
+  stayed intact and its JSON backup imported in a fresh browser context.
+  Playback and offline cold start remain untested.
+- Vitest covered stable IDs across accounts, pagination, duplicate names,
+  partial creation, delayed responses, denial, expiry during account
+  selection, blocked pop-ups, missing configuration and storage failures.
+  Same-tab switching between distinct live accounts, raw ID comparison,
+  live denial and physical mobile devices remain unverified.
+  The following observations belong to the earlier probe.
 
 ## Live observations · 2026-12-21
 
@@ -81,8 +124,8 @@ The local experiment later added **Authorize linked document** and **Authorize l
 
 ## Optional local experiment
 
-A fresh clone contains the findings. The throwaway probe may still exist in
-the original working directory. Check `npm run` for `drive:probe` and
+**Local spike only.** The probe and its npm scripts were never committed.
+These steps require the original working directory with the local experiment. Check `npm run` for `drive:probe` and
 `drive:build` and confirm `probe/index.html` exists before using these commands.
 A branch named `spike/drive-issue-1` alone does not establish that the files
 are there. If absent, use the app for the checks below as features land.

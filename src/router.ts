@@ -17,7 +17,7 @@ export const router = createRouter({
     { path: '/breakdown/:id/print', name: 'print', component: BreakdownPrintView, props: true, meta: { bare: true } },
     // Links from before breakdowns were called that: the old path really is /plan/.
     { path: '/plan/:rest(.*)', redirect: to => ({ path: `/breakdown/${String(to.params.rest)}`, query: to.query }) },
-    { path: '/library', name: 'library', component: LibraryView, meta: { title: 'Pattern library' } },
+    { path: '/library', name: 'library', component: LibraryView, meta: { title: 'Move Library' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
   scrollBehavior: () => ({ top: 0 }),

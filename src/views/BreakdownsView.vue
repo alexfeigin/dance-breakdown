@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Breakdown } from '../lib/types'
 import { applyImport, createBreakdown, deleteBreakdown, duplicateBreakdown, routeKey, state, wipeAllData } from '../composables/store'
@@ -8,8 +8,11 @@ import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
 import { flash } from '../composables/flash'
 import DropMenu from '../components/DropMenu.vue'
-import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faBug } from '@fortawesome/free-solid-svg-icons'
+import { driveSession } from '../composables/drive'
+
+const { workspace, connecting, error, info, connect, cancel, disconnect } = driveSession
+
+onMounted(driveSession.prepare)
 
 const router = useRouter()
 const search = ref('')
@@ -49,12 +52,17 @@ function exportAll() {
 }
 async function resetEverything() {
   const ok = confirm(
-    'Delete every breakdown, the pattern library and your settings in this browser, and start over with the sample breakdown?\n\n' +
+    'Delete all local breakdowns, the Move Library and settings in this browser? Google Drive files will stay in Drive.\n\n' +
       'Export a backup first if you want to keep anything. This can’t be undone.',
   )
   if (!ok) return
-  await wipeAllData()
-  location.reload()
+  try {
+    await wipeAllData()
+    disconnect()
+    location.reload()
+  } catch {
+    alert('Could not reset local data. Export a backup and check browser storage before retrying.')
+  }
 }
 async function importFile(event: Event) {
   const input = event.target as HTMLInputElement
@@ -87,28 +95,48 @@ function relative(ts: number): string {
     <div class="toolbar">
       <div>
         <h1>Breakdowns</h1>
-        <p class="muted sub">Build West Coast Swing sequences, take notes per pattern and role, and review them against video.</p>
+        <p class="muted sub">Review a recording and add notes for each Segment and role.</p>
       </div>
       <div class="actions">
-        <input v-if="state.breakdowns.length > 3" v-model="search" type="search" placeholder="Search breakdowns…" aria-label="Search breakdowns" />
+        <input v-if="state.breakdowns.length > 3" v-model="search" type="search" placeholder="Search local breakdowns…" aria-label="Search local breakdowns" />
         <DropMenu label="Backup" align="right">
           <label class="btn file-option">
             Import a breakdown or backup (.json)…
             <input class="visually-hidden" type="file" accept="application/json,.json" @change="importFile" />
           </label>
           <button type="button" :disabled="!state.breakdowns.length" @click="exportAll">Export everything (.json)</button>
-          <p class="hint">Breakdowns are stored only in this browser. Export a backup to move them to another device.</p>
+          <p class="hint">Backups include local breakdowns and the Move Library. Drive files stay in Drive.</p>
           <div class="menu-divider" />
-          <button type="button" class="danger" title="Debugging: delete everything in this browser and start over with the sample breakdown" @click="resetEverything">
-            <FontAwesomeIcon :icon="faBug" /> Clear
+          <button type="button" class="danger" @click="resetEverything">
+            Reset local data
           </button>
         </DropMenu>
-        <button type="button" class="primary" @click="newBreakdown">+ New breakdown</button>
+        <button v-if="!workspace || connecting" type="button" :disabled="connecting" @click="connect">
+          {{ connecting ? 'Connecting…' : 'Open from Google Drive' }}
+        </button>
+        <button type="button" class="primary" @click="newBreakdown">Create locally</button>
       </div>
     </div>
 
+    <p v-if="error" role="alert">{{ error }} You can still work locally.</p>
+    <p v-else-if="info" role="status">{{ info }}</p>
+    <button v-if="connecting" class="small" @click="cancel">Cancel connection</button>
+    <section v-if="workspace && !connecting" class="panel drive">
+      <div class="actions">
+        <h2>Google Drive</h2>
+        <span>{{ workspace.account.emailAddress || workspace.account.displayName }}</span>
+        <button class="small" @click="connect">Switch account</button>
+        <button class="small" @click="disconnect">Disconnect</button>
+      </div>
+      <p>{{ workspace.root.name }} / {{ workspace.breakdowns.name }} · {{ workspace.root.name }} / {{ workspace.videos.name }}</p>
+      <ul v-if="workspace.files.length">
+        <li v-for="file in workspace.files" :key="file.id">{{ file.name }}</li>
+      </ul>
+      <p v-else class="muted">No files in your Drive folder “{{ workspace.breakdowns.name }}” yet.</p>
+    </section>
+    <h2>On this browser</h2>
     <div v-if="!state.breakdowns.length" class="empty-state">
-      You have no breakdowns yet. <button type="button" class="dashed small" @click="newBreakdown">Create your first breakdown</button>
+      No local breakdowns yet. Create one or import a JSON file from Backup.
     </div>
     <div v-else-if="!breakdowns.length" class="empty-state">No breakdowns match “{{ search }}”.</div>
 
@@ -148,6 +176,11 @@ function relative(ts: number): string {
 </template>
 
 <style scoped>
+.drive { padding: 16px 20px; margin: 18px 0; overflow-wrap: anywhere; }
+.drive p:last-child { margin-bottom: 0; }
+h2 { font-size: 18px; }
+.drive h2 { margin: 0; }
+[role="alert"] { color: var(--danger); }
 .toolbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
 h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
 .sub { margin: 2px 0 0; font-size: 14px; }
