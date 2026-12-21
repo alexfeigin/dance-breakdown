@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { confirmDelete } from '../composables/confirmation'
+import { ask, confirmDelete } from '../composables/confirmation'
 import { useDriveView } from '../composables/driveView'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -187,6 +187,16 @@ function loopPattern(pattern: Pattern) {
 }
 
 /* ---------- cut times: on their own screen, so the place to tap never moves ---------- */
+async function clearCuts() {
+  const plan = breakdown.value
+  if (!plan || !await ask({
+    title: 'Clear all Cuts?', action: 'Clear all Cuts', destructive: true,
+    message: 'Remove every start time? Your Segments, notes and video will stay in place.',
+  }) || plan !== breakdown.value) return
+  videoPanel.value?.clearLoop()
+  for (const segment of plan.patterns) segment.timestamp = null
+}
+
 function openCutMode() {
   videoPanel.value?.clearLoop()
   if (drive) return drive.navigate('cut')
@@ -363,6 +373,7 @@ if (!drive && router.currentRoute.value.query.new) {
               {{ settings.autoCapitalize ? '✓' : '　' }} Auto-capitalize notes
             </button>
             <div class="menu-divider" />
+            <button type="button" :disabled="!breakdown.patterns.some(p => p.timestamp != null)" @click="clearCuts">Clear all Cuts</button>
             <button v-if="!drive" type="button" @click="duplicateThisBreakdown">Duplicate breakdown</button>
             <button v-if="!drive" type="button" class="danger" @click="deleteThisBreakdown">Delete breakdown</button>
           </DropMenu>

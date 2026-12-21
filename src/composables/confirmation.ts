@@ -5,6 +5,7 @@ interface Confirmation {
   message: string
   action: string
   destructive?: boolean
+  cancelLabel?: string
 }
 
 export const confirmation = shallowRef<Confirmation & { finish: (accepted: boolean) => void }>()

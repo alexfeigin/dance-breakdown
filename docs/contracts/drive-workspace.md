@@ -41,18 +41,18 @@ aborts.
 
 ## Drive cards
 
-The Breakdowns list shows each live child of the top-level Breakdowns
+The Breakdowns list shows each live child of the selected Breakdowns
 folder. JSON and .breakdown files get a clickable filename immediately.
 Up to four previews load in parallel. Each checks current metadata and
 reads the document, keeping the original list order. Failure leaves a
-clickable filename. Folder and other file cards show only a name and icon.
+clickable filename. Folder tiles open by ID. Files and folders have a separate Move button.
 No preview loads the referenced video or writes to Drive or browser storage.
 
 [Owner feedback on #14](https://github.com/alexfeigin/dance-breakdown/pull/14#issuecomment-7912437025)
 extended the preview lifetime to the connected grant. The
 [document cache](../../src/composables/documentCache.ts) keeps validated JSON
-in memory across navigation. Every five minutes it refreshes known top-level
-documents in parallel, skipping overlapping sweeps. Each sweep checks
+in memory across navigation. Every five minutes it refreshes documents in the last selected Breakdowns
+folder in parallel, skipping overlapping sweeps. Each sweep checks
 current permissions and SHA-256. Only changed or unverifiable documents
 need another JSON download. A click shares an
 in-flight read. A failed read drops that preview. Replacing the grant,
@@ -62,7 +62,30 @@ disconnecting or expiry aborts requests, clears entries and stops the timer.
 checking the latest access and revision. A confirmed save updates the
 snapshot and supersedes older background reads. The cache never holds
 unsaved edits, video bytes or credentials.
-Nested browsing belongs to [#5](https://github.com/alexfeigin/dance-breakdown/issues/5).
+
+## Browsing and recent files
+
+[Issue #5](https://github.com/alexfeigin/dance-breakdown/issues/5) adds navigation
+in both libraries. The grant holds the last folder path, the six most recently
+opened documents and known document IDs. Disconnect, expiry and replacement
+discard that state. Recent links check metadata before listing and wait for
+fresh authorization before showing a document. Google Picker opens accessible
+files in place. Its selection supplies an ID and optional resource key.
+Drive still checks permission separately for the document and recording.
+
+Browse and Refresh check the breadcrumb IDs and read every page. If a folder
+has moved, browse again from the library root. A new folder requires permission
+to add children. Move checks both paths and the current parent, then changes
+parents within one library. The destination must be owned, private and writable
+to avoid granting inherited access. Drive can still refuse the operation.
+After a change, refresh the destination. If a response is lost, check Drive
+before retrying a folder create (unfiled).
+
+Previews stay scoped to the selected folder. Switching stops the old queue.
+In-flight reads can finish into the grant cache by ID without blocking new cards.
+A recursive preview crawl would add requests for folders the user might never
+visit, competing with live permission checks. Only cleanup scans recursively.
+
 The [folder browsing handoff](https://github.com/alexfeigin/dance-breakdown/issues/5#issuecomment-7912256465)
 records recursive prefetch as an optional optimization for that view.
 
@@ -90,3 +113,8 @@ document, a slow sibling, a folder, no video request, account switching,
 immediate cached display, changed content, download counts, denied access
 and scheduled refresh. [Unit tests](../../src/lib/__tests__/driveDocuments.test.ts)
 cover pending read reuse, a late response after a save and grant expiry.
+
+[Library browser tests](../../e2e/library.spec.ts) cover nested navigation,
+late previews, moves, renames, revoked recent access and switching accounts.
+[Picker tests](../../src/lib/__tests__/googlePicker.test.ts) cover cancellation,
+expiry, resource keys and a mismatched linked file.

@@ -12,11 +12,13 @@ export interface DriveFile {
   resourceKey?: string
   sha256Checksum?: string
   size?: string
-  capabilities?: { canEdit?: boolean; canDownload?: boolean }
+  capabilities?: { canEdit?: boolean; canDownload?: boolean; canTrash?: boolean; canAddChildren?: boolean }
   trashed?: boolean
   ownedByMe?: boolean
   parents?: string[]
 }
+
+export type FileChange = { trashed: true } | { addParents: string; removeParents: string }
 
 export interface Drive extends FileTransfers {
   account(): Promise<{ permissionId: string; emailAddress?: string; displayName?: string }>

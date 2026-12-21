@@ -1,0 +1,193 @@
+import { readFile } from 'node:fs/promises'
+import type { Page } from '@playwright/test'
+import { expect, openMenu, seedStorage, test, downloadFrom, readDownload } from './fixtures'
+import { account, answerSignIn, fakeDriveApi } from './fakeGoogle'
+import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { exportBreakdown } from '../src/lib/transfer'
+import { readDocument } from '../src/lib/driveDocuments'
+
+const sample = () => makeBreakdown({
+  title: 'Routine', patterns: [
+    makePattern({ title: 'First', notes: 'Notes', leaders: 'Left', followers: 'Right', timestamp: 1 }),
+    makePattern({ title: 'Second', timestamp: 2 }),
+  ],
+})
+
+async function connect(page: Page) {
+  const owner = account('owner', 'owner@example.test')
+  const { drive } = owner
+  const root = drive.seedFolder('root', 'Dance Breakdown', true)
+  const docs = drive.seedFolder(root.id, 'Breakdowns', true)
+  const videos = drive.seedFolder(root.id, 'Videos', true)
+  const nested = drive.seedFolder(videos.id, 'Practice', true)
+  const signal = new AbortController().signal
+  const plan = sample()
+  const doc = await drive.upload({ id: 'doc', create: { parent: docs.id, name: 'Routine.breakdown' },
+    data: new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' }) }, signal)
+  const video = await drive.upload({ id: 'movie', create: { parent: nested.id, name: 'Dance.webm' },
+    data: new Blob([new Uint8Array(await readFile('e2e/practice.webm'))], { type: 'video/webm' }) }, signal)
+  await fakeDriveApi(page, { owner, other: account('other', 'other@example.test') })
+  await page.goto('')
+  await page.getByText('Open from Google Drive').click()
+  await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
+  await expect(page.locator('.card-link h2')).toHaveText('Routine')
+  return { drive, doc, video, plan }
+}
+
+test('browse, create, move and reopen a renamed document, then switch accounts', async ({ page }) => {
+  const { doc } = await connect(page)
+  await page.getByText('New folder').click()
+  await page.getByLabel('Folder name').fill('Lessons')
+  await page.getByText('Create folder').click()
+  await page.locator('.breakdown-card').getByText('Move').click()
+  await page.getByText('Lessons', { exact: true }).click()
+  await page.getByText('Move here').click()
+  await expect(page.locator('.card-link h2')).toHaveText('Routine')
+  doc.name = 'Renamed.breakdown'
+  await page.getByText('Refresh').click()
+  await expect(page.locator('.filename')).toHaveText(doc.name)
+  await page.locator('.card-link').click()
+  await expect(page.getByText('Edit breakdown')).toBeVisible()
+  await page.getByText('All Breakdowns').click()
+  await expect(page.getByText('Recent on Drive')).toBeVisible()
+  await expect(page.locator('.card-link h2')).toHaveText('Routine')
+  await page.getByText('Switch account').click()
+  await answerSignIn(page, { token: 'other', expiresIn: 3600 })
+  await expect(page.getByText('other@example.test')).toBeVisible()
+  await expect(page.getByText(/Renamed|Routine|Recent on Drive|Lessons/)).toHaveCount(0)
+})
+
+async function retime(page: Page) {
+  await openMenu(page, 'More')
+  await page.getByText('Clear all Cuts').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear all Cuts' }).click()
+  await expect(page.getByText('00:01.00')).toHaveCount(0)
+  await page.getByText('Cut times').click()
+  await page.getByText('Skip').click()
+  await page.getByLabel('Undo the last cut').click()
+  await expect(page.locator('.zone .to')).toHaveText('1. First')
+  await page.locator('.zone').click()
+  await page.getByText('Skip').click()
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Routine')
+}
+
+test('clear and retime a local recording without losing annotations', async ({ page }) => {
+  const plan = sample()
+  await seedStorage(page, { plans: [{ ...plan, video: { kind: 'local', fileName: 'practice.webm' } }] })
+  await page.goto('')
+  await page.locator('.card-link').click()
+  await page.getByLabel('Re-open video').setInputFiles('e2e/practice.webm')
+  await retime(page)
+  await openMenu(page, 'More')
+  const backup = await downloadFrom(page, () => page.getByText('Export breakdown file (.json)').click())
+  const saved = JSON.parse(await readDownload(backup)).plans[0]
+  expect(saved.patterns[0].timestamp).toBeLessThan(1)
+  expect(saved.patterns).toEqual([{ ...plan.patterns[0], timestamp: expect.any(Number) }, { ...plan.patterns[1], timestamp: null }])
+  expect(saved.video.fileName).toBe('practice.webm')
+})
+
+test('attach from nested Videos, retime, detach, keep, relink and delete with separate trash consent', async ({ page }) => {
+  const { drive, doc, video, plan } = await connect(page)
+  const dialog = page.getByRole('dialog')
+  await page.locator('.card-link').click()
+  await page.getByText('Edit breakdown').click()
+  async function attach() {
+    await page.getByText('Add video').click()
+    await page.getByText('Practice', { exact: true }).click()
+    await page.getByText('Dance.webm', { exact: true }).click()
+    await dialog.getByRole('button', { name: 'Save video' }).click()
+    await expect(page.locator('video')).toBeVisible()
+    await expect(page.getByText('Change video')).toBeEnabled()
+  }
+  await attach()
+  await retime(page)
+  await page.getByText('Save changes').click()
+  await page.getByText('Change video').click()
+  await page.getByText('Detach video').click()
+  await dialog.getByRole('button', { name: 'Detach video' }).click()
+  await expect(dialog).toContainText('Dance.webm')
+  await expect(dialog).toContainText('bytes')
+  await dialog.getByRole('button', { name: 'Keep video' }).click()
+  expect(video.trashed).toBeFalsy()
+  const saved = readDocument(await drive.contents.get(doc.id)!.text())
+  expect(saved.video).toBeNull()
+  expect(saved.patterns[0].timestamp).toBeLessThan(1)
+  expect(saved.patterns).toEqual([{ ...plan.patterns[0], timestamp: expect.any(Number) }, { ...plan.patterns[1], timestamp: null }])
+  await attach()
+  await page.getByText('Delete Breakdown', { exact: true }).click()
+  await dialog.getByRole('button', { name: 'Delete Breakdown' }).click()
+  await expect(dialog).toContainText('outside the visible workspace')
+  expect(doc.trashed).toBe(true)
+  expect(video.trashed).toBeFalsy()
+  await dialog.getByText('Move to trash').click()
+  await expect(page.getByText('No files in your Drive folder', { exact: false })).toBeVisible()
+  expect(video.trashed).toBe(true)
+})
+
+test('a recent link waits for live access and hides revoked content', async ({ page }) => {
+  const { doc } = await connect(page)
+  await page.locator('.card-link').click()
+  await expect(page.getByText('Edit breakdown')).toBeVisible()
+  await page.getByText('All Breakdowns').click()
+  const recent = page.locator('.library .row').getByRole('link', { name: 'Routine.breakdown', exact: true })
+  await expect(recent).toBeVisible()
+  doc.capabilities!.canDownload = false
+  await recent.click()
+  await expect(page.getByText(/Download denied/)).toBeVisible()
+  await expect(page.getByText('Edit breakdown')).toHaveCount(0)
+  await expect(page.getByText('Routine')).toHaveCount(0)
+  await page.getByText('All Breakdowns').click()
+  await expect(recent).toHaveCount(0)
+})
+
+test('upload a replacement and report failed trash separately from the confirmed change', async ({ page }) => {
+  const { drive, doc, video, plan } = await connect(page)
+  const dialog = page.getByRole('dialog')
+  await page.locator('.card-link').click()
+  await page.getByText('Edit breakdown').click()
+  await page.getByText('Add video').click()
+  await page.getByText('Practice', { exact: true }).click()
+  await page.getByText('Dance.webm', { exact: true }).click()
+  await dialog.getByRole('button', { name: 'Save video' }).click()
+  await page.getByText('Change video').click()
+  await page.getByLabel('Upload video').setInputFiles({ name: 'practice.webm', mimeType: 'video/webm', buffer: await readFile('e2e/practice.webm') })
+  await dialog.getByRole('button', { name: 'Save video' }).click()
+  await expect(dialog).toContainText('Dance.webm')
+  drive.writable = false
+  await dialog.getByText('Move to trash').click()
+  await expect(page.getByText(/Video change saved. Could not confirm moving the video/)).toBeVisible()
+  expect(video.trashed).toBeFalsy()
+  const saved = readDocument(await drive.contents.get(doc.id)!.text())
+  expect(saved.patterns).toEqual(plan.patterns)
+  expect(saved.video).toMatchObject({ id: drive.files.find(file => file.name === 'practice.webm')!.id })
+})
+
+test('a slow root preview cannot delay or populate a nested folder', async ({ page }) => {
+  const { drive, doc } = await connect(page)
+  const folder = drive.seedFolder(doc.parents![0], 'Course', true)
+  const nested = drive.seedFolder(folder.id, 'Week one', true)
+  const signal = new AbortController().signal
+  for (const id of ['slow', 'nested', 'denied']) {
+    const data = new Blob([JSON.stringify(exportBreakdown({ ...sample(), title: id + ' title' }))], { type: 'application/json' })
+    const file = await drive.upload({ id, create: { parent: id === 'slow' ? doc.parents![0] : nested.id, name: id + '.breakdown' }, data }, signal)
+    if (id === 'denied') file.capabilities!.canDownload = false
+  }
+  const download = drive.download.bind(drive)
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  drive.download = async (ref, signal) => {
+    if (ref.id === 'slow') await gate
+    return download(ref, signal)
+  }
+  await page.getByText('Refresh').click()
+  await expect(page.locator('.card-link h2')).toHaveText(['Routine', 'slow.breakdown'])
+  await page.getByText('Course', { exact: true }).click()
+  await page.getByText('Week one', { exact: true }).click()
+  await expect(page.locator('.card-link h2')).toHaveText(['nested title', 'denied.breakdown'])
+  const response = page.waitForResponse(r => r.url().includes('/files/slow?alt=media'))
+  release()
+  await response
+  await expect(page.locator('.card-link h2')).toHaveText(['nested title', 'denied.breakdown'])
+  await page.getByRole('navigation', { name: 'Drive folders' }).getByText('Breakdowns').click()
+  await expect(page.locator('.card-link h2')).toHaveText(['Routine', 'slow title'])
+})

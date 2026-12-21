@@ -46,7 +46,7 @@ function relative(ts: number): string {
       </span>
       <slot />
     </div>
-    <div v-else class="meta">{{ breakdown === null ? 'Preview unavailable' : 'Loading preview…' }}</div>
+    <div v-else class="meta">{{ breakdown === null ? 'Preview unavailable' : 'Loading preview…' }}<slot /></div>
   </li>
 </template>
 
