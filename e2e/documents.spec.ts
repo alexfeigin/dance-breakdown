@@ -40,9 +40,9 @@ for (const recording of [true, false]) {
     await page.getByRole('dialog').getByText('Save to Drive').click()
     await expect(page.getByRole('button', { name: 'Edit breakdown' })).toBeVisible()
     await page.getByText('All Breakdowns').click()
-    await expect(page.locator('.card-link')).toHaveCount(1)
+    await expect(page.locator('.page > .grid .card-link')).toHaveCount(1)
     await page.reload()
-    await expect(page.locator('.card-link')).toHaveCount(1)
+    await expect(page.locator('.page > .grid .card-link')).toHaveCount(1)
     const fresh = await browser.newContext({ baseURL, viewport: page.viewportSize() })
     try {
       const other = await fresh.newPage()
@@ -52,7 +52,7 @@ for (const recording of [true, false]) {
       await other.goto('')
       await other.getByText('Open from Google Drive').click()
       await answerSignIn(other, grant)
-      await other.getByText('Practice.breakdown').click()
+      await other.locator('.drive .card-link').click()
       await expect(other.getByText('Lead left')).toBeVisible()
       await expect(other.getByText('Follow right')).toBeVisible()
       await expect(other.locator('.card .time')).toHaveText(/0:00/)
@@ -86,7 +86,7 @@ for (const recording of [true, false]) {
       const doc = owner.drive.files.find(item => item.name === 'Practice.breakdown')!
       doc.capabilities!.canEdit = false
       if (recording) owner.drive.files.find(item => item.name === 'practice.webm')!.capabilities!.canDownload = false
-      await other.getByText('Practice.breakdown').click()
+      await other.locator('.drive .card-link').click()
       await expect(other.getByRole('heading', { name: 'Edited' })).toBeVisible()
       await expect(other.getByText('Edit breakdown')).toHaveCount(0)
       await expect(other.getByText('Lead left')).toBeVisible()

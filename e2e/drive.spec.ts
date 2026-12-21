@@ -1,3 +1,5 @@
+import { exportBreakdown } from '../src/lib/transfer'
+import { makeBreakdown, makePattern } from '../src/lib/seed'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { account, answerSignIn, fakeDriveApi, hold } from './fakeGoogle'
@@ -10,7 +12,7 @@ const expiredAlert = 'Drive access expired. Reconnect to continue. You can still
 
 async function expectConnected(page: Page, email: string, files: string[]) {
   await expect(panel(page).locator('.actions span')).toHaveText(email)
-  await expect(panel(page).locator('li')).toHaveText(files)
+  await expect(panel(page).locator('.card-link h2')).toHaveText(files)
   await expect(alert(page)).toHaveCount(0)
   await expect(info(page)).toHaveCount(0)
 }
@@ -68,7 +70,7 @@ test('a failed switch is forgotten when the active grant later expires', async (
   await panel(page).getByRole('button', { name: 'Switch account' }).click()
   await answerSignIn(page, 'closed')
   await expect(alert(page)).toHaveText('Google sign-in closed or was blocked. Allow pop-ups and retry. You can still work locally.')
-  await expect(panel(page).locator('li')).toHaveText(['A lesson'])
+  await expect(panel(page).locator('.card-link h2')).toHaveText(['A lesson'])
 
   await page.clock.fastForward('01:00:01')
   await expectDisconnected(page, expiredAlert)
@@ -92,4 +94,58 @@ test('an expiry while choosing another account is explained, then cleared by a n
   await page.getByRole('button', { name: 'Open from Google Drive' }).click()
   await answerSignIn(page, { token: 'token-b', expiresIn: 3600 })
   await expectConnected(page, 'b@example.test', ['B practice'])
+})
+
+test('Drive cards fill independently while a slow preview is pending and stop at account switch', async ({ page }) => {
+  const owner = account('owner', 'owner@example.test')
+  const { drive } = owner
+  const root = drive.seedFolder('root', 'Dance Breakdown', true)
+  const folder = drive.seedFolder(root.id, 'Breakdowns', true)
+  drive.seedFolder(folder.id, 'Workshop', true)
+  const sample = makeBreakdown({
+    title: 'Footwork', description: 'Practice notes', song: 'Dance', bpm: 88,
+    video: { kind: 'drive', id: 'movie' }, patterns: [makePattern({ title: 'Free spin' })],
+  })
+  const signal = new AbortController().signal
+  for (const id of ['slow', 'fast', 'damaged', 'late']) {
+    await drive.upload({
+      id, create: { parent: folder.id, name: id + '.breakdown' },
+      data: new Blob([id === 'damaged' ? '{' : JSON.stringify(exportBreakdown({ ...sample, title: sample.title + ' ' + id }))],
+        { type: 'application/json' }),
+    }, signal)
+  }
+  const downloads: string[] = []
+  const download = drive.download.bind(drive)
+  let releaseSlow!: () => void
+  let releaseLate!: () => void
+  const slow = new Promise<void>(resolve => { releaseSlow = resolve })
+  const late = new Promise<void>(resolve => { releaseLate = resolve })
+  drive.download = async (ref, signal) => {
+    downloads.push(ref.id)
+    if (ref.id === 'slow') await slow
+    if (ref.id === 'late') await late
+    return download(ref, signal)
+  }
+  await fakeDriveApi(page, { owner, other: b() })
+  await page.goto('')
+  await page.getByText('Open from Google Drive').click()
+  await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
+  const cards = panel(page).locator('.breakdown-card')
+  await expect(panel(page).locator('.file')).toHaveText('Workshop')
+  await expect(cards.locator('h2')).toHaveText(['slow.breakdown', 'Footwork fast', 'damaged.breakdown', 'late.breakdown'])
+  await expect(cards.first().getByRole('link')).toHaveAttribute('href', /drive\/slow$/)
+  await expect(cards.nth(1)).toContainText('88 BPM')
+  await expect(cards.nth(1)).toContainText('Practice notes')
+  await expect(cards.nth(1)).toContainText('Free spin')
+  await expect(cards.nth(1)).toContainText('Drive video')
+  await expect(cards.nth(2)).toContainText('Preview unavailable')
+  await expect.poll(() => [...downloads].sort()).toEqual(['damaged', 'fast', 'late', 'slow'])
+  releaseSlow()
+  await expect(cards.first().locator('h2')).toHaveText('Footwork slow')
+  await page.getByText('Switch account').click()
+  await answerSignIn(page, { token: 'other', expiresIn: 3600 })
+  await expectConnected(page, 'b@example.test', ['B practice'])
+  releaseLate()
+  await expect(page.getByText(/Footwork|Practice notes/)).toHaveCount(0)
+  expect(downloads).not.toContain('movie')
 })

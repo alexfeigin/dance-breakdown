@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, shallowReactive, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Breakdown } from '../lib/types'
 import { applyImport, createBreakdown, deleteBreakdown, duplicateBreakdown, routeKey, state, wipeAllData } from '../composables/store'
@@ -7,6 +7,11 @@ import { exportBackup, exportBreakdown, parseImport } from '../lib/transfer'
 import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
 import { flash } from '../composables/flash'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faFolder, faFile } from '@fortawesome/free-solid-svg-icons'
+import { folderType, type DriveFile } from '../lib/drive'
+import { openDocument } from '../lib/driveDocuments'
+import BreakdownCard from '../components/BreakdownCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import { ask, confirmDelete } from '../composables/confirmation'
 import { releaseLocalVideo } from '../composables/localVideos'
@@ -83,15 +88,33 @@ async function importFile(event: Event) {
   }
 }
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-function relative(ts: number): string {
-  const minutes = Math.round((Date.now() - ts) / 60000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes} min ago`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `${hours} h ago`
-  return dateFormat.format(ts)
+const previews = shallowReactive(new Map<string, Breakdown | null>())
+function isDocument(file: DriveFile) {
+  return file.mimeType !== folderType && (file.name.endsWith('.breakdown') || file.mimeType === 'application/json')
 }
+
+// Keep list order stable. A slow or damaged document only delays its own card.
+watch([workspace, connecting], ([target, switching], _, onCleanup) => {
+  previews.clear()
+  if (!target || switching) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  const signal = AbortSignal.any([target.signal, controller.signal])
+  const { drive } = target
+  const queue = target.files.filter(isDocument).values()
+  async function loadNext() {
+    for (const file of queue) {
+      if (signal.aborted) return
+      try {
+        const { plan } = await openDocument(drive, file, signal)
+        if (!signal.aborted) previews.set(file.id, plan)
+      } catch {
+        if (!signal.aborted) previews.set(file.id, null)
+      }
+    }
+  }
+  for (let worker = 0; worker < 4; worker++) void loadNext()
+}, { immediate: true })
 </script>
 
 <template>
@@ -125,19 +148,27 @@ function relative(ts: number): string {
     <p v-if="error" role="alert">{{ error }} You can still work locally.</p>
     <p v-else-if="info" role="status">{{ info }}</p>
     <button v-if="connecting" class="small" @click="cancel">Cancel connection</button>
-    <section v-if="workspace && !connecting" class="panel drive">
+    <section v-if="workspace && !connecting" class="drive">
       <div class="actions">
         <h2>Google Drive</h2>
         <span>{{ workspace.account.emailAddress || workspace.account.displayName }}</span>
         <button class="small" @click="connect">Switch account</button>
         <button class="small" @click="disconnect">Disconnect</button>
       </div>
-      <p>{{ workspace.root.name }} / {{ workspace.breakdowns.name }} · {{ workspace.root.name }} / {{ workspace.videos.name }}</p>
-      <ul v-if="workspace.files.length">
-        <li v-for="file in workspace.files" :key="file.id">
-          <RouterLink v-if="file.name.endsWith('.breakdown') || file.mimeType === 'application/json'" :to="{ name: 'drive', params: { fileId: file.id } }">{{ file.name }}</RouterLink>
-          <template v-else>{{ file.name }}</template>
-        </li>
+      <p class="muted">{{ workspace.root.name }} / {{ workspace.breakdowns.name }} · {{ workspace.root.name }} / {{ workspace.videos.name }}</p>
+      <ul v-if="workspace.files.length" class="grid">
+        <template v-for="file in workspace.files" :key="file.id">
+          <BreakdownCard
+            v-if="isDocument(file)"
+            :to="{ name: 'drive', params: { fileId: file.id } }"
+            :file-name="file.name"
+            :breakdown="previews.get(file.id)"
+          />
+          <li v-else class="panel file">
+            <FontAwesomeIcon :icon="file.mimeType === folderType ? faFolder : faFile" />
+            <span>{{ file.name }}</span>
+          </li>
+        </template>
       </ul>
       <p v-else class="muted">No files in your Drive folder “{{ workspace.breakdowns.name }}” yet.</p>
     </section>
@@ -148,42 +179,25 @@ function relative(ts: number): string {
     <div v-else-if="!breakdowns.length" class="empty-state">No breakdowns match “{{ search }}”.</div>
 
     <ul class="grid">
-      <li v-for="breakdown in breakdowns" :key="breakdown.id" class="breakdown-card panel">
-        <RouterLink :to="{ name: 'breakdown', params: { id: routeKey(breakdown) } }" class="card-link">
-          <h2>{{ breakdown.title || 'Untitled breakdown' }}</h2>
-          <p v-if="breakdown.song || breakdown.bpm" class="song" :title="breakdown.song">
-            <span class="song-name">♪ {{ breakdown.song || 'Tempo' }}</span><span v-if="breakdown.bpm" class="bpm">· {{ breakdown.bpm }} BPM</span>
-          </p>
-          <p v-if="breakdown.description" class="desc">{{ breakdown.description }}</p>
-          <ol class="preview">
-            <li v-for="p in breakdown.patterns.slice(0, 4)" :key="p.id">{{ p.title || 'Untitled pattern' }}</li>
-            <li v-if="breakdown.patterns.length > 4" class="more">+ {{ breakdown.patterns.length - 4 }} more</li>
-          </ol>
-        </RouterLink>
-        <div class="meta">
-          <span>
-            {{ breakdown.patterns.length }} {{ breakdown.patterns.length === 1 ? 'pattern' : 'patterns' }}
-            <template v-if="breakdown.video"> · {{ breakdown.video.kind === 'youtube' ? '▶ YouTube' : '▶ Local video' }}</template>
-            · {{ relative(breakdown.updatedAt) }}
-          </span>
-          <DropMenu compact title="Breakdown actions" align="right">
-            <template #label>⋯</template>
-            <button type="button" @click="router.push({ name: 'breakdown', params: { id: routeKey(breakdown) } })">Open</button>
-            <button type="button" @click="router.push({ name: 'view', params: { id: routeKey(breakdown) } })">View mode</button>
-            <button type="button" @click="router.push({ name: 'print', params: { id: routeKey(breakdown) } })">Printable handout</button>
-            <button type="button" @click="duplicate(breakdown)">Duplicate</button>
-            <button type="button" @click="exportOne(breakdown)">Export (.json)</button>
-            <div class="menu-divider" />
-            <button type="button" class="danger" @click="remove(breakdown)">Delete</button>
-          </DropMenu>
-        </div>
-      </li>
+      <BreakdownCard v-for="breakdown in breakdowns" :key="breakdown.id" :breakdown="breakdown"
+        :to="{ name: 'breakdown', params: { id: routeKey(breakdown) } }">
+        <DropMenu compact title="Breakdown actions" align="right">
+          <template #label>⋯</template>
+          <button type="button" @click="router.push({ name: 'breakdown', params: { id: routeKey(breakdown) } })">Open</button>
+          <button type="button" @click="router.push({ name: 'view', params: { id: routeKey(breakdown) } })">View mode</button>
+          <button type="button" @click="router.push({ name: 'print', params: { id: routeKey(breakdown) } })">Printable handout</button>
+          <button type="button" @click="duplicate(breakdown)">Duplicate</button>
+          <button type="button" @click="exportOne(breakdown)">Export (.json)</button>
+          <div class="menu-divider" />
+          <button type="button" class="danger" @click="remove(breakdown)">Delete</button>
+        </DropMenu>
+      </BreakdownCard>
     </ul>
   </div>
 </template>
 
 <style scoped>
-.drive { padding: 16px 20px; margin: 18px 0; overflow-wrap: anywhere; }
+.drive { margin: 18px 0 28px; overflow-wrap: anywhere; }
 .drive p:last-child { margin-bottom: 0; }
 h2 { font-size: 18px; }
 .drive h2 { margin: 0; }
@@ -195,18 +209,8 @@ h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
 .file-option { width: 100%; justify-content: flex-start; border: 0; font-weight: 500; padding: 8px 10px; }
 .file-option:hover { background: var(--hover); }
 .hint { font-size: 12px; color: var(--muted); margin: 6px 10px 4px; max-width: 250px; white-space: normal; }
-.grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
-.breakdown-card { display: flex; flex-direction: column; transition: border-color 0.12s, box-shadow 0.12s; }
-.breakdown-card:hover { border-color: var(--focus); box-shadow: 0 6px 18px rgba(25, 45, 36, 0.07); }
-.card-link { display: block; padding: 18px 18px 8px; color: inherit; text-decoration: none; flex: 1; }
-.card-link:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: var(--radius); }
-h2 { font-size: 18px; margin: 0 0 4px; }
-.song { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--accent); display: flex; gap: 5px; white-space: nowrap; }
-.song-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.song .bpm { color: var(--muted); font-weight: 500; flex: 0 0 auto; }
-.desc { margin: 0 0 8px; color: var(--muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.preview { margin: 8px 0 0; padding-left: 22px; font-size: 14px; color: var(--ink); }
-.preview .more { list-style: none; margin-left: -22px; color: var(--muted); }
-.meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 12px 18px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); margin-top: 8px; }
+.grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
+.file { padding: 18px; display: flex; gap: 10px; align-items: center; align-self: start; font-weight: 600; }
+.file svg { color: var(--accent); }
 .empty-state { margin-bottom: 16px; }
 </style>

@@ -28,6 +28,7 @@ export function readDocument(text: string): Breakdown {
     || typeof plan.description !== 'string' || typeof plan.song !== 'string'
     || (plan.slug !== null && typeof plan.slug !== 'string') || normalizeBpm(plan.bpm) !== plan.bpm
     || !Number.isFinite(plan.createdAt) || !Number.isFinite(plan.updatedAt)
+    || !Number.isFinite(new Date(plan.updatedAt).getTime())
     || !validVideo(plan.video) || !Array.isArray(plan.patterns)) throw damaged()
   const ids = new Set<string>()
   for (const p of plan.patterns) {
