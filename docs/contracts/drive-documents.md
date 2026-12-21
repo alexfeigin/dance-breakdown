@@ -36,12 +36,64 @@ remains separate and creates fresh IDs. It does not restore Drive links.
   the upload can leave a saved Drive revision and a newer Local Breakdown.
   The retained copy stays independent. Saving its changes creates a new
   Drive document. To update the first file, open it from the Drive list.
-- **Save changes** only updates a dirty document after rechecking edit access.
-  Changes while saving stay dirty. Navigation asks before discarding them.
-  Expiry hides the document, releases playback and requires the original
-  account and a successful read before showing in-memory edits again.
-  With no unsaved edits, reconnecting as another account opens the same
-  file ID using that account's access. Failure shows the normal Drive error.
+
+## Autosave and recovery
+
+[#6](https://github.com/alexfeigin/dance-breakdown/issues/6) assumes one active
+editor. A detected conflict pauses autosave. The last successful save wins
+when an editor explicitly replaces the Drive copy or a concurrent update
+lands between the final check and upload. There is no merge.
+
+- An in-place edit, including a Cut, updates the timestamp and stores a draft
+  in localStorage under the Drive permission ID and file ID. The draft contains
+  the single-document export and the base Drive checksum when available.
+  When typing continues during an unconfirmed upload, the newer draft also
+  remembers the checksum of the sent JSON. A matching Drive read confirms
+  that upload alone and resumes autosaving the remaining edits, even after
+  reopening. A different remote change still requires a choice.
+  The draft survives page closure, expiry, Disconnect
+  and local reset. It is separate from the Pending Save and preview cache.
+- After 700 ms without edits, or immediately on **Save changes**, recheck
+  access and send JSON only. **Saving** covers one revision at a time. Only
+  explicit discard or confirmation by checksum or exact readback clears
+  the current draft. Newer edits queue another save. **Retry save** retries a failure.
+- Reconnecting to the network retries unsent edits in the open document.
+  Reopening requires a successful Drive read with the matching account before
+  restoring and retrying a draft. A different account cannot see or retry it.
+  Losing edit rights returns to View mode and keeps the draft. Losing read
+  access hides the document. Expiry hides it and releases playback. Showing
+  in-memory edits again requires the original account and a successful read.
+  During a save or poll, a 401, missing file or unclassified 403 (even an
+  unreadable error body) also drops the preview and stops playback as a
+  precaution. Reopen or retry after access is restored.
+- A poll advances the draft base only when it confirms a sent revision. Before upload, check
+  that checksum against fresh metadata. A changed checksum or a recovered
+  draft without a verifiable base pauses automatic saves. Editors can confirm
+  **Replace Drive copy** to overwrite the entire document, including notes
+  and the video link. This does not merge edits. An external write between
+  the last metadata check and upload can still race (unfiled).
+- **Discard draft** asks before dropping unsaved edits, restores the last
+  confirmed copy and refreshes it. Viewers can discard too. After a failed
+  open, the matching account can discard without revealing the draft.
+  If another tab replaced the stored draft, keep that replacement and show
+  the Drive copy read-only until reopen. A storage error retains unsaved edits.
+- Visible documents check Drive every three seconds and on return to the tab.
+  Replace only clean models. Refreshes never count as edits. A changed video
+  restarts playback preparation. A changed recording, Segment order or Cut
+  timeline ends an active Cut session because the undo history may be invalid.
+- Unreadable drafts block editing. A storage write failure warns to keep the
+  tab open and still allows an online save. Browser data clearing or eviction
+  can lose unsynced work. A changed draft in another tab blocks replacement
+  or removal, but storage comparisons are not atomic across tabs. Simultaneous
+  editors and manual repair of damaged drafts are unsupported (unfiled).
+
+[Sync tests](../../src/lib/__tests__/driveSync.test.ts) cover delayed saves,
+stale reads, lost responses, changes on another device, guarded discard,
+draft replacement, quota and changing access.
+[Browser tests](../../e2e/drive.spec.ts) close a tab offline and reopen the
+same file ID with two accounts. They also cover cancellation and discard
+after a downgrade and subsequent reader updates. [Two-browser tests](../../e2e/documents.spec.ts)
+time a change reaching a second Chromium context and check player retention.
 
 ## Opening
 
@@ -74,7 +126,7 @@ does not offer Reconnect.
 
 **More → Clear all Cuts** in either editor asks before clearing start times.
 Cut mode retimes the existing Segments in order, including undo and skip.
-Save changes explicitly for Drive. Local persistence works as before.
+Drive autosaves the new times. Local persistence works as before.
 
 **More → Delete Breakdown** moves only that document to trash after confirmation,
 a revision check and live edit and trash checks. After a confirmed deletion,
@@ -104,9 +156,7 @@ upload, retiming, detachment, deletion and explicit trash decisions.
   mobile devices and persistent playback caching belong to
   [#7](https://github.com/alexfeigin/dance-breakdown/issues/7).
 - Reservations end on reload. Check Drive after uncertain completion before
-  restarting. Two simultaneous independent saves can race. Edits are manual,
-  last save wins, and unsaved remote edits do not survive tab closure.
-  Durable recovery is [#6](https://github.com/alexfeigin/dance-breakdown/issues/6).
+  restarting. Two simultaneous independent saves can race.
 - Automatic checksum reuse searches direct children of Videos. Select nested
   videos explicitly. No permission is granted on replacement. Offering to
   share a replacement with existing recipients remains with [#8](https://github.com/alexfeigin/dance-breakdown/issues/8).

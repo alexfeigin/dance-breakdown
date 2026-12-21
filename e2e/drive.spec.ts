@@ -244,6 +244,7 @@ for (const dirty of [false, true]) {
     const recovery = page.getByText('Reconnect the original account to recover edits.')
     if (dirty) {
       await expect(recovery).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Discard draft' })).toHaveCount(0)
     } else {
       await expect(page.getByText(/File missing or inaccessible/)).toBeVisible()
       await expect(recovery).toHaveCount(0)
@@ -313,4 +314,84 @@ test('a remembered token that Drive rejects shows the expiry and hides the works
   await page.reload()
   await expect(alert(page)).toHaveCount(0)
   await expect(panel(page)).toHaveCount(0)
+})
+
+test('offline closure protects the draft from another account opening the same file ID', async ({ page, context }) => {
+  const accounts = { owner: account('owner', 'owner@example.test'), other: account('other', 'other@example.test') }
+  for (const { drive } of Object.values(accounts)) {
+    const root = drive.seedFolder('root', 'Dance Breakdown', true)
+    const folder = drive.seedFolder(root.id, 'Breakdowns', true)
+    await drive.upload({
+      id: 'shared', create: { parent: folder.id, name: 'Practice.breakdown' },
+      data: new Blob([JSON.stringify(exportBreakdown(makeBreakdown({ title: 'Original' })))], { type: 'application/json' }),
+    }, new AbortController().signal)
+  }
+  await fakeDriveApi(page, accounts)
+  await page.goto('')
+  await page.getByText('Open from Google Drive').click()
+  await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
+  await panel(page).locator('.card-link').click()
+  await page.getByText('Edit breakdown').click()
+  await page.route('https://www.googleapis.com/**', route => route.abort('internetdisconnected'))
+  await page.getByLabel('Breakdown title').fill('Offline title')
+  await expect(page.getByText(/Save unconfirmed/)).toBeVisible()
+  await page.close()
+
+  const reopened = await context.newPage()
+  await installFakeSignIn(reopened)
+  await fakeDriveApi(reopened, accounts)
+  await reopened.goto('')
+  for (const token of ['other', 'owner'] as const) {
+    await reopened.getByLabel('Drive account').click()
+    await reopened.getByRole('button', { name: 'Switch account' }).click()
+    await answerSignIn(reopened, { token, expiresIn: 3600 })
+    await expect(panel(reopened).locator('.actions span')).toHaveText(accounts[token].email)
+    await panel(reopened).locator('.card-link').click()
+    await expect(reopened.getByText('Synced', { exact: true })).toBeVisible()
+    await expect(reopened.getByRole('heading', { name: token === 'owner' ? 'Offline title' : 'Original' })).toBeVisible()
+    await reopened.getByText('All Breakdowns').click()
+  }
+  expect(await accounts.other.drive.contents.get('shared')!.text()).not.toContain('Offline title')
+  expect(await accounts.owner.drive.contents.get('shared')!.text()).toContain('Offline title')
+})
+
+test('a downgraded writer can cancel discard, then discard and follow Drive updates', async ({ page }) => {
+  const owner = account('owner', 'owner@example.test')
+  const root = owner.drive.seedFolder('root', 'Dance Breakdown', true)
+  const folder = owner.drive.seedFolder(root.id, 'Breakdowns', true)
+  const plan = makeBreakdown({ title: 'Original' })
+  const content = () => new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' })
+  const signal = new AbortController().signal
+  const file = await owner.drive.upload({
+    id: 'shared', create: { parent: folder.id, name: 'Practice.breakdown' }, data: content(),
+  }, signal)
+  await fakeDriveApi(page, { owner })
+  await page.goto('')
+  await page.getByText('Open from Google Drive').click()
+  await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
+  await panel(page).locator('.card-link').click()
+  await page.getByText('Edit breakdown').click()
+  file.capabilities!.canEdit = false
+  await page.getByLabel('Breakdown title').fill('Unsaved')
+  await expect(page.getByText('View only', { exact: true })).toBeVisible()
+  async function update(title: string) {
+    plan.title = title
+    file.capabilities!.canEdit = true
+    await owner.drive.upload({ id: file.id, data: content() }, signal)
+    file.capabilities!.canEdit = false
+  }
+  await update('Owner update')
+  await page.reload()
+  const discard = page.locator('.drive-bar').getByRole('button', { name: 'Discard draft' })
+  const dialog = page.getByRole('dialog')
+  await discard.click()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('heading', { name: 'Unsaved' })).toBeVisible()
+  await expect(page.getByText('Replace Drive copy')).toHaveCount(0)
+  await discard.click()
+  await dialog.getByRole('button', { name: 'Discard draft' }).click()
+  await expect(page.getByRole('heading', { name: 'Owner update' })).toBeVisible()
+  await expect(discard).toHaveCount(0)
+  await update('Later')
+  await expect(page.getByRole('heading', { name: 'Later' })).toBeVisible()
 })
