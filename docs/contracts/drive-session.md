@@ -62,7 +62,9 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
   session.
 - A connected workspace holds its Drive client and the active grant's signal.
   [Document operations](drive-documents.md) also observe their own cancellation
-  signal. Replacing the grant aborts both discovery and transfers.
+  signal for UI updates and video playback. The shared
+  [JSON cache](drive-workspace.md#drive-cards) belongs to the grant. Replacing
+  the grant aborts both discovery and transfers and clears the cache.
 - The popup timing is verified only in desktop Chrome. Live mobile Safari is a
   manual check.
 

@@ -40,7 +40,13 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 ## Opening
 
 The workspace opens a file in View mode at `#/drive/<fileId>`. The document
-and recording each require their own metadata and download access. Requests
+and recording each require their own metadata and download access. A
+[cached preview](drive-workspace.md#drive-cards) from this grant is immediately
+readable during the access check. This means a revoked document can briefly
+remain visible until Drive replies. Failed checks hide the snapshot. Editing
+and video download wait for confirmation. Matching SHA-256 skips the second
+JSON download. Changed or unknown checksums require a fresh read. The editor
+uses a separate copy so refreshes never replace unsaved edits. Requests
 include the corresponding resource key when present. Invalid documents fail
 before editing. Video failure leaves annotations usable with a retry action.
 Playback uses a temporary object URL shared across View, editor and Cut mode.

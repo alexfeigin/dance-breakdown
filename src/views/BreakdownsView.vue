@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowReactive, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Breakdown } from '../lib/types'
 import { applyImport, createBreakdown, deleteBreakdown, duplicateBreakdown, routeKey, state, wipeAllData } from '../composables/store'
@@ -9,8 +9,8 @@ import { fileSlug } from '../lib/markdown'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolder, faFile } from '@fortawesome/free-solid-svg-icons'
-import { folderType, type DriveFile } from '../lib/drive'
-import { openDocument } from '../lib/driveDocuments'
+import { folderType } from '../lib/drive'
+import { isDocument } from '../composables/documentCache'
 import BreakdownCard from '../components/BreakdownCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import { ask, confirmDelete } from '../composables/confirmation'
@@ -87,34 +87,6 @@ async function importFile(event: Event) {
     alert(error instanceof SyntaxError ? 'That file isn’t valid JSON.' : (error as Error).message)
   }
 }
-
-const previews = shallowReactive(new Map<string, Breakdown | null>())
-function isDocument(file: DriveFile) {
-  return file.mimeType !== folderType && (file.name.endsWith('.breakdown') || file.mimeType === 'application/json')
-}
-
-// Keep list order stable. A slow or damaged document only delays its own card.
-watch([workspace, connecting], ([target, switching], _, onCleanup) => {
-  previews.clear()
-  if (!target || switching) return
-  const controller = new AbortController()
-  onCleanup(() => controller.abort())
-  const signal = AbortSignal.any([target.signal, controller.signal])
-  const { drive } = target
-  const queue = target.files.filter(isDocument).values()
-  async function loadNext() {
-    for (const file of queue) {
-      if (signal.aborted) return
-      try {
-        const { plan } = await openDocument(drive, file, signal)
-        if (!signal.aborted) previews.set(file.id, plan)
-      } catch {
-        if (!signal.aborted) previews.set(file.id, null)
-      }
-    }
-  }
-  for (let worker = 0; worker < 4; worker++) void loadNext()
-}, { immediate: true })
 </script>
 
 <template>
@@ -162,7 +134,7 @@ watch([workspace, connecting], ([target, switching], _, onCleanup) => {
             v-if="isDocument(file)"
             :to="{ name: 'drive', params: { fileId: file.id } }"
             :file-name="file.name"
-            :breakdown="previews.get(file.id)"
+            :breakdown="workspace.documents.preview(file.id)"
           />
           <li v-else class="panel file">
             <FontAwesomeIcon :icon="file.mimeType === folderType ? faFolder : faFile" />

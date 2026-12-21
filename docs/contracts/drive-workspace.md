@@ -48,9 +48,18 @@ reads the document, keeping the original list order. Failure leaves a
 clickable filename. Folder and other file cards show only a name and icon.
 No preview loads the referenced video or writes to Drive or browser storage.
 
-Previews live only in the mounted list. Leaving, switching accounts or
-losing the grant cancels the queue and drops late responses. Opening a card
-[reads the document again](drive-documents.md) for current access and content.
+[Owner feedback on #14](https://github.com/alexfeigin/dance-breakdown/pull/14#issuecomment-7912437025)
+extended the preview lifetime to the connected grant. The
+[document cache](../../src/composables/documentCache.ts) keeps validated JSON
+in memory across navigation. Every five minutes it refreshes known top-level
+documents in parallel, skipping overlapping sweeps. A click shares an
+in-flight read. A failed read drops that preview. Replacing the grant,
+disconnecting or expiry aborts requests, clears entries and stops the timer.
+
+[Opening a card](drive-documents.md) shows its snapshot immediately while
+checking the latest access and revision. A confirmed save updates the
+snapshot and supersedes older background reads. The cache never holds
+unsaved edits, video bytes or credentials.
 Nested browsing belongs to [#5](https://github.com/alexfeigin/dance-breakdown/issues/5).
 The [folder browsing handoff](https://github.com/alexfeigin/dance-breakdown/issues/5#issuecomment-7912256465)
 records recursive prefetch as an optional optimization for that view.
@@ -75,4 +84,7 @@ names describe the scenario, so search them for words such as `cached`,
 `ambiguous` or `incomplete`.
 
 [Browser tests](../../e2e/drive.spec.ts) cover progressive cards, a damaged
-document, a slow sibling, a folder, no video request and account switching.
+document, a slow sibling, a folder, no video request, account switching,
+immediate cached display, changed content, download counts, denied access
+and scheduled refresh. [Unit tests](../../src/lib/__tests__/driveDocuments.test.ts)
+cover pending read reuse, a late response after a save and grant expiry.

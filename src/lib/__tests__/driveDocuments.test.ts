@@ -1,3 +1,4 @@
+import { createDocumentCache } from '../../composables/documentCache'
 import { expect, it, vi } from 'vitest'
 import { discoverWorkspace, DriveError, googleDrive } from '../drive'
 import { downloadVideo, openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
@@ -156,4 +157,31 @@ it('stops a save when the grant expires and fails closed on uncertain acknowledg
   target.controller.abort()
   await expect(saveLocal(target, plan, file, attempt.signal, vi.fn())).rejects.toThrow()
   expect(drive.contents.size).toBe(1)
+})
+
+it('shares a pending preview, keeps a newer save and drops the cache on grant expiry', async () => {
+  const target = await connect()
+  const { drive, signal } = target
+  const plan = makeBreakdown({ title: 'Initial' })
+  const file = await saveLocal(target, plan, undefined, signal, vi.fn())
+  target.files.push(file)
+  const original = drive.contents.get(file.id)!
+  let release!: (value: Blob) => void
+  const delayed = new Promise<Blob>(resolve => { release = resolve })
+  const download = vi.spyOn(drive, 'download').mockReturnValueOnce(delayed)
+  const cache = createDocumentCache(target)
+  try {
+    const first = cache.read(file)
+    expect(cache.read(file)).toBe(first)
+    await vi.waitFor(() => expect(download).toHaveBeenCalledOnce())
+    const edited = { ...plan, title: 'Later revision' }
+    cache.remember(await saveEdits(drive, file, edited, signal), edited)
+    release(original)
+    await first
+    expect(cache.preview(file.id)).toEqual(edited)
+    expect(download).toHaveBeenCalledOnce()
+  } finally {
+    target.controller.abort()
+  }
+  expect(cache.preview(file.id)).toBeUndefined()
 })

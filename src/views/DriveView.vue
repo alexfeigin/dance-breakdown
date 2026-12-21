@@ -4,7 +4,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ask } from '../composables/confirmation'
 import { driveSession } from '../composables/drive'
 import { driveViewKey, type Mode } from '../composables/driveView'
-import { downloadVideo, openDocument, saveEdits } from '../lib/driveDocuments'
+import { downloadVideo, saveEdits } from '../lib/driveDocuments'
 import type { DriveFile } from '../lib/drive'
 import type { Breakdown } from '../lib/types'
 import { UserFacingError } from '../lib/userFacingError'
@@ -71,7 +71,7 @@ async function loadVideo() {
   const ref = plan.value?.video
   if (!target || wrongAccount.value || ref?.kind !== 'drive') return
   const signal = AbortSignal.any([target.signal, lifetime.signal])
-  mediaStatus.value = 'Checking video access…'
+  mediaStatus.value = 'Preparing video…'
   mediaFailed.value = false
   try {
     const result = await downloadVideo(target.drive, ref, signal, text => {
@@ -87,6 +87,12 @@ async function loadVideo() {
   }
 }
 
+function display(snapshot: Breakdown) {
+  // The editor mutates its model in place. Never hand it the cached object.
+  plan.value = structuredClone(snapshot)
+  saved.value = JSON.stringify(snapshot)
+}
+
 async function open() {
   release()
   const target = workspace.value
@@ -95,17 +101,19 @@ async function open() {
   opening.value = true
   mediaStatus.value = ''
   mediaFailed.value = false
-  status.value = 'Opening Breakdown…'
+  const cached = target.documents.preview(props.fileId)
+  const showCached = cached && !dirty.value
+  if (showCached) display(cached)
+  else if (!dirty.value) plan.value = undefined
+  status.value = showCached ? 'Checking for updates…' : 'Opening Breakdown…'
+  if (showCached && cached.video?.kind === 'drive') status.value += ' Preparing video…'
   documentFile.value = undefined
   mode.value = 'view'
   try {
     const source = target.files.find(item => item.id === props.fileId)
-    const result = await openDocument(target.drive, source ?? { id: props.fileId }, signal)
+    const result = await target.documents.read(source ?? { id: props.fileId })
     signal.throwIfAborted()
-    if (!dirty.value) {
-      plan.value = result.plan
-      saved.value = JSON.stringify(result.plan)
-    }
+    if (!dirty.value && result.plan !== cached) display(result.plan)
     owner.value = target.account.permissionId
     documentFile.value = result.file
     status.value = ''
@@ -126,8 +134,10 @@ async function save() {
   saving.value = true
   status.value = 'Saving…'
   try {
-    await saveEdits(target.drive, documentFile.value, JSON.parse(revision), signal)
+    const snapshot = JSON.parse(revision)
+    const file = await saveEdits(target.drive, documentFile.value, snapshot, signal)
     signal.throwIfAborted()
+    target.documents.remember(file, snapshot)
     saved.value = revision
     status.value = ''
   } catch (cause) {
@@ -160,7 +170,7 @@ async function save() {
       </template>
     </template>
   </div>
-  <component :is="screens[mode]" v-if="workspace && !wrongAccount && documentFile && plan" :id="fileId" />
+  <component :is="screens[mode]" v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty)) && plan" :id="fileId" />
 </template>
 
 <style scoped>

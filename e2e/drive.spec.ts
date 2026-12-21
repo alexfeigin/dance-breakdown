@@ -149,3 +149,56 @@ test('Drive cards fill independently while a slow preview is pending and stop at
   await expect(page.getByText(/Footwork|Practice notes/)).toHaveCount(0)
   expect(downloads).not.toContain('movie')
 })
+
+test('a warm card renders before access checks, reuses unchanged JSON and refreshes stale content', async ({ page }) => {
+  await page.clock.install()
+  const owner = account('owner', 'owner@example.test')
+  const { drive } = owner
+  const root = drive.seedFolder('root', 'Dance Breakdown', true)
+  const folder = drive.seedFolder(root.id, 'Breakdowns', true)
+  const id = 'practice'
+  const plan = makeBreakdown({ title: 'Initial', patterns: [makePattern({ title: 'Free spin' })] })
+  const data = (title: string) => new Blob([JSON.stringify(exportBreakdown({ ...plan, title }))], { type: 'application/json' })
+  const signal = new AbortController().signal
+  const file = await drive.upload({ id, create: { parent: folder.id, name: 'Practice.breakdown' }, data: data('Initial') }, signal)
+  let downloads = 0
+  const download = drive.download.bind(drive)
+  drive.download = (...args) => {
+    downloads++
+    return download(...args)
+  }
+  await fakeDriveApi(page, { owner })
+  await page.goto('')
+  await page.getByText('Open from Google Drive').click()
+  await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
+  const card = panel(page).locator('.card-link')
+  await expect(card.locator('h2')).toHaveText('Initial')
+  const release = hold(owner)
+  await card.click()
+  await expect(page.getByRole('heading', { name: 'Initial' })).toBeVisible()
+  await expect(page.getByText('Checking for updates…')).toBeVisible()
+  await expect(page.getByText('Edit breakdown')).toHaveCount(0)
+  release()
+  await expect(page.getByText('Edit breakdown')).toBeVisible()
+  expect(downloads).toBe(1)
+  await page.getByText('All Breakdowns').click()
+  await drive.upload({ id, data: data('Remote revision') }, signal)
+  const resume = hold(owner)
+  await card.click()
+  await expect(page.getByRole('heading', { name: 'Initial' })).toBeVisible()
+  resume()
+  await expect(page.getByRole('heading', { name: 'Remote revision' })).toBeVisible()
+  expect(downloads).toBe(2)
+  await page.getByText('All Breakdowns').click()
+  await drive.upload({ id, data: data('Proactive update') }, signal)
+  await page.clock.fastForward('05:01')
+  await expect(card.locator('h2')).toHaveText('Proactive update')
+  expect(downloads).toBe(3)
+  file.capabilities!.canDownload = false
+  await card.click()
+  await expect(page.getByText(/Download denied/)).toBeVisible()
+  await expect(page.getByText('Proactive update')).toHaveCount(0)
+  await page.getByText('All Breakdowns').click()
+  await expect(panel(page).getByText('Preview unavailable')).toBeVisible()
+  expect(downloads).toBe(3)
+})
