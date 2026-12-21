@@ -8,7 +8,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
-import { addFolder, checkPath, isDocument, moveItem } from '../lib/driveLibrary'
+import { accessChange, addFolder, checkPath, isDocument, moveItem } from '../lib/driveLibrary'
 import { UserFacingError } from '../lib/userFacingError'
 import DriveThumbnail from './DriveThumbnail.vue'
 import DriveItemMenu from './DriveItemMenu.vue'
@@ -39,6 +39,7 @@ async function toggleCreate() {
   folderInput.value?.focus()
 }
 const recent = shallowRef<DriveFile[]>([])
+const moveNotice = computed(() => moving.value && accessChange(moving.value.from, path.value))
 const canCreate = computed(() => folder.value.capabilities?.canAddChildren)
 
 async function run(action: () => Promise<void>) {
@@ -149,6 +150,7 @@ function openLibrary(root: DriveFile) {
         <strong>Choose a folder for “{{ moving.item.name }}”</strong>
         <button class="primary" :disabled="busy || !canCreate || moving.from.at(-1)?.id === folder.id" @click="run(move)">Move here</button>
         <button :disabled="busy" @click="moving = undefined">Cancel move</button>
+        <p v-if="moveNotice" class="notice" role="status">{{ moveNotice }}</p>
       </div>
       <div class="tools">
         <button v-if="!selecting && !moving && documents" :disabled="busy" class="open" @click="run(pick)">
@@ -241,6 +243,7 @@ nav button { padding: 4px 0; text-decoration: underline; }
 nav svg { color: var(--muted); font-size: 11px; }
 .move { background: var(--accent-soft); padding: 12px; margin-top: 12px; }
 .move strong { margin-right: auto; }
+.move .notice { flex-basis: 100%; margin: 0; }
 form input { flex: 1; width: 0; min-width: 110px; }
 .grid, .folders { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
 .videos { grid-template-columns: repeat(auto-fill, minmax(min(225px, 100%), 1fr)); }

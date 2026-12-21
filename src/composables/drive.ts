@@ -41,6 +41,11 @@ function library(connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>):
     recent: [] as DriveFile[],
     path: [connected.breakdowns],
   })
+  // A changed root listing stays in the five-minute sweep if the sweep was covering it.
+  function setRoot(files: DriveFile[]) {
+    documents.follow(state.files, files)
+    state.files = files
+  }
   return Object.assign(state, {
     browsed(next: DriveFile[], items: DriveFile[]) {
       state.path = next
@@ -57,15 +62,15 @@ function library(connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>):
       state.recent = [file, ...state.recent.filter(item => item.id !== file.id)].slice(0, 6)
     },
     added(file: DriveFile) {
-      state.files = [file, ...state.files.filter(item => item.id !== file.id)]
+      setRoot([file, ...state.files.filter(item => item.id !== file.id)])
     },
     moved(item: DriveFile, from: DriveFile) {
-      if (from.id === state.breakdowns.id) state.files = state.files.filter(file => file.id !== item.id)
+      if (from.id === state.breakdowns.id) setRoot(state.files.filter(file => file.id !== item.id))
     },
     removed(id: string) {
       state.known.delete(id)
       state.recent = state.recent.filter(item => item.id !== id)
-      state.files = state.files.filter(item => item.id !== id)
+      setRoot(state.files.filter(item => item.id !== id))
       documents.forget(id)
     },
   })

@@ -77,9 +77,13 @@ export function createDocumentCache(workspace: ConnectedWorkspace) {
     visible = files
     void warm()
   }
+  /** A changed copy of the listing being swept, such as after a save. The next sweep covers it. */
+  function follow(previous: DriveFile[], next: DriveFile[]) {
+    if (visible === previous) visible = next
+  }
   function forget(id: string) {
     pending.delete(id)
     entries.delete(id)
   }
-  return { preview, read, remember, show, forget }
+  return { preview, read, remember, show, follow, forget }
 }

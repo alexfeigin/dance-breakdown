@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { discoverWorkspace, DriveError } from '../drive'
-import { changeVideo, deleteDocument, moveItem, offerVideoTrash } from '../driveLibrary'
+import { discoverWorkspace, DriveError, folderType } from '../drive'
+import { accessChange, changeVideo, deleteDocument, moveItem, offerVideoTrash } from '../driveLibrary'
 import { downloadVideo, openDocument, saveLocal } from '../driveDocuments'
 import { makeBreakdown, makePattern } from '../seed'
 import { FakeDrive } from './fakeDrive'
@@ -39,30 +39,44 @@ it('moves a reused video by ID and replaces only one reference, preserving every
   expect(drive.contents.size).toBe(4)
 })
 
-it('refuses stale or cross-library moves and any shared folder on either path', async () => {
+it('refuses stale, cross-library and unwritable moves', async () => {
   const { target, drive, signal, video } = await setup()
   const folder = drive.seedFolder(target.videos.id, 'Private', true)
   const move = (path = [target.videos, folder]) => moveItem(drive, [target.videos], video, path, signal)
   await expect(move([target.breakdowns])).rejects.toThrow('library')
-  folder.shared = true
-  await expect(move()).rejects.toThrow('private')
-  folder.shared = false
   folder.capabilities = {}
   await expect(move()).rejects.toThrow('writable')
   folder.capabilities = { canAddChildren: true }
-  // Moving out of a shared folder would remove collaborators' inherited access.
-  const shared = drive.seedFolder(target.videos.id, 'With partner', true)
-  shared.shared = true
-  video.parents = [shared.id]
-  await expect(moveItem(drive, [target.videos, shared], video, [target.videos, folder], signal)).rejects.toThrow('private')
-  target.videos.shared = true
-  video.parents = [target.videos.id]
-  await expect(move()).rejects.toThrow('private')
-  target.videos.shared = false
-  expect(video.parents).toEqual([target.videos.id])
   folder.parents = ['elsewhere']
   await expect(move()).rejects.toThrow('moved')
   expect(video.parents).toEqual([target.videos.id])
+})
+
+it('lets an owner move items into and out of shared folders', async () => {
+  const { target, drive, signal, video } = await setup()
+  const shared = drive.seedFolder(target.videos.id, 'With partner', true)
+  shared.shared = true
+  await moveItem(drive, [target.videos], video, [target.videos, shared], signal)
+  expect(video.parents).toEqual([shared.id])
+  await moveItem(drive, [target.videos, shared], video, [target.videos], signal)
+  expect(video.parents).toEqual([target.videos.id])
+  target.videos.shared = true
+  const folder = drive.seedFolder(target.videos.id, 'Private', true)
+  await moveItem(drive, [target.videos], video, [target.videos, folder], signal)
+  expect(video.parents).toEqual([folder.id])
+})
+
+it('describes inherited access a move removes or adds, ignoring folders both paths share', () => {
+  const folder = (id: string, shared: boolean) => ({ id, name: id, mimeType: folderType, shared })
+  const root = folder('Videos', true)
+  const partner = folder('Partner', true)
+  const studio = folder('Studio', true)
+  const own = folder('Own', false)
+  expect(accessChange([root, own], [root])).toBe('')
+  expect(accessChange([root, partner], [root, own])).toBe('People with access to “Partner” may lose access to this item.')
+  expect(accessChange([root, own], [root, studio])).toBe('People with access to “Studio” will gain access to it.')
+  expect(accessChange([root, partner], [root, studio]))
+    .toBe('People with access to “Partner” may lose access to this item. People with access to “Studio” will gain access to it.')
 })
 
 it('checks live document and video permissions and retains the original on write failure', async () => {

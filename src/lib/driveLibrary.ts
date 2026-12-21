@@ -28,20 +28,30 @@ export async function addFolder(drive: Drive, path: DriveFile[], name: string, s
   return drive.createFolder(parent.id, name, signal)
 }
 
+/**
+ * Describes how a move changes inherited access, or returns nothing. Owners may
+ * move shared items: this informs and never blocks. Keeping recipients' access is #20.
+ */
+export function accessChange(source: readonly DriveFile[], destination: readonly DriveFile[]) {
+  const shared = (path: readonly DriveFile[], other: readonly DriveFile[]) => path
+    .filter(folder => folder.shared && !other.some(item => item.id === folder.id)).map(folder => '“' + folder.name + '”')
+  const leaving = shared(source, destination)
+  const joining = shared(destination, source)
+  return [
+    leaving.length && 'People with access to ' + leaving.join(', ') + ' may lose access to this item.',
+    joining.length && 'People with access to ' + joining.join(', ') + ' will gain access to it.',
+  ].filter(Boolean).join(' ')
+}
+
 export async function moveItem(drive: Drive, source: DriveFile[], item: DriveFile, destination: DriveFile[], signal: AbortSignal) {
-  const sourcePath = await checkPath(drive, source, signal)
-  const destinationPath = await checkPath(drive, destination, signal)
-  const from = sourcePath.at(-1)!
-  const to = destinationPath.at(-1)!
+  const from = (await checkPath(drive, source, signal)).at(-1)!
+  const to = (await checkPath(drive, destination, signal)).at(-1)!
   const current = await drive.metadata(item, signal)
   if (source[0].id !== destination[0].id || destination.some(folder => folder.id === item.id)
     || from.id === to.id || !current.parents?.includes(from.id)) {
     throw new DriveError('Choose another destination in this library. Refresh if the item moved.')
   }
-  // Changing parents changes inherited access, so both paths must stay private.
-  if (![...sourcePath, ...destinationPath].every(folder => folder.ownedByMe && folder.shared === false)) {
-    throw new DriveError('Move only between private folders you own, so access never changes. Use Drive for shared folders.')
-  }
+  // Shared folders are allowed. Drive itself refuses a move the user cannot make.
   if (!to.capabilities?.canAddChildren) throw new DriveError('Choose a writable destination.')
   signal.throwIfAborted()
   return drive.update(current, { addParents: to.id, removeParents: from.id }, signal)
