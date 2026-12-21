@@ -85,19 +85,27 @@ function confirmed(file: DriveFile, id: string, hash: string) {
   return file
 }
 
-export class RevisionChanged extends DriveError {}
+export class RevisionChanged extends DriveError {
+  constructor(readonly currentHash?: string) {
+    super('Breakdown changed in Drive. Reopen it before trying again.')
+  }
+}
 export class EditingDenied extends DriveError {}
 
-export async function saveEdits(drive: Drive, ref: DriveReference, plan: Breakdown, signal: AbortSignal, expectedHash?: string) {
+export async function saveEdits(
+  drive: Drive, ref: DriveReference, plan: Breakdown, signal: AbortSignal,
+  expectedHash?: string, beforeUpload?: (hash: string) => void,
+) {
   const data = documentData(plan)
   const hash = await checksum(data)
   const current = await drive.metadata(ref, signal)
   if (!current.capabilities?.canDownload) throw new AccessLost('Download denied. Ask the owner for access.')
   if (!current.capabilities.canEdit) throw new EditingDenied('Editing denied. Check your Drive access.')
   if (expectedHash && current.sha256Checksum !== expectedHash) {
-    throw new RevisionChanged('Breakdown changed in Drive. Reopen it before trying again.')
+    throw new RevisionChanged(current.sha256Checksum)
   }
   signal.throwIfAborted()
+  beforeUpload?.(hash)
   const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data }, signal)
   return confirmed(file, ref.id, hash)
 }

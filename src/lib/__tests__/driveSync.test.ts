@@ -369,3 +369,98 @@ it('requires a choice for a legacy draft without a base checksum', async () => {
   expect(recovered.plan.value!.title).toBe('Legacy')
   expect(upload).not.toHaveBeenCalled()
 })
+
+it('recognizes a lost acknowledgement while newer edits still need saving', async () => {
+  const { open, drive, upload, saved } = await setup()
+  const editor = await open()
+  upload.mockImplementationOnce(async (...args) => {
+    await FakeDrive.prototype.upload.call(drive, ...args)
+    throw new Error('Lost response')
+  })
+  editor.plan.value!.title = 'Mine'
+  await nextTick()
+  await editor.save()
+  editor.plan.value!.description = 'Still typing'
+  await nextTick()
+  await editor.refresh()
+  expect((await saved()).title).toBe('Mine')
+  expect(upload).toHaveBeenCalledTimes(1)
+  expect(editor.conflict.value).toBe(false)
+  expect(editor.failure.value).toBe('')
+  expect(editor.dirty.value).toBe(true)
+  expect(entries.size).toBe(1)
+  await vi.advanceTimersByTimeAsync(701)
+  await vi.waitFor(() => expect(editor.dirty.value).toBe(false))
+  expect((await saved()).description).toBe('Still typing')
+  expect(upload).toHaveBeenCalledTimes(2)
+  expect(entries.size).toBe(0)
+})
+
+it('recovers queued edits after the original tab closes before its upload returns', async () => {
+  const { open, drive, upload, saved } = await setup()
+  const editor = await open()
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  upload.mockImplementationOnce(async (...args) => {
+    await gate
+    return FakeDrive.prototype.upload.call(drive, ...args)
+  })
+  editor.plan.value!.title = 'Sent'
+  await nextTick()
+  const saving = editor.save()
+  await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce())
+  editor.plan.value!.description = 'Queued'
+  await nextTick()
+  editor.stop()
+  release()
+  await saving
+  const reopened = await open()
+  expect(reopened.conflict.value).toBe(false)
+  expect(reopened.dirty.value).toBe(true)
+  await reopened.save()
+  expect(await saved()).toMatchObject({ title: 'Sent', description: 'Queued' })
+  expect(entries.size).toBe(0)
+})
+
+it('recognizes its own upload at the next preflight but still protects a later external edit', async () => {
+  const { open, drive, file, upload, saved } = await setup()
+  const editor = await open()
+  upload.mockImplementationOnce(async (...args) => {
+    await FakeDrive.prototype.upload.call(drive, ...args)
+    throw new Error('Lost response')
+  })
+  editor.plan.value!.title = 'Mine'
+  await nextTick()
+  await editor.save()
+  editor.plan.value!.description = 'Queued'
+  await nextTick()
+  await editor.save()
+  expect(editor.conflict.value).toBe(false)
+  expect(editor.dirty.value).toBe(true)
+  const phone = await saved()
+  phone.title = 'Phone'
+  await saveEdits(drive, file, phone, new AbortController().signal)
+  await editor.refresh()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(editor.conflict.value).toBe(true)
+  expect((await saved()).title).toBe('Phone')
+  expect(upload).toHaveBeenCalledTimes(2)
+  expect(entries.size).toBe(1)
+})
+
+it('reads back a lost acknowledgement on immediate retry without uploading unchanged edits again', async () => {
+  const { open, drive, upload } = await setup()
+  const editor = await open()
+  upload.mockImplementationOnce(async (...args) => {
+    await FakeDrive.prototype.upload.call(drive, ...args)
+    throw new Error('Lost response')
+  })
+  editor.plan.value!.title = 'Saved'
+  await nextTick()
+  await editor.save()
+  await editor.save()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(editor.dirty.value).toBe(false)
+  expect(entries.size).toBe(0)
+  expect(upload).toHaveBeenCalledTimes(1)
+})

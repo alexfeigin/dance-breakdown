@@ -244,6 +244,7 @@ for (const dirty of [false, true]) {
     const recovery = page.getByText('Reconnect the original account to recover edits.')
     if (dirty) {
       await expect(recovery).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Discard draft' })).toHaveCount(0)
     } else {
       await expect(page.getByText(/File missing or inaccessible/)).toBeVisible()
       await expect(recovery).toHaveCount(0)
