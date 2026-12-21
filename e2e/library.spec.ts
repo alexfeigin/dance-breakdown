@@ -215,3 +215,60 @@ test('video selection is dismissible and leaves the Breakdown untouched', async 
   await expect(add).toBeFocused()
   expect(drive.contents.get(doc.id)).toBe(original)
 })
+
+test('Drive thumbnail loads without a video download, falls back on failure and clears on account change', async ({ page }) => {
+  const { video } = await connect(page)
+  const origin = 'https://lh3.googleusercontent.com'
+  video.thumbnailLink = origin + '/test-preview'
+  const requests: string[] = []
+  const downloads: string[] = []
+  page.on('request', request => {
+    if (request.url().includes('/files/movie?alt=media')) downloads.push(request.url())
+  })
+  await page.route(origin + '/**', route => {
+    const request = route.request()
+    requests.push(request.url())
+    expect(request.headers().authorization).toBeUndefined()
+    expect(request.headers().referer).toBeUndefined()
+    if (request.url().endsWith('expired')) return route.fulfill({ status: 403 })
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="green"/></svg>' })
+  })
+  await page.getByRole('button', { name: 'Videos', exact: true }).click()
+  await page.getByText('Practice', { exact: true }).click()
+  const preview = page.locator('.thumbnail img')
+  await expect.poll(() => preview.evaluateAll(images => images.map(img => (img as HTMLImageElement).naturalWidth))).toEqual([160])
+  video.thumbnailLink = origin + '/expired'
+  const refresh = page.getByRole('button', { name: 'Refresh' })
+  await refresh.click()
+  await expect(page.locator('.thumbnail svg')).toBeVisible()
+  await expect(page.getByText('Dance.webm')).toBeVisible()
+  video.thumbnailLink = origin + '/new'
+  await refresh.click()
+  await expect(preview).toHaveAttribute('src', video.thumbnailLink)
+  await expect.poll(() => requests.length).toBe(3)
+  video.capabilities!.canDownload = false
+  await refresh.click()
+  await expect(preview).toHaveCount(0)
+  expect(requests).toEqual([origin + '/test-preview', origin + '/expired', origin + '/new'])
+  video.capabilities!.canDownload = true
+  await refresh.click()
+  await expect(preview).toBeVisible()
+  await page.getByRole('button', { name: 'Breakdowns', exact: true }).click()
+  await page.locator('.card-link').click()
+  await page.getByText('Edit breakdown').click()
+  await page.getByRole('button', { name: 'Add video' }).click()
+  await page.getByText('Practice', { exact: true }).click()
+  await expect(page.getByRole('dialog').locator('.thumbnail img')).toHaveAttribute('src', video.thumbnailLink)
+  await page.keyboard.press('Escape')
+  await page.getByText('All Breakdowns').click()
+  await page.getByRole('button', { name: 'Videos', exact: true }).click()
+  await page.getByText('Practice', { exact: true }).click()
+  await expect(preview).toBeVisible()
+  await page.getByLabel('Drive account').click()
+  await page.getByRole('button', { name: 'Switch account' }).click()
+  await answerSignIn(page, { token: 'other', expiresIn: 3600 })
+  await expect(page.getByText('other@example.test')).toBeVisible()
+  await expect(preview).toHaveCount(0)
+  await expect(page.getByText('Dance.webm')).toHaveCount(0)
+  expect(downloads).toEqual([])
+})

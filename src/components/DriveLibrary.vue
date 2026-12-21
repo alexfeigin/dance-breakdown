@@ -10,6 +10,7 @@ import type { Workspace } from '../composables/drive'
 import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
 import { checkPath, isDocument, moveItem } from '../lib/driveLibrary'
 import { UserFacingError } from '../lib/userFacingError'
+import DriveThumbnail from './DriveThumbnail.vue'
 import DriveItemMenu from './DriveItemMenu.vue'
 import BreakdownCard from './BreakdownCard.vue'
 
@@ -199,20 +200,26 @@ function openLibrary(root: DriveFile) {
           <DriveItemMenu v-if="!moving && !selecting" :name="file.name" :busy="busy" @move="startMove(file)" />
         </li>
       </ul>
-      <ul v-if="!moving && items.length" class="grid">
+      <ul v-if="!moving && items.length" class="grid" :class="{ videos: !documents && !selecting }">
         <template v-for="file in items" :key="file.id">
           <BreakdownCard v-if="documents && isDocument(file)" :to="{ name: 'drive', params: { fileId: file.id } }"
             :file-name="file.name" :breakdown="target.documents.preview(file.id)">
             <DriveItemMenu :name="file.name" :busy="busy" @move="startMove(file)" />
           </BreakdownCard>
-          <li v-else class="panel tile">
-            <button v-if="selecting" class="file" :disabled="busy" @click="emit('select', file)">
-              <FontAwesomeIcon :icon="faFilm" /> {{ file.name }}
+          <li v-else-if="selecting" class="panel tile">
+            <button class="file" :disabled="busy" @click="emit('select', file)">
+              <DriveThumbnail :file="file" compact /> {{ file.name }}
             </button>
-            <template v-else>
-              <span class="file"><FontAwesomeIcon :icon="file.mimeType.startsWith('video/') ? faFilm : faFile" /> {{ file.name }}</span>
+          </li>
+          <li v-else class="panel recording">
+            <DriveThumbnail v-if="file.mimeType.startsWith('video/')" :file="file" />
+            <div class="tile">
+              <span class="file">
+                <FontAwesomeIcon v-if="!file.mimeType.startsWith('video/')" :icon="faFile" />
+                {{ file.name }}
+              </span>
               <DriveItemMenu :name="file.name" :busy="busy" @move="startMove(file)" />
-            </template>
+            </div>
           </li>
         </template>
       </ul>
@@ -247,6 +254,9 @@ nav svg { color: var(--muted); font-size: 11px; }
 .move strong { margin-right: auto; }
 form input { flex: 1; width: 0; min-width: 110px; }
 .grid, .folders { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
+.videos { grid-template-columns: repeat(auto-fill, minmax(min(225px, 100%), 1fr)); }
+.recording { min-width: 0; align-self: start; }
+.recording .tile { border: 0; }
 .folders { margin-bottom: 14px; gap: 8px; }
 .tile { min-width: 0; border-radius: 9px; background: var(--paper); border: 1px solid var(--line); }
 .file { flex: 1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; justify-content: flex-start; white-space: normal; font-size: 14px; font-weight: 600; color: var(--ink); min-width: 0; }
