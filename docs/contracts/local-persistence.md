@@ -66,10 +66,8 @@ every saved Breakdown, so a change here is a migration.
 
 ## Tests
 
-- [`localStore.test.ts`](../../src/lib/__tests__/localStore.test.ts) covers
-  first-run defaults, legacy and pending recovery, other tabs' pending saves,
-  incomplete records, page hide, rejected reads and partial resets.
-- [`e2e/local.spec.ts`](../../e2e/local.spec.ts) covers the visible workflows:
-  a fresh and offline browser, legacy data with a newer Pending Save (old links,
-  annotations, Cut timing, Move Library, video reselection), a damaged save,
-  IndexedDB failure with a valid Pending Save, and reset with re-import.
+[`localStore.test.ts`](../../src/lib/__tests__/localStore.test.ts) tests the
+adapter and store against an in-memory `idb-keyval`, and
+[`e2e/local.spec.ts`](../../e2e/local.spec.ts) tests the visible workflows.
+Test names describe the scenario, so search them for words such as `pending`,
+`reset` or `legacy`.

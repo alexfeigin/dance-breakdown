@@ -10,8 +10,7 @@ A PR that falls short has a blocking finding. Anything above it is optional.
   result or an observed behaviour, tied to a commit. A criterion without
   evidence has a stated gap and the reason for it.
 - **Evidence comes from the head.** It describes what the PR contains, as CI
-  or a clean checkout of the head commit sees it. A local working tree can
-  hold files the PR lacks.
+  or a clean checkout of the head commit sees it.
 - **CI is green.** The `Verify` workflow runs `npm run verify` and
   `npm run test:browser` on every PR update.
 - **Contracts match the code.** A behaviour change updates its contract in

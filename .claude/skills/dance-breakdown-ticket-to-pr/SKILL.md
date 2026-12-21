@@ -10,22 +10,21 @@ description: What this repo expects between picking up a tracker ticket and a re
   carry the full requirements, and #2 collects deferred work.
 - **The base branch may not be `master`.** During the Drive MVP, `master`
   lagged behind the `drive-key-setup` integration branch that #10 targeted.
-  Read the PR base from the parent issue, from open PRs and from the branch
-  that recent sibling PRs merged into.
-- **What gets reviewed is the pushed head, not your working tree.** In #10,
-  the local tree held an uncommitted `probe/`, extra probe tests and ignored
-  `.env*.local` files, so a green local run didn't describe the PR. CI runs
-  `npm run verify` and `npm run test:browser` on every PR update. For a local
-  answer, use a clean checkout of the head. Leave `probe/`, env files and
-  installed third-party skills as they are.
+- **The local tree is not the PR.** In #10 it held an uncommitted `probe/`,
+  extra probe tests and ignored `.env*.local` files, so a green local run
+  didn't describe what was reviewed. Those files, and installed third-party
+  skills, are the owner's local setup and stay untouched.
 - **Google credentials are never needed for tests.** Live Drive checks follow
   [`docs/drive-setup.md`](../../../docs/drive-setup.md). They are manual and
   stay out of CI.
-- **Before changing risky behaviour**, use the `dance-breakdown-failure-modes` skill.
-- **Hand the reviewer your risk.** #10's later review passes found more because
-  the handoff named its uncertain areas: "account isolation during
-  cancellation and expiry" and "writes after failed reads". Include what you
-  are least sure of, what you verified at which commit, and what remains
-  unverified.
+- **Risky behaviour**: see the `dance-breakdown-failure-modes` skill.
+- **Naming your uncertainty pays off.** #10's later review passes found more
+  because the handoff named its uncertain areas: "account isolation during
+  cancellation and expiry" and "writes after failed reads". Pass one had to
+  find them unaided.
+  ([handoff one](https://github.com/alexfeigin/dance-breakdown/pull/10#issuecomment-7907365330),
+  [handoff two](https://github.com/alexfeigin/dance-breakdown/pull/10#issuecomment-7907743784))
+- **One-call answers** (base branch, head checkout, CI results):
+  [`docs/agents/shortcuts.md`](../../../docs/agents/shortcuts.md).
 - **Done** means [`docs/agents/bar.md`](../../../docs/agents/bar.md).
-- **Review follow-ups**: see the `dance-breakdown-review-passes` skill.
+  Review follow-ups: the `dance-breakdown-review-passes` skill.
