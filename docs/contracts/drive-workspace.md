@@ -52,7 +52,8 @@ Previews live only in the mounted list. Leaving, switching accounts or
 losing the grant cancels the queue and drops late responses. Opening a card
 [reads the document again](drive-documents.md) for current access and content.
 Nested browsing belongs to [#5](https://github.com/alexfeigin/dance-breakdown/issues/5).
-Recursive prefetch is an unfiled optimization for that view.
+The [folder browsing handoff](https://github.com/alexfeigin/dance-breakdown/issues/5#issuecomment-7912256465)
+records recursive prefetch as an optional optimization for that view.
 
 ## Current limitations
 
