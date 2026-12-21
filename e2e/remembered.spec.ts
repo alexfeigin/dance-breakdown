@@ -210,6 +210,8 @@ test('visited folders survive a reload, and a move updates the source listing', 
   await page.getByRole('navigation', { name: 'Drive folders' }).getByRole('button', { name: 'Videos' }).click()
   await page.getByRole('button', { name: 'Move here' }).click()
   await expect(videoNames(page)).toHaveText(['Clip.webm'])
+  // The moved video shows before Drive's listing returns; let that listing finish first.
+  await expect(folderTile(page, 'Practice')).toBeEnabled()
   const releaseAgain = hold(a)
   await folderTile(page, 'Practice').click()
   await expect(videoNames(page)).toHaveCount(0)
