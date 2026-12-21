@@ -28,12 +28,12 @@ export function createDocumentCache(workspace: ConnectedWorkspace) {
     entries.set(file.id, { file, plan })
   }
 
-  function read(ref: DriveReference, refresh = false) {
+  function read(ref: DriveReference) {
     signal.throwIfAborted()
     const current = pending.get(ref.id)
     if (current) return current
     const cached = entries.get(ref.id)
-    const request = openDocument(drive, ref, signal, refresh ? undefined : cached ?? undefined)
+    const request = openDocument(drive, ref, signal, cached ?? undefined)
       .then(result => {
         signal.throwIfAborted()
         if (pending.get(ref.id) === request) entries.set(ref.id, result)
@@ -59,7 +59,7 @@ export function createDocumentCache(workspace: ConnectedWorkspace) {
       for (const file of queue) {
         if (signal.aborted) return
         // A failure is local to the card. Opening it can retry and explain the error.
-        await read(file, true).catch(() => {})
+        await read(file).catch(() => {})
       }
     }
     await Promise.all(Array.from({ length: 4 }, worker))

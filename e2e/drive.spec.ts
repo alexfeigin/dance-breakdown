@@ -194,6 +194,14 @@ test('a warm card renders before access checks, reuses unchanged JSON and refres
   await page.clock.fastForward('05:01')
   await expect(card.locator('h2')).toHaveText('Proactive update')
   expect(downloads).toBe(3)
+  // A second sweep must check rights without fetching the same bytes again.
+  const checked = page.waitForResponse(response => response.url().includes('/files/practice?fields='))
+  await page.clock.fastForward('05:01')
+  await checked
+  await card.click()
+  await expect(page.getByText('Edit breakdown')).toBeVisible()
+  expect(downloads).toBe(3)
+  await page.getByText('All Breakdowns').click()
   file.capabilities!.canDownload = false
   await card.click()
   await expect(page.getByText(/Download denied/)).toBeVisible()
@@ -202,3 +210,43 @@ test('a warm card renders before access checks, reuses unchanged JSON and refres
   await expect(panel(page).getByText('Preview unavailable')).toBeVisible()
   expect(downloads).toBe(3)
 })
+
+for (const dirty of [false, true]) {
+  test('reconnecting as another account after expiry with ' + (dirty ? 'unsaved edits' : 'a clean document'), async ({ page }) => {
+    await page.clock.install()
+    const owner = account('owner', 'owner@example.test')
+    const other = account('other', 'other@example.test')
+    const root = owner.drive.seedFolder('root', 'Dance Breakdown', true)
+    const folder = owner.drive.seedFolder(root.id, 'Breakdowns', true)
+    await owner.drive.upload({
+      id: 'private', create: { parent: folder.id, name: 'Private.breakdown' },
+      data: new Blob([JSON.stringify(exportBreakdown(makeBreakdown({ title: 'Private title' })))], { type: 'application/json' }),
+    }, new AbortController().signal)
+    await fakeDriveApi(page, { owner, other })
+    await page.goto('')
+    await page.getByText('Open from Google Drive').click()
+    await answerSignIn(page, { token: 'owner', expiresIn: 60 })
+    await panel(page).locator('.card-link').click()
+    await expect(page.getByText('Edit breakdown')).toBeVisible()
+    if (dirty) {
+      await page.getByText('Edit breakdown').click()
+      await page.getByLabel('Breakdown title').fill('Unsent title')
+      await expect(page.getByText('Unsaved edits')).toBeVisible()
+    }
+    await page.clock.fastForward('02:00')
+    await page.getByText('Open from Google Drive').click()
+    await answerSignIn(page, { token: 'other', expiresIn: 3600 })
+    const recovery = page.getByText('Reconnect the original account to recover edits.')
+    if (dirty) {
+      await expect(recovery).toBeVisible()
+    } else {
+      await expect(page.getByText(/File missing or inaccessible/)).toBeVisible()
+      await expect(recovery).toHaveCount(0)
+    }
+    await expect(page.locator('.watch, .breakdown-header')).toHaveCount(0)
+    await page.getByText(dirty ? 'Open from Google Drive' : 'Reconnect', { exact: true }).click()
+    await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
+    await expect(page.getByRole('heading', { name: dirty ? 'Unsent title' : 'Private title' })).toBeVisible()
+    await expect(page.getByText('Unsaved edits')).toHaveCount(dirty ? 1 : 0)
+  })
+}

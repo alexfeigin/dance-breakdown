@@ -24,6 +24,8 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 - Before creating files, check that the target folder is owned and private.
   No permission, share, trash or source-file operations are issued.
   Checksum matching can reuse a downloadable owned recording in Videos.
+  Cancelling a save interrupts the current listing request and stops paging
+  without disconnecting the account.
   The video and document each have their own generated ID and upload session.
 - Within the page, reservations are keyed by permission ID, folder ID and
   SHA-256. Retry checks the reserved ID, including after an interrupted PUT.
@@ -32,10 +34,14 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 - [Local removal](local-persistence.md) additionally checks the active grant,
   selected File, current in-memory revision and stored revision. Edits during
   the upload can leave a saved Drive revision and a newer Local Breakdown.
+  The retained copy stays independent. Saving its changes creates a new
+  Drive document. To update the first file, open it from the Drive list.
 - **Save changes** only updates a dirty document after rechecking edit access.
   Changes while saving stay dirty. Navigation asks before discarding them.
   Expiry hides the document, releases playback and requires the original
   account and a successful read before showing in-memory edits again.
+  With no unsaved edits, reconnecting as another account opens the same
+  file ID using that account's access. Failure shows the normal Drive error.
 
 ## Opening
 
@@ -69,8 +75,9 @@ Leaving the page or losing the grant releases it. Opening performs no file save.
 
 [Document tests](../../src/lib/__tests__/driveDocuments.test.ts) cover identity,
 retry, damaged files, separate capabilities, resource keys and account isolation.
+[Reconnect tests](../../e2e/drive.spec.ts) cover expiry with and without edits.
 [Browser tests](../../e2e/documents.spec.ts) run single exports through fresh
 Chromium contexts with fake Drive at narrow and desktop widths. They exercise
 playback using a six-second synthetic WebM test pattern, editing, read-only
-access, modal cancellation and a held acknowledgement during a local edit.
+access, modal cancellation and a held acknowledgement during a local edit followed by a second save.
 For live checks use disposable files and [Drive setup](../drive-setup.md).

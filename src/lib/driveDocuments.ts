@@ -138,7 +138,7 @@ async function recording(workspace: ConnectedWorkspace, file: File, signal: Abor
   const hash = await checksum(file)
   signal.throwIfAborted()
   const { drive, videos } = workspace
-  const existing = (await children(drive, videos.id)).find(item =>
+  const existing = (await children(drive, videos.id, signal)).find(item =>
     item.ownedByMe && item.sha256Checksum === hash && item.capabilities?.canDownload)
   if (existing) return confirmed(await drive.metadata(existing, signal), existing.id, hash)
   report('Uploading video · 0%')

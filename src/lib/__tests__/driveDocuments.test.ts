@@ -185,3 +185,23 @@ it('shares a pending preview, keeps a newer save and drops the cache on grant ex
   }
   expect(cache.preview(file.id)).toBeUndefined()
 })
+
+it('cancels an in-flight Videos listing without ending the Drive grant or requesting the next page', async () => {
+  const target = await connect()
+  const attempt = new AbortController()
+  const fetch = vi.fn(async (_url: string, init: RequestInit): Promise<Response> => {
+    attempt.abort()
+    init.signal?.throwIfAborted()
+    return Response.json({ files: [], nextPageToken: fetch.mock.calls.length === 1 ? 'more' : undefined })
+  })
+  vi.stubGlobal('fetch', fetch)
+  try {
+    const adapter = googleDrive('fake', target.signal)
+    target.drive.list = adapter.list
+    await expect(saveLocal(target, sample(), file, attempt.signal, vi.fn())).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true)
+    expect(target.signal.aborted).toBe(false)
+    expect(target.drive.contents.size).toBe(0)
+  } finally { vi.unstubAllGlobals() }
+})

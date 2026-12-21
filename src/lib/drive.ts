@@ -20,7 +20,7 @@ export interface DriveFile {
 
 export interface Drive extends FileTransfers {
   account(): Promise<{ permissionId: string; emailAddress?: string; displayName?: string }>
-  list(parent: string, pageToken?: string): Promise<{ files: DriveFile[]; nextPageToken?: string; incompleteSearch?: boolean }>
+  list(parent: string, pageToken?: string, attempt?: AbortSignal): Promise<{ files: DriveFile[]; nextPageToken?: string; incompleteSearch?: boolean }>
   get(id: string): Promise<DriveFile>
   createFolder(parent: string, name: string): Promise<DriveFile>
 }
@@ -34,10 +34,10 @@ export type ConnectedWorkspace = Awaited<ReturnType<typeof discoverWorkspace>> &
 }
 
 export function googleDrive(token: string, signal: AbortSignal): Drive {
-  async function request(path: string, params: Record<string, string>, body?: object) {
+  async function request(path: string, params: Record<string, string>, body?: object, attempt?: AbortSignal) {
     const response = await fetch('https://www.googleapis.com/drive/v3/' + path + '?' + new URLSearchParams(params), {
       method: body ? 'POST' : 'GET',
-      signal,
+      signal: attempt ? AbortSignal.any([signal, attempt]) : signal,
       cache: 'no-store',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -50,23 +50,25 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
     async account() {
       return (await request('about', { fields: 'user(permissionId,emailAddress,displayName)' })).user
     },
-    list(parent, pageToken) {
+    list(parent, pageToken, attempt) {
       return request('files', {
         q: "trashed=false and '" + parent + "' in parents",
         fields: 'nextPageToken,incompleteSearch,files(' + fields + ')',
         ...(pageToken && { pageToken }),
-      })
+      }, undefined, attempt)
     },
     get: id => request('files/' + encodeURIComponent(id), { fields }),
     createFolder: (parent, name) => request('files', { fields }, { name, parents: [parent], mimeType: folderType }),
   }
 }
 
-export async function children(drive: Drive, parent: string) {
+export async function children(drive: Drive, parent: string, signal: AbortSignal) {
   const files: DriveFile[] = []
   let token: string | undefined
   do {
-    const page = await drive.list(parent, token)
+    signal.throwIfAborted()
+    const page = await drive.list(parent, token, signal)
+    signal.throwIfAborted()
     if (page.incompleteSearch) throw new DriveError('Drive returned incomplete results. Try again.')
     files.push(...page.files)
     token = page.nextPageToken
@@ -99,7 +101,7 @@ export async function discoverWorkspace(
         warning = 'The saved “' + name + '” folder is missing or inaccessible.'
       }
     }
-    const matches = (await children(drive, parent)).filter(file =>
+    const matches = (await children(drive, parent, signal)).filter(file =>
       file.id !== known && file.name === name && file.mimeType === folderType && file.ownedByMe)
     if (matches.length > 1) throw new DriveError('Multiple folders named “' + name + '”. Rename the extra folders in Drive and retry.')
     signal.throwIfAborted()
@@ -122,7 +124,7 @@ export async function discoverWorkspace(
     const root = await folder('root', folders.root)
     const videos = await folder(root.id, folders.videos)
     const breakdowns = await folder(root.id, folders.breakdowns)
-    const files = await children(drive, breakdowns.id)
+    const files = await children(drive, breakdowns.id, signal)
     return { account, root, videos, breakdowns, files }
   }
   // Serialize discovery across tabs so they cannot both create the same missing folder.

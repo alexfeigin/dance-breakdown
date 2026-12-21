@@ -29,7 +29,7 @@ const editable = computed(() => !!documentFile.value?.capabilities?.canEdit)
 const saved = ref('')
 const dirty = computed(() => !!plan.value && saved.value !== JSON.stringify(plan.value))
 const owner = ref('')
-const wrongAccount = computed(() => owner.value && owner.value !== workspace.value?.account.permissionId)
+const wrongAccount = computed(() => dirty.value && owner.value !== workspace.value?.account.permissionId)
 const lifetime = new AbortController()
 let position = 0
 provide(driveViewKey, {
@@ -95,6 +95,12 @@ function display(snapshot: Breakdown) {
 
 async function open() {
   release()
+  if (!dirty.value) {
+    owner.value = ''
+    plan.value = undefined
+    documentFile.value = undefined
+    position = 0
+  }
   const target = workspace.value
   if (!target || wrongAccount.value) return
   const signal = AbortSignal.any([target.signal, lifetime.signal])
@@ -104,7 +110,6 @@ async function open() {
   const cached = target.documents.preview(props.fileId)
   const showCached = cached && !dirty.value
   if (showCached) display(cached)
-  else if (!dirty.value) plan.value = undefined
   status.value = showCached ? 'Checking for updates…' : 'Opening Breakdown…'
   if (showCached && cached.video?.kind === 'drive') status.value += ' Preparing video…'
   documentFile.value = undefined

@@ -52,7 +52,9 @@ No preview loads the referenced video or writes to Drive or browser storage.
 extended the preview lifetime to the connected grant. The
 [document cache](../../src/composables/documentCache.ts) keeps validated JSON
 in memory across navigation. Every five minutes it refreshes known top-level
-documents in parallel, skipping overlapping sweeps. A click shares an
+documents in parallel, skipping overlapping sweeps. Each sweep checks
+current permissions and SHA-256. Only changed or unverifiable documents
+need another JSON download. A click shares an
 in-flight read. A failed read drops that preview. Replacing the grant,
 disconnecting or expiry aborts requests, clears entries and stops the timer.
 

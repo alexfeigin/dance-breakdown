@@ -57,7 +57,8 @@ async function save() {
     const removed = await removeSavedLocal(original, snapshot, () =>
       !signal.aborted && target === workspace.value && file === getLocalVideo(original.id)?.file)
     if (!removed) {
-      message.value = 'Saved a revision to Drive. Local changes or storage could not be confirmed, so the browser copy was kept.'
+      message.value = 'Saved to Drive. The browser copy was kept because it changed or storage could not be verified. '
+        + 'Saving changes from this browser copy creates a new Drive document.'
       return
     }
     releaseLocalVideo(original.id)
