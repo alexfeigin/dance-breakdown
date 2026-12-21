@@ -28,6 +28,7 @@ const documents = computed(() => path.value[0].id === breakdowns.id)
 const files = shallowRef<DriveFile[]>([])
 const moving = shallowRef<{ item: DriveFile; from: DriveFile[] }>()
 const busy = ref(false)
+const refreshing = ref(false)
 const message = ref('')
 const creating = ref(false)
 const name = ref('')
@@ -55,18 +56,51 @@ async function run(action: () => Promise<void>) {
   }
 }
 
+// Only the newest listing request may change the screen.
+let latest = 0
 async function browse(next: DriveFile[]) {
   creating.value = false
+  const request = ++latest
   const checked = await checkPath(drive, next, signal)
   const items = await children(drive, checked.at(-1)!.id, signal)
   signal.throwIfAborted()
+  // A folder that was left still gets its fresh listing remembered for next time.
+  if (request !== latest) return target.listed(checked, items)
   path.value = checked
   files.value = items
-  if (!props.selecting) target.browsed(checked, items)
+  if (props.selecting) target.listed(checked, items)
+  else target.browsed(checked, items)
 }
 
+/**
+ * A visited folder shows its remembered listing at once and refreshes in the
+ * background. Writes re-check Drive themselves, so nothing acts on the
+ * remembered copy. A folder never visited loads before it shows.
+ */
 function navigate(next: DriveFile[]) {
-  return run(() => browse(next))
+  const remembered = target.remembered(next)
+  if (!remembered || busy.value) return run(() => browse(next))
+  creating.value = false
+  message.value = ''
+  path.value = next
+  files.value = remembered
+  if (!props.selecting) target.browsed(next, remembered, false)
+  refreshing.value = true
+  const request = browse(next)
+  const current = latest
+  request.catch(cause => {
+    if (!signal.aborted && current === latest) {
+      message.value = cause instanceof UserFacingError ? cause.message : 'Drive request failed. Refresh and try again.'
+    }
+  }).finally(() => {
+    if (current === latest) refreshing.value = false
+  })
+}
+
+/** Refresh always reads Drive before showing. */
+function reload() {
+  void run(() => browse(path.value))
+  void refreshRecent()
 }
 
 async function create() {
@@ -168,8 +202,8 @@ function openLibrary(root: DriveFile) {
         <div class="icons">
           <button v-if="!selecting && canCreate" title="New folder" aria-label="New folder" :disabled="busy"
             @click="toggleCreate"><FontAwesomeIcon :icon="faFolderPlus" /></button>
-          <button title="Refresh" aria-label="Refresh" :disabled="busy" @click="navigate(path); refreshRecent()">
-            <FontAwesomeIcon :icon="faRotateRight" :spin="busy" />
+          <button title="Refresh" aria-label="Refresh" :disabled="busy" @click="reload">
+            <FontAwesomeIcon :icon="faRotateRight" :spin="busy || refreshing" />
           </button>
         </div>
       </div>

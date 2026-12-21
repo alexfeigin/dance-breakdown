@@ -11,13 +11,16 @@ async function owner(id: string, titles: string[]) {
   const { drive } = target
   const root = drive.seedFolder('root', 'Dance Breakdown', true)
   const docs = drive.seedFolder(root.id, 'Breakdowns', true)
-  drive.seedFolder(root.id, 'Videos', true)
+  const videos = drive.seedFolder(root.id, 'Videos', true)
+  const practice = drive.seedFolder(videos.id, 'Practice', true)
   const signal = new AbortController().signal
   for (const title of titles) {
     await drive.upload({ id: id + '-' + title.replace(/\W/g, ''), create: { parent: docs.id, name: title + '.breakdown' },
       data: new Blob([JSON.stringify(exportBreakdown(makeBreakdown({ title })))], { type: 'application/json' }) }, signal)
   }
-  return target
+  await drive.upload({ id: id + '-clip', create: { parent: practice.id, name: 'Clip.webm' },
+    data: new Blob(['clip'], { type: 'video/webm' }) }, signal)
+  return Object.assign(target, { videos, practice })
 }
 
 const cards = (page: Page) => page.locator('section.drive .card-link h2')
@@ -142,5 +145,87 @@ test('when the Drive view database is blocked, Drive still connects and a reload
   await connect(page, 'a')
   await expect(cards(page)).toHaveText(['Routine'])
   await page.reload()
+  await expect(cards(page)).toHaveText(['Routine'])
+})
+
+const tab = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const folderTile = (page: Page, name: string) => page.locator('.folders').getByText(name, { exact: true })
+const videoNames = (page: Page) => page.locator('.video-tile .file')
+
+test('switching tabs and folders shows visited listings at once, then applies Drive’s answer', async ({ page }) => {
+  const a = await owner('a', ['Routine'])
+  await fakeDriveApi(page, { a })
+  await page.goto('')
+  await connect(page, 'a')
+  await expect(cards(page)).toHaveText(['Routine'])
+  await tab(page, 'Videos').click()
+  await folderTile(page, 'Practice').click()
+  await expect(videoNames(page)).toHaveText(['Clip.webm'])
+  await tab(page, 'Breakdowns').click()
+  await expect(cards(page)).toHaveText(['Routine'])
+
+  // Drive holds every answer, yet every visited listing appears immediately.
+  const release = hold(a)
+  await tab(page, 'Videos').click()
+  await expect(folderTile(page, 'Practice')).toBeVisible()
+  await expect(tab(page, 'Breakdowns')).toBeEnabled()
+  await folderTile(page, 'Practice').click()
+  await expect(videoNames(page)).toHaveText(['Clip.webm'])
+  await tab(page, 'Breakdowns').click()
+  await expect(cards(page)).toHaveText(['Routine'])
+
+  // A late answer for a folder that was left never replaces the one on screen.
+  await a.drive.upload({ id: 'late', create: { parent: a.practice.id, name: 'Late.webm' },
+    data: new Blob(['late'], { type: 'video/webm' }) }, new AbortController().signal)
+  release()
+  await page.waitForLoadState('networkidle')
+  await expect(cards(page)).toHaveText(['Routine'])
+  await expect(page.locator('section.drive [role="alert"]')).toHaveCount(0)
+
+  // The refreshed listing is remembered: Practice now shows the new video at once.
+  const releaseAgain = hold(a)
+  await tab(page, 'Videos').click()
+  await folderTile(page, 'Practice').click()
+  await expect(videoNames(page)).toHaveText(['Clip.webm', 'Late.webm'])
+  releaseAgain()
+})
+
+test('visited folders survive a reload, and a move updates the source listing', async ({ page }) => {
+  const a = await owner('a', ['Routine'])
+  await fakeDriveApi(page, { a })
+  await page.goto('')
+  await connect(page, 'a')
+  await tab(page, 'Videos').click()
+  await folderTile(page, 'Practice').click()
+  await expect(videoNames(page)).toHaveText(['Clip.webm'])
+
+  const release = hold(a)
+  await page.reload()
+  await expect(videoNames(page)).toHaveText(['Clip.webm'])
+  release()
+
+  // Move the video up to Videos, then return to Practice while Drive is held.
+  await page.getByLabel('Actions for Clip.webm').click()
+  await page.getByRole('button', { name: 'Move to folder' }).click()
+  await page.getByRole('navigation', { name: 'Drive folders' }).getByRole('button', { name: 'Videos' }).click()
+  await page.getByRole('button', { name: 'Move here' }).click()
+  await expect(videoNames(page)).toHaveText(['Clip.webm'])
+  const releaseAgain = hold(a)
+  await folderTile(page, 'Practice').click()
+  await expect(videoNames(page)).toHaveCount(0)
+  releaseAgain()
+})
+
+test('Refresh waits for Drive instead of showing the remembered listing', async ({ page }) => {
+  const a = await owner('a', ['Routine'])
+  await fakeDriveApi(page, { a })
+  await page.goto('')
+  await connect(page, 'a')
+  await expect(cards(page)).toHaveText(['Routine'])
+  const release = hold(a)
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeDisabled()
+  release()
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled()
   await expect(cards(page)).toHaveText(['Routine'])
 })
