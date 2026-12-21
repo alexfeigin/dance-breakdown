@@ -1,0 +1,34 @@
+import js from '@eslint/js'
+import vue from 'eslint-plugin-vue'
+import globals from 'globals'
+import tseslint from 'typescript-eslint'
+
+// Correctness only: formatting and style stay with the author and review.
+export default tseslint.config(
+  { ignores: ['.*/', 'dist/', '.e2e-dist/', 'probe/', 'playwright-report/', 'test-results/', 'docs/mockup.html'] },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  ...vue.configs['flat/essential'],
+  {
+    files: ['**/*.vue'],
+    languageOptions: { parserOptions: { parser: tseslint.parser } },
+  },
+  {
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+    rules: {
+      // Short-circuit calls are an accepted idiom here.
+      '@typescript-eslint/no-unused-expressions': ['error', { allowShortCircuit: true, allowTernary: true }],
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      // Route views are named after their route, not as multi-word components.
+      'vue/multi-word-component-names': 'off',
+      // Views and cards edit the store's reactive Breakdowns in place by design.
+      'vue/no-mutating-props': 'off',
+      'no-useless-escape': 'off',
+    },
+  },
+  // Deliberate exceptions, each checked once: NUL sentinels around URLs, a fallback
+  // that reassigns for clarity, and an ideographic space that keeps a toggle's width.
+  { files: ['src/lib/autocap.ts'], rules: { 'no-control-regex': 'off' } },
+  { files: ['src/lib/browser.ts'], rules: { 'no-useless-assignment': 'off' } },
+  { files: ['src/views/BreakdownEditorView.vue'], rules: { 'no-irregular-whitespace': 'off' } },
+)

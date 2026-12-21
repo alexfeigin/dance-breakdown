@@ -7,5 +7,7 @@ export default defineConfig({
   plugins: [vue()],
   test: {
     environment: 'node',
+    // Browser specs (e2e/) and local experiments stay out of the unit suite.
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
   },
 })
