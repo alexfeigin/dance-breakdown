@@ -45,7 +45,7 @@ The Breakdowns list shows each live child of the selected Breakdowns
 folder. JSON and .breakdown files get a clickable filename immediately.
 Up to four previews load in parallel. Each checks current metadata and
 reads the document, keeping the original list order. Failure leaves a
-clickable filename. Folder tiles open by ID. Files and folders have a separate Move button.
+clickable filename. Folder tiles open by ID. Choose **Move to folder** in a file or folder’s three-dot menu, then browse to the destination and choose **Move here**.
 No preview loads the referenced video or writes to Drive or browser storage.
 
 [Owner feedback on #14](https://github.com/alexfeigin/dance-breakdown/pull/14#issuecomment-7912437025)
@@ -68,7 +68,7 @@ unsaved edits, video bytes or credentials.
 [Issue #5](https://github.com/alexfeigin/dance-breakdown/issues/5) adds navigation
 in both libraries. The grant holds the last folder path, the six most recently
 opened documents and known document IDs. Disconnect, expiry and replacement
-discard that state. Recent links check metadata before listing and wait for
+discard that state. The account menu opens from the account name. The Recent tab appears after the first successful open. Recent links check metadata before listing and wait for
 fresh authorization before showing a document. Google Picker opens accessible
 files in place. Its selection supplies an ID and optional resource key.
 Drive still checks permission separately for the document and recording.

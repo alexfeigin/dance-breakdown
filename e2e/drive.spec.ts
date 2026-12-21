@@ -37,7 +37,8 @@ test('cancelled and superseded attempts leave only the chosen account on screen'
   await expectConnected(page, 'a@example.test', ['A lesson'])
 
   // Cancelling the chooser keeps account A.
-  await panel(page).getByRole('button', { name: 'Switch account' }).click()
+  await page.getByLabel('Drive account').click()
+  await page.getByRole('button', { name: 'Switch account' }).click()
   await expect(page.getByRole('button', { name: 'Cancel connection' })).toBeVisible()
   await page.getByRole('button', { name: 'Cancel connection' }).click()
   await expectConnected(page, 'a@example.test', ['A lesson'])
@@ -45,7 +46,8 @@ test('cancelled and superseded attempts leave only the chosen account on screen'
   // A's next discovery is still in flight when the user gives up and picks B.
   const releaseA = hold(accounts['token-a'])
   const answeredBefore = accounts['token-a'].answered
-  await panel(page).getByRole('button', { name: 'Switch account' }).click()
+  await page.getByLabel('Drive account').click()
+  await page.getByRole('button', { name: 'Switch account' }).click()
   await answerSignIn(page, { token: 'token-a', expiresIn: 3600 })
   await expect(page.getByRole('button', { name: 'Connecting…' })).toBeDisabled()
   await page.getByRole('button', { name: 'Cancel connection' }).click()
@@ -67,7 +69,8 @@ test('a failed switch is forgotten when the active grant later expires', async (
   await answerSignIn(page, { token: 'token-a', expiresIn: 3600 })
   await expectConnected(page, 'a@example.test', ['A lesson'])
 
-  await panel(page).getByRole('button', { name: 'Switch account' }).click()
+  await page.getByLabel('Drive account').click()
+  await page.getByRole('button', { name: 'Switch account' }).click()
   await answerSignIn(page, 'closed')
   await expect(alert(page)).toHaveText('Google sign-in closed or was blocked. Allow pop-ups and retry. You can still work locally.')
   await expect(panel(page).locator('.card-link h2')).toHaveText(['A lesson'])
@@ -84,7 +87,8 @@ test('an expiry while choosing another account is explained, then cleared by a n
   await answerSignIn(page, { token: 'token-a', expiresIn: 60 })
   await expectConnected(page, 'a@example.test', ['A lesson'])
 
-  await panel(page).getByRole('button', { name: 'Switch account' }).click()
+  await page.getByLabel('Drive account').click()
+  await page.getByRole('button', { name: 'Switch account' }).click()
   await page.clock.fastForward('01:01')
   await expect(panel(page)).toHaveCount(0)
   await expect(alert(page)).toHaveCount(0)
@@ -142,7 +146,8 @@ test('Drive cards fill independently while a slow preview is pending and stop at
   await expect.poll(() => [...downloads].sort()).toEqual(['damaged', 'fast', 'late', 'slow'])
   releaseSlow()
   await expect(cards.first().locator('h2')).toHaveText('Footwork slow')
-  await page.getByText('Switch account').click()
+  await page.getByLabel('Drive account').click()
+  await page.getByRole('button', { name: 'Switch account' }).click()
   await answerSignIn(page, { token: 'other', expiresIn: 3600 })
   await expectConnected(page, 'b@example.test', ['B practice'])
   releaseLate()
