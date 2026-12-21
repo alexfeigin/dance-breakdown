@@ -1,8 +1,28 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { findBreakdown, routeKey, saveStatus, state } from './composables/store'
+import { downloadText } from './lib/browser'
+import { exportBackup } from './lib/transfer'
+import { discardDamagedPendingSave, pendingSaveRecovery, findBreakdown, readFailed, routeKey, saveStatus, state } from './composables/store'
 import { flashMessage } from './composables/flash'
+
+const reload = () => location.reload()
+function downloadPendingBackup() {
+  const data = pendingSaveRecovery.value?.data
+  if (!data) return
+  const backup = exportBackup(data.breakdowns, data.library)
+  downloadText('pending-backup.json', JSON.stringify(backup, null, 2), 'application/json')
+}
+
+function confirmDiscardPendingSave() {
+  if (!confirm('Discard the unreadable pending save? Any edits since the last successful save may be lost.')) return
+  try {
+    discardDamagedPendingSave()
+    reload()
+  } catch {
+    alert('Browser storage is unavailable. Check storage access and retry.')
+  }
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -26,6 +46,7 @@ watchEffect(() => {
 const viewKey = computed(() => (routeBreakdown.value ? `${String(route.name)}:${routeBreakdown.value.id}` : String(route.params.id ?? route.name)))
 
 const statusText = computed(() => {
+  if (readFailed.value) return 'Storage unavailable'
   if (flashMessage.value) return flashMessage.value
   switch (saveStatus.value) {
     case 'loading':
@@ -59,6 +80,20 @@ watchEffect(() => {
     </div>
   </header>
   <div v-if="!state.loaded" class="page muted">Loading your breakdowns…</div>
+  <div v-else-if="readFailed" class="page" role="alert">
+    <h1>Couldn’t read your local data</h1>
+    <template v-if="pendingSaveRecovery?.data">
+      <p>Saving is paused. Download your pending save as a backup, then check browser storage access and reload. If reloading doesn’t restore your work, import the backup in another browser.</p>
+      <button @click="downloadPendingBackup">Download pending backup</button>
+    </template>
+    <template v-else-if="pendingSaveRecovery">
+      <p>The pending save is damaged. Download the raw text for manual recovery. It can’t be imported as a backup.</p>
+      <button @click="downloadText('pending-save.txt', pendingSaveRecovery.raw)">Download pending save</button>
+      <button @click="confirmDiscardPendingSave">Discard damaged save and reload</button>
+    </template>
+    <p v-else>Saving is paused to protect your work. Check browser storage access and reload.</p>
+    <button @click="reload">Reload</button>
+  </div>
   <RouterView v-else :key="viewKey" />
 </template>
 
