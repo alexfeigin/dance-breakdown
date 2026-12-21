@@ -57,7 +57,7 @@ it('requires each repo skill to have valid frontmatter and a Codex symlink', asy
     .concat(['.agents/skills/dance-breakdown-good', '.agents/skills/misnamed', '.agents/skills/orphan'])
   expect(findSkillProblems(root, paths)).toEqual([
     '.claude/skills/unlinked/SKILL.md: repo skill names start with dance-breakdown-, to set them apart from installed skills',
-    '.agents/skills/unlinked: missing; link it to ../../.claude/skills/unlinked and unignore it so Codex finds the skill',
+    '.agents/skills/unlinked: missing; link it to ../../.claude/skills/unlinked so Codex finds the skill',
     '.claude/skills/misnamed/SKILL.md: frontmatter name must be "misnamed"',
     '.claude/skills/misnamed/SKILL.md: repo skill names start with dance-breakdown-, to set them apart from installed skills',
     '.claude/skills/misnamed/SKILL.md: description must be 1–1024 characters',
