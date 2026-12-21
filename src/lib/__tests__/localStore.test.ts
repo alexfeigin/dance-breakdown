@@ -94,6 +94,22 @@ it.each(['rejected', 'malformed'])('never persists or resets after a %s read, ev
   expect(storage.removeItem).not.toHaveBeenCalled()
 })
 
+it('leaves a pending save from another tab intact during autosave', async () => {
+  const store = await open()
+  storage.getItem.mockReturnValue(JSON.stringify({ plans: legacySampleBreakdowns(), library: [] }))
+  store.createBreakdown({ title: 'This tab' })
+  await vi.advanceTimersByTimeAsync(400)
+  expect(store.saveStatus.value).toBe('saved')
+  expect(storage.removeItem).not.toHaveBeenCalled()
+})
+
+it('blocks autosave when stored records are incomplete', async () => {
+  db.set('plans', [{ title: 'Incomplete', patterns: [] }])
+  vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+  expect((await open()).readFailed.value).toBe(true)
+  expect(db.has('library')).toBe(false)
+})
+
 it('writes a pending save synchronously when the page hides', async () => {
   const store = await open()
   store.createBreakdown({ title: 'Last edit' })
@@ -104,7 +120,12 @@ it('writes a pending save synchronously when the page hides', async () => {
   }))
 })
 
-it.each(['{', '{"plans":false}', '{"plans":[null],"library":[]}'])('preserves a damaged snapshot for explicit recovery (%s)', async raw => {
+it.each([
+  '{',
+  '{"plans":false}',
+  '{"plans":[null],"library":[]}',
+  '{"plans":[{"title":"Incomplete","patterns":[]}],"library":[]}',
+])('preserves a damaged snapshot for explicit recovery (%s)', async raw => {
   const saved = legacySampleBreakdowns()
   db.set('plans', saved)
   db.set('library', [])
@@ -140,18 +161,22 @@ it('resumes saving when reset fails', async () => {
 })
 
 it('offers a portable pending backup without writes when IndexedDB rejects the read', async () => {
-  const breakdown = makeBreakdown({ title: 'Latest', patterns: [makePattern({ title: 'Pivot', timestamp: 0 })] })
+  const annotations = { title: 'Pivot', timestamp: 0, notes: 'Pause', leaders: 'Left', followers: 'Right' }
+  const breakdown = makeBreakdown({ title: 'Latest', patterns: [makePattern(annotations)] })
   const library = [{ id: 'move', name: 'Turn' }]
   const raw = JSON.stringify({ plans: [breakdown], library })
   storage.getItem.mockReturnValue(raw)
   const { getMany } = await import('idb-keyval')
-  vi.mocked(getMany).mockRejectedValueOnce(Error('Unavailable'))
+  const failure = Error('Unavailable')
+  vi.mocked(getMany).mockRejectedValueOnce(failure)
+  const log = vi.spyOn(console, 'error').mockImplementationOnce(() => {})
   const store = await open()
   expect(store.readFailed.value).toBe(true)
+  expect(log).toHaveBeenCalledWith('Loading failed', failure)
   const data = store.pendingSaveRecovery.value!.data!
   const imported = parseImport(exportBackup(data.breakdowns, data.library))
   expect(imported.breakdowns[0].title).toBe('Latest')
-  expect(imported.breakdowns[0].patterns[0].timestamp).toBe(0)
+  expect(imported.breakdowns[0].patterns[0]).toMatchObject(annotations)
   expect(imported.library[0].name).toBe('Turn')
   store.discardDamagedPendingSave()
   await expect(store.wipeAllData()).rejects.toThrow()

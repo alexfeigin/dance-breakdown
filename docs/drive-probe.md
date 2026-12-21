@@ -40,6 +40,8 @@ adapter reads and writes both `plans` and `library` together in
 `wcs-sequence-planner` / `kv`. On page hide, `writePendingSave` synchronously
 copies unsaved data to `wcs-sequence-planner:pending`. A valid pending save
 takes precedence on load and is removed after its IndexedDB write succeeds.
+Autosave only removes a matching snapshot this tab wrote or recovered.
+Concurrent edits in different tabs still share one database and pending key.
 If IndexedDB fails to open, saving stays paused. A valid pending save can
 still be downloaded as a JSON backup and imported in another browser.
 A damaged pending save is available as raw text for manual recovery.
@@ -86,8 +88,8 @@ connections from separate devices can still produce duplicate folders.
   partial creation, delayed responses, denial, expiry during account
   selection, blocked pop-ups, missing configuration and storage failures.
   Same-tab switching between distinct live accounts, raw ID comparison,
-  live denial and physical mobile devices remain unverified. The following observations belong to
-  the earlier probe.
+  live denial and physical mobile devices remain unverified.
+  The following observations belong to the earlier probe.
 
 ## Live observations · 2026-12-21
 

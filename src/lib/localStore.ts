@@ -17,18 +17,31 @@ export interface LocalStore {
 
 // A valid pending save can still be exported if IndexedDB is unavailable.
 export class PendingSaveRecovery extends Error {
-  constructor(readonly raw: string, readonly data?: LocalData) {
-    super(data ? 'Unable to read IndexedDB' : 'Invalid pending save')
+  constructor(readonly raw: string, readonly data?: LocalData, options?: ErrorOptions) {
+    super(data ? 'Unable to read IndexedDB' : 'Invalid pending save', options)
   }
+}
+
+// Legacy plans predate song, bpm and slug. Their IDs and annotations are required.
+function validPlans(plans: unknown) {
+  return Array.isArray(plans) && plans.every((plan: Breakdown) =>
+    typeof plan?.id === 'string' && typeof plan.title === 'string' && typeof plan.description === 'string'
+    && (plan.slug == null || typeof plan.slug === 'string')
+    && (plan.song == null || typeof plan.song === 'string')
+    && Array.isArray(plan.patterns) && plan.patterns.every(segment =>
+      typeof segment?.id === 'string' && typeof segment.title === 'string'
+      && typeof segment.notes === 'string' && typeof segment.leaders === 'string'
+      && typeof segment.followers === 'string' && (segment.timestamp === null || Number.isFinite(segment.timestamp))))
+}
+
+function validLibrary(library: unknown) {
+  return Array.isArray(library) && library.every(item => typeof item?.id === 'string' && typeof item.name === 'string')
 }
 
 function parsePendingSave(raw: string): LocalData | undefined {
   try {
     const { plans, library } = JSON.parse(raw)
-    if (Array.isArray(plans) && plans.every(item =>
-      typeof item?.title === 'string' && Array.isArray(item.patterns)
-      && item.patterns.every((segment: { title?: unknown } | null) => typeof segment?.title === 'string'))
-      && Array.isArray(library) && library.every(item => typeof item?.name === 'string')) {
+    if (validPlans(plans) && validLibrary(library)) {
       return { breakdowns: plans, library }
     }
   } catch {
@@ -43,6 +56,8 @@ const plansKey = 'plans'
 const libraryKey = 'library'
 
 export function browserLocalStore(): LocalStore {
+  // Only acknowledge a snapshot this tab recovered or wrote.
+  let pendingSnapshot: string | undefined
   let store: ReturnType<typeof createStore>
   const db = () => store ??= createStore(databaseName, objectStore)
 
@@ -56,7 +71,7 @@ export function browserLocalStore(): LocalStore {
       return await getMany([plansKey, libraryKey], db())
     } catch (error) {
       const pending = localStorage.getItem(pendingKey)
-      if (pending !== null) throw new PendingSaveRecovery(pending, parsePendingSave(pending))
+      if (pending !== null) throw new PendingSaveRecovery(pending, parsePendingSave(pending), { cause: error })
       throw error
     }
   }
@@ -68,21 +83,27 @@ export function browserLocalStore(): LocalStore {
       if (pending !== null) {
         const data = parsePendingSave(pending)
         if (!data) throw new PendingSaveRecovery(pending)
+        pendingSnapshot = pending
         return { data, recovered: true }
       }
-      if ((plans !== undefined && !Array.isArray(plans)) || (library !== undefined && !Array.isArray(library))) {
+      if ((plans !== undefined && !validPlans(plans)) || (library !== undefined && !validLibrary(library))) {
         throw Error('Invalid local data')
       }
       return { data: { breakdowns: plans, library }, recovered: false }
     },
     async write(data) {
-      const pending = localStorage.getItem(pendingKey)
+      const pending = pendingSnapshot
       await setMany([[plansKey, data.breakdowns], [libraryKey, data.library]], db())
-      if (pending !== null) discardPendingSave(pending)
+      if (pending !== undefined && pending === pendingSnapshot) {
+        discardPendingSave(pending)
+        pendingSnapshot = undefined
+      }
     },
     writePendingSave(data) {
       try {
-        localStorage.setItem(pendingKey, JSON.stringify({ plans: data.breakdowns, library: data.library }))
+        const raw = JSON.stringify({ plans: data.breakdowns, library: data.library })
+        localStorage.setItem(pendingKey, raw)
+        pendingSnapshot = raw
       } catch {
         // IndexedDB may still succeed when the synchronous fallback is full.
       }

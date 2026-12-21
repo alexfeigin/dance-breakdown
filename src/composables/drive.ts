@@ -65,7 +65,11 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       expiry = setTimeout(() => {
         if (active !== controller) return
         if (attempt === controller) cancel()
-        else clearGrant()
+        else {
+          clearGrant()
+          failure.value = ''
+          info.value = ''
+        }
         expired.value = true
       }, Number(grant.expires_in) * 1000)
       const result = await discoverWorkspace(api(grant.access_token, signal), localStorage, signal, message => window.confirm(message))

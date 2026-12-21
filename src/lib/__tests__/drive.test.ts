@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDriveSession } from '../../composables/drive'
 import { authorize } from '../googleAuth'
-import { discoverWorkspace, DriveError, FolderUnavailable, googleDrive } from '../drive'
+import { discoverWorkspace, DriveError, driveExpiredMessage, FolderUnavailable, googleDrive } from '../drive'
 import { FakeDrive } from './fakeDrive'
 
 beforeEach(() => {
@@ -78,7 +78,7 @@ it('ignores late account results and keeps the previous workspace on denial unti
   expect(session.error.value).toBe('Denied')
   await vi.advanceTimersByTimeAsync(10000)
   expect(session.workspace.value).toBeUndefined()
-  expect(session.error.value).toContain('expired')
+  expect(session.error.value).toBe(driveExpiredMessage)
 })
 
 it('reports missing configuration without opening a popup', async () => {
@@ -298,7 +298,7 @@ it.each(['cancel', 'denied', 'connected'])('handles expiry in the chooser follow
     expect(session.error.value).toBe('')
   } else {
     expect(session.workspace.value).toBeUndefined()
-    expect(session.error.value).toContain('expired')
+    expect(session.error.value).toBe(outcome === 'denied' ? `${driveExpiredMessage} Denied` : driveExpiredMessage)
   }
   session.disconnect()
 })
