@@ -110,13 +110,3 @@ export async function importFile(page: Page, name: string, contents: string) {
 export function storedItem(page: Page, key: string) {
   return page.evaluate(key => localStorage.getItem(key), key)
 }
-
-/** Always accept confirm() prompts; returns the messages seen. */
-export function acceptDialogs(page: Page) {
-  const messages: string[] = []
-  page.on('dialog', dialog => {
-    messages.push(dialog.message())
-    void dialog.accept()
-  })
-  return messages
-}

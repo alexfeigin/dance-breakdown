@@ -49,7 +49,8 @@ passes found were pairs of them.
     - `seedStorage`: legacy IndexedDB data and a Pending Save
     - `breakIndexedDB`
     - `downloadFrom` / `readDownload`
-    - `importFile`, `openMenu`, `storedItem`, `acceptDialogs`
+    - `importFile`, `openMenu`, `storedItem`
+    - Confirm destructive actions with `page.getByRole('dialog')` and the action button.
   - `e2e/fakeGoogle.ts`:
     - `fakeDriveApi`: the Drive endpoints, backed by `FakeDrive`
     - `account`

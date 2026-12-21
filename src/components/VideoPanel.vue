@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useDriveView } from '../composables/driveView'
 import type { Breakdown } from '../lib/types'
 import { formatTime } from '../lib/time'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -19,7 +20,8 @@ const speed = ref(1)
 const mirrored = ref(false)
 const error = ref('')
 
-const local = computed(() => (props.breakdown.video?.kind === 'local' ? getLocalVideo(props.breakdown.id) : null))
+const drive = useDriveView()
+const local = computed(() => drive ? drive.video.value : (props.breakdown.video?.kind === 'local' ? getLocalVideo(props.breakdown.id) : null))
 const youtubeId = computed(() => (props.breakdown.video?.kind === 'youtube' ? props.breakdown.video.videoId : null))
 /** True when a player is actually showing something we can query. */
 const ready = computed(() => Boolean(local.value || (youtubeId.value && ytReady.value)))
@@ -270,7 +272,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
     </div>
     <div class="caption">
       <template v-if="error">{{ error }}</template>
-      <template v-else-if="local">{{ local.name }} · local playback, nothing is uploaded</template>
+      <template v-else-if="local">{{ local.name }} · {{ drive ? 'Playing from Drive' : 'local playback' }}</template>
       <template v-else-if="breakdown.video?.kind === 'youtube'">
         <a :href="breakdown.video.url" target="_blank" rel="noopener">{{ breakdown.video.url }}</a>
       </template>

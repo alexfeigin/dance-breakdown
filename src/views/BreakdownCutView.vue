@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDriveView } from '../composables/driveView'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -16,7 +17,8 @@ import VideoPanel from '../components/VideoPanel.vue'
  */
 const props = defineProps<{ id: string }>()
 const router = useRouter()
-const breakdown = computed(() => findBreakdown(props.id))
+const drive = useDriveView()
+const breakdown = computed(() => drive?.plan ?? findBreakdown(props.id))
 const patterns = computed(() => breakdown.value?.patterns ?? [])
 
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
@@ -84,6 +86,7 @@ function finish(message?: string) {
   else if (n) flash(`${n} ${n === 1 ? 'pattern' : 'patterns'} added. Name them when you're ready`)
   const t = videoPanel.value?.getCurrentTime()
   session.value = null
+  if (drive) return drive.navigate('edit', t)
   void router.push({ name: 'breakdown', params: { id: breakdown.value ? routeKey(breakdown.value) : props.id }, query: t ? { t: t.toFixed(2) } : {} })
 }
 
@@ -138,6 +141,7 @@ onBeforeUnmount(() => {
 })
 
 function back() {
+  if (drive) return drive.navigate('edit')
   void router.push({ name: 'breakdown', params: { id: breakdown.value ? routeKey(breakdown.value) : props.id } })
 }
 </script>

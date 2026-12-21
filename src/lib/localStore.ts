@@ -1,4 +1,4 @@
-import { clear, createStore, getMany, setMany } from 'idb-keyval'
+import { clear, createStore, getMany, setMany, update } from 'idb-keyval'
 import { databaseName, pendingKey, settingsKey } from './storageKeys'
 import type { Breakdown, LibraryEntry } from './types'
 
@@ -12,6 +12,7 @@ export interface LocalStore {
   write(data: LocalData): Promise<void>
   writePendingSave(data: LocalData): void
   discardPendingSave(raw: string): void
+  removeSaved(plan: Breakdown, stillCurrent: () => boolean): Promise<void>
   reset(): Promise<void>
 }
 
@@ -109,6 +110,16 @@ export function browserLocalStore(): LocalStore {
       }
     },
     discardPendingSave,
+    async removeSaved(plan, stillCurrent) {
+      await update<Breakdown[]>(plansKey, plans => {
+        const index = plans?.findIndex(item => item.id === plan.id) ?? -1
+        if (!plans || index < 0 || JSON.stringify(plans[index]) !== JSON.stringify(plan)
+          || localStorage.getItem(pendingKey) !== null || !stillCurrent()) {
+          throw Error('Local revision changed')
+        }
+        return plans.filter((_, i) => i !== index)
+      }, db())
+    },
     async reset() {
       await clear(db())
       localStorage.removeItem(pendingKey)

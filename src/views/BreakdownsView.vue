@@ -8,6 +8,8 @@ import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
 import { flash } from '../composables/flash'
 import DropMenu from '../components/DropMenu.vue'
+import { ask, confirmDelete } from '../composables/confirmation'
+import { releaseLocalVideo } from '../composables/localVideos'
 import { driveSession } from '../composables/drive'
 
 const { workspace, connecting, error, info, connect, cancel, disconnect } = driveSession
@@ -38,8 +40,9 @@ function duplicate(breakdown: Breakdown) {
   duplicateBreakdown(breakdown)
   flash('Breakdown duplicated')
 }
-function remove(breakdown: Breakdown) {
-  if (!confirm(`Delete “${breakdown.title}”? This can’t be undone.`)) return
+async function remove(breakdown: Breakdown) {
+  if (!await confirmDelete(breakdown.title)) return
+  releaseLocalVideo(breakdown.id)
   deleteBreakdown(breakdown)
   flash('Breakdown deleted')
 }
@@ -51,10 +54,11 @@ function exportAll() {
   downloadText(`dance-breakdown-backup-${stamp}.json`, JSON.stringify(exportBackup(state.breakdowns, state.library), null, 2), 'application/json')
 }
 async function resetEverything() {
-  const ok = confirm(
-    'Delete all local breakdowns, the Move Library and settings in this browser? Google Drive files will stay in Drive.\n\n' +
-      'Export a backup first if you want to keep anything. This can’t be undone.',
-  )
+  const ok = await ask({
+    title: 'Reset local data?',
+    message: 'This deletes all local breakdowns, the Move Library and settings in this browser. Google Drive files stay in Drive. Export a backup first. This can’t be undone.',
+    action: 'Reset local data', destructive: true,
+  })
   if (!ok) return
   try {
     await wipeAllData()
@@ -130,7 +134,10 @@ function relative(ts: number): string {
       </div>
       <p>{{ workspace.root.name }} / {{ workspace.breakdowns.name }} · {{ workspace.root.name }} / {{ workspace.videos.name }}</p>
       <ul v-if="workspace.files.length">
-        <li v-for="file in workspace.files" :key="file.id">{{ file.name }}</li>
+        <li v-for="file in workspace.files" :key="file.id">
+          <RouterLink v-if="file.name.endsWith('.breakdown') || file.mimeType === 'application/json'" :to="{ name: 'drive', params: { fileId: file.id } }">{{ file.name }}</RouterLink>
+          <template v-else>{{ file.name }}</template>
+        </li>
       </ul>
       <p v-else class="muted">No files in your Drive folder “{{ workspace.breakdowns.name }}” yet.</p>
     </section>

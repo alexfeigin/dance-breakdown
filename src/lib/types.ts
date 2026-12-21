@@ -1,4 +1,7 @@
+export interface DriveReference { id: string; resourceKey?: string }
+
 export type VideoRef =
+  | ({ kind: 'drive' } & DriveReference)
   | { kind: 'youtube'; url: string; videoId: string }
   | { kind: 'local'; fileName: string }
 
