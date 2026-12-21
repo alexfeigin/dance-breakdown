@@ -2,7 +2,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { DriveFile } from '../lib/drive'
 import { driveDraft } from '../lib/driveDraft'
 import { AccessLost } from '../lib/driveResponse'
-import { EditingDenied, openDocument, saveEdits } from '../lib/driveDocuments'
+import { EditingDenied, openDocument, RevisionChanged, saveEdits } from '../lib/driveDocuments'
 import { UserFacingError } from '../lib/userFacingError'
 import type { Breakdown } from '../lib/types'
 import type { Workspace } from './drive'
@@ -13,15 +13,20 @@ type Target = Pick<Workspace, 'drive' | 'account' | 'signal' | 'documents'>
 export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdown) => void) {
   const plan = ref<Breakdown>()
   const file = shallowRef<DriveFile>()
-  const editable = computed(() => !!file.value?.capabilities?.canEdit && !!draft)
+  const draft = shallowRef<ReturnType<typeof driveDraft>>()
+  const unavailableDraft = ref(false)
+  const editable = computed(() => !!file.value?.capabilities?.canEdit && !!draft.value)
   const owner = ref('')
   const dirty = ref(false)
+  const conflict = ref(false)
+  const deciding = ref(false)
+  // A poll may advance confirmed while the draft still derives from an older file.
+  let baseHash: string | undefined
   const saving = ref(false)
   const durable = ref(false)
   const warning = ref('')
   const failure = ref('')
   const refreshError = ref('')
-  let draft: ReturnType<typeof driveDraft> | undefined
   let session: { target: Target; signal: AbortSignal } | undefined
   let confirmed: Snapshot | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -30,23 +35,26 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   let retryRequested = false
 
   function stop() {
+    unavailableDraft.value = false
     clearTimeout(timer)
     reading = undefined
     session = undefined
     retryRequested = false
+    deciding.value = false
     file.value = undefined
     saving.value = false
     failure.value = refreshError.value = ''
     if (!dirty.value) {
+      conflict.value = false
       plan.value = undefined
       owner.value = warning.value = ''
-      draft = undefined
+      draft.value = undefined
     }
   }
 
   function persist(next?: Breakdown) {
     try {
-      if (!draft?.replace(next)) {
+      if (!draft.value?.replace(next, baseHash)) {
         warning.value = 'Another tab changed this draft. Check that tab before leaving.'
         return false
       }
@@ -69,6 +77,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   watch(model, ([next, content], [before, previous]) => {
     if (!next || next !== before || content === previous || !session || !editable.value) return
     next.updatedAt = Date.now()
+    if (!dirty.value) baseHash = file.value?.sha256Checksum
     revision++
     dirty.value = true
     durable.value = persist(next)
@@ -89,21 +98,26 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     confirmed = remote
     if (!dirty.value) {
       try {
-        draft = driveDraft(account, remote.file.id)
-        if (draft.plan) {
-          plan.value = draft.plan
+        draft.value = driveDraft(account, remote.file.id)
+        if (draft.value.plan) {
+          baseHash = draft.value.baseHash
+          plan.value = draft.value.plan
           dirty.value = durable.value = true
         }
       } catch {
+        draft.value = undefined
         warning.value = 'Cannot read the browser draft. Check browser storage and reopen to edit.'
       }
     }
     file.value = remote.file
     if (!dirty.value || JSON.stringify(plan.value) === JSON.stringify(remote.plan)) {
       if (dirty.value) persist()
-      dirty.value = false
+      conflict.value = dirty.value = false
       accept(remote)
-    } else if (editable.value) schedule()
+    } else {
+      conflict.value = !baseHash || baseHash !== remote.file.sha256Checksum
+      if (editable.value && !conflict.value) schedule()
+    }
   }
 
   function restrict(cause: unknown) {
@@ -121,10 +135,14 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     else void refresh()
   }
 
-  async function save() {
+  function save() {
+    if (!conflict.value) return write(baseHash)
+  }
+
+  async function write(expectedHash?: string) {
     const active = session
     const ref = file.value
-    if (!active || active.signal.aborted || !ref || !editable.value || !dirty.value || saving.value) return
+    if (!active || active.signal.aborted || !ref || !editable.value || !dirty.value || saving.value || deciding.value) return
     clearTimeout(timer)
     reading = undefined
     const sent = revision
@@ -132,30 +150,96 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     saving.value = true
     failure.value = ''
     try {
-      if (draft && !draft.current()) {
+      if (!draft.value?.current()) {
         durable.value = false
         throw new UserFacingError('Draft changed in another tab. Check that tab before retrying.')
       }
-      const result = await saveEdits(active.target.drive, ref, snapshot, active.signal)
+      const result = await saveEdits(active.target.drive, ref, snapshot, active.signal, expectedHash)
       if (session !== active || active.signal.aborted) return
       active.target.documents.remember(result, snapshot)
       confirmed = { file: result, plan: snapshot }
       file.value = result
       refreshError.value = ''
+      conflict.value = false
+      baseHash = result.sha256Checksum
       if (sent === revision) {
         dirty.value = false
         persist()
+      } else {
+        durable.value = persist(plan.value)
       }
     } catch (cause) {
       if (session !== active || active.signal.aborted) return
+      if (cause instanceof RevisionChanged) {
+        conflict.value = true
+        return
+      }
       restrict(cause)
       failure.value = cause instanceof UserFacingError ? cause.message : 'Save unconfirmed. Check your connection and retry.'
     } finally {
       if (session === active) {
         saving.value = false
+        if (conflict.value) void refresh()
         if (dirty.value && (sent !== revision || retryRequested)) schedule()
         retryRequested = false
       }
+    }
+  }
+
+  // A failed open may still have a draft. Never display its content or
+  // schedule it until a successful read under the same account.
+  function unavailable(account: string, id: string) {
+    if (dirty.value) return
+    try {
+      const stored = driveDraft(account, id)
+      if (stored.plan) {
+        draft.value = stored
+        unavailableDraft.value = true
+      }
+    } catch {
+      warning.value = 'Cannot read the browser draft. Check browser storage and retry.'
+    }
+  }
+
+  async function resolveDraft(action: 'discard' | 'overwrite', confirm: () => Promise<boolean>) {
+    if (saving.value || deciding.value || (!dirty.value && !unavailableDraft.value)) return
+    const entry = draft.value
+    const active = session
+    if (!entry || (action === 'overwrite' && (!conflict.value || !editable.value))) return
+    clearTimeout(timer)
+    invalidateRead()
+    deciding.value = true
+    const accepted = await confirm()
+    if (!deciding.value || session !== active || active?.signal.aborted) return
+    deciding.value = false
+    if (!accepted) {
+      if (dirty.value && !conflict.value && !failure.value && editable.value) schedule()
+      return
+    }
+    if (action === 'overwrite') {
+      await write(file.value?.sha256Checksum)
+      return
+    }
+    try {
+      if (!entry.replace()) {
+        warning.value = 'Another tab changed this draft. Its copy was kept. Reopen to review it.'
+        draft.value = undefined
+      } else warning.value = ''
+    } catch {
+      warning.value = 'Could not discard the draft. Check browser storage and retry.'
+      return
+    }
+    unavailableDraft.value = false
+    conflict.value = dirty.value = false
+    if (active && confirmed) {
+      failure.value = ''
+      const before = plan.value
+      plan.value = structuredClone(confirmed.plan)
+      if (before) onRemoteChange(before, confirmed.plan)
+      await refresh()
+    } else {
+      plan.value = undefined
+      owner.value = ''
     }
   }
 
@@ -166,7 +250,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   async function refresh() {
     const active = session
     const ref = file.value
-    if (!active || active.signal.aborted || !ref || reading || saving.value) return
+    if (!active || active.signal.aborted || !ref || reading || saving.value || deciding.value) return
     const request = reading = Symbol()
     try {
       const remote = await openDocument(active.target.drive, ref, active.signal, confirmed)
@@ -177,10 +261,11 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       // A lost response can be confirmed by reading the exact revision back.
       if (dirty.value && JSON.stringify(remote.plan) === JSON.stringify(plan.value)) {
         clearTimeout(timer)
-        dirty.value = false
+        conflict.value = dirty.value = false
         failure.value = ''
         persist()
       }
+      if (dirty.value && baseHash && baseHash !== remote.file.sha256Checksum) conflict.value = true
       if (remote.plan !== confirmed?.plan) {
         active.target.documents.remember(remote.file, remote.plan)
         if (!dirty.value && JSON.stringify(remote.plan) !== JSON.stringify(plan.value)) {
@@ -201,5 +286,5 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   }
 
   return { plan, file, editable, owner, dirty, durable, saving, failure, warning, refreshError,
-    start, stop, accept, save, refresh, reconnect, invalidateRead }
+    start, stop, accept, save, refresh, reconnect, invalidateRead, conflict, deciding, resolveDraft, unavailable, unavailableDraft }
 }

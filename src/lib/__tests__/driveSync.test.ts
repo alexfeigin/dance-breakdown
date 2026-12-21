@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useDriveSync } from '../../composables/driveSync'
 import { createDocumentCache } from '../../composables/documentCache'
 import { discoverWorkspace } from '../drive'
-import { openDocument, readDocument, saveLocal } from '../driveDocuments'
+import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
 import { makeBreakdown, makePattern } from '../seed'
 import { FakeDrive } from './fakeDrive'
 
@@ -143,6 +143,7 @@ it('keeps an offline change across refresh, access loss and a missing file, then
   reader.plan.value!.title = 'Remote'
   await nextTick()
   await reader.save()
+  await editor.refresh()
   editor.plan.value!.title = 'Draft'
   await nextTick()
   await editor.refresh()
@@ -222,4 +223,149 @@ it('does not route a late save into a reopened document or clear its newer draft
   expect(current.plan.value!.title).toBe('Later')
   expect([...entries.values()][0]).toContain('Later')
   expect(current.dirty.value).toBe(true)
+})
+
+it('protects phone notes when a laptop reopens an older offline draft', async () => {
+  const { open, file, drive, upload, saved } = await setup()
+  const laptop = await open()
+  drive.writable = false
+  laptop.plan.value!.title = 'Laptop title'
+  await nextTick()
+  await laptop.save()
+  laptop.stop()
+  drive.writable = true
+  const phone = await saved()
+  phone.patterns[0].leaders = 'Phone notes'
+  await saveEdits(drive, file, phone, new AbortController().signal)
+  const reopened = await open()
+  await vi.advanceTimersByTimeAsync(1000)
+  await vi.waitFor(() => expect(reopened.saving.value).toBe(false))
+  expect((await saved()).patterns[0].leaders).toBe('Phone notes')
+  expect(upload).toHaveBeenCalledTimes(2)
+  expect(reopened.plan.value!.title).toBe('Laptop title')
+  expect(reopened.conflict.value).toBe(true)
+  reopened.reconnect()
+  await reopened.resolveDraft('overwrite', async () => false)
+  expect(entries.size).toBe(1)
+  expect(upload).toHaveBeenCalledTimes(2)
+  await reopened.resolveDraft('overwrite', async () => true)
+  expect((await saved()).title).toBe('Laptop title')
+  expect(entries.size).toBe(0)
+})
+
+it('lets a demoted writer discard and follow the owner again', async () => {
+  const { open, file, drive, saved } = await setup()
+  const writer = await open()
+  writer.plan.value!.title = 'Unsaved'
+  await nextTick()
+  file.capabilities!.canEdit = false
+  await writer.save()
+  writer.stop()
+  const remote = await saved()
+  remote.title = 'Owner update'
+  file.capabilities!.canEdit = true
+  await saveEdits(drive, file, remote, new AbortController().signal)
+  file.capabilities!.canEdit = false
+  const reader = await open()
+  await reader.refresh()
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(reader.editable.value).toBe(false)
+  expect(reader.dirty.value).toBe(true)
+  await reader.resolveDraft('discard', async () => true)
+  expect(entries.size).toBe(0)
+  expect(reader.dirty.value).toBe(false)
+  expect(reader.plan.value!.title).toBe('Owner update')
+})
+
+it('checks the draft base again when Drive changes between reopen and retry', async () => {
+  const { open, file, drive, saved, upload } = await setup()
+  const editor = await open()
+  editor.plan.value!.title = 'Draft'
+  await nextTick()
+  editor.stop()
+  const recovered = await open()
+  const remote = await saved()
+  remote.title = 'Newer'
+  await saveEdits(drive, file, remote, new AbortController().signal)
+  await recovered.save()
+  expect(recovered.conflict.value).toBe(true)
+  expect(upload).toHaveBeenCalledTimes(1)
+  await recovered.refresh()
+  recovered.plan.value!.description = 'More edits'
+  await nextTick()
+  recovered.stop()
+  const again = await open()
+  expect(again.conflict.value).toBe(true)
+  await again.resolveDraft('discard', async () => true)
+  expect(again.plan.value!.title).toBe('Newer')
+  expect(entries.size).toBe(0)
+})
+
+it('pauses autosave during discard and leaves another tab’s replacement intact', async () => {
+  const { open, upload } = await setup()
+  const editor = await open()
+  editor.plan.value!.title = 'Unsaved'
+  await nextTick()
+  const key = [...entries.keys()][0]
+  await editor.resolveDraft('discard', async () => {
+    await vi.advanceTimersByTimeAsync(2000)
+    entries.set(key, 'replacement')
+    return true
+  })
+  expect(upload).not.toHaveBeenCalled()
+  expect(entries.get(key)).toBe('replacement')
+  expect(editor.warning.value).toContain('Another tab')
+  expect(editor.plan.value!.title).toBe('Initial')
+  expect(editor.editable.value).toBe(false)
+})
+
+it('permits scoped discard after a failed open without revealing the stored content', async () => {
+  const { open, file, upload } = await setup()
+  const editor = await open()
+  editor.plan.value!.title = 'Private'
+  await nextTick()
+  editor.stop()
+  const failed = useDriveSync(vi.fn())
+  failed.unavailable('other', file.id)
+  await failed.resolveDraft('discard', async () => true)
+  expect(entries.size).toBe(1)
+  failed.unavailable('owner', file.id)
+  expect(failed.plan.value).toBeUndefined()
+  await failed.resolveDraft('discard', async () => false)
+  expect(entries.size).toBe(1)
+  await failed.resolveDraft('discard', async () => true)
+  expect(entries.size).toBe(0)
+  expect(upload).not.toHaveBeenCalled()
+})
+
+it('keeps the draft and stops the scheduled write if discard fails', async () => {
+  const { open, upload } = await setup()
+  const editor = await open()
+  editor.plan.value!.title = 'Keep'
+  await nextTick()
+  vi.spyOn(localStorage, 'removeItem').mockImplementation(() => { throw new Error('Unavailable') })
+  await editor.resolveDraft('discard', async () => true)
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(editor.warning.value).toContain('Could not discard')
+  expect(editor.dirty.value).toBe(true)
+  expect(editor.plan.value!.title).toBe('Keep')
+  expect(entries.size).toBe(1)
+  expect(upload).not.toHaveBeenCalled()
+})
+
+it('requires a choice for a legacy draft without a base checksum', async () => {
+  const { open, upload } = await setup()
+  const editor = await open()
+  editor.plan.value!.title = 'Legacy'
+  await nextTick()
+  editor.stop()
+  const [key, text] = [...entries.entries()][0]
+  const legacy = JSON.parse(text)
+  delete legacy.baseHash
+  entries.set(key, JSON.stringify(legacy))
+  const recovered = await open()
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(recovered.conflict.value).toBe(true)
+  expect(recovered.plan.value!.title).toBe('Legacy')
+  expect(upload).not.toHaveBeenCalled()
 })
