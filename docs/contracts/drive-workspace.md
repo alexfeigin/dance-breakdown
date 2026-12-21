@@ -39,6 +39,21 @@ by name and reuses it.
 **A superseded discovery** writes nothing to the cache after its signal
 aborts.
 
+## Drive cards
+
+The Breakdowns list shows each live child of the top-level Breakdowns
+folder. JSON and .breakdown files get a clickable filename immediately.
+Up to four previews load in parallel. Each checks current metadata and
+reads the document, keeping the original list order. Failure leaves a
+clickable filename. Folder and other file cards show only a name and icon.
+No preview loads the referenced video or writes to Drive or browser storage.
+
+Previews live only in the mounted list. Leaving, switching accounts or
+losing the grant cancels the queue and drops late responses. Opening a card
+[reads the document again](drive-documents.md) for current access and content.
+Nested browsing belongs to [#5](https://github.com/alexfeigin/dance-breakdown/issues/5).
+Recursive prefetch is an unfiled optimization for that view.
+
 ## Current limitations
 
 - Discovery is serialized per account with Web Locks, within one browser only.
@@ -50,9 +65,6 @@ aborts.
   [#2](https://github.com/alexfeigin/dance-breakdown/issues/2).
 - Replacement candidates are listed before the confirmation dialog opens. A
   folder restored while the dialog is open is not noticed.
-- The Breakdowns list shows every live child of the folder, including
-  non-Breakdown files. JSON and .breakdown entries offer
-  [open in View mode](drive-documents.md).
 
 ## Tests
 
@@ -60,3 +72,6 @@ aborts.
 through `discoverWorkspace` and status mapping through `googleDrive`. Test
 names describe the scenario, so search them for words such as `cached`,
 `ambiguous` or `incomplete`.
+
+[Browser tests](../../e2e/drive.spec.ts) cover progressive cards, a damaged
+document, a slow sibling, a folder, no video request and account switching.

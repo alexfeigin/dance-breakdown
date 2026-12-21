@@ -1,0 +1,67 @@
+<script setup lang="ts">
+import type { RouteLocationRaw } from 'vue-router'
+import type { Breakdown } from '../lib/types'
+
+defineProps<{
+  to: RouteLocationRaw
+  fileName?: string
+  /** Undefined while loading, null when the preview could not be read. */
+  breakdown?: Breakdown | null
+}>()
+
+const source = { drive: 'Drive video', local: 'Local video', youtube: 'YouTube' }
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+function relative(ts: number): string {
+  const minutes = Math.round((Date.now() - ts) / 60000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours} h ago`
+  return dateFormat.format(ts)
+}
+</script>
+
+<template>
+  <li class="breakdown-card panel">
+    <RouterLink :to="to" class="card-link" :aria-busy="breakdown === undefined">
+      <h2>{{ breakdown?.title || fileName || 'Untitled breakdown' }}</h2>
+      <template v-if="breakdown">
+        <p v-if="fileName && breakdown.title && fileName !== breakdown.title && fileName !== breakdown.title + '.breakdown'" class="filename">{{ fileName }}</p>
+        <p v-if="breakdown.song || breakdown.bpm" class="song" :title="breakdown.song">
+          <span class="song-name">♪ {{ breakdown.song || 'Tempo' }}</span><span v-if="breakdown.bpm" class="bpm">· {{ breakdown.bpm }} BPM</span>
+        </p>
+        <p v-if="breakdown.description" class="desc">{{ breakdown.description }}</p>
+        <ol class="preview">
+          <li v-for="p in breakdown.patterns.slice(0, 4)" :key="p.id">{{ p.title || 'Untitled pattern' }}</li>
+          <li v-if="breakdown.patterns.length > 4" class="more">+ {{ breakdown.patterns.length - 4 }} more</li>
+        </ol>
+      </template>
+    </RouterLink>
+    <div v-if="breakdown" class="meta">
+      <span>
+        {{ breakdown.patterns.length }} {{ breakdown.patterns.length === 1 ? 'pattern' : 'patterns' }}
+        <template v-if="breakdown.video"> · ▶ {{ source[breakdown.video.kind] }}</template>
+        · {{ relative(breakdown.updatedAt) }}
+      </span>
+      <slot />
+    </div>
+    <div v-else class="meta">{{ breakdown === null ? 'Preview unavailable' : 'Loading preview…' }}</div>
+  </li>
+</template>
+
+<style scoped>
+.filename { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.breakdown-card { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; transition: border-color 0.12s, box-shadow 0.12s; }
+.breakdown-card:hover { border-color: var(--focus); box-shadow: 0 6px 18px rgba(25, 45, 36, 0.07); }
+.card-link { display: block; padding: 18px 18px 8px; color: inherit; text-decoration: none; flex: 1; }
+.card-link:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: var(--radius); }
+h2 { font-size: 18px; margin: 0 0 4px; }
+.song { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--accent); display: flex; gap: 5px; white-space: nowrap; }
+.song-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.song .bpm { color: var(--muted); font-weight: 500; flex: 0 0 auto; }
+.desc { margin: 0 0 8px; color: var(--muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.preview { margin: 8px 0 0; padding-left: 22px; font-size: 14px; color: var(--ink); }
+.preview .more { list-style: none; margin-left: -22px; color: var(--muted); }
+.meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 12px 18px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); margin-top: 8px; }
+</style>

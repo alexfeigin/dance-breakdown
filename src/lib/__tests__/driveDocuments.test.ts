@@ -101,6 +101,8 @@ it('accepts video-free and YouTube documents and rejects malformed annotations o
   expect(readDocument(encode(youtube)).video).toEqual(youtube)
   for (const invalid of [plan.video, { kind: 'drive', id: '../bad' }, { kind: 'drive', id: 'ok', resourceKey: 1 },
     { ...youtube, url: 'javascript:bad' }]) expect(() => readDocument(encode(invalid))).toThrow('Damaged')
+  const invalidDate = { ...plan, updatedAt: -1e30, video: null }
+  expect(() => readDocument(JSON.stringify(exportBreakdown(invalidDate)))).toThrow('Damaged')
   plan.patterns[0].timestamp = -1
   expect(() => readDocument(encode(null))).toThrow('Damaged')
   expect(() => readDocument('{')).toThrow('Damaged')
