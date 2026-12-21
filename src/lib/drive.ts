@@ -12,6 +12,7 @@ export interface DriveFile {
   resourceKey?: string
   sha256Checksum?: string
   size?: string
+  thumbnailLink?: string
   capabilities?: { canEdit?: boolean; canDownload?: boolean; canTrash?: boolean; canAddChildren?: boolean }
   trashed?: boolean
   ownedByMe?: boolean
@@ -55,7 +56,7 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
     list(parent, pageToken, attempt) {
       return request('files', {
         q: "trashed=false and '" + parent + "' in parents",
-        fields: 'nextPageToken,incompleteSearch,files(' + fields + ')',
+        fields: 'nextPageToken,incompleteSearch,files(' + fields + ',thumbnailLink)',
         ...(pageToken && { pageToken }),
       }, undefined, attempt)
     },

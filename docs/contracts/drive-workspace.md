@@ -89,6 +89,18 @@ visit, competing with live permission checks. Only cleanup scans recursively.
 The [folder browsing handoff](https://github.com/alexfeigin/dance-breakdown/issues/5#issuecomment-7912256465)
 records recursive prefetch as an optional optimization for that view.
 
+## Recording thumbnails
+
+The Videos tab and recording chooser use the optional
+[Drive thumbnailLink](https://developers.google.com/workspace/drive/api/reference/rest/v3/files)
+from the current folder listing for downloadable video files. The browser
+loads images lazily from Google image hosts without an app bearer token or
+referrer. Private previews may depend on browser sign-in and cookie settings.
+No app thumbnail cache, proxy or video download is involved. Missing, expired
+or blocked previews show a film icon. Refresh requests a new listing and
+rechecks capabilities. As with existing cards, a preview already on screen
+can remain until refresh, navigation or grant loss.
+
 ## Current limitations
 
 - Discovery is serialized per account with Web Locks, within one browser only.
@@ -115,6 +127,7 @@ and scheduled refresh. [Unit tests](../../src/lib/__tests__/driveDocuments.test.
 cover pending read reuse, a late response after a save and grant expiry.
 
 [Library browser tests](../../e2e/library.spec.ts) cover nested navigation,
-late previews, moves, renames, revoked recent access and switching accounts.
+late previews, moves, renames, revoked recent access, switching accounts,
+thumbnail fallback and refresh without downloading the video.
 [Picker tests](../../src/lib/__tests__/googlePicker.test.ts) cover cancellation,
 expiry, resource keys and a mismatched linked file.
