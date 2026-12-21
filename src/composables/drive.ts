@@ -67,7 +67,6 @@ export function createDriveSession(login = authorize, api = googleDrive) {
         if (attempt === controller) cancel()
         else {
           clearGrant()
-          failure.value = ''
           info.value = ''
         }
         expired.value = true
