@@ -6,7 +6,16 @@ dist
 # Ignored Pages checkout used by `npm run publish:site`.
 /.pages
 
-# Locally installed agent skills (Claude and OpenAI/Codex).
-/.claude/skills/
-/.agents/skills/
+# Locally installed third-party agent skills (Claude and OpenAI/Codex).
+# Repo skills are named dance-breakdown-* and tracked. The files live in
+# .claude/skills/, and .agents/skills/ holds a symlink to each for Codex.
+/.claude/skills/*
+!/.claude/skills/dance-breakdown-*/
+/.agents/skills/*
+!/.agents/skills/dance-breakdown-*
 /skills-lock.json
+
+# Browser regression output (npm run test:browser).
+/.e2e-dist
+/test-results
+/playwright-report

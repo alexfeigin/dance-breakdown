@@ -1,0 +1,3 @@
+interface:
+  display_name: "Failure Modes"
+  short_description: "Risk areas and combined failures to test"

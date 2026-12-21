@@ -1,0 +1,93 @@
+import type { Page, Route } from '@playwright/test'
+import { DriveError, FolderUnavailable } from '../src/lib/drive'
+import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
+
+interface Account { drive: FakeDrive; email: string; gate?: Promise<void>; answered: number }
+
+/**
+ * Google Identity Services, replaced before the app loads. Each sign-in request
+ * waits in the page until the test grants, cancels or fails it.
+ */
+export async function installFakeSignIn(page: Page) {
+  await page.addInitScript(() => {
+    type Config = { callback: (grant: object) => void; error_callback: () => void }
+    const state = { requests: [] as Config[] }
+    Object.assign(window, {
+      __fakeSignIn: state,
+      google: { accounts: { oauth2: {
+        initTokenClient: (config: Config) => ({ requestAccessToken: () => { state.requests.push(config) } }),
+      } } },
+    })
+  })
+}
+
+type Outcome = { token: string; expiresIn: number } | 'denied' | 'closed'
+
+/** Answer the newest open sign-in popup. Waits until the app has opened one. */
+export async function answerSignIn(page: Page, outcome: Outcome) {
+  await page.waitForFunction(() => (window as never as { __fakeSignIn: { requests: unknown[] } }).__fakeSignIn.requests.length > 0)
+  await page.evaluate(outcome => {
+    const config = (window as never as { __fakeSignIn: { requests: Array<{ callback(g: object): void; error_callback(): void }> } })
+      .__fakeSignIn.requests.pop()!
+    if (outcome === 'closed') config.error_callback()
+    else if (outcome === 'denied') config.callback({ error: 'access_denied' })
+    else config.callback({ access_token: outcome.token, expires_in: outcome.expiresIn })
+  }, outcome)
+}
+
+/**
+ * The Drive v3 endpoints the app uses, served from in-memory FakeDrives keyed by
+ * access token. Hold an account's responses with `hold` to make them arrive late.
+ */
+export async function fakeDriveApi(page: Page, accounts: Record<string, Account>) {
+  const respond = async (route: Route) => {
+    const request = route.request()
+    const token = request.headers().authorization?.replace('Bearer ', '') ?? ''
+    const account = accounts[token]
+    if (!account) return route.fulfill({ status: 401, json: { error: { errors: [{ reason: 'authError' }] } } })
+    await account.gate
+    account.answered++
+    const url = new URL(request.url())
+    const path = url.pathname.replace('/drive/v3/', '')
+    const { drive } = account
+    try {
+      if (path === 'about') {
+        return route.fulfill({ json: { user: { permissionId: drive.permissionId, emailAddress: account.email } } })
+      }
+      if (path === 'files' && request.method() === 'POST') {
+        const { name, parents } = request.postDataJSON()
+        return route.fulfill({ json: await drive.createFolder(parents[0], name) })
+      }
+      if (path === 'files') {
+        const parent = /'([^']+)' in parents/.exec(url.searchParams.get('q') ?? '')![1]
+        return route.fulfill({ json: await drive.list(parent, url.searchParams.get('pageToken') ?? undefined) })
+      }
+      if (path.startsWith('files/')) return route.fulfill({ json: await drive.get(decodeURIComponent(path.slice(6))) })
+      return route.fulfill({ status: 400 })
+    } catch (error) {
+      if (error instanceof FolderUnavailable) return route.fulfill({ status: 404, json: {} })
+      if (error instanceof DriveError) return route.fulfill({ status: 403, json: { error: { errors: [{ reason: 'forbidden' }] } } })
+      throw error
+    }
+  }
+  // A request the app aborted (a superseded attempt) can no longer be answered.
+  await page.route('https://www.googleapis.com/drive/v3/**', route => respond(route).catch(() => {}))
+}
+
+export function account(permissionId: string, email: string, documents: string[] = []): Account {
+  const drive = new FakeDrive(permissionId, 2)
+  if (documents.length) {
+    const root = drive.seedFolder('root', 'Dance Breakdown', true)
+    const breakdowns = drive.seedFolder(root.id, 'Breakdowns', true)
+    drive.seedFolder(root.id, 'Videos', true)
+    for (const name of documents) drive.files.push({ id: permissionId + '-' + name, name, mimeType: 'application/json', parents: [breakdowns.id] })
+  }
+  return { drive, email, answered: 0 }
+}
+
+/** Delay an account's Drive responses until the returned function is called. */
+export function hold(target: Account) {
+  let release!: () => void
+  target.gate = new Promise(resolve => { release = resolve })
+  return () => { target.gate = undefined; release() }
+}
