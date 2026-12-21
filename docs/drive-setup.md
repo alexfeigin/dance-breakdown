@@ -1,31 +1,76 @@
-# Recover the Google Drive development key on a new machine
+# Run the app and configure Google Drive development
+
+## Start from a clean checkout
+
+The setup was added on `drive-key-setup`. Until it is merged into `master`, start
+from that branch. If the current checkout contains the local experiment, leave
+it intact and work in a separate clone or worktree.
+
+```sh
+git clone --branch drive-key-setup https://github.com/alexfeigin/dance-breakdown.git
+cd dance-breakdown
+```
+
+Use Node.js 24 or 26 with npm. Run these commands from the repository root.
+
+```sh
+npm ci
+npm test
+npm run build
+npm run dev
+```
+
+Open the URL printed by Vite (normally <http://localhost:5173/>). Expect the
+local-only Breakdown list. A fresh browser still gets the sample until issue
+#3 changes first launch. Try an edit, reload and export a backup. The build
+type-checks the app and produces `dist/`. None of these steps requires Google
+Cloud, an API key or a running probe.
+
+## Configure the Drive development origin
 
 Google Cloud holds the key. The [checked-in configuration](../scripts/drive.config.json)
 identifies the project, OAuth web client and browser key. The key ID selects the
 resource in Google Cloud. It cannot be used as the browser key.
 
-## First setup
+If `.env.drive.local` already exists, run `npm run drive:setup` to check and
+reuse it. For a new machine, install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install)
+and sign in with an account that can retrieve keys in the `dance-breakdown`
+Cloud project. Being an OAuth test user alone does not grant that permission.
 
-1. Install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and a version of Node.js supported by the app.
-2. From the repository root, sign in with an account that can retrieve keys in the
-   `dance-breakdown` Cloud project. Being an OAuth test user alone does not grant that permission.
-
-   ```sh
-   gcloud auth login
-   npm run drive:setup
-   ```
+```sh
+gcloud auth login
+npm run drive:setup
+```
 
 The script calls [get-key-string](https://docs.cloud.google.com/sdk/gcloud/reference/services/api-keys/get-key-string)
 with the full key resource name. Your default gcloud project stays unchanged.
 It writes the three Vite settings to the ignored `.env.drive.local` with owner-only
-permissions. It never prints the key. Rerunning uses a matching local configuration
-without a network call. Regular local development needs no Google account.
+permissions. It never prints the key. The settings are `VITE_DRIVE_PROJECT`
+(numeric Picker app ID), `VITE_DRIVE_CLIENT` (web OAuth client ID) and
+`VITE_DRIVE_KEY` (browser key). Do not print or commit the file.
+
+Start or restart Vite after setup. Use the exact origin registered with Google.
+
+```sh
+npm run dev -- --mode drive --host localhost --port 5174 --strictPort
+```
+
+Open <http://localhost:5174/>. This loads the settings for development. The
+app will still look local until the Drive UI is implemented. The OAuth login
+inside the app is separate from the CLI login. If port 5174 is busy, check
+whether the local experiment is already running there. Switching to 5173
+or `127.0.0.1` changes the origin and the browser storage you see.
+
+## Troubleshooting
 
 If retrieval fails, confirm the API Keys API is enabled in the project and the signed-in
 account has [apikeys.keys.getKeyString](https://docs.cloud.google.com/api-keys/docs/reference/rest/v2/projects.locations.keys/getKeyString).
 If the key is replaced, update the key ID in Git, move the old local file aside,
 run setup again and restart the development server. The script checks the format
 of an existing key. It does not contact Google to check whether that key is still active.
+The setup tests exercise a simulated CLI, invalid output, permission errors,
+configuration reuse and CI injection. Live retrieval on a new machine remains
+to be verified. Confirm file creation and a working Google request separately.
 
 ## Browser and publishing boundaries
 

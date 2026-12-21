@@ -13,3 +13,9 @@ Uses the five default triage labels: `needs-triage`, `needs-info`, `ready-for-ag
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Google Drive MVP
+
+For #1 and its sub-issues, start with the [implementation handoff](docs/drive-probe.md)
+and [development setup](docs/drive-setup.md). Use the open sub-issues and their
+GitHub blockers to choose work. The local app and tests run without Google credentials.

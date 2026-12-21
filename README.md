@@ -69,7 +69,9 @@ npm run preview    # serve the production build
 
 `dist/` is plain static files and can be deployed to GitHub Pages, Netlify, Cloudflare Pages, etc.
 
-For optional Google Drive development, see [Recover the browser key on a new machine](docs/drive-setup.md).
+For the Google Drive MVP, see the [implementation handoff and test results](docs/drive-probe.md)
+and [how to configure a new machine](docs/drive-setup.md). The current app runs locally
+without credentials.
 
 ## Publishing
 
