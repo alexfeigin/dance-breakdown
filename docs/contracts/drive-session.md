@@ -60,8 +60,9 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
   `expired`, `failure`, `info`). An explicit state model was suggested in
   review and deferred. Consider it before #4 adds document operations to the
   session.
-- A workspace keeps no Drive client. If #4 stores one, tie it to the active
-  grant's signal, not the attempt's.
+- A connected workspace holds its Drive client and the active grant's signal.
+  [Document operations](drive-documents.md) also observe their own cancellation
+  signal. Replacing the grant aborts both discovery and transfers.
 - The popup timing is verified only in desktop Chrome. Live mobile Safari is a
   manual check.
 

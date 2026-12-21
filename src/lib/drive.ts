@@ -1,16 +1,24 @@
-import { UserFacingError } from './userFacingError'
+import { fileTransfers, type FileTransfers } from './fileTransfers'
+import { DriveError, fields, FolderUnavailable, responseError } from './driveResponse'
 import { drivePrefix } from './storageKeys'
+
+export { DriveError, driveExpiredMessage, FolderUnavailable } from './driveResponse'
 
 export interface DriveFile {
   id: string
   name: string
   mimeType: string
+  shared?: boolean
+  resourceKey?: string
+  sha256Checksum?: string
+  size?: string
+  capabilities?: { canEdit?: boolean; canDownload?: boolean }
   trashed?: boolean
   ownedByMe?: boolean
   parents?: string[]
 }
 
-export interface Drive {
+export interface Drive extends FileTransfers {
   account(): Promise<{ permissionId: string; emailAddress?: string; displayName?: string }>
   list(parent: string, pageToken?: string): Promise<{ files: DriveFile[]; nextPageToken?: string; incompleteSearch?: boolean }>
   get(id: string): Promise<DriveFile>
@@ -18,28 +26,11 @@ export interface Drive {
 }
 
 export const folderType = 'application/vnd.google-apps.folder'
-const fields = 'id,name,mimeType,trashed,ownedByMe,parents'
 const folders = { root: 'Dance Breakdown', videos: 'Videos', breakdowns: 'Breakdowns' }
-export const driveExpiredMessage = 'Drive access expired. Reconnect to continue.'
-export class DriveError extends UserFacingError {}
-export class FolderUnavailable extends DriveError {}
 
-async function responseError(response: Response, folderLookup: boolean) {
-  if (response.status === 401) return new DriveError(driveExpiredMessage)
-  if (folderLookup && response.status === 404) return new FolderUnavailable('The Drive folder is missing or inaccessible.')
-  if (response.status === 403 || response.status === 429) {
-    const body = await response.json().catch(() => null)
-    const reason = body?.error?.errors?.[0]?.reason
-    if (response.status === 429 || /rateLimit/i.test(reason)) return new DriveError('Drive request limit reached. Try again later.')
-    if (reason === 'accessNotConfigured') return new DriveError('The Google Drive API is disabled for this site.')
-    if (reason === 'storageQuotaExceeded') return new DriveError('Drive storage is full. Free up space and retry.')
-    if (reason === 'dailyLimitExceeded' || reason === 'quotaExceeded') return new DriveError('Drive quota reached. Try again later.')
-    if (folderLookup && (reason === 'insufficientFilePermissions' || reason === 'appNotAuthorizedToFile')) {
-      return new FolderUnavailable('Drive denied access to this folder.')
-    }
-    return new DriveError('Drive denied this request. Check permissions and reconnect.')
-  }
-  return new DriveError('Drive could not reach your workspace. Try again.')
+export type ConnectedWorkspace = Awaited<ReturnType<typeof discoverWorkspace>> & {
+  drive: Drive
+  signal: AbortSignal
 }
 
 export function googleDrive(token: string, signal: AbortSignal): Drive {
@@ -55,6 +46,7 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
     return response.json()
   }
   return {
+    ...fileTransfers(token, signal),
     async account() {
       return (await request('about', { fields: 'user(permissionId,emailAddress,displayName)' })).user
     },
@@ -70,7 +62,7 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
   }
 }
 
-async function children(drive: Drive, parent: string) {
+export async function children(drive: Drive, parent: string) {
   const files: DriveFile[] = []
   let token: string | undefined
   do {
@@ -86,7 +78,7 @@ export async function discoverWorkspace(
   drive: Drive,
   cache: Pick<Storage, 'getItem' | 'setItem'>,
   signal: AbortSignal,
-  confirmReplacement: (message: string) => boolean = () => false,
+  confirmReplacement: (message: string) => boolean | Promise<boolean> = () => false,
 ) {
   const account = await drive.account()
   if (!account.permissionId) throw new DriveError('Could not identify the Drive account.')
@@ -116,10 +108,11 @@ export async function discoverWorkspace(
       const action = matches.length ? 'Use the other folder with this name' : 'Create a new folder'
       const identity = account.emailAddress || account.displayName
       const accountLabel = identity ? 'Connected as ' + identity + '. ' : ''
-      if (!confirmReplacement(accountLabel + warning + ' ' + action + ' instead? Existing files will stay where they are.')) {
+      if (!await confirmReplacement(accountLabel + warning + ' ' + action + ' instead? Existing files will stay where they are.')) {
         throw new DriveError(warning + ' Reconnect after restoring access.')
       }
     }
+    signal.throwIfAborted()
     const result = matches[0] ?? await drive.createFolder(parent, name)
     signal.throwIfAborted()
     cache.setItem(key, result.id)

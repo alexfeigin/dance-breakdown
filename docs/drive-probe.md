@@ -1,9 +1,9 @@
 # Google Drive MVP handoff
 
 The [local-first workspace](https://github.com/alexfeigin/dance-breakdown/issues/3)
-supports local editing and optional Google Drive discovery. The next milestone
-is [#4](https://github.com/alexfeigin/dance-breakdown/issues/4), saving and
-opening private documents. Check GitHub blockers before starting work.
+supports local editing and optional Google Drive discovery.
+[#4](https://github.com/alexfeigin/dance-breakdown/issues/4) adds
+[saving and opening private documents](contracts/drive-documents.md). Check GitHub blockers before starting work.
 The experimental probe stays separate from the app.
 
 ## First session

@@ -4,6 +4,7 @@ import BreakdownEditorView from './views/BreakdownEditorView.vue'
 import BreakdownPrintView from './views/BreakdownPrintView.vue'
 import BreakdownWatchView from './views/BreakdownWatchView.vue'
 import BreakdownCutView from './views/BreakdownCutView.vue'
+import DriveView from './views/DriveView.vue'
 import LibraryView from './views/LibraryView.vue'
 
 // Hash history so the built app works from any static host (or a local file server).
@@ -17,6 +18,7 @@ export const router = createRouter({
     { path: '/breakdown/:id/print', name: 'print', component: BreakdownPrintView, props: true, meta: { bare: true } },
     // Links from before breakdowns were called that: the old path really is /plan/.
     { path: '/plan/:rest(.*)', redirect: to => ({ path: `/breakdown/${String(to.params.rest)}`, query: to.query }) },
+    { path: '/drive/:fileId', name: 'drive', component: DriveView, props: true },
     { path: '/library', name: 'library', component: LibraryView, meta: { title: 'Move Library' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

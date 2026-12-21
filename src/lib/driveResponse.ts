@@ -1,0 +1,24 @@
+import { UserFacingError } from './userFacingError'
+
+export const fields = 'id,name,mimeType,trashed,ownedByMe,parents,shared,resourceKey,size,sha256Checksum,capabilities(canEdit,canDownload)'
+export const driveExpiredMessage = 'Drive access expired. Reconnect to continue.'
+export class DriveError extends UserFacingError {}
+export class FolderUnavailable extends DriveError {}
+
+export async function responseError(response: Response, folderLookup: boolean) {
+  if (response.status === 401) return new DriveError(driveExpiredMessage)
+  if (folderLookup && response.status === 404) return new FolderUnavailable('The Drive folder is missing or inaccessible.')
+  if (response.status === 403 || response.status === 429) {
+    const body = await response.json().catch(() => null)
+    const reason = body?.error?.errors?.[0]?.reason
+    if (response.status === 429 || /rateLimit/i.test(reason)) return new DriveError('Drive request limit reached. Try again later.')
+    if (reason === 'accessNotConfigured') return new DriveError('The Google Drive API is disabled for this site.')
+    if (reason === 'storageQuotaExceeded') return new DriveError('Drive storage is full. Free up space and retry.')
+    if (reason === 'dailyLimitExceeded' || reason === 'quotaExceeded') return new DriveError('Drive quota reached. Try again later.')
+    if (folderLookup && (reason === 'insufficientFilePermissions' || reason === 'appNotAuthorizedToFile')) {
+      return new FolderUnavailable('Drive denied access to this folder.')
+    }
+    return new DriveError('Drive denied this request. Check permissions and reconnect.')
+  }
+  return new DriveError('Drive could not reach your workspace. Try again.')
+}

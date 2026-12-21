@@ -27,6 +27,7 @@ const snapshot = (): LocalData => ({ breakdowns: state.breakdowns, library: stat
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value)))
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
+let committedRemoval: string | undefined
 let pending = false
 let revision = 0
 async function flush(): Promise<void> {
@@ -45,6 +46,12 @@ async function flush(): Promise<void> {
 }
 
 function scheduleSave() {
+  // The conditional removal already committed. Avoid rewriting other tabs' data.
+  if (committedRemoval !== undefined) {
+    const unchanged = committedRemoval === JSON.stringify(snapshot())
+    committedRemoval = undefined
+    if (unchanged) return
+  }
   if (wiped) return
   revision++
   pending = true
@@ -215,3 +222,20 @@ export function applyImport(result: ImportResult): { breakdowns: number; library
   return { breakdowns: result.breakdowns.length, library: state.library.length - before }
 }
 
+export async function removeSavedLocal(original: Breakdown, saved: Breakdown, current: () => boolean) {
+  const matches = () => !wiped && !pending && !readFailed.value && current()
+    && state.breakdowns.includes(original) && JSON.stringify(original) === JSON.stringify(saved)
+  if (!matches()) return false
+  try {
+    await storage.removeSaved(saved, matches)
+  } catch {
+    return false
+  }
+  if (!matches()) {
+    if (!wiped && state.breakdowns.includes(original)) scheduleSave()
+    return false
+  }
+  deleteBreakdown(original)
+  committedRemoval = JSON.stringify(snapshot())
+  return true
+}

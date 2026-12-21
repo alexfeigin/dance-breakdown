@@ -61,8 +61,11 @@ origin. The app uses `drive.file` to find or create **Dance Breakdown** in
 My Drive and its **Videos** and **Breakdowns** folders. Check the account
 and file list, then use **Switch account** to reconnect. **Disconnect**
 clears the app session. It leaves the Google grant and Drive files intact.
-Only files authorized for this app are visible. Picker selection and opening
-file contents are separate milestones. The OAuth login
+Only files authorized for this app are visible. Open a .breakdown to view its contents. To test a private save, create a
+disposable Local Breakdown and choose **Save to Google Drive**. Confirm the
+account, then reopen the file in a fresh browser with that account.
+See the [document contract](contracts/drive-documents.md). Picker selection
+is a separate milestone. The OAuth login
 inside the app is separate from the CLI login. If port 5174 is busy, check
 whether the local experiment is already running there. Switching to 5173
 or `127.0.0.1` changes the origin and the browser storage you see.

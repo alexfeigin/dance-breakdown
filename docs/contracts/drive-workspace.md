@@ -16,7 +16,7 @@ folder and is not trashed. Renaming the folder in Drive changes nothing.
 
 **A known ID that stops working** (trashed, missing, no longer owned, or file
 access denied) is never replaced silently, because lost access also looks like
-a 404. The app names the connected account and asks before it adopts a unique
+a 404. The app names the connected account and uses an in-app dialog before it adopts a unique
 replacement or creates a folder. If the user declines, the saved ID is kept, so
 restoring access in Drive restores the workspace.
 
@@ -51,8 +51,8 @@ aborts.
 - Replacement candidates are listed before the confirmation dialog opens. A
   folder restored while the dialog is open is not noticed.
 - The Breakdowns list shows every live child of the folder, including
-  non-Breakdown files. Opening documents is
-  [#4](https://github.com/alexfeigin/dance-breakdown/issues/4).
+  non-Breakdown files. JSON and .breakdown entries offer
+  [open in View mode](drive-documents.md).
 
 ## Tests
 

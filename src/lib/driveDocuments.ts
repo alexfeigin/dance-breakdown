@@ -1,0 +1,162 @@
+import { children, DriveError, folderType, type DriveFile, type Drive, type ConnectedWorkspace } from './drive'
+import { MissingFile } from './fileTransfers'
+import { exportBreakdown, normalizeBpm, SCHEMA_VERSION } from './transfer'
+import type { Breakdown, DriveReference, VideoRef } from './types'
+import { canonicalYouTubeUrl, parseYouTube } from './youtube'
+
+const damaged = () => new DriveError('Damaged or unsupported Breakdown. Check the original file in Drive.')
+const identifier = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9_-]+$/.test(value)
+
+function validVideo(video: VideoRef | null) {
+  if (video === null) return true
+  if (video?.kind === 'drive') return identifier(video.id) && (video.resourceKey === undefined || identifier(video.resourceKey))
+  if (video?.kind !== 'youtube' || typeof video.url !== 'string') return false
+  const parsed = parseYouTube(video.url)
+  return parsed && parsed.videoId === video.videoId && canonicalYouTubeUrl(parsed) === video.url
+}
+
+// Local import intentionally regenerates IDs and normalizes annotations. Drive must
+// round-trip them exactly, or refuse to edit the document.
+export function readDocument(text: string): Breakdown {
+  let envelope
+  try { envelope = JSON.parse(text) } catch { throw damaged() }
+  if (envelope?.app !== 'wcs-sequence-planner' || envelope.kind !== 'plan'
+    || envelope.schemaVersion !== SCHEMA_VERSION || !Array.isArray(envelope.plans)
+    || envelope.plans.length !== 1) throw damaged()
+  const plan: Breakdown = envelope.plans[0]
+  if (!identifier(plan?.id) || typeof plan.title !== 'string'
+    || typeof plan.description !== 'string' || typeof plan.song !== 'string'
+    || (plan.slug !== null && typeof plan.slug !== 'string') || normalizeBpm(plan.bpm) !== plan.bpm
+    || !Number.isFinite(plan.createdAt) || !Number.isFinite(plan.updatedAt)
+    || !validVideo(plan.video) || !Array.isArray(plan.patterns)) throw damaged()
+  const ids = new Set<string>()
+  for (const p of plan.patterns) {
+    if (!identifier(p?.id) || ids.has(p.id)
+      || ![p.title, p.notes, p.leaders, p.followers].every(value => typeof value === 'string')
+      || (p.timestamp !== null && (!Number.isFinite(p.timestamp) || p.timestamp < 0))) throw damaged()
+    ids.add(p.id)
+  }
+  return plan
+}
+
+function documentData(plan: Breakdown) {
+  const text = JSON.stringify({ ...exportBreakdown(plan), exportedAt: new Date(plan.updatedAt).toISOString() })
+  readDocument(text)
+  return new Blob([text], { type: 'application/json' })
+}
+
+export async function openDocument(drive: Drive, ref: DriveReference, signal: AbortSignal) {
+  if (!identifier(ref.id)) throw damaged()
+  const file = await drive.metadata(ref, signal)
+  if (!file.capabilities?.canDownload) throw new DriveError('Download denied. Ask the owner for access.')
+  const data = await drive.download(file, signal)
+  return { file, plan: readDocument(await data.text()) }
+}
+
+type Report = (message: string) => void
+function progress(label: string, size: number, report: Report) {
+  return (bytes: number) => report(label + (size ? Math.floor(100 * bytes / size) + '%' : bytes + ' bytes'))
+}
+
+export async function downloadVideo(drive: Drive, ref: DriveReference, signal: AbortSignal, report: Report) {
+  const file = await drive.metadata(ref, signal)
+  if (!file.capabilities?.canDownload) throw new DriveError('Video download denied. Ask the owner for access.')
+  const data = await drive.download(file, signal, progress('Downloading video · ', Number(file.size), report))
+  return { data, name: file.name }
+}
+
+async function checksum(data: Blob) {
+  const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function confirmed(file: DriveFile, id: string, hash: string) {
+  if (file.id !== id || file.trashed || file.sha256Checksum !== hash) {
+    throw new DriveError('Could not confirm this revision. Check Drive before retrying.')
+  }
+  return file
+}
+
+export async function saveEdits(drive: Drive, ref: DriveReference, plan: Breakdown, signal: AbortSignal) {
+  const data = documentData(plan)
+  const hash = await checksum(data)
+  const current = await drive.metadata(ref, signal)
+  if (!current.capabilities?.canEdit) throw new DriveError('Editing denied. Check your Drive access.')
+  signal.throwIfAborted()
+  const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data }, signal)
+  return confirmed(file, ref.id, hash)
+}
+
+async function checkFolder(drive: Drive, folder: DriveFile, signal: AbortSignal) {
+  const current = await drive.metadata(folder, signal)
+  if (current.mimeType !== folderType || !current.ownedByMe || current.shared !== false) {
+    throw new DriveError('Choose a private, owned Drive workspace before saving. Check folder sharing in Drive.')
+  }
+}
+
+// Keep generated IDs across cancelled requests and lost acknowledgements. Retrying
+// a create with the same ID cannot overwrite an existing file, even after a 404.
+const reservations = new Map<string, DriveReference>()
+
+async function createPrivate(
+  workspace: ConnectedWorkspace, folder: DriveFile, name: string, data: Blob,
+  hash: string, signal: AbortSignal, report?: Report,
+) {
+  const { drive, account } = workspace
+  const key = JSON.stringify([account.permissionId, folder.id, hash])
+  let reserved = reservations.get(key)
+  if (reserved) {
+    try {
+      return confirmed(await drive.metadata(reserved, signal), reserved.id, hash)
+    } catch (error) {
+      if (!(error instanceof MissingFile)) throw error
+    }
+  } else {
+    reserved = { id: await drive.reserve(signal) }
+    reservations.set(key, reserved)
+  }
+  const { id } = reserved
+  await checkFolder(drive, folder, signal)
+  signal.throwIfAborted()
+  const result = await drive.upload({ id, create: { name, parent: folder.id }, data }, signal,
+    report && progress('Uploading video · ', data.size, report))
+  confirmed(result, id, hash)
+  reserved.resourceKey = result.resourceKey
+  return result
+}
+
+async function recording(workspace: ConnectedWorkspace, file: File, signal: AbortSignal, report: Report) {
+  if (!file.size) throw new DriveError('Empty recording. Re-open your video and retry.')
+  report('Checking recording…')
+  const hash = await checksum(file)
+  signal.throwIfAborted()
+  const { drive, videos } = workspace
+  const existing = (await children(drive, videos.id)).find(item =>
+    item.ownedByMe && item.sha256Checksum === hash && item.capabilities?.canDownload)
+  if (existing) return confirmed(await drive.metadata(existing, signal), existing.id, hash)
+  report('Uploading video · 0%')
+  return createPrivate(workspace, videos, file.name, file, hash, signal, report)
+}
+
+export async function saveLocal(
+  workspace: ConnectedWorkspace, snapshot: Breakdown, file: File | undefined,
+  signal: AbortSignal, report: Report,
+) {
+  signal = AbortSignal.any([workspace.signal, signal])
+  signal.throwIfAborted()
+  const plan = { ...snapshot }
+  if (plan.video?.kind === 'local') {
+    if (!file || file.name !== plan.video.fileName) throw new DriveError('Re-open your video before saving, or cancel.')
+    // Check annotations and the document destination before uploading any bytes.
+    documentData({ ...plan, video: null })
+    await checkFolder(workspace.drive, workspace.breakdowns, signal)
+    const video = await recording(workspace, file, signal, report)
+    plan.video = { kind: 'drive', id: video.id, resourceKey: video.resourceKey }
+  }
+  signal.throwIfAborted()
+  report('Saving Breakdown…')
+  // Identical revisions produce identical bytes, including on a retry.
+  const data = documentData(plan)
+  const hash = await checksum(data)
+  return createPrivate(workspace, workspace.breakdowns, (plan.title || 'Untitled') + '.breakdown', data, hash, signal)
+}

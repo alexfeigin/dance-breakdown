@@ -47,6 +47,14 @@ every saved Breakdown, so a change here is a migration.
   only if the stored copy is the exact one this tab wrote or recovered. A
   copy from another tab stays.
 
+**Confirmation and Drive saves**
+- Local deletion, reset and damaged Pending Save discard use an in-app
+  dialog. Cancel receives focus first. Escape cancels without deleting data.
+- A [private save](drive-documents.md) removes only the matching Local
+  Breakdown in a read-write IndexedDB transaction. A Pending Save, a changed
+  revision in either tab or a failed transaction keeps the browser copy.
+  A successful removal skips the redundant whole-store autosave.
+
 **Reset**
 - Reset deletes Local Breakdowns, the Move Library, the Pending Save and
   preferences. It keeps Drive folder IDs and ends the Drive session.
