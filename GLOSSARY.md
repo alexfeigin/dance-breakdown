@@ -26,7 +26,7 @@ A **Breakdown** saved in one browser on one device.
 **Drive Workspace**:
 The “Dance Breakdown” folder in a connected Google account and its “Breakdowns” and “Videos” folders.
 
-**Pending save**:
+**Pending Save**:
 A temporary browser copy of Local Breakdowns and the Move Library made while edits are still being saved. It can contain newer edits than the last completed save.
 
 **Drive Breakdown**:

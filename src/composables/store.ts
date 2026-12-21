@@ -74,8 +74,10 @@ export function loadStore(): Promise<void> {
       if (recovered || !data.library || !data.breakdowns) await flush()
       navigator.storage?.persist?.().catch(() => {})
     } catch (error) {
-      if (error instanceof PendingSaveRecovery) pendingSaveRecovery.value = error
-      else console.error('Loading failed', error)
+      if (error instanceof PendingSaveRecovery) {
+        pendingSaveRecovery.value = error
+        if (error.cause) console.error('Loading failed', error.cause)
+      } else console.error('Loading failed', error)
       readFailed.value = true
       state.breakdowns = []
       state.library = []

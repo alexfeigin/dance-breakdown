@@ -83,7 +83,7 @@ watchEffect(() => {
   <div v-else-if="readFailed" class="page" role="alert">
     <h1>Couldn’t read your local data</h1>
     <template v-if="pendingSaveRecovery?.data">
-      <p>Saving is paused. Download your pending save as a backup, then check browser storage access and reload.</p>
+      <p>Saving is paused. Download your pending save as a backup, then check browser storage access and reload. If reloading doesn’t restore your work, import the backup in another browser.</p>
       <button @click="downloadPendingBackup">Download pending backup</button>
     </template>
     <template v-else-if="pendingSaveRecovery">
