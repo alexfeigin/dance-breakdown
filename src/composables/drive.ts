@@ -6,6 +6,7 @@ import { ask } from './confirmation'
 import { authorize, prepareGoogle } from '../lib/googleAuth'
 import { UserFacingError } from '../lib/userFacingError'
 import { pickFile } from '../lib/googlePicker'
+import { forgetSession, forgetToken, rememberedHint, rememberedToken, rememberGrant } from '../lib/rememberedGrant'
 import type { DriveReference } from '../lib/types'
 
 /**
@@ -90,13 +91,32 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   let active: AbortController | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
 
+  let restored = false
   function prepare() {
     // Local editing stays available when sign-in fails to load. A click will retry.
     prepareGoogle()?.catch(() => {})
+    restore()
+  }
+
+  /** Once per page: reconnect from a remembered, unexpired grant without a popup. */
+  function restore() {
+    if (restored) return
+    restored = true
+    const remembered = rememberedToken()
+    if (!remembered || workspace.value || attempt) return
+    if (remembered === 'expired') {
+      // Say why the workspace is gone. The next click reconnects the same account.
+      forgetToken()
+      expired.value = true
+      return
+    }
+    void start(async () => remembered)
   }
 
   function clearGrant() {
     clearTimeout(expiry)
+    // The grant ended, so a reload must not bring it back.
+    if (active) forgetToken()
     active?.abort()
     active = undefined
     workspace.value = undefined
@@ -114,17 +134,28 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   function disconnect() {
     cancel()
     clearGrant()
+    forgetSession()
     expired.value = false
   }
 
-  async function connect() {
+  function connect() {
+    // Switching shows the chooser. Otherwise Google can reconnect the last account directly.
+    const hint = workspace.value ? undefined : rememberedHint()
+    return start(async signal => {
+      const grant = await login(signal, hint)
+      return grant && { token: grant.access_token, expiresAt: Date.now() + Number(grant.expires_in) * 1000 }
+    })
+  }
+
+  // `obtain` runs synchronously inside the caller, so a click keeps its popup activation.
+  async function start(obtain: (signal: AbortSignal) => Promise<{ token: string; expiresAt: number } | null>) {
     cancel()
     const controller = new AbortController()
     const { signal } = controller
     attempt = controller
     connecting.value = true
     try {
-      const grant = await login(signal)
+      const grant = await obtain(signal)
       if (signal.aborted) return
       if (!grant) {
         info.value = 'Google sign-in is ready. Select Open from Google Drive again.'
@@ -144,14 +175,15 @@ export function createDriveSession(login = authorize, api = googleDrive) {
           info.value = ''
         }
         expired.value = true
-      }, Number(grant.expires_in) * 1000)
-      const drive = api(grant.access_token, signal)
+      }, grant.expiresAt - Date.now())
+      const drive = api(grant.token, signal)
       const result = await discoverWorkspace(drive, localStorage, signal, message => ask({
         title: 'Replace Drive folder?', message, action: 'Continue',
       }, signal))
       if (signal.aborted) return
+      rememberGrant(grant.token, grant.expiresAt, result.account.permissionId, result.account.emailAddress)
       workspace.value = library({ ...result, drive, signal }, {
-        pick: (attempt: AbortSignal, linkedId?: string) => pickFile(grant.access_token, AbortSignal.any([signal, attempt]), linkedId),
+        pick: (attempt: AbortSignal, linkedId?: string) => pickFile(grant.token, AbortSignal.any([signal, attempt]), linkedId),
       })
     } catch (cause) {
       if (signal.aborted) return
