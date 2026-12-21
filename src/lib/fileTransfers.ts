@@ -1,5 +1,5 @@
 import { DriveError, fields, responseError } from './driveResponse'
-import type { DriveFile } from './drive'
+import type { DriveFile, FileChange } from './drive'
 import type { DriveReference } from './types'
 
 export type Progress = (bytes: number) => void
@@ -10,6 +10,7 @@ export interface Upload extends DriveReference {
 }
 
 export interface FileTransfers {
+  update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile>
   reserve(signal: AbortSignal): Promise<string>
   metadata(file: DriveReference, signal: AbortSignal): Promise<DriveFile>
   download(file: DriveReference, signal: AbortSignal, progress?: Progress): Promise<Blob>
@@ -35,6 +36,19 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
   }
 
   return {
+    async update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile> {
+      const trash = 'trashed' in change
+      const query = new URLSearchParams({ fields, ...(trash ? {} : change) })
+      const response = await request(files + '/' + encodeURIComponent(file.id) + '?' + query, signal, file, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(trash ? change : {}),
+      })
+      const result: DriveFile = await response.json()
+      if (result.id !== file.id || (trash ? !result.trashed : !result.parents?.includes(change.addParents))) {
+        throw new DriveError('Change unconfirmed. Refresh Drive before retrying.')
+      }
+      return result
+    },
     async reserve(signal) {
       const response = await request(files + '/generateIds?count=1&space=drive', signal)
       const id = (await response.json()).ids?.[0]

@@ -7,10 +7,7 @@ import { exportBackup, exportBreakdown, parseImport } from '../lib/transfer'
 import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
 import { flash } from '../composables/flash'
-import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faFolder, faFile } from '@fortawesome/free-solid-svg-icons'
-import { folderType } from '../lib/drive'
-import { isDocument } from '../composables/documentCache'
+import DriveLibrary from '../components/DriveLibrary.vue'
 import BreakdownCard from '../components/BreakdownCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import { ask, confirmDelete } from '../composables/confirmation'
@@ -127,22 +124,7 @@ async function importFile(event: Event) {
         <button class="small" @click="connect">Switch account</button>
         <button class="small" @click="disconnect">Disconnect</button>
       </div>
-      <p class="muted">{{ workspace.root.name }} / {{ workspace.breakdowns.name }} · {{ workspace.root.name }} / {{ workspace.videos.name }}</p>
-      <ul v-if="workspace.files.length" class="grid">
-        <template v-for="file in workspace.files" :key="file.id">
-          <BreakdownCard
-            v-if="isDocument(file)"
-            :to="{ name: 'drive', params: { fileId: file.id } }"
-            :file-name="file.name"
-            :breakdown="workspace.documents.preview(file.id)"
-          />
-          <li v-else class="panel file">
-            <FontAwesomeIcon :icon="file.mimeType === folderType ? faFolder : faFile" />
-            <span>{{ file.name }}</span>
-          </li>
-        </template>
-      </ul>
-      <p v-else class="muted">No files in your Drive folder “{{ workspace.breakdowns.name }}” yet.</p>
+      <DriveLibrary :key="workspace.account.permissionId" :workspace="workspace" />
     </section>
     <h2>On this browser</h2>
     <div v-if="!state.breakdowns.length" class="empty-state">
@@ -182,7 +164,5 @@ h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
 .file-option:hover { background: var(--hover); }
 .hint { font-size: 12px; color: var(--muted); margin: 6px 10px 4px; max-width: 250px; white-space: normal; }
 .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
-.file { padding: 18px; display: flex; gap: 10px; align-items: center; align-self: start; font-weight: 600; }
-.file svg { color: var(--accent); }
 .empty-state { margin-bottom: 16px; }
 </style>

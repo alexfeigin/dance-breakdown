@@ -1,14 +1,11 @@
+import { isDocument } from '../lib/driveLibrary'
 import { shallowReactive } from 'vue'
-import { folderType, type ConnectedWorkspace, type DriveFile } from '../lib/drive'
+import type { ConnectedWorkspace, DriveFile } from '../lib/drive'
 import { openDocument } from '../lib/driveDocuments'
 import type { Breakdown, DriveReference } from '../lib/types'
 
 const refreshInterval = 5 * 60_000
 type Snapshot = Awaited<ReturnType<typeof openDocument>>
-
-export function isDocument(file: DriveFile) {
-  return file.mimeType !== folderType && (file.name.endsWith('.breakdown') || file.mimeType === 'application/json')
-}
 
 /** One cache per grant. Only confirmed, read-only snapshots belong here. */
 export function createDocumentCache(workspace: ConnectedWorkspace) {
@@ -28,10 +25,10 @@ export function createDocumentCache(workspace: ConnectedWorkspace) {
     entries.set(file.id, { file, plan })
   }
 
-  function read(ref: DriveReference) {
+  function read(ref: DriveReference, fresh = false) {
     signal.throwIfAborted()
     const current = pending.get(ref.id)
-    if (current) return current
+    if (current && !fresh) return current
     const cached = entries.get(ref.id)
     const request = openDocument(drive, ref, signal, cached ?? undefined)
       .then(result => {
@@ -50,20 +47,22 @@ export function createDocumentCache(workspace: ConnectedWorkspace) {
     return request
   }
 
-  let warming = false
+  let visible = workspace.files
+  let warming: DriveFile[] | undefined
   async function warm() {
-    if (warming || signal.aborted) return
-    warming = true
-    const queue = workspace.files.filter(isDocument).values()
+    if (warming === visible || signal.aborted) return
+    warming = visible
+    const current = visible
+    const queue = current.filter(isDocument).values()
     async function worker() {
       for (const file of queue) {
-        if (signal.aborted) return
+        if (signal.aborted || current !== visible) return
         // A failure is local to the card. Opening it can retry and explain the error.
         await read(file).catch(() => {})
       }
     }
     await Promise.all(Array.from({ length: 4 }, worker))
-    warming = false
+    if (warming === current) warming = undefined
   }
 
   const timer = setInterval(warm, refreshInterval)
@@ -73,5 +72,14 @@ export function createDocumentCache(workspace: ConnectedWorkspace) {
     entries.clear()
   }, { once: true })
   void warm()
-  return { preview, read, remember }
+  function show(files: DriveFile[]) {
+    if (visible === files) return
+    visible = files
+    void warm()
+  }
+  function forget(id: string) {
+    pending.delete(id)
+    entries.delete(id)
+  }
+  return { preview, read, remember, show, forget }
 }
