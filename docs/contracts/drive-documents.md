@@ -40,12 +40,18 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 ## Autosave and recovery
 
 [#6](https://github.com/alexfeigin/dance-breakdown/issues/6) assumes one active
-editor. The last successful save wins across sessions. There is no merge.
+editor. A detected conflict pauses autosave. The last successful save wins
+when an editor explicitly replaces the Drive copy or a concurrent update
+lands between the final check and upload. There is no merge.
 
 - An in-place edit, including a Cut, updates the timestamp and stores a draft
   in localStorage under the Drive permission ID and file ID. The draft contains
   the single-document export and the base Drive checksum when available.
-  It survives page closure, expiry, Disconnect
+  When typing continues during an unconfirmed upload, the newer draft also
+  remembers the checksum of the sent JSON. A matching Drive read confirms
+  that upload alone and resumes autosaving the remaining edits, even after
+  reopening. A different remote change still requires a choice.
+  The draft survives page closure, expiry, Disconnect
   and local reset. It is separate from the Pending Save and preview cache.
 - After 700 ms without edits, or immediately on **Save changes**, recheck
   access and send JSON only. **Saving** covers one revision at a time. Only
@@ -60,7 +66,7 @@ editor. The last successful save wins across sessions. There is no merge.
   During a save or poll, a 401, missing file or unclassified 403 (even an
   unreadable error body) also drops the preview and stops playback as a
   precaution. Reopen or retry after access is restored.
-- A draft keeps its original checksum through polls. Before upload, check
+- A poll advances the draft base only when it confirms a sent revision. Before upload, check
   that checksum against fresh metadata. A changed checksum or a recovered
   draft without a verifiable base pauses automatic saves. Editors can confirm
   **Replace Drive copy** to overwrite the entire document, including notes

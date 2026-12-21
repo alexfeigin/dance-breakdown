@@ -22,6 +22,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   const deciding = ref(false)
   // A poll may advance confirmed while the draft still derives from an older file.
   let baseHash: string | undefined
+  let sentHash: string | undefined
   const saving = ref(false)
   const durable = ref(false)
   const warning = ref('')
@@ -54,7 +55,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
 
   function persist(next?: Breakdown) {
     try {
-      if (!draft.value?.replace(next, baseHash)) {
+      if (!draft.value?.replace(next, baseHash, sentHash)) {
         warning.value = 'Another tab changed this draft. Check that tab before leaving.'
         return false
       }
@@ -77,7 +78,10 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   watch(model, ([next, content], [before, previous]) => {
     if (!next || next !== before || content === previous || !session || !editable.value) return
     next.updatedAt = Date.now()
-    if (!dirty.value) baseHash = file.value?.sha256Checksum
+    if (!dirty.value) {
+      baseHash = file.value?.sha256Checksum
+      sentHash = undefined
+    }
     revision++
     dirty.value = true
     durable.value = persist(next)
@@ -88,6 +92,18 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     confirmed = snapshot
     file.value = snapshot.file
     plan.value = structuredClone(snapshot.plan)
+  }
+
+  // An earlier upload may have landed without its response. Only that exact
+  // payload can advance the base while the newer draft remains unsaved.
+  function recognizeUpload(hash?: string) {
+    if (!sentHash || hash !== sentHash) return false
+    baseHash = sentHash
+    sentHash = undefined
+    failure.value = ''
+    conflict.value = false
+    durable.value = persist(plan.value)
+    return true
   }
 
   function start(target: Target, signal: AbortSignal, remote: Snapshot) {
@@ -101,6 +117,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         draft.value = driveDraft(account, remote.file.id)
         if (draft.value.plan) {
           baseHash = draft.value.baseHash
+          sentHash = draft.value.sentHash
           plan.value = draft.value.plan
           dirty.value = durable.value = true
         }
@@ -115,6 +132,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       conflict.value = dirty.value = false
       accept(remote)
     } else {
+      recognizeUpload(remote.file.sha256Checksum)
       conflict.value = !baseHash || baseHash !== remote.file.sha256Checksum
       if (editable.value && !conflict.value) schedule()
     }
@@ -145,6 +163,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     if (!active || active.signal.aborted || !ref || !editable.value || !dirty.value || saving.value || deciding.value) return
     clearTimeout(timer)
     reading = undefined
+    let readBack = false
     const sent = revision
     const snapshot: Breakdown = JSON.parse(JSON.stringify(plan.value))
     saving.value = true
@@ -154,7 +173,12 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         durable.value = false
         throw new UserFacingError('Draft changed in another tab. Check that tab before retrying.')
       }
-      const result = await saveEdits(active.target.drive, ref, snapshot, active.signal, expectedHash)
+      const result = await saveEdits(active.target.drive, ref, snapshot, active.signal, expectedHash, hash => {
+        if (session !== active) throw new Error('Save cancelled')
+        sentHash = hash
+        // The originating tab may close before Drive accepts the upload.
+        durable.value = persist(plan.value)
+      })
       if (session !== active || active.signal.aborted) return
       active.target.documents.remember(result, snapshot)
       confirmed = { file: result, plan: snapshot }
@@ -162,6 +186,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       refreshError.value = ''
       conflict.value = false
       baseHash = result.sha256Checksum
+      sentHash = undefined
       if (sent === revision) {
         dirty.value = false
         persist()
@@ -171,7 +196,9 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     } catch (cause) {
       if (session !== active || active.signal.aborted) return
       if (cause instanceof RevisionChanged) {
-        conflict.value = true
+        // The next save can reach preflight before the next poll.
+        readBack = !!sentHash && cause.currentHash === sentHash
+        conflict.value = !readBack
         return
       }
       restrict(cause)
@@ -179,9 +206,9 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     } finally {
       if (session === active) {
         saving.value = false
-        if (conflict.value) void refresh()
         if (dirty.value && (sent !== revision || retryRequested)) schedule()
         retryRequested = false
+        if (readBack || conflict.value) await refresh()
       }
     }
   }
@@ -265,7 +292,9 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         failure.value = ''
         persist()
       }
-      if (dirty.value && baseHash && baseHash !== remote.file.sha256Checksum) conflict.value = true
+      if (dirty.value && recognizeUpload(remote.file.sha256Checksum)) {
+        if (editable.value) schedule()
+      } else if (dirty.value && baseHash && baseHash !== remote.file.sha256Checksum) conflict.value = true
       if (remote.plan !== confirmed?.plan) {
         active.target.documents.remember(remote.file, remote.plan)
         if (!dirty.value && JSON.stringify(remote.plan) !== JSON.stringify(plan.value)) {
