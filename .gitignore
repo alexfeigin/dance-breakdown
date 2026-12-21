@@ -6,7 +6,16 @@ dist
 # Ignored Pages checkout used by `npm run publish:site`.
 /.pages
 
-# Locally installed agent skills (Claude and OpenAI/Codex).
-/.claude/skills/
+# Locally installed third-party agent skills (Claude and OpenAI/Codex).
+# Skills this repo writes for itself are tracked: list each one here.
+/.claude/skills/*
+!/.claude/skills/failure-modes/
+!/.claude/skills/ticket-to-pr/
+!/.claude/skills/review-passes/
 /.agents/skills/
 /skills-lock.json
+
+# Browser regression output (npm run test:browser).
+/.e2e-dist
+/test-results
+/playwright-report
