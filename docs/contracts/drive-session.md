@@ -48,14 +48,39 @@ superseded attempt changes nothing.
   - with no attempt: the workspace disappears and only the expiry message
     shows. Messages from earlier attempts are cleared.
 
+## Remembered connection
+
+[ADR 0002](../adr/0002-remember-the-drive-connection.md) keeps the active grant
+across reloads, new tabs and browser restarts. The owner of what is stored is
+[`rememberedGrant.ts`](../../src/lib/rememberedGrant.ts); only the session
+calls it.
+
+- **Discovery succeeds**: the token, its expiry, the account and its email are
+  remembered. Nothing is written before that, so a superseded or cancelled
+  attempt never reaches storage.
+- **A page loads**: a token with more than a minute left starts a restore
+  attempt with no popup. It follows the same rules as any attempt, so
+  **Switch account** or **Cancel** during it behave as above. A token past
+  that point is forgotten and the expiry message shows.
+- **The grant ends** (expiry, a newer grant, a failed or cancelled discovery,
+  a rejected restore): the token is forgotten and the account's email is
+  kept as a hint. **Open from Google Drive** then asks Google for that account
+  without the chooser. **Switch account** always shows the chooser.
+- **Disconnect** forgets the token and the hint.
+- Storage that cannot be read or written only means the session is not
+  remembered. Sign-in still works.
+
 **What the user sees** is the whole state. A stale message beside the right one
 is a bug. Errors appear as an alert, followed by "You can still work locally".
 "Click again" appears as a status message, not an alert.
 
 ## Current limitations
 
-- Tokens are held in memory only. A reload ends the session.
-- Each tab has its own session.
+- The token is kept in `localStorage` until it expires (see ADR 0002 for the
+  risk). It lasts about an hour, and the browser token flow has no refresh
+  token, so a reconnect after that still needs one click.
+- Each tab has its own session after loading. A Disconnect or account switch
+  in one tab reaches other open tabs only when they reload.
 - The rules live in six variables (`attempt`, `active`, `connecting`,
   `expired`, `failure`, `info`). An explicit state model was suggested in
   review and deferred. Consider it before #4 adds document operations to the
@@ -75,7 +100,9 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
 ## Tests
 
 [`drive.test.ts`](../../src/lib/__tests__/drive.test.ts) tests the session
-through `createDriveSession` and sign-in through `authorize`, and
+through `createDriveSession` and sign-in through `authorize`,
+[`rememberedSession.test.ts`](../../src/lib/__tests__/rememberedSession.test.ts)
+tests restoring and forgetting the remembered connection, and
 [`e2e/drive.spec.ts`](../../e2e/drive.spec.ts) tests it in the browser. Test
 names describe the scenario, so search them for words such as `expiry`,
 `cancel` or `late`.

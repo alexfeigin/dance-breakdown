@@ -2,7 +2,7 @@ import { exportBreakdown } from '../src/lib/transfer'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { account, answerSignIn, fakeDriveApi, hold } from './fakeGoogle'
+import { account, answerSignIn, fakeDriveApi, hold, installFakeSignIn } from './fakeGoogle'
 
 // Visible Drive state, asserted whole: a stale message beside the right one is a failure.
 const panel = (page: Page) => page.locator('section.drive')
@@ -255,3 +255,62 @@ for (const dirty of [false, true]) {
     await expect(page.getByText('Unsaved edits')).toHaveCount(dirty ? 1 : 0)
   })
 }
+
+const signInHint = (page: Page) => page.evaluate(() =>
+  (window as never as { __fakeSignIn: { requests: Array<{ login_hint?: string }> } }).__fakeSignIn.requests.at(-1)?.login_hint ?? null)
+
+test('a connection survives reloads and new tabs until expiry, then reconnects the same account in one click', async ({ page, context }) => {
+  await page.clock.install()
+  await fakeDriveApi(page, { 'token-a': a(), 'token-b': b() })
+  await page.goto('')
+  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  expect(await page.evaluate(() => (window as never as { __fakeSignIn: { requests: unknown[] } }).__fakeSignIn.requests.length)).toBe(1)
+  expect(await signInHint(page)).toBeNull()
+  await answerSignIn(page, { token: 'token-a', expiresIn: 3600 })
+  await expectConnected(page, 'a@example.test', ['A lesson'])
+
+  // No popup after a reload or in a new tab.
+  await page.reload()
+  await expectConnected(page, 'a@example.test', ['A lesson'])
+  expect(await page.evaluate(() => (window as never as { __fakeSignIn: { requests: unknown[] } }).__fakeSignIn.requests.length)).toBe(0)
+  const other = await context.newPage()
+  await installFakeSignIn(other)
+  await fakeDriveApi(other, { 'token-a': a() })
+  await other.goto('')
+  await expectConnected(other, 'a@example.test', ['A lesson'])
+  await other.close()
+
+  // Expiry is explained after a reload too, and the next click asks Google for the same account.
+  await page.clock.fastForward('01:00:01')
+  await expectDisconnected(page, expiredAlert)
+  await page.reload()
+  await expect(panel(page)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  expect(await signInHint(page)).toBe('a@example.test')
+  await answerSignIn(page, { token: 'token-b', expiresIn: 3600 })
+  await expectConnected(page, 'b@example.test', ['B practice'])
+
+  // Disconnect forgets the account: a reload stays disconnected and the chooser comes back.
+  await page.getByLabel('Drive account').click()
+  await page.getByRole('button', { name: 'Disconnect' }).click()
+  await page.reload()
+  await expect(panel(page)).toHaveCount(0)
+  await expect(alert(page)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  expect(await signInHint(page)).toBeNull()
+})
+
+test('a remembered token that Drive rejects shows the expiry and never the old workspace', async ({ page }) => {
+  const accounts: Record<string, ReturnType<typeof a>> = { 'token-a': a() }
+  await fakeDriveApi(page, accounts)
+  await page.goto('')
+  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await answerSignIn(page, { token: 'token-a', expiresIn: 3600 })
+  await expectConnected(page, 'a@example.test', ['A lesson'])
+  delete accounts['token-a']
+  await page.reload()
+  await expectDisconnected(page, expiredAlert)
+  await page.reload()
+  await expect(alert(page)).toHaveCount(0)
+  await expect(panel(page)).toHaveCount(0)
+})

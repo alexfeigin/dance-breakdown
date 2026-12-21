@@ -126,8 +126,7 @@ test('a concurrent local edit survives a successful Drive write and reload', asy
   await expect(page.getByLabel('Breakdown title')).toHaveValue('New local title')
   const data = [...owner.drive.contents.values()][0]
   expect(JSON.parse(await data.text()).plans[0].title).toBe('Original')
-  await page.getByText('Save to Google Drive').click()
-  await answerSignIn(page, grant)
+  // The reload restores the remembered connection, so saving needs no second sign-in.
   await page.getByText('Save to Google Drive').click()
   await page.getByRole('dialog').getByText('Save to Drive').click()
   await expect(page.getByText('Edit breakdown')).toBeVisible()
