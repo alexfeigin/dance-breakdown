@@ -8,6 +8,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "pretest:browser": "playwright install chromium",
     "test:browser": "playwright test",
     "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.e2e.json",
     "lint": "eslint .",

@@ -26,6 +26,16 @@ export default tseslint.config(
       'no-useless-escape': 'off',
     },
   },
+  // The e2e build has a placeholder client ID: specs without the fixture's fake
+  // sign-in would load Google's real script.
+  {
+    files: ['e2e/**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', {
+        paths: [{ name: '@playwright/test', importNames: ['test', 'expect'], message: 'Import test and expect from ./fixtures, which fakes Google and blocks external requests.' }],
+      }],
+    },
+  },
   // Deliberate exceptions, each checked once: NUL sentinels around URLs, a fallback
   // that reassigns for clarity, and an ideographic space that keeps a toggle's width.
   { files: ['src/lib/autocap.ts'], rules: { 'no-control-regex': 'off' } },

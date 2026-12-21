@@ -73,7 +73,7 @@ npm run preview       # serve the production build
 
 `test:browser` builds the app into the ignored `.e2e-dist/` and serves it on port 4791.
 It fakes Google sign-in and Drive, and fails if any request leaves the machine.
-Run `npx playwright install chromium` once before the first run.
+It installs Playwright's Chromium on the first run.
 Behaviour that survives failures is specified in [`docs/contracts/`](docs/contracts/).
 
 `dist/` is plain static files and can be deployed to GitHub Pages, Netlify, Cloudflare Pages, etc.

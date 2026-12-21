@@ -22,7 +22,7 @@ These skills are tracked in [`.claude/skills/`](.claude/skills/), and Codex find
 - **Taking a ticket to a PR**: [`dance-breakdown-ticket-to-pr`](.claude/skills/dance-breakdown-ticket-to-pr/SKILL.md).
 - **Reviewing a PR or answering a review**: [`dance-breakdown-review-passes`](.claude/skills/dance-breakdown-review-passes/SKILL.md) and [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
 
-All three share [the bar for a PR](docs/agents/bar.md). CI runs `npm run verify` and `npm run test:browser` on every PR.
+All three share [the bar for a PR](docs/agents/bar.md).
 
 ### Google Drive MVP
 

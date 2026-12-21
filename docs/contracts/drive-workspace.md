@@ -56,13 +56,7 @@ aborts.
 
 ## Tests
 
-[`drive.test.ts`](../../src/lib/__tests__/drive.test.ts) covers:
-- pagination, renames and account separation
-- ambiguity, including across pages
-- partial failure and retry
-- confirmed recovery of deleted, denied, trashed and transferred folders
-- ambiguous replacements
-- incomplete listings and transient errors
-- status mapping
-- unowned same-name folders
-- 404s outside folder lookups
+[`drive.test.ts`](../../src/lib/__tests__/drive.test.ts) tests discovery
+through `discoverWorkspace` and status mapping through `googleDrive`. Test
+names describe the scenario, so search them for words such as `cached`,
+`ambiguous` or `incomplete`.

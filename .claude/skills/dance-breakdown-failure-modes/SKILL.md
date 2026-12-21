@@ -8,13 +8,14 @@ description: Where this app's bugs come from and how they hide from tests. Use b
 #10 passed its tests and build at every revision, yet each review still found
 real bugs. They lived in **combinations**, such as recovery during a storage
 failure, or a failed account switch followed by an expiry. They also lived in
-what should have **disappeared or never been written**: a stale message
-displayed beside the right one, or a write after a failed read. Testing one
-behaviour at a time missed them all. An assertion that a message *contained*
-"expired" passed while a second, stale error was shown beside it. Assert the
-whole visible or stored state.
+what should have **disappeared or never been written**: a write after a failed
+read, or a stale message. An assertion that a message *contained* "expired"
+passed while a second, stale error was shown beside it.
 
 ## Risk areas from #3/#10
+
+#10's first pass covered most of these one at a time. The bugs that its later
+passes found were pairs of them.
 
 - Storage that is fresh, deliberately empty, populated or unreadable.
 - A newer Pending Save while IndexedDB is unavailable. Malformed pending data.
@@ -31,24 +32,34 @@ whole visible or stored state.
   expires.
 - Late responses from a superseded attempt.
 
-Combine them: each area crossed with a failure in another is where #10's
-first pass fell short.
+## Map
 
-## Where behaviour and tests live
+- **Behaviour**: [`docs/contracts/`](../../../docs/contracts/) states the
+  desired behaviour, current limitations and covering tests for local
+  persistence, the Drive session and the Drive Workspace.
+- **Unit-level fakes** run thousands of permutations in seconds:
+  - `src/lib/__tests__/fakeDrive.ts`: one Drive per account, with page size,
+    write denial, incomplete listings and per-file errors.
+  - `localStore.test.ts`: mocks `idb-keyval` in memory.
+  - Vitest fake timers handle grant expiry.
+- **Browser helpers** for visible workflows at phone and desktop widths:
+  - `e2e/fixtures.ts`:
+    - `test`: blocks and fails any request that leaves the machine, and
+      installs fake sign-in
+    - `seedStorage`: legacy IndexedDB data and a Pending Save
+    - `breakIndexedDB`
+    - `downloadFrom` / `readDownload`
+    - `importFile`, `openMenu`, `storedItem`, `acceptDialogs`
+  - `e2e/fakeGoogle.ts`:
+    - `fakeDriveApi`: the Drive endpoints, backed by `FakeDrive`
+    - `account`
+    - `answerSignIn`: grant, deny or close
+    - `hold`: late responses
+  - Playwright's `page.clock` handles expiry.
+- **Pitfall:** the e2e build has a placeholder client ID, so a page loads
+  Google's real sign-in script unless the fake is installed. Lint requires
+  specs to import `test` from `e2e/fixtures.ts`.
+- **Manual only**: live Google, real sharing and mobile Safari (see
+  [`docs/drive-setup.md`](../../../docs/drive-setup.md)).
 
-- [`docs/contracts/`](../../../docs/contracts/) states the desired behaviour,
-  current limitations and covering tests for local persistence, the Drive
-  session and the Drive Workspace. Change the contract and its tests together
-  with the code.
-- Permutations belong in Vitest. Use `FakeDrive`
-  (`src/lib/__tests__/fakeDrive.ts`), the mocked `idb-keyval` in
-  `localStore.test.ts`, and fake timers.
-- Visible workflows belong in Playwright (`e2e/`). `e2e/fakeGoogle.ts`
-  replaces Google sign-in and the Drive API at the network boundary, and any
-  request that leaves the machine fails the test.
-- Live Google, real sharing and mobile Safari remain manual checks (see
-  [`docs/drive-setup.md`](../../../docs/drive-setup.md)). Report them as
-  verified or as a gap.
-
-The bar for what must end tested or stated is
-[`docs/agents/bar.md`](../../../docs/agents/bar.md).
+What must end tested or stated: [`docs/agents/bar.md`](../../../docs/agents/bar.md).

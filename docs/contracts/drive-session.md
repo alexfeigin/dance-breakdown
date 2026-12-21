@@ -5,9 +5,8 @@ Code: [`composables/drive.ts`](../../src/composables/drive.ts), with sign-in in
 [`googleAuth.ts`](../../src/lib/googleAuth.ts). Folder discovery inside a
 session is the [Drive Workspace](drive-workspace.md) contract.
 
-Change this contract and its tests in the same commit as any change to session
-state. #10's last two bugs came from a review suggestion that split one
-lifetime into two without a written contract.
+#10's last two bugs came from a review suggestion that split one lifetime into
+two without a written contract.
 
 ## Two lifetimes
 
@@ -68,13 +67,8 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
 
 ## Tests
 
-- [`drive.test.ts`](../../src/lib/__tests__/drive.test.ts):
-  - late account results
-  - denial until expiry
-  - a cancelled chooser with a late grant
-  - expiry in the chooser followed by cancel, denial or connection
-  - A → B → A
-  - popup timing, cold script loads, failed script loads, missing
-    configuration
-- [`e2e/drive.spec.ts`](../../e2e/drive.spec.ts) checks cancel, switch, stale
-  results and expiry in the browser against faked Google endpoints.
+[`drive.test.ts`](../../src/lib/__tests__/drive.test.ts) tests the session
+through `createDriveSession` and sign-in through `authorize`, and
+[`e2e/drive.spec.ts`](../../e2e/drive.spec.ts) tests it in the browser. Test
+names describe the scenario, so search them for words such as `expiry`,
+`cancel` or `late`.

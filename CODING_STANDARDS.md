@@ -31,15 +31,14 @@ An error says what happened and what the user can do. Missing, denied,
 expired, over quota and transient are different situations. A 404 from Drive
 can mean lost access, so it is not proof that a file is gone. Only
 `UserFacingError` messages reach the screen. A failed read never leads to a
-write. Guidance such as "click again" is shown as status, not as an alert.
+write.
 
 ## Asynchronous lifetimes
 
 Each asynchronous result belongs to the lifetime that started it: an attempt,
-a grant or a load. It is applied only if that lifetime is still current. A
-change to who owns a lifetime, or how long it lasts, updates the relevant
-contract and its tests in the same change. This applies equally to a change
-a reviewer suggests.
+a grant or a load. It is applied only if that lifetime is still current.
+Changing who owns a lifetime, or how long it lasts, is a contract change
+(see [the bar](docs/agents/bar.md)), including when a reviewer suggests it.
 
 ## Compatibility
 
