@@ -12,7 +12,7 @@ export class FakeDrive implements Drive {
   private nextId = 0
   constructor(readonly permissionId: string, readonly pageSize = 1) {}
 
-  async account() {
+  async account(): ReturnType<Drive['account']> {
     return { permissionId: this.permissionId }
   }
 

@@ -59,8 +59,11 @@ Open <http://localhost:5174/>. This loads the settings for development. Choose
 **Open from Google Drive** and select a test account. Allow pop-ups for this
 origin. The app uses `drive.file` to find or create **Dance Breakdown** in
 My Drive and its **Videos** and **Breakdowns** folders. Check the account
-and file list, then use **Switch account** to reconnect. **Disconnect**
-clears the app session. It leaves the Google grant and Drive files intact.
+and file list, then use **Switch account** to reconnect. The connection
+survives reloads and browser restarts until the token expires, after which
+**Open from Google Drive** reconnects the same account. **Disconnect**
+clears the app session and the remembered account. It leaves the Google grant
+and Drive files intact.
 Only files authorized for this app are visible. Open a .breakdown to view its contents. To test a private save, create a
 disposable Local Breakdown and choose **Save to Google Drive**. Confirm the
 account, then reopen the file in a fresh browser with that account.
