@@ -290,3 +290,19 @@ test('browsing Videos keeps the five-minute refresh on the last Breakdowns folde
   await page.getByRole('button', { name: 'Breakdowns', exact: true }).click()
   await expect(page.locator('.card-link h2')).toHaveText('Updated')
 })
+
+test('an owner moves a video out of a shared folder after a notice that does not block', async ({ page }) => {
+  const { drive, video } = await connect(page)
+  const practice = drive.files.find(file => file.name === 'Practice')!
+  practice.shared = true
+  await page.getByRole('button', { name: 'Videos', exact: true }).click()
+  await page.getByText('Practice', { exact: true }).click()
+  await page.getByLabel('Actions for Dance.webm').click()
+  await page.getByRole('button', { name: 'Move to folder' }).click()
+  await expect(page.getByText(/may lose access/)).toHaveCount(0)
+  await page.getByRole('navigation', { name: 'Drive folders' }).getByRole('button', { name: 'Videos' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'People with access to “Practice” may lose access to this item.' })).toBeVisible()
+  await page.getByText('Move here').click()
+  await expect(page.getByText('Move here')).toHaveCount(0)
+  expect(video.parents).toEqual([practice.parents![0]])
+})

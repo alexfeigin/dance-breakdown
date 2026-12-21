@@ -53,7 +53,8 @@ extended the preview lifetime to the connected grant. The
 [document cache](../../src/composables/documentCache.ts) keeps validated JSON
 in memory across navigation. Every five minutes it refreshes documents in the last selected Breakdowns
 folder in parallel, skipping overlapping sweeps. Browsing Videos or choosing a
-video leaves the sweep on that Breakdowns folder. Each sweep checks
+video leaves the sweep on that Breakdowns folder. A save, move or trash that
+changes the root listing keeps it in the sweep when the root was being swept. Each sweep checks
 current permissions and SHA-256. Only changed or unverifiable documents
 need another JSON download. A click shares an
 in-flight read. A failed read drops that preview. Replacing the grant,
@@ -77,11 +78,15 @@ Drive still checks permission separately for the document and video.
 Browse and Refresh check the breadcrumb IDs and read every page. If a folder
 has moved, browse again from the library root. A new folder requires permission
 to add children. Move checks both paths and the current parent, then changes
-parents within one library. Every folder on both the source and destination
-paths must be owned and private, and the destination writable, because a move
-changes inherited access. Moving out of a shared folder would remove
-collaborators' access to a Video or Breakdown, so the app refuses and the user
-can move it in Drive instead. Drive can still refuse the operation.
+parents within one library. The destination must allow adding children.
+Owners may move items into and out of shared folders: a move that changes
+inherited access is the owner's call and is never blocked
+([owner decision](https://github.com/alexfeigin/dance-breakdown/pull/15#issuecomment-7919764977)).
+While choosing a destination, a notice names the shared folders whose people
+may lose access or will gain it, comparing the checked source and destination
+paths. Keeping recipients' access automatically is
+[#20](https://github.com/alexfeigin/dance-breakdown/issues/20). Drive still
+refuses a move the user cannot make, and its error is shown.
 After a change, refresh the destination. If a response is lost, check Drive
 before retrying a folder create (unfiled).
 
@@ -128,11 +133,13 @@ names describe the scenario, so search them for words such as `cached`,
 document, a slow sibling, a folder, no video request, account switching,
 immediate cached display, changed content, download counts, denied access
 and scheduled refresh. [Unit tests](../../src/lib/__tests__/driveDocuments.test.ts)
-cover pending read reuse, a late response after a save and grant expiry.
+cover pending read reuse, a late response after a save, grant expiry and a
+root listing replaced by a save.
 
 [Library browser tests](../../e2e/library.spec.ts) cover nested navigation,
 late previews, moves, renames, revoked recent access, switching accounts,
-thumbnail fallback, refresh without downloading the video and the five-minute
-sweep continuing while Videos is open.
+thumbnail fallback, refresh without downloading the video, the five-minute
+sweep continuing while Videos is open and a non-blocking notice when moving
+out of a shared folder.
 [Picker tests](../../src/lib/__tests__/googlePicker.test.ts) cover cancellation,
 expiry, resource keys and a mismatched linked file.

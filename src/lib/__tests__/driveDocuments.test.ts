@@ -205,3 +205,23 @@ it('cancels an in-flight Videos listing without ending the Drive grant or reques
     expect(target.drive.contents.size).toBe(0)
   } finally { vi.unstubAllGlobals() }
 })
+
+it('keeps sweeping a root listing that a save replaced, and ignores listings it is not sweeping', async () => {
+  vi.useFakeTimers()
+  const target = await connect()
+  try {
+    const { signal } = target
+    const saved = await saveLocal(target, makeBreakdown({ title: 'Saved later' }), undefined, signal, vi.fn())
+    const elsewhere = await saveLocal(target, makeBreakdown({ title: 'Elsewhere' }), undefined, signal, vi.fn())
+    const cache = createDocumentCache(target)
+    cache.follow([], [elsewhere])
+    cache.follow(target.files, [saved, ...target.files])
+    expect(cache.preview(saved.id)).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    await vi.waitFor(() => expect(cache.preview(saved.id)?.title).toBe('Saved later'))
+    expect(cache.preview(elsewhere.id)).toBeUndefined()
+  } finally {
+    target.controller.abort()
+    vi.useRealTimers()
+  }
+})
