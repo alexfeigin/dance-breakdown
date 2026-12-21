@@ -84,7 +84,7 @@ test('recovers legacy data and a newer pending save through old links, the Move 
   await expect(page).toHaveURL(/#\/breakdown\/Footwork_Variations_edited$/)
   await openMenu(page, 'More')
   const exported = JSON.parse(await readDownload(await downloadFrom(page, () =>
-    page.getByRole('button', { name: 'Export breakdown file (.json)' }).click())))
+    page.getByRole('button', { name: 'Export Breakdown file (.json)' }).click())))
   const [plan] = exported.plans
   expect(plan.video).toEqual({ kind: 'local', fileName: 'lesson-take-2.mp4' })
   expect(plan.patterns.map(({ title, notes, leaders, followers, timestamp }: LegacySegment) =>
@@ -181,14 +181,14 @@ test('cancel deletion from the list, then delete in the editor using the app dia
   await page.goto('')
   await page.locator('.breakdown-card summary').click()
   await page.getByRole('button', { name: /Delete/ }).click()
-  const dialog = page.getByRole('dialog', { name: 'Delete breakdown?' })
+  const dialog = page.getByRole('dialog', { name: 'Delete Breakdown?' })
   await expect(dialog).toContainText(legacyPlan.title)
   await expect(dialog.getByText('Cancel')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await page.locator('.card-link').click()
   await openMenu(page, 'More')
-  await page.getByText('Delete breakdown').click()
-  await dialog.getByRole('button', { name: 'Delete breakdown' }).click()
+  await page.getByText('Delete Breakdown').click()
+  await dialog.getByRole('button', { name: 'Delete Breakdown' }).click()
   await expect(page.getByText('No local breakdowns yet.')).toBeVisible()
 })

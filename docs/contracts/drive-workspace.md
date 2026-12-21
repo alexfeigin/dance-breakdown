@@ -87,7 +87,8 @@ may lose access or will gain it, comparing the checked source and destination
 paths. Keeping recipients' access automatically is
 [#20](https://github.com/alexfeigin/dance-breakdown/issues/20). Drive still
 refuses a move the user cannot make, and its error is shown.
-After a change, refresh the destination. If a response is lost, check Drive
+After Drive confirms a move, show the returned item immediately in the
+destination. Refresh the listing to pick up subsequent changes. If a response is lost, check Drive
 before retrying a folder create (unfiled).
 
 Previews stay scoped to the selected folder. Switching stops the old queue.
@@ -140,6 +141,7 @@ root listing replaced by a save.
 late previews, moves, renames, revoked recent access, switching accounts,
 thumbnail fallback, refresh without downloading the video, the five-minute
 sweep continuing while Videos is open and a non-blocking notice when moving
-out of a shared folder.
+out of a shared folder. They also check immediate display during a delayed
+listing and reconciliation with a rename.
 [Picker tests](../../src/lib/__tests__/googlePicker.test.ts) cover cancellation,
 expiry, resource keys and a mismatched linked file.

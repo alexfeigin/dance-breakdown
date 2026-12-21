@@ -13,7 +13,7 @@ const sample = () => makeBreakdown({
   ],
 })
 
-async function connect(page: Page) {
+async function connect(page: Page, plan = sample()) {
   const owner = account('owner', 'owner@example.test')
   const { drive } = owner
   const root = drive.seedFolder('root', 'Dance Breakdown', true)
@@ -21,7 +21,6 @@ async function connect(page: Page) {
   const videos = drive.seedFolder(root.id, 'Videos', true)
   const nested = drive.seedFolder(videos.id, 'Practice', true)
   const signal = new AbortController().signal
-  const plan = sample()
   const doc = await drive.upload({ id: 'doc', create: { parent: docs.id, name: 'Routine.breakdown' },
     data: new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' }) }, signal)
   const video = await drive.upload({ id: 'movie', create: { parent: nested.id, name: 'Dance.webm' },
@@ -63,6 +62,7 @@ test('browse, create, move and reopen a renamed document, then switch accounts',
 
 async function retime(page: Page) {
   await openMenu(page, 'More')
+  await expect(page.getByRole('button', { name: 'Copy Breakdown', exact: true })).toBeVisible()
   await page.getByText('Clear all Cuts').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Clear all Cuts' }).click()
   await expect(page.getByText('00:01.00')).toHaveCount(0)
@@ -83,7 +83,7 @@ test('clear and retime a local video without losing annotations', async ({ page 
   await page.getByLabel('Re-open video').setInputFiles('e2e/practice.webm')
   await retime(page)
   await openMenu(page, 'More')
-  const backup = await downloadFrom(page, () => page.getByText('Export breakdown file (.json)').click())
+  const backup = await downloadFrom(page, () => page.getByText('Export Breakdown file (.json)').click())
   const saved = JSON.parse(await readDownload(backup)).plans[0]
   expect(saved.patterns[0].timestamp).toBeLessThan(1)
   expect(saved.patterns).toEqual([{ ...plan.patterns[0], timestamp: expect.any(Number) }, { ...plan.patterns[1], timestamp: null }])
@@ -302,7 +302,31 @@ test('an owner moves a video out of a shared folder after a notice that does not
   await expect(page.getByText(/may lose access/)).toHaveCount(0)
   await page.getByRole('navigation', { name: 'Drive folders' }).getByRole('button', { name: 'Videos' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'People with access to “Practice” may lose access to this item.' })).toBeVisible()
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const list = drive.list.bind(drive)
+  drive.list = async (...args) => {
+    await gate
+    return list(...args)
+  }
   await page.getByText('Move here').click()
-  await expect(page.getByText('Move here')).toHaveCount(0)
+  try {
+    await expect(page.getByText('Move here')).toHaveCount(0)
+    await expect(page.getByText('Dance.webm', { exact: true })).toBeVisible()
+    video.name = 'Renamed.webm'
+  } finally { release() }
+  await expect(page.getByText('Renamed.webm')).toBeVisible()
+  await expect(page.getByText('Dance.webm')).toHaveCount(0)
   expect(video.parents).toEqual([practice.parents![0]])
+})
+
+test('a linked video 404 leaves notes and access recovery without Reconnect', async ({ page }) => {
+  const plan = sample()
+  plan.video = { kind: 'drive', id: 'missing' }
+  await connect(page, plan)
+  await page.locator('.drive .card-link').click()
+  await expect(page.getByText(/File missing or inaccessible/)).toBeVisible()
+  await expect(page.getByText('Left', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /request access/i })).toHaveAttribute('href', /missing/)
+  await expect(page.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
 })

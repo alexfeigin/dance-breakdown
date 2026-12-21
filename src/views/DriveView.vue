@@ -201,7 +201,7 @@ async function authorizeVideo() {
   try {
     if (await target.pick(lifetime.signal, id) && !target.signal.aborted) await loadVideo()
   } catch (cause) {
-    if (!target.signal.aborted) status.value = cause instanceof UserFacingError ? cause.message : 'Picker failed. Retry video.'
+    if (!target.signal.aborted) mediaStatus.value = cause instanceof UserFacingError ? cause.message : 'Picker failed. Retry video.'
   } finally {
     managing.value = false
   }
@@ -296,7 +296,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     <template v-else>
       <span role="status">{{ status }}</span>
       <button v-if="!documentFile && !opening && !managing" @click="open">Retry</button>
-      <button v-if="!saving && !opening && !managing && (status || mediaFailed)" :disabled="connecting" @click="connect">Reconnect</button>
+      <button v-if="!saving && !opening && !managing && status" :disabled="connecting" @click="connect">Reconnect</button>
       <span v-if="error" role="alert">{{ error }}</span>
       <template v-if="documentFile">
         <span v-if="!editable" class="muted">View only</span>
@@ -305,9 +305,9 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
           <FontAwesomeIcon :icon="faFloppyDisk" /> Save changes
         </button>
         <span role="status">{{ mediaStatus }}</span>
-        <button v-if="mediaFailed" :disabled="managing" @click="loadVideo">Retry video</button>
         <template v-if="linked && mediaFailed">
-          <a :href="driveLink" target="_blank" rel="noopener">Open linked video in Drive to request access</a>
+          <a class="btn primary" :href="driveLink" target="_blank" rel="noopener">Request access in Drive</a>
+          <button :disabled="managing" @click="loadVideo">Retry video</button>
           <button :disabled="managing" @click="authorizeVideo">Authorize linked video</button>
         </template>
       </template>
