@@ -3,7 +3,8 @@ import { formatTime, parseTime } from '../time'
 import { canonicalYouTubeUrl, parseYouTube } from '../youtube'
 import { fileSlug, formatBreakdown, songLine } from '../markdown'
 import { exportBackup, exportBreakdown, normalizeBpm, parseImport } from '../transfer'
-import { makePattern, makeBreakdown, seedLibrary, seedBreakdowns } from '../seed'
+import { makePattern, makeBreakdown, seedLibrary } from '../seed'
+import { seedBreakdowns } from './legacySample'
 
 describe('time', () => {
   it('formats seconds', () => {

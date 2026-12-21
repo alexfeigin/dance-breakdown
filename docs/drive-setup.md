@@ -81,6 +81,8 @@ to be verified. Confirm file creation and a working Google request separately.
 ## Browser and publishing boundaries
 
 - Only Vite's `drive` mode loads this file. The ordinary build works without Google.
+  The default Pages publisher does not provide `VITE_DRIVE_CLIENT`. On that
+  build, **Open from Google Drive** explains that Drive is unconfigured.
   To enable workspace discovery on a static host, set `VITE_DRIVE_CLIENT`
   at build time and register the host's exact HTTPS origin (without a subpath)
   in the OAuth web client. Run `npm run build` and serve `dist/` at the desired

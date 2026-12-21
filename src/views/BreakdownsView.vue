@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { Breakdown } from '../lib/types'
 import { applyImport, createBreakdown, deleteBreakdown, duplicateBreakdown, routeKey, state, wipeAllData } from '../composables/store'
@@ -8,9 +8,15 @@ import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
 import { flash } from '../composables/flash'
 import DropMenu from '../components/DropMenu.vue'
-import { drive } from '../composables/drive'
+import { prepareGoogle } from '../lib/googleAuth'
+import { driveSession } from '../composables/drive'
 
-const { workspace, connecting, error, connect, disconnect } = drive
+const { workspace, connecting, error, connect, cancel, disconnect } = driveSession
+
+onMounted(() => {
+  // Local editing stays available if the script fails. A click will retry.
+  prepareGoogle()?.catch(() => {})
+})
 
 const router = useRouter()
 const search = ref('')
@@ -50,12 +56,17 @@ function exportAll() {
 }
 async function resetEverything() {
   const ok = confirm(
-    'Delete all local breakdowns, the pattern library and settings in this browser? Google Drive files will stay in Drive.\n\n' +
+    'Delete all local breakdowns, the Move Library and settings in this browser? Google Drive files will stay in Drive.\n\n' +
       'Export a backup first if you want to keep anything. This can’t be undone.',
   )
   if (!ok) return
-  await wipeAllData()
-  location.reload()
+  try {
+    await wipeAllData()
+    disconnect()
+    location.reload()
+  } catch {
+    alert('Could not reset local data. Export a backup and check browser storage before retrying.')
+  }
 }
 async function importFile(event: Event) {
   const input = event.target as HTMLInputElement
@@ -88,7 +99,7 @@ function relative(ts: number): string {
     <div class="toolbar">
       <div>
         <h1>Breakdowns</h1>
-        <p class="muted sub">Review a recording and add notes for each pattern and role.</p>
+        <p class="muted sub">Review a recording and add notes for each Segment and role.</p>
       </div>
       <div class="actions">
         <input v-if="state.breakdowns.length > 3" v-model="search" type="search" placeholder="Search local breakdowns…" aria-label="Search local breakdowns" />
@@ -98,13 +109,13 @@ function relative(ts: number): string {
             <input class="visually-hidden" type="file" accept="application/json,.json" @change="importFile" />
           </label>
           <button type="button" :disabled="!state.breakdowns.length" @click="exportAll">Export everything (.json)</button>
-          <p class="hint">Backups include local breakdowns and the pattern library. Drive files stay in Drive.</p>
+          <p class="hint">Backups include local breakdowns and the Move Library. Drive files stay in Drive.</p>
           <div class="menu-divider" />
           <button type="button" class="danger" @click="resetEverything">
             Reset local data
           </button>
         </DropMenu>
-        <button v-if="!workspace" type="button" :disabled="connecting" @click="connect">
+        <button v-if="!workspace || connecting" type="button" :disabled="connecting" @click="connect">
           {{ connecting ? 'Connecting…' : 'Open from Google Drive' }}
         </button>
         <button type="button" class="primary" @click="newBreakdown">Create locally</button>
@@ -112,8 +123,8 @@ function relative(ts: number): string {
     </div>
 
     <p v-if="error" role="alert">{{ error }} You can still work locally.</p>
-    <button v-if="connecting" class="small" @click="disconnect">Cancel connection</button>
-    <section v-if="workspace" class="panel drive">
+    <button v-if="connecting" class="small" @click="cancel">Cancel connection</button>
+    <section v-if="workspace && !connecting" class="panel drive">
       <div class="actions">
         <h2>Google Drive</h2>
         <span>{{ workspace.account.emailAddress || workspace.account.displayName }}</span>
@@ -124,7 +135,7 @@ function relative(ts: number): string {
       <ul v-if="workspace.files.length">
         <li v-for="file in workspace.files" :key="file.id">{{ file.name }}</li>
       </ul>
-      <p v-else class="muted">No files in your Drive Breakdowns folder yet.</p>
+      <p v-else class="muted">No files in your Drive folder “{{ workspace.breakdowns.name }}” yet.</p>
     </section>
     <h2>On this browser</h2>
     <div v-if="!state.breakdowns.length" class="empty-state">

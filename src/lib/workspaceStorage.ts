@@ -1,32 +1,53 @@
 import { clear, createStore, getMany, setMany } from 'idb-keyval'
+import { databaseName, pendingKey, settingsKey } from './storageKeys'
 import type { Breakdown, LibraryEntry } from './types'
 
-export interface Workspace {
+export interface LocalData {
   breakdowns: Breakdown[]
   library: LibraryEntry[]
 }
 
 export interface WorkspaceStorage {
-  read(): Promise<{ data: Partial<Workspace>; recovered: boolean }>
-  write(data: Workspace): Promise<void>
-  checkpoint(data: Workspace): void
+  read(): Promise<{ data: Partial<LocalData>; recovered: boolean }>
+  write(data: LocalData): Promise<void>
+  checkpoint(data: LocalData): void
   reset(): Promise<void>
 }
 
-const prefix = 'wcs-sequence-planner:'
-const pendingKey = prefix + 'pending'
+export class InvalidCheckpoint extends Error {
+  constructor(readonly raw: string) {
+    super('Invalid pending save')
+  }
 
-export function localStorageAdapter(): WorkspaceStorage {
+  discard() {
+    // Another tab may have replaced the damaged copy in the meantime.
+    if (localStorage.getItem(pendingKey) === this.raw) localStorage.removeItem(pendingKey)
+  }
+}
+
+function parseCheckpoint(raw: string): LocalData {
+  try {
+    const { plans, library } = JSON.parse(raw)
+    if (Array.isArray(plans) && plans.every(item => typeof item?.title === 'string' && Array.isArray(item.patterns))
+      && Array.isArray(library) && library.every(item => typeof item?.name === 'string')) {
+      return { breakdowns: plans, library }
+    }
+  } catch {
+    // Preserve the original bytes for recovery, including truncated JSON.
+  }
+  throw new InvalidCheckpoint(raw)
+}
+
+// Keep the original database, store and "plans" keys so existing Breakdowns stay accessible.
+export function browserWorkspaceStorage(): WorkspaceStorage {
   let store: ReturnType<typeof createStore>
-  const db = () => store ??= createStore('wcs-sequence-planner', 'kv')
+  const db = () => store ??= createStore(databaseName, 'kv')
   return {
     async read() {
       const [plans, library] = await getMany(['plans', 'library'], db())
       const pending = localStorage.getItem(pendingKey)
       if (pending !== null) {
-        const snapshot = JSON.parse(pending)
-        if (!Array.isArray(snapshot?.plans) || !Array.isArray(snapshot.library)) throw Error('Invalid pending save')
-        return { data: { breakdowns: snapshot.plans, library: snapshot.library }, recovered: true }
+        return { data: parseCheckpoint(pending), recovered: true }
       }
       if ((plans !== undefined && !Array.isArray(plans)) || (library !== undefined && !Array.isArray(library))) {
         throw Error('Invalid local workspace')
@@ -47,9 +68,8 @@ export function localStorageAdapter(): WorkspaceStorage {
     },
     async reset() {
       await clear(db())
-      for (const key of Object.keys(localStorage)) {
-        if (key.startsWith(prefix)) localStorage.removeItem(key)
-      }
+      localStorage.removeItem(pendingKey)
+      localStorage.removeItem(settingsKey)
     },
   }
 }
