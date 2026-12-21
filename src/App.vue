@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ConfirmationDialog from './components/ConfirmationDialog.vue'
+import { ask, confirmation } from './composables/confirmation'
 import { downloadText } from './lib/browser'
 import { exportBackup } from './lib/transfer'
 import { discardDamagedPendingSave, pendingSaveRecovery, findBreakdown, readFailed, routeKey, saveStatus, state } from './composables/store'
@@ -14,8 +16,12 @@ function downloadPendingBackup() {
   downloadText('pending-backup.json', JSON.stringify(backup, null, 2), 'application/json')
 }
 
-function confirmDiscardPendingSave() {
-  if (!confirm('Discard the unreadable pending save? Any edits since the last successful save may be lost.')) return
+async function confirmDiscardPendingSave() {
+  if (!await ask({
+    title: 'Discard the unreadable pending save?',
+    message: 'Any edits since the last successful save may be lost.',
+    action: 'Discard and reload', destructive: true,
+  })) return
   try {
     discardDamagedPendingSave()
     reload()
@@ -26,6 +32,9 @@ function confirmDiscardPendingSave() {
 
 const route = useRoute()
 const router = useRouter()
+router.afterEach((_to, _from, failure) => {
+  if (!failure) confirmation.value?.finish(false)
+})
 
 /** The breakdown in the URL, if any. */
 const routeBreakdown = computed(() => {
@@ -43,10 +52,15 @@ watchEffect(() => {
     void router.replace({ name: route.name!, params: { ...route.params, id: routeKey(breakdown) }, query: route.query })
   }
 })
-const viewKey = computed(() => (routeBreakdown.value ? `${String(route.name)}:${routeBreakdown.value.id}` : String(route.params.id ?? route.name)))
+const viewKey = computed(() => {
+  if (route.params.fileId) return `drive:${route.params.fileId}`
+  if (routeBreakdown.value) return `${String(route.name)}:${routeBreakdown.value.id}`
+  return String(route.params.id ?? route.name)
+})
 
 const statusText = computed(() => {
   if (readFailed.value) return 'Storage unavailable'
+  if (route.name === 'drive') return flashMessage.value || 'Google Drive'
   if (flashMessage.value) return flashMessage.value
   switch (saveStatus.value) {
     case 'loading':
@@ -67,6 +81,7 @@ watchEffect(() => {
 </script>
 
 <template>
+  <ConfirmationDialog v-if="confirmation" />
   <header class="app-bar" :class="{ 'no-print': true }">
     <div class="app-bar-inner">
       <RouterLink to="/" class="brand"><span class="logo" aria-hidden="true">D</span>Dance Breakdown</RouterLink>

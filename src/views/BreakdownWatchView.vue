@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDriveView } from '../composables/driveView'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -16,7 +17,8 @@ import VideoPanel from '../components/VideoPanel.vue'
 const props = defineProps<{ id: string }>()
 const route = useRoute()
 const router = useRouter()
-const breakdown = computed(() => findBreakdown(props.id))
+const drive = useDriveView()
+const breakdown = computed(() => drive?.plan ?? findBreakdown(props.id))
 const patterns = computed(() => breakdown.value?.patterns ?? [])
 
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
@@ -29,7 +31,7 @@ const poll = setInterval(() => (now.value = videoPanel.value?.getCurrentTime() ?
 onBeforeUnmount(() => clearInterval(poll))
 
 /* Pick up where the editor was (?t=seconds). */
-const startAt = Number(route.query.t)
+const startAt = drive?.position ?? Number(route.query.t)
 watch(ready, isReady => {
   if (isReady && startAt > 0) videoPanel.value?.seek(startAt, false)
 }, { once: true })
@@ -96,6 +98,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 function edit() {
   const t = videoPanel.value?.getCurrentTime()
+  if (drive) return drive.navigate('edit', t)
   router.push({ name: 'breakdown', params: { id: breakdown.value ? routeKey(breakdown.value) : props.id }, query: t ? { t: t.toFixed(2) } : {} })
 }
 </script>
@@ -111,9 +114,10 @@ function edit() {
     <header class="watch-head">
       <div class="heading">
         <h1>{{ breakdown.title || 'Untitled breakdown' }}</h1>
+        <p v-if="drive && breakdown.description">{{ breakdown.description }}</p>
         <p v-if="songLine(breakdown)" class="muted song">{{ songLine(breakdown) }}</p>
       </div>
-      <button type="button" class="small" @click="edit"><FontAwesomeIcon :icon="faPen" /> Edit breakdown</button>
+      <button v-if="!drive || drive.editable" type="button" class="small" @click="edit"><FontAwesomeIcon :icon="faPen" /> Edit breakdown</button>
     </header>
 
     <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" read-only class="watch-video" />

@@ -1,10 +1,12 @@
 import { computed, ref, shallowRef } from 'vue'
-import { discoverWorkspace, driveExpiredMessage, googleDrive } from '../lib/drive'
+import { discoverWorkspace, driveExpiredMessage, googleDrive, type ConnectedWorkspace } from '../lib/drive'
+import { createDocumentCache } from './documentCache'
+import { ask } from './confirmation'
 import { authorize, prepareGoogle } from '../lib/googleAuth'
 import { UserFacingError } from '../lib/userFacingError'
 
 export function createDriveSession(login = authorize, api = googleDrive) {
-  const workspace = shallowRef<Awaited<ReturnType<typeof discoverWorkspace>>>()
+  const workspace = shallowRef<ConnectedWorkspace & { documents: ReturnType<typeof createDocumentCache> }>()
   const connecting = ref(false)
   const info = ref('')
   const failure = ref('')
@@ -72,8 +74,13 @@ export function createDriveSession(login = authorize, api = googleDrive) {
         }
         expired.value = true
       }, Number(grant.expires_in) * 1000)
-      const result = await discoverWorkspace(api(grant.access_token, signal), localStorage, signal, message => window.confirm(message))
-      if (!signal.aborted) workspace.value = result
+      const drive = api(grant.access_token, signal)
+      const result = await discoverWorkspace(drive, localStorage, signal, message => ask({
+        title: 'Replace Drive folder?', message, action: 'Continue',
+      }, signal))
+      if (signal.aborted) return
+      const connected = { ...result, drive, signal }
+      workspace.value = Object.assign(connected, { documents: createDocumentCache(connected) })
     } catch (cause) {
       if (signal.aborted) return
       if (active === controller) clearGrant()

@@ -7,6 +7,7 @@ const db = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('idb-keyval', () => ({
   createStore: () => db,
   getMany: vi.fn(async (keys: string[]) => keys.map(key => structuredClone(db.get(key)))),
+  update: async (key: string, updater: (value: unknown) => unknown) => db.set(key, updater(db.get(key))),
   setMany: async (pairs: [string, unknown][]) => pairs.forEach(([key, value]) => db.set(key, value)),
   clear: vi.fn(async () => db.clear()),
 }))
@@ -202,4 +203,18 @@ it('restores the current local data if reset clears IndexedDB but removing prefe
   const reloaded = await open()
   expect(reloaded.state.breakdowns[0].title).toBe('Keep this')
   expect(reloaded.state.library.at(-1)?.name).toBe('Keep this move')
+})
+
+it.each(['edit', 'other tab', 'pending', 'expired', 'success'])('conditionally removes a confirmed Drive revision after %s', async outcome => {
+  const store = await open()
+  const plan = store.createBreakdown({ title: 'Original' })
+  await vi.advanceTimersByTimeAsync(400)
+  const saved = JSON.parse(JSON.stringify(plan))
+  if (outcome === 'edit') plan.title = 'Newer'
+  if (outcome === 'other tab') db.set('plans', [{ ...saved, title: 'Other' }])
+  if (outcome === 'pending') storage.getItem.mockReturnValue('newer pending data')
+  expect(await store.removeSavedLocal(plan, saved, () => outcome !== 'expired')).toBe(outcome === 'success')
+  await vi.advanceTimersByTimeAsync(400)
+  expect(store.state.breakdowns).toHaveLength(outcome === 'success' ? 0 : 1)
+  expect(db.get('plans')).toEqual(outcome === 'success' ? [] : [{ ...saved, title: outcome === 'other tab' ? 'Other' : plan.title }])
 })

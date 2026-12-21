@@ -1,0 +1,207 @@
+import { createDocumentCache } from '../../composables/documentCache'
+import { expect, it, vi } from 'vitest'
+import { discoverWorkspace, DriveError, googleDrive } from '../drive'
+import { downloadVideo, openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
+import { makeBreakdown, makePattern } from '../seed'
+import { exportBreakdown, parseImport } from '../transfer'
+import { FakeDrive } from './fakeDrive'
+
+const file = new File(['recording'], 'practice.mp4', { type: 'video/mp4' })
+function sample() {
+  return makeBreakdown({
+    title: 'Practice', description: 'Review', song: 'Song', bpm: 88,
+    video: { kind: 'local', fileName: file.name },
+    patterns: [
+      makePattern({ title: 'Free form', timestamp: 0, notes: 'Step', leaders: 'Lead', followers: 'Follow' }),
+      makePattern({ title: 'Sugar push', timestamp: 3.5 }), makePattern({ title: 'Untimed' }),
+    ],
+  })
+}
+async function connect() {
+  const drive = new FakeDrive(crypto.randomUUID())
+  const controller = new AbortController()
+  const signal = controller.signal
+  const workspace = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal)
+  return { ...workspace, drive, controller, signal }
+}
+
+it('opens a real export with stable IDs, independent video access and explicit metadata-only edits', async () => {
+  const target = await connect()
+  const { drive, signal } = target
+  const plan = parseImport(exportBreakdown(sample())).breakdowns[0]
+  const report = vi.fn()
+  const doc = await saveLocal(target, plan, file, signal, report)
+  expect(report).toHaveBeenCalledWith('Uploading video · 100%')
+  const video = drive.files.find(item => item.parents?.includes(target.videos.id))!
+  expect(doc.parents).toEqual([target.breakdowns.id])
+  expect(doc.shared).toBe(false)
+  expect(video.shared).toBe(false)
+  const upload = vi.spyOn(drive, 'upload')
+  const opened = await openDocument(drive, doc, signal)
+  expect(opened.plan).toEqual({ ...plan, video: { kind: 'drive', id: video.id } })
+  expect(await (await downloadVideo(drive, video, signal, report)).data.text()).toBe('recording')
+  expect(report).toHaveBeenCalledWith('Downloading video · 100%')
+  video.capabilities!.canDownload = false
+  await expect(downloadVideo(drive, video, signal, report)).rejects.toThrow('denied')
+  expect((await openDocument(drive, doc, signal)).plan).toEqual(opened.plan)
+  doc.capabilities!.canEdit = false
+  await expect(saveEdits(drive, doc, opened.plan, signal)).rejects.toThrow('denied')
+  expect(upload).not.toHaveBeenCalled()
+  doc.capabilities!.canEdit = true
+  opened.plan.title = 'Edited'
+  await saveEdits(drive, doc, opened.plan, signal)
+  expect((await openDocument(drive, doc, signal)).plan).toEqual(opened.plan)
+  expect(upload).toHaveBeenCalledTimes(1)
+  expect(drive.contents.size).toBe(2)
+})
+
+it.each(['recording', 'document', 'quota', 'cancel'])('retries after %s without duplicating an upload', async failure => {
+  const target = await connect()
+  const { drive, signal } = target
+  const plan = sample()
+  const controller = new AbortController()
+  const upload = drive.upload.bind(drive)
+  const spy = vi.spyOn(drive, 'upload').mockImplementation(async (...args) => {
+    const video = args[0].data.type === file.type
+    if (!video && failure === 'quota') throw new DriveError('Quota exceeded')
+    const result = await upload(...args)
+    if (video && failure === 'cancel') controller.abort()
+    if (video ? failure === 'recording' : failure === 'document') throw Error('Response lost')
+    return result
+  })
+  await expect(saveLocal(target, plan, file, controller.signal, vi.fn())).rejects.toThrow()
+  expect(drive.contents.size).toBe(failure === 'document' ? 2 : 1)
+  spy.mockRestore()
+  await saveLocal(target, plan, file, signal, vi.fn())
+  expect(drive.contents.size).toBe(2)
+  await saveLocal(target, sample(), file, signal, vi.fn())
+  expect(drive.contents.size).toBe(3)
+  expect(drive.files.filter(f => f.mimeType === file.type)).toHaveLength(1)
+})
+
+it('isolates retries by account, rejects unavailable files and refuses shared destinations', async () => {
+  const first = await connect()
+  const other = await connect()
+  const plan = sample()
+  await expect(saveLocal(first, plan, undefined, first.signal, vi.fn())).rejects.toThrow('Re-open')
+  first.videos.shared = true
+  await expect(saveLocal(first, plan, file, first.signal, vi.fn())).rejects.toThrow('private')
+  expect(first.drive.contents.size).toBe(0)
+  first.videos.shared = false
+  await saveLocal(first, plan, file, first.signal, vi.fn())
+  const doc = await saveLocal(other, plan, file, other.signal, vi.fn())
+  const opened = await openDocument(other.drive, doc, other.signal)
+  expect(opened.plan.video).toMatchObject({ id: expect.stringContaining(other.account.permissionId) })
+})
+
+it('accepts video-free and YouTube documents and rejects malformed annotations or references', () => {
+  const plan = sample()
+  const encode = (video: unknown) => JSON.stringify(exportBreakdown({ ...plan, video: video as typeof plan.video }))
+  expect(readDocument(encode(null)).video).toBeNull()
+  const youtube = { kind: 'youtube', url: 'https://www.youtube.com/watch?v=12345678901', videoId: '12345678901' }
+  expect(readDocument(encode(youtube)).video).toEqual(youtube)
+  for (const invalid of [plan.video, { kind: 'drive', id: '../bad' }, { kind: 'drive', id: 'ok', resourceKey: 1 },
+    { ...youtube, url: 'javascript:bad' }]) expect(() => readDocument(encode(invalid))).toThrow('Damaged')
+  const invalidDate = { ...plan, updatedAt: -1e30, video: null }
+  expect(() => readDocument(JSON.stringify(exportBreakdown(invalidDate)))).toThrow('Damaged')
+  plan.patterns[0].timestamp = -1
+  expect(() => readDocument(encode(null))).toThrow('Damaged')
+  expect(() => readDocument('{')).toThrow('Damaged')
+})
+
+it('uses each resource key for both metadata and media', async () => {
+  const signal = new AbortController().signal
+  const drive = googleDrive('fake', signal)
+  const ref = { id: 'movie', resourceKey: 'key' }
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ ...ref, capabilities: { canDownload: true } }))
+    .mockResolvedValueOnce(new Response('movie'))
+  vi.stubGlobal('fetch', fetch)
+  try {
+    await downloadVideo(drive, ref, signal, vi.fn())
+    expect(fetch).toHaveBeenCalledTimes(2)
+    for (const [, init] of fetch.mock.calls) expect(init.headers.get('X-Goog-Drive-Resource-Keys')).toBe('movie/key')
+  } finally { vi.unstubAllGlobals() }
+})
+
+it('does not remove a reference when a recording moves between upload and retry', async () => {
+  const target = await connect()
+  const { drive, signal } = target
+  const plan = sample()
+  const upload = drive.upload.bind(drive)
+  const spy = vi.spyOn(drive, 'upload').mockImplementation(async (...args) => {
+    if (args[0].data.type !== file.type) throw new DriveError('Quota exceeded')
+    const result = await upload(...args)
+    result.resourceKey = 'video-key'
+    result.parents = ['elsewhere']
+    return result
+  })
+  await expect(saveLocal(target, plan, file, signal, vi.fn())).rejects.toThrow('Quota')
+  spy.mockRestore()
+  const doc = await saveLocal(target, plan, file, signal, vi.fn())
+  const { plan: opened } = await openDocument(drive, doc, signal)
+  expect(opened.video).toMatchObject({ kind: 'drive', resourceKey: 'video-key' })
+  expect(drive.contents.size).toBe(2)
+})
+
+it('stops a save when the grant expires and fails closed on uncertain acknowledgement', async () => {
+  const target = await connect()
+  const { drive } = target
+  const attempt = new AbortController()
+  const upload = drive.upload.bind(drive)
+  vi.spyOn(drive, 'upload').mockImplementationOnce(async (...args) => ({
+    ...await upload(...args), sha256Checksum: undefined,
+  }))
+  const plan = sample()
+  await expect(saveLocal(target, plan, file, attempt.signal, vi.fn())).rejects.toThrow('confirm')
+  expect(drive.contents.size).toBe(1)
+  target.controller.abort()
+  await expect(saveLocal(target, plan, file, attempt.signal, vi.fn())).rejects.toThrow()
+  expect(drive.contents.size).toBe(1)
+})
+
+it('shares a pending preview, keeps a newer save and drops the cache on grant expiry', async () => {
+  const target = await connect()
+  const { drive, signal } = target
+  const plan = makeBreakdown({ title: 'Initial' })
+  const file = await saveLocal(target, plan, undefined, signal, vi.fn())
+  target.files.push(file)
+  const original = drive.contents.get(file.id)!
+  let release!: (value: Blob) => void
+  const delayed = new Promise<Blob>(resolve => { release = resolve })
+  const download = vi.spyOn(drive, 'download').mockReturnValueOnce(delayed)
+  const cache = createDocumentCache(target)
+  try {
+    const first = cache.read(file)
+    expect(cache.read(file)).toBe(first)
+    await vi.waitFor(() => expect(download).toHaveBeenCalledOnce())
+    const edited = { ...plan, title: 'Later revision' }
+    cache.remember(await saveEdits(drive, file, edited, signal), edited)
+    release(original)
+    await first
+    expect(cache.preview(file.id)).toEqual(edited)
+    expect(download).toHaveBeenCalledOnce()
+  } finally {
+    target.controller.abort()
+  }
+  expect(cache.preview(file.id)).toBeUndefined()
+})
+
+it('cancels an in-flight Videos listing without ending the Drive grant or requesting the next page', async () => {
+  const target = await connect()
+  const attempt = new AbortController()
+  const fetch = vi.fn(async (_url: string, init: RequestInit): Promise<Response> => {
+    attempt.abort()
+    init.signal?.throwIfAborted()
+    return Response.json({ files: [], nextPageToken: fetch.mock.calls.length === 1 ? 'more' : undefined })
+  })
+  vi.stubGlobal('fetch', fetch)
+  try {
+    const adapter = googleDrive('fake', target.signal)
+    target.drive.list = adapter.list
+    await expect(saveLocal(target, sample(), file, attempt.signal, vi.fn())).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true)
+    expect(target.signal.aborted).toBe(false)
+    expect(target.drive.contents.size).toBe(0)
+  } finally { vi.unstubAllGlobals() }
+})
