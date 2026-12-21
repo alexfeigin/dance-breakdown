@@ -19,11 +19,11 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 ## Saving
 
 - **Save to Google Drive** identifies the account and asks for confirmation.
-  A missing recording requires reselection. A recording is never detached as
+  A missing video requires reselection. A video is never detached as
   a way to continue a failed save.
 - Before creating files, check that the target folder is owned and private.
   No permission, share, trash or source-file operations are issued.
-  Checksum matching can reuse a downloadable owned recording in Videos.
+  Checksum matching can reuse a downloadable owned video in Videos.
   Cancelling a save interrupts the current listing request and stops paging
   without disconnecting the account.
   The video and document each have their own generated ID and upload session.
@@ -46,7 +46,7 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 ## Opening
 
 The workspace opens a file in View mode at `#/drive/<fileId>`. The document
-and recording each require their own metadata and download access. A
+and video each require their own metadata and download access. A
 [cached preview](drive-workspace.md#drive-cards) from this grant is immediately
 readable during the access check. This means a revoked document can briefly
 remain visible until Drive replies. Failed checks hide the snapshot. Editing
@@ -58,16 +58,16 @@ before editing. Video failure leaves annotations usable with a retry action.
 Playback uses a temporary object URL shared across View, editor and Cut mode.
 Leaving the page or losing the grant releases it. Opening performs no file save.
 
-## Changing recordings, deleting and retiming
+## Changing videos, deleting and retiming
 
 Save any dirty edits first. In the Drive editor, **Add video** or **Change video**
 opens a dialog with **Upload video**, **Browse Drive** (Google Picker) and the Videos folder. **Detach video** leaves all Cuts
 and annotations intact. Confirming saves this document immediately. Check edit
 rights and the current revision before uploading and again before the document
-write. Existing recordings stay in place. Failed changes retain the previous
+write. Existing videos stay in place. Failed changes retain the previous
 reference on screen. Check Drive after a lost acknowledgement or an upload
-followed by a failed document write. A private recording may remain for reuse.
-An unavailable recording retains its reference with retry, Picker authorization
+followed by a failed document write. A private video may remain for reuse.
+An unavailable video retains its reference with retry, Picker authorization
 and a link to Drive to request access.
 
 **More → Clear all Cuts** in either editor asks before clearing start times.
@@ -76,7 +76,7 @@ Save changes explicitly for Drive. Local persistence works as before.
 
 **More → Delete Breakdown** moves only that document to trash after confirmation,
 a revision check and live edit and trash checks. After a confirmed deletion,
-replacement or detachment, check the old recording's ownership, trash capability,
+replacement or detachment, check the old video's ownership, trash capability,
 video type, size and checksum. Read every visible workspace folder and known
 document, including external selections. Incomplete or failed reads stop cleanup.
 A remaining reference suppresses the prompt. **Keep video** is the default.
@@ -85,7 +85,10 @@ rights. Report failures separately from the completed edit. A confirmed trash
 retires its upload reservation.
 
 Drive visibility is partial. Hidden or external references and concurrent writes
-after the final check can still be affected (unfiled). Verify with disposable
+after the final check can still be affected (unfiled). Exported Breakdown files
+and Local Breakdowns imported from them are never scanned. An export can be
+imported on any device, so scanning only this browser's storage would suggest
+certainty the app cannot have. The prompt names exported files instead. Verify with disposable
 files before relying on cleanup. The scan cost grows with workspace size.
 
 [Library tests](../../src/lib/__tests__/driveLibrary.test.ts) cover moves, shared
@@ -103,7 +106,7 @@ upload, retiming, detachment, deletion and explicit trash decisions.
   last save wins, and unsaved remote edits do not survive tab closure.
   Durable recovery is [#6](https://github.com/alexfeigin/dance-breakdown/issues/6).
 - Automatic checksum reuse searches direct children of Videos. Select nested
-  recordings explicitly. No permission is granted on replacement. Offering to
+  videos explicitly. No permission is granted on replacement. Offering to
   share a replacement with existing recipients remains with [#8](https://github.com/alexfeigin/dance-breakdown/issues/8).
   A concurrent external permission change after a folder check remains possible
   (unfiled). Verify effective access in Drive after a concurrent change.

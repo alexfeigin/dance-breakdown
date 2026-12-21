@@ -140,8 +140,7 @@ async function open() {
     const result = await target.documents.read(source ?? { id: props.fileId }, recent)
     signal.throwIfAborted()
     if (!dirty.value && result.plan !== cached) display(result.plan)
-    target.known.set(result.file.id, result.file)
-    target.recent = [result.file, ...target.recent.filter(item => item.id !== result.file.id)].slice(0, 6)
+    target.opened(result.file)
     owner.value = target.account.permissionId
     documentFile.value = result.file
     status.value = ''
@@ -174,6 +173,13 @@ async function save() {
   } finally {
     saving.value = false
   }
+}
+
+function fileSize(bytes: number) {
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const
+  const step = Math.min(units.length - 1, Math.max(0, Math.floor(Math.log10(bytes) / 3)))
+  return new Intl.NumberFormat(undefined, { style: 'unit', unit: units[step], unitDisplay: step ? 'short' : 'long', maximumFractionDigits: step > 1 ? 1 : 0 })
+    .format(bytes / 1000 ** step)
 }
 
 const managing = ref(false)
@@ -226,10 +232,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     if (action === 'delete') {
       await deleteDocument(target.drive, file, signal)
       signal.throwIfAborted()
-      target.known.delete(file.id)
-      target.recent = target.recent.filter(item => item.id !== file.id)
-      target.files = target.files.filter(item => item.id !== file.id)
-      target.documents.forget(file.id)
+      target.removed(file.id)
       documentFile.value = undefined
       plan.value = undefined
       release()
@@ -253,7 +256,9 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       try {
         await offerVideoTrash(target, target.known, old, signal, video => ask({
           title: 'Keep the previous video?',
-          message: '“' + video.name + '” (' + Number(video.size).toLocaleString() + ' bytes). No other use found in visible files. Others may still rely on this video outside the visible workspace. Moving it to trash can break their playback.',
+          message: '“' + video.name + '” (' + fileSize(Number(video.size)) + '). No other use found in visible files. '
+            + 'Others may still rely on this video outside the visible workspace, including exported Breakdown files. '
+            + 'Moving it to trash can break their playback.',
           cancelLabel: 'Keep video', action: 'Move to trash', destructive: true,
         }, signal))
         signal.throwIfAborted()

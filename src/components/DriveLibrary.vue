@@ -8,7 +8,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
-import { checkPath, isDocument, moveItem } from '../lib/driveLibrary'
+import { addFolder, checkPath, isDocument, moveItem } from '../lib/driveLibrary'
 import { UserFacingError } from '../lib/userFacingError'
 import DriveThumbnail from './DriveThumbnail.vue'
 import DriveItemMenu from './DriveItemMenu.vue'
@@ -22,7 +22,7 @@ const { drive, videos, breakdowns } = target
 const lifetime = new AbortController()
 const signal = AbortSignal.any([target.signal, lifetime.signal])
 onBeforeUnmount(() => lifetime.abort())
-const path = shallowRef(props.selecting ? [videos] : target.path)
+const path = shallowRef(props.selecting ? [videos] : [...target.path])
 const folder = computed(() => path.value.at(-1)!)
 const documents = computed(() => path.value[0].id === breakdowns.id)
 const files = shallowRef<DriveFile[]>([])
@@ -61,14 +61,7 @@ async function browse(next: DriveFile[]) {
   signal.throwIfAborted()
   path.value = checked
   files.value = items
-  if (!props.selecting) {
-    target.path = checked
-    if (documents.value && checked.length === 1) target.files = items
-    target.documents.show(documents.value ? items : [])
-    if (documents.value) {
-      for (const item of items.filter(isDocument)) target.known.set(item.id, item)
-    }
-  }
+  if (!props.selecting) target.browsed(checked, items)
 }
 
 function navigate(next: DriveFile[]) {
@@ -77,11 +70,7 @@ function navigate(next: DriveFile[]) {
 
 async function create() {
   if (!name.value.trim()) return
-  const folderName = name.value.trim()
-  const current = (await checkPath(drive, path.value, signal)).at(-1)!
-  signal.throwIfAborted()
-  if (!current.capabilities?.canAddChildren) throw new DriveError('Folder creation denied. Refresh Drive.')
-  await drive.createFolder(current.id, folderName)
+  await addFolder(drive, path.value, name.value.trim(), signal)
   signal.throwIfAborted()
   name.value = ''
   await browse(path.value)
@@ -91,7 +80,7 @@ async function move() {
   const choice = moving.value!
   const moved = await moveItem(drive, choice.from, choice.item, path.value, signal)
   signal.throwIfAborted()
-  if (choice.from.at(-1)?.id === breakdowns.id) target.files = target.files.filter(item => item.id !== moved.id)
+  target.moved(moved, choice.from.at(-1)!)
   moving.value = undefined
   await browse(path.value)
 }
@@ -103,7 +92,7 @@ async function pick() {
   signal.throwIfAborted()
   if (!isDocument(file)) throw new DriveError('Select a Breakdown file in Google Picker.')
   if (!file.capabilities?.canDownload) throw new DriveError('Download denied. Ask the owner for access.')
-  target.known.set(file.id, file)
+  target.selected(file)
   await router.push({ name: 'drive', params: { fileId: file.id } })
 }
 
@@ -166,7 +155,7 @@ function openLibrary(root: DriveFile) {
           <FontAwesomeIcon :icon="faFolderOpen" /> Open another Breakdown
         </button>
         <strong v-else-if="selecting">Your {{ videos.name }} folder</strong>
-        <span v-else-if="!moving" class="muted">To use a recording, open a Breakdown and choose Add video in the editor.</span>
+        <span v-else-if="!moving" class="muted">To use a video, open a Breakdown and choose Add video in the editor.</span>
         <div class="icons">
           <button v-if="!selecting && canCreate" title="New folder" aria-label="New folder" :disabled="busy"
             @click="toggleCreate"><FontAwesomeIcon :icon="faFolderPlus" /></button>
@@ -211,7 +200,7 @@ function openLibrary(root: DriveFile) {
               <DriveThumbnail :file="file" compact /> {{ file.name }}
             </button>
           </li>
-          <li v-else class="panel recording">
+          <li v-else class="panel video-tile">
             <DriveThumbnail v-if="file.mimeType.startsWith('video/')" :file="file" />
             <div class="tile">
               <span class="file">
@@ -224,7 +213,7 @@ function openLibrary(root: DriveFile) {
         </template>
       </ul>
       <p v-else-if="!folders.length && !busy && !message && !moving" class="muted">
-        <template v-if="selecting">No recordings here yet. Upload one or browse Drive.</template>
+        <template v-if="selecting">No videos here yet. Upload one or browse Drive.</template>
         <template v-else>
           No files in your Drive folder “{{ folder.name }}” yet.
           <template v-if="documents && path.length === 1">Create a local Breakdown, then choose Save to Google Drive in the editor.</template>
@@ -255,8 +244,8 @@ nav svg { color: var(--muted); font-size: 11px; }
 form input { flex: 1; width: 0; min-width: 110px; }
 .grid, .folders { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
 .videos { grid-template-columns: repeat(auto-fill, minmax(min(225px, 100%), 1fr)); }
-.recording { min-width: 0; align-self: start; }
-.recording .tile { border: 0; }
+.video-tile { min-width: 0; align-self: start; }
+.video-tile .tile { border: 0; }
 .folders { margin-bottom: 14px; gap: 8px; }
 .tile { min-width: 0; border-radius: 9px; background: var(--paper); border: 1px solid var(--line); }
 .file { flex: 1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; justify-content: flex-start; white-space: normal; font-size: 14px; font-weight: 600; color: var(--ink); min-width: 0; }

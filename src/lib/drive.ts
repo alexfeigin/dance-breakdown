@@ -25,7 +25,7 @@ export interface Drive extends FileTransfers {
   account(): Promise<{ permissionId: string; emailAddress?: string; displayName?: string }>
   list(parent: string, pageToken?: string, attempt?: AbortSignal): Promise<{ files: DriveFile[]; nextPageToken?: string; incompleteSearch?: boolean }>
   get(id: string): Promise<DriveFile>
-  createFolder(parent: string, name: string): Promise<DriveFile>
+  createFolder(parent: string, name: string, attempt?: AbortSignal): Promise<DriveFile>
 }
 
 export const folderType = 'application/vnd.google-apps.folder'
@@ -61,7 +61,7 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
       }, undefined, attempt)
     },
     get: id => request('files/' + encodeURIComponent(id), { fields }),
-    createFolder: (parent, name) => request('files', { fields }, { name, parents: [parent], mimeType: folderType }),
+    createFolder: (parent, name, attempt) => request('files', { fields }, { name, parents: [parent], mimeType: folderType }, attempt),
   }
 }
 
@@ -118,7 +118,7 @@ export async function discoverWorkspace(
       }
     }
     signal.throwIfAborted()
-    const result = matches[0] ?? await drive.createFolder(parent, name)
+    const result = matches[0] ?? await drive.createFolder(parent, name, signal)
     signal.throwIfAborted()
     cache.setItem(key, result.id)
     return result

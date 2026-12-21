@@ -5,12 +5,12 @@ import { makeBreakdown, makePattern } from '../src/lib/seed'
 
 const grant = { token: 'owner', expiresIn: 3600 }
 
-for (const recording of [true, false]) {
-  test('export to private Drive and reopen in a fresh browser ' + (recording ? 'with video' : 'without video'), async ({ page, browser, baseURL }) => {
+for (const withVideo of [true, false]) {
+  test('export to private Drive and reopen in a fresh browser ' + (withVideo ? 'with video' : 'without video'), async ({ page, browser, baseURL }) => {
     const owner = account('owner', 'owner@example.test')
     const plan = makeBreakdown({
       title: 'Practice', description: 'Review', song: 'Song', bpm: 88,
-      video: recording ? { kind: 'local', fileName: 'practice.webm' } : null,
+      video: withVideo ? { kind: 'local', fileName: 'practice.webm' } : null,
       patterns: [
         makePattern({ title: 'Free form', timestamp: 0, notes: 'Step', leaders: 'Lead left', followers: 'Follow right' }),
         makePattern({ title: 'Sugar push', timestamp: 3.5 }),
@@ -28,7 +28,7 @@ for (const recording of [true, false]) {
     const save = page.getByRole('button', { name: 'Save to Google Drive' })
     await save.click()
     await answerSignIn(page, grant)
-    if (recording) {
+    if (withVideo) {
       await save.click()
       await expect(page.getByText(/Re-open video below/)).toBeVisible()
       await page.getByLabel('Re-open video').setInputFiles({ name: 'practice.webm', mimeType: 'video/webm', buffer: await readFile('e2e/practice.webm') })
@@ -59,7 +59,7 @@ for (const recording of [true, false]) {
       await other.getByLabel('Next pattern').click()
       await expect(other.getByText('Sugar push')).toBeVisible()
       await expect(other.locator('.card .time')).toHaveText(/0:03/)
-      if (recording) {
+      if (withVideo) {
         await other.getByText('Play from here').click()
         await expect.poll(() => other.locator('video').evaluate(v => (v as HTMLVideoElement).currentTime)).toBeGreaterThan(3.5)
         await other.getByLabel('Playback speed').selectOption('0.75')
@@ -68,7 +68,7 @@ for (const recording of [true, false]) {
       }
       await other.getByText('Edit breakdown').click()
       await expect(other.getByText('Save changes')).toBeDisabled()
-      if (recording) {
+      if (withVideo) {
         await expect(other.locator('.time-chip')).toHaveText(['00:00.00', '00:03.50'])
         await other.getByLabel('Loop this pattern').first().click()
         await expect(other.getByLabel('Stop looping this pattern')).toBeVisible()
@@ -85,13 +85,13 @@ for (const recording of [true, false]) {
       await other.getByText('All Breakdowns').click()
       const doc = owner.drive.files.find(item => item.name === 'Practice.breakdown')!
       doc.capabilities!.canEdit = false
-      if (recording) owner.drive.files.find(item => item.name === 'practice.webm')!.capabilities!.canDownload = false
+      if (withVideo) owner.drive.files.find(item => item.name === 'practice.webm')!.capabilities!.canDownload = false
       await other.locator('.drive .card-link').click()
       await expect(other.getByRole('heading', { name: 'Edited' })).toBeVisible()
       await expect(other.getByText('Edit breakdown')).toHaveCount(0)
       await expect(other.getByText('Lead left')).toBeVisible()
-      if (recording) await expect(other.getByText('Retry video')).toBeVisible()
-      expect(owner.drive.contents.size).toBe(recording ? 2 : 1)
+      if (withVideo) await expect(other.getByText('Retry video')).toBeVisible()
+      expect(owner.drive.contents.size).toBe(withVideo ? 2 : 1)
     } finally { await fresh.close() }
   })
 }

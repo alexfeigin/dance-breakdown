@@ -8,12 +8,67 @@ import { UserFacingError } from '../lib/userFacingError'
 import { pickFile } from '../lib/googlePicker'
 import type { DriveReference } from '../lib/types'
 
+/**
+ * A connected grant and the library state it holds. The methods below are the
+ * only writers of that state: `known`, `recent`, `path` and the root `files`.
+ */
 export type Workspace = ConnectedWorkspace & {
   documents: ReturnType<typeof createDocumentCache>
   pick(signal: AbortSignal, linkedId?: string): ReturnType<typeof pickFile>
-  known: Map<string, DriveReference>
-  recent: DriveFile[]
-  path: DriveFile[]
+  readonly known: ReadonlyMap<string, DriveReference>
+  readonly recent: readonly DriveFile[]
+  readonly path: readonly DriveFile[]
+  /** Records a checked folder listing. Only Breakdowns listings change which documents the cache refreshes. */
+  browsed(path: DriveFile[], items: DriveFile[]): void
+  /** A document selected outside the library, such as in Google Picker. */
+  selected(file: DriveFile): void
+  /** A document read successfully from Drive. */
+  opened(file: DriveFile): void
+  /** A new document in the Breakdowns folder. */
+  added(file: DriveFile): void
+  /** An item that left the folder it was listed in. */
+  moved(item: DriveFile, from: DriveFile): void
+  /** A document moved to Drive trash. */
+  removed(id: string): void
+}
+
+function library(connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>): Workspace {
+  const documents = createDocumentCache(connected)
+  const state = Object.assign(connected, {
+    ...extra,
+    documents,
+    known: new Map<string, DriveReference>(connected.files.filter(isDocument).map(file => [file.id, file])),
+    recent: [] as DriveFile[],
+    path: [connected.breakdowns],
+  })
+  return Object.assign(state, {
+    browsed(next: DriveFile[], items: DriveFile[]) {
+      state.path = next
+      if (next[0].id !== state.breakdowns.id) return
+      if (next.length === 1) state.files = items
+      for (const item of items.filter(isDocument)) state.known.set(item.id, item)
+      documents.show(items)
+    },
+    selected(file: DriveFile) {
+      state.known.set(file.id, file)
+    },
+    opened(file: DriveFile) {
+      state.known.set(file.id, file)
+      state.recent = [file, ...state.recent.filter(item => item.id !== file.id)].slice(0, 6)
+    },
+    added(file: DriveFile) {
+      state.files = [file, ...state.files.filter(item => item.id !== file.id)]
+    },
+    moved(item: DriveFile, from: DriveFile) {
+      if (from.id === state.breakdowns.id) state.files = state.files.filter(file => file.id !== item.id)
+    },
+    removed(id: string) {
+      state.known.delete(id)
+      state.recent = state.recent.filter(item => item.id !== id)
+      state.files = state.files.filter(item => item.id !== id)
+      documents.forget(id)
+    },
+  })
 }
 
 export function createDriveSession(login = authorize, api = googleDrive) {
@@ -90,13 +145,8 @@ export function createDriveSession(login = authorize, api = googleDrive) {
         title: 'Replace Drive folder?', message, action: 'Continue',
       }, signal))
       if (signal.aborted) return
-      const connected = { ...result, drive, signal }
-      workspace.value = Object.assign(connected, {
-        documents: createDocumentCache(connected),
+      workspace.value = library({ ...result, drive, signal }, {
         pick: (attempt: AbortSignal, linkedId?: string) => pickFile(grant.access_token, AbortSignal.any([signal, attempt]), linkedId),
-        known: new Map<string, DriveReference>(result.files.filter(isDocument).map(file => [file.id, file])),
-        recent: [],
-        path: [result.breakdowns],
       })
     } catch (cause) {
       if (signal.aborted) return

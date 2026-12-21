@@ -24,7 +24,7 @@ function upload(event: Event) {
       <h2 id="video-title">{{ replacing ? 'Change video' : 'Add video' }}</h2>
       <button aria-label="Close" @click="emit('cancel')"><FontAwesomeIcon :icon="faXmark" /></button>
     </header>
-    <p>Choose a recording for this Breakdown. Your Cuts and notes will stay in place.</p>
+    <p>Choose a video for this Breakdown. Your Cuts and notes will stay in place.</p>
     <div class="sources">
       <label class="btn">
         <FontAwesomeIcon :icon="faUpload" />
