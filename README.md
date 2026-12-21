@@ -69,6 +69,8 @@ npm run preview    # serve the production build
 
 `dist/` is plain static files and can be deployed to GitHub Pages, Netlify, Cloudflare Pages, etc.
 
+For optional Google Drive development, see [Recover the browser key on a new machine](docs/drive-setup.md).
+
 ## Publishing
 
 The app is served at <https://alexfeigin.github.io/dance-breakdown/>, a subfolder of the

@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkPagesBuild } from './check-pages.mjs'
 
 const sourceRoot = path.resolve(fileURLToPath(new URL('..', import.meta.url)))
 const pagesRemote = 'git@github.com:alexfeigin/alexfeigin.github.io.git'
@@ -98,6 +99,7 @@ function main() {
   // 3. Verify and build.
   run('npm', ['test'])
   run('npm', ['run', 'build'])
+  checkPagesBuild(path.join(sourceRoot, 'dist'))
 
   if (git(sourceRoot, 'rev-parse', 'HEAD') !== fullRevision ||
       git(sourceRoot, 'status', '--porcelain', '--untracked-files=all')) {

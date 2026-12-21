@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "vue-tsc --noEmit",
-    "publish:site": "node scripts/publish-site.mjs"
+    "publish:site": "node scripts/publish-site.mjs",
+    "drive:setup": "node scripts/setup-drive.mjs"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
