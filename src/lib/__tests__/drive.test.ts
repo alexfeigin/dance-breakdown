@@ -235,10 +235,13 @@ it('never opens a popup after waiting for a cold script load', async () => {
   const script = { onload: vi.fn() }
   vi.stubGlobal('document', { createElement: () => script, head: { append: vi.fn() } })
   try {
-    const first = authorize()
+    const session = createDriveSession()
+    const first = session.connect()
     vi.stubGlobal('window', { google: { accounts: { oauth2: { initTokenClient } } } })
     script.onload()
-    await expect(first).rejects.toThrow('again')
+    await first
+    expect(session.info.value).toContain('again')
+    expect(session.error.value).toBe('')
     expect(initTokenClient).not.toHaveBeenCalled()
   } finally {
     vi.unstubAllEnvs()
@@ -257,4 +260,80 @@ it('retains the original session when the chooser is canceled and ignores a late
   expect(api).toHaveBeenCalledOnce()
   expect(session.workspace.value).toBe(original)
   session.disconnect()
+})
+
+it('ignores an unowned same-name folder during first discovery', async () => {
+  const drive = new FakeDrive('a')
+  const shared = drive.seedFolder('root', 'Dance Breakdown', false)
+  const owned = drive.seedFolder('root', 'Dance Breakdown', true)
+  const result = await discover(drive)
+  expect(result.root.id).toBe(owned.id)
+  expect(result.videos.parents).toEqual([owned.id])
+  expect(drive.files.some(file => file.parents?.includes(shared.id))).toBe(false)
+})
+
+it.each(['cancel', 'denied', 'connected'])('handles expiry in the chooser followed by %s', async outcome => {
+  vi.useFakeTimers()
+  const login = vi.fn(grant)
+  const api = vi.fn((_token: string, _signal: AbortSignal) => new FakeDrive('b'))
+    .mockReturnValueOnce(new FakeDrive('a'))
+  const session = createDriveSession(login, api)
+  await session.connect()
+  const previous = api.mock.calls[0][1]
+  let finish!: () => void
+  login.mockImplementationOnce(() => new Promise((resolve, reject) => {
+    finish = () => outcome === 'denied' ? reject(new DriveError('Denied')) : resolve(grant())
+  }))
+  const switching = session.connect()
+  expect(previous.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(previous.aborted).toBe(true)
+  expect(session.workspace.value).toBeUndefined()
+  expect(session.connecting.value).toBe(true)
+  if (outcome === 'cancel') session.cancel()
+  finish()
+  await switching
+  if (outcome === 'connected') {
+    expect(session.workspace.value?.account.permissionId).toBe('b')
+    expect(session.error.value).toBe('')
+  } else {
+    expect(session.workspace.value).toBeUndefined()
+    expect(session.error.value).toContain('expired')
+  }
+  session.disconnect()
+})
+
+it('does not interpret a missing list or account endpoint as a missing folder', async () => {
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+  const drive = googleDrive('test', new AbortController().signal)
+  await expect(drive.account()).rejects.not.toBeInstanceOf(FolderUnavailable)
+  await expect(drive.list('root')).rejects.not.toBeInstanceOf(FolderUnavailable)
+})
+
+it('removes unusable Google scripts before retrying sign-in', async () => {
+  vi.stubEnv('VITE_DRIVE_CLIENT', 'client')
+  vi.stubGlobal('window', {})
+  const remove = vi.fn()
+  const script = { onload: vi.fn(), remove }
+  const append = vi.fn()
+  vi.stubGlobal('document', { createElement: () => script, head: { append } })
+  try {
+    const session = createDriveSession()
+    session.prepare()
+    const first = session.connect()
+    expect(append).toHaveBeenCalledOnce()
+    script.onload()
+    await first
+    expect(session.error.value).toContain('failed to load')
+    expect(remove).toHaveBeenCalledOnce()
+    const retry = session.connect()
+    expect(append).toHaveBeenCalledTimes(2)
+    vi.stubGlobal('window', { google: { accounts: { oauth2: {} } } })
+    script.onload()
+    await retry
+    expect(session.error.value).toBe('')
+    expect(session.info.value).toContain('again')
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })

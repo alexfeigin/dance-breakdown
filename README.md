@@ -17,7 +17,7 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
 - **Pattern cards**: drag (mouse or touch) or use the ⋯ menu to reorder, insert,
   duplicate or delete (with *Undo removal*). Notes, leader and follower fields stay hidden
   until you add them. *Compact view* collapses the cards to their titles.
-- **Pattern library**: reusable pattern names (no notes: notes belong to each breakdown), used by the
+- **Move Library**: reusable pattern names (no notes: notes belong to each breakdown), used by the
   *+ Add pattern* menu (searchable; typing an unknown name creates it). *Save to library*
   from any card.
 - **Video**: a local file (played in the browser, never uploaded) or a YouTube link.
@@ -115,5 +115,5 @@ src/
   lib/            pure logic: types, markdown export, time & YouTube parsing, import/export, seed data
   composables/    reactive store + IndexedDB persistence, local-video registry, status flash
   components/     PatternCard, VideoPanel, DropMenu, AutoTextarea, CopyDialog
-  views/          breakdowns list, breakdown editor, view mode, cut screen, print handout, pattern library
+  views/          breakdowns list, breakdown editor, view mode, cut screen, print handout, Move Library
 ```

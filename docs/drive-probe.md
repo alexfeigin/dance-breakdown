@@ -32,17 +32,20 @@ replacement recording with existing recipients.
 
 ### Storage and Drive testing after #3
 
-[WorkspaceStorage](../src/lib/workspaceStorage.ts) reads a partial workspace.
+[LocalStore](../src/lib/localStore.ts) reads Local Breakdowns and the Move Library.
 A missing collection gets its first-run default (no Breakdowns and a starter
 library). An empty array stays empty. Invalid collections or rejected reads
 stop the editor before it can register autosave or clear data. The local
 adapter reads and writes both `plans` and `library` together in
-`wcs-sequence-planner` / `kv`. On page hide, `checkpoint` synchronously
-copies unsaved data to `wcs-sequence-planner:pending`. A valid checkpoint
+`wcs-sequence-planner` / `kv`. On page hide, `writePendingSave` synchronously
+copies unsaved data to `wcs-sequence-planner:pending`. A valid pending save
 takes precedence on load and is removed after its IndexedDB write succeeds.
-If a checkpoint is damaged, the editor pauses. Download its original text
-before choosing to discard it and reload from IndexedDB. Reset clears the
-local store, checkpoint and preferences while keeping Drive folder IDs.
+If IndexedDB fails to open, saving stays paused. A valid pending save can
+still be downloaded as a JSON backup and imported in another browser.
+A damaged pending save is available as raw text for manual recovery.
+Discarding it requires confirmation and checks for changes from other tabs.
+Reset clears local data, the pending save and preferences. It keeps Drive
+folder IDs.
 Local video URLs last one session. Backups preserve the filename.
 Import assigns fresh IDs, so keep remote identity separate when opening files.
 
@@ -66,20 +69,24 @@ connections from separate devices can still produce duplicate folders.
 - On macOS Chrome at localhost port 5174, two signed-in profiles connected
   and reconnected. One showed the existing test documents, the other an
   empty Breakdowns folder. Both showed the workspace folders. The existing
-  local sample remained visible. No document was opened or shared.
+  local sample remained visible. After the second review, live sign-in in
+  desktop Chrome again listed the test documents. No document was opened
+  or shared.
 - Isolated Chromium at 390 px started empty. With the loaded page offline,
   creation, editing and JSON backup passed. A legacy pending fixture superseded
   IndexedDB. Old plan, ID and slug routes worked. Reselecting a placeholder
   video preserved a free-form name, Cut, notes and both role remarks in the
   backup. Reset returned to an empty list and backup import restored the item.
   The review follow-up also checked download and cancellation for a
-  damaged checkpoint, recovery from IndexedDB and retention of a test
-  Drive folder ID after reset. Playback and offline cold start remain untested.
+  damaged pending save, recovery from IndexedDB and retention of a test
+  Drive folder ID after reset. With IndexedDB blocked, the pending save
+  stayed intact and its JSON backup imported in a fresh browser context.
+  Playback and offline cold start remain untested.
 - Vitest covered stable IDs across accounts, pagination, duplicate names,
-  partial creation, delayed responses, denial, expiry, blocked pop-ups,
-  missing configuration and storage read failures. Same-tab switching
-  between distinct live accounts, raw ID comparison, live denial and physical
-  mobile devices remain unverified. The following observations belong to
+  partial creation, delayed responses, denial, expiry during account
+  selection, blocked pop-ups, missing configuration and storage failures.
+  Same-tab switching between distinct live accounts, raw ID comparison,
+  live denial and physical mobile devices remain unverified. The following observations belong to
   the earlier probe.
 
 ## Live observations · 2026-12-21

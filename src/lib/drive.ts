@@ -1,3 +1,4 @@
+import { UserFacingError } from './userFacingError'
 import { drivePrefix } from './storageKeys'
 
 export interface DriveFile {
@@ -18,12 +19,14 @@ export interface Drive {
 
 export const folderType = 'application/vnd.google-apps.folder'
 const fields = 'id,name,mimeType,trashed,ownedByMe,parents'
-export class DriveError extends Error {}
+const folders = { root: 'Dance Breakdown', videos: 'Videos', breakdowns: 'Breakdowns' }
+export const driveExpiredMessage = 'Drive access expired. Reconnect to continue.'
+export class DriveError extends UserFacingError {}
 export class FolderUnavailable extends DriveError {}
 
-async function responseError(response: Response) {
-  if (response.status === 401) return new DriveError('Drive access expired. Reconnect to try again.')
-  if (response.status === 404) return new FolderUnavailable('The Drive folder is missing or inaccessible.')
+async function responseError(response: Response, folderLookup: boolean) {
+  if (response.status === 401) return new DriveError(driveExpiredMessage)
+  if (folderLookup && response.status === 404) return new FolderUnavailable('The Drive folder is missing or inaccessible.')
   if (response.status === 403 || response.status === 429) {
     const body = await response.json().catch(() => null)
     const reason = body?.error?.errors?.[0]?.reason
@@ -31,7 +34,7 @@ async function responseError(response: Response) {
     if (reason === 'accessNotConfigured') return new DriveError('The Google Drive API is disabled for this site.')
     if (reason === 'storageQuotaExceeded') return new DriveError('Drive storage is full. Free up space and retry.')
     if (reason === 'dailyLimitExceeded' || reason === 'quotaExceeded') return new DriveError('Drive quota reached. Try again later.')
-    if (reason === 'insufficientFilePermissions' || reason === 'appNotAuthorizedToFile') {
+    if (folderLookup && (reason === 'insufficientFilePermissions' || reason === 'appNotAuthorizedToFile')) {
       return new FolderUnavailable('Drive denied access to this folder.')
     }
     return new DriveError('Drive denied this request. Check permissions and reconnect.')
@@ -48,7 +51,7 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
-    if (!response.ok) throw await responseError(response)
+    if (!response.ok) throw await responseError(response, path.startsWith('files/'))
     return response.json()
   }
   return {
@@ -111,7 +114,9 @@ export async function discoverWorkspace(
     // A 404 can mean lost access. Never silently fork a previously known workspace.
     if (known) {
       const action = matches.length ? 'Use the other folder with this name' : 'Create a new folder'
-      if (!confirmReplacement(warning + ' ' + action + ' instead? Existing files will stay where they are.')) {
+      const identity = account.emailAddress || account.displayName
+      const accountLabel = identity ? 'Connected as ' + identity + '. ' : ''
+      if (!confirmReplacement(accountLabel + warning + ' ' + action + ' instead? Existing files will stay where they are.')) {
         throw new DriveError(warning + ' Reconnect after restoring access.')
       }
     }
@@ -121,9 +126,9 @@ export async function discoverWorkspace(
     return result
   }
   async function discover() {
-    const root = await folder('root', 'Dance Breakdown')
-    const videos = await folder(root.id, 'Videos')
-    const breakdowns = await folder(root.id, 'Breakdowns')
+    const root = await folder('root', folders.root)
+    const videos = await folder(root.id, folders.videos)
+    const breakdowns = await folder(root.id, folders.breakdowns)
     const files = await children(drive, breakdowns.id)
     return { account, root, videos, breakdowns, files }
   }

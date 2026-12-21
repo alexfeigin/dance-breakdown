@@ -31,8 +31,12 @@ export class FakeDrive implements Drive {
 
   async createFolder(parent: string, name: string): Promise<DriveFile> {
     if (!this.writable) throw new DriveError('Permission denied')
+    return this.seedFolder(parent, name, true)
+  }
+
+  seedFolder(parent: string, name: string, ownedByMe: boolean): DriveFile {
     const file = {
-      id: this.permissionId + '-' + this.nextId++, parents: [parent], name, ownedByMe: true, mimeType: folderType,
+      id: this.permissionId + '-' + this.nextId++, parents: [parent], name, ownedByMe, mimeType: folderType,
     }
     this.files.push(file)
     return file

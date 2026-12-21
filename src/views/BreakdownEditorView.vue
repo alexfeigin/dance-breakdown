@@ -321,7 +321,7 @@ if (router.currentRoute.value.query.new) {
             <div class="menu-divider" />
             <div class="menu-label">From your library</div>
             <form class="search" @submit.prevent="addFromSearch">
-              <input v-model="librarySearch" type="search" placeholder="Search or type a new name…" aria-label="Search pattern library" v-focus />
+              <input v-model="librarySearch" type="search" placeholder="Search or type a new name…" aria-label="Search Move Library" v-focus />
             </form>
             <button v-for="entry in libraryMatches" :key="entry.id" type="button" @click="addPattern(patternFromLibrary(entry))">
               {{ entry.name }}
