@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
@@ -109,6 +109,12 @@ if (!props.selecting && documents.value && path.value.length === 1) {
   files.value = target.files
   target.documents.show(files.value)
 } else void navigate(path.value)
+// Discovery can confirm a newer root listing after a remembered one was shown.
+watch(target.listing, () => {
+  if (!props.selecting && documents.value && path.value.length === 1 && !busy.value && !moving.value) {
+    files.value = target.files
+  }
+})
 const showRecent = ref(false)
 const folders = computed(() => files.value.filter(file => file.mimeType === folderType))
 const items = computed(() => files.value.filter(file => file.mimeType !== folderType
