@@ -41,30 +41,112 @@ aborts.
 
 ## Drive cards
 
-The Breakdowns list shows each live child of the top-level Breakdowns
+The Breakdowns list shows each live child of the selected Breakdowns
 folder. JSON and .breakdown files get a clickable filename immediately.
 Up to four previews load in parallel. Each checks current metadata and
 reads the document, keeping the original list order. Failure leaves a
-clickable filename. Folder and other file cards show only a name and icon.
-No preview loads the referenced video or writes to Drive or browser storage.
+clickable filename. Folder tiles open by ID. Choose **Move to folder** in a file or folder’s three-dot menu, then browse to the destination and choose **Move here**.
+No preview loads the referenced video or writes to Drive. Confirmed previews
+are remembered in this browser (see below).
 
 [Owner feedback on #14](https://github.com/alexfeigin/dance-breakdown/pull/14#issuecomment-7912437025)
 extended the preview lifetime to the connected grant. The
 [document cache](../../src/composables/documentCache.ts) keeps validated JSON
-in memory across navigation. Every five minutes it refreshes known top-level
-documents in parallel, skipping overlapping sweeps. Each sweep checks
+in memory across navigation. Every five minutes it refreshes documents in the last selected Breakdowns
+folder in parallel, skipping overlapping sweeps. Browsing Videos or choosing a
+video leaves the sweep on that Breakdowns folder. A save, move or trash that
+changes the root listing keeps it in the sweep when the root was being swept. Each sweep checks
 current permissions and SHA-256. Only changed or unverifiable documents
 need another JSON download. A click shares an
-in-flight read. A failed read drops that preview. Replacing the grant,
-disconnecting or expiry aborts requests, clears entries and stops the timer.
+in-flight read. A failed read drops that preview. A document confirmed less
+than a minute ago is skipped, so a listing replaced right after a sweep isn't
+checked twice. Replacing the grant, disconnecting or expiry aborts requests,
+clears the in-memory entries and stops the timer.
+
+### Remembered across reloads
+
+The owner expects a refresh to change nothing on screen
+([#21](https://github.com/alexfeigin/dance-breakdown/issues/21)). The last root
+listing and every confirmed preview are kept per account in the
+`dance-breakdown-drive` IndexedDB database, which
+[`driveViewCache.ts`](../../src/lib/driveViewCache.ts) owns. Local backup, import
+and reset never touch it.
+
+- **A page loads with a remembered token** ([session contract](drive-session.md#remembered-connection)):
+  that account's listing and previews show at once, inside the restored grant.
+  Discovery then confirms the folders and listing in place, and the first sweep
+  checks each preview's access and checksum. Unchanged documents cost a
+  metadata request only. If Drive rejects the token, the grant ends and the
+  view is hidden, so a revoked file can show briefly, as with an
+  [opening snapshot](drive-documents.md#opening).
+- **Folder listings.** Every visited folder's listing is remembered too, along
+  with the folder last shown, so a reload returns to it. Switching tabs or
+  opening a visited folder shows the remembered listing at once and refreshes
+  it in the background. The answer replaces the screen only if that folder is
+  still shown. Otherwise it only updates the remembered copy. A failed refresh
+  shows its error over the remembered listing. **Refresh** always waits for
+  Drive, and a folder never visited loads before it shows. Moves and trash
+  update the remembered source listing. Every write re-checks Drive itself, so
+  nothing acts on a remembered copy.
+- **Any new connection** starts its cache from that account's remembered
+  previews, so reconnecting after expiry or switching back shows them at once.
+- **Writes** happen only while their grant is active. Writes and wipes run in
+  order, so nothing written late can bring data back after Disconnect.
+- **Disconnect** wipes every account's remembered view. Switching accounts keeps
+  each account's data but shows only the connected account's. Expiry keeps it.
+- Storage that is unavailable only means nothing is remembered.
 
 [Opening a card](drive-documents.md) shows its snapshot immediately while
 checking the latest access and revision. A confirmed save updates the
 snapshot and supersedes older background reads. The cache never holds
 unsaved edits, video bytes or credentials.
-Nested browsing belongs to [#5](https://github.com/alexfeigin/dance-breakdown/issues/5).
+
+## Browsing and recent files
+
+[Issue #5](https://github.com/alexfeigin/dance-breakdown/issues/5) adds navigation
+in both libraries. The grant holds the last folder path, the six most recently
+opened documents and known document IDs. Disconnect, expiry and replacement
+discard that state. The account menu opens from the account name. The Recent tab appears after the first successful open. Recent links check metadata before listing and wait for
+fresh authorization before showing a document. Google Picker opens accessible
+files in place. Its selection supplies an ID and optional resource key.
+Drive still checks permission separately for the document and video.
+
+Browse and Refresh check the breadcrumb IDs and read every page. A visited
+folder shows its remembered listing while that check runs (see below). If a folder
+has moved, browse again from the library root. A new folder requires permission
+to add children. Move checks both paths and the current parent, then changes
+parents within one library. The destination must allow adding children.
+Owners may move items into and out of shared folders: a move that changes
+inherited access is the owner's call and is never blocked
+([owner decision](https://github.com/alexfeigin/dance-breakdown/pull/15#issuecomment-7919764977)).
+While choosing a destination, a notice names the shared folders whose people
+may lose access or will gain it, comparing the checked source and destination
+paths. Keeping recipients' access automatically is
+[#20](https://github.com/alexfeigin/dance-breakdown/issues/20). Drive still
+refuses a move the user cannot make, and its error is shown.
+After Drive confirms a move, show the returned item immediately in the
+destination. Refresh the listing to pick up subsequent changes. If a response is lost, check Drive
+before retrying a folder create (unfiled).
+
+Previews stay scoped to the selected folder. Switching stops the old queue.
+In-flight reads can finish into the grant cache by ID without blocking new cards.
+A recursive preview crawl would add requests for folders the user might never
+visit, competing with live permission checks. Only cleanup scans recursively.
+
 The [folder browsing handoff](https://github.com/alexfeigin/dance-breakdown/issues/5#issuecomment-7912256465)
 records recursive prefetch as an optional optimization for that view.
+
+## Video thumbnails
+
+The Videos tab and video chooser use the optional
+[Drive thumbnailLink](https://developers.google.com/workspace/drive/api/reference/rest/v3/files)
+from the current folder listing for downloadable video files. The browser
+loads images lazily from Google image hosts without an app bearer token or
+referrer. Private previews may depend on browser sign-in and cookie settings.
+No app thumbnail cache, proxy or video download is involved. Missing, expired
+or blocked previews show a film icon. Refresh requests a new listing and
+rechecks capabilities. As with existing cards, a preview already on screen
+can remain until refresh, navigation or grant loss.
 
 ## Current limitations
 
@@ -89,4 +171,20 @@ names describe the scenario, so search them for words such as `cached`,
 document, a slow sibling, a folder, no video request, account switching,
 immediate cached display, changed content, download counts, denied access
 and scheduled refresh. [Unit tests](../../src/lib/__tests__/driveDocuments.test.ts)
-cover pending read reuse, a late response after a save and grant expiry.
+cover pending read reuse, a late response after a save, grant expiry and a
+root listing replaced by a save.
+
+[Remembered-view browser tests](../../e2e/remembered.spec.ts) cover a reload
+before Drive answers, zero downloads for unchanged documents, a rejected token,
+account switching, Disconnect with writes still queued, a blocked database,
+instant tab and folder switching with late answers, the last folder after a
+reload, a move updating the source listing and Refresh waiting for Drive.
+
+[Library browser tests](../../e2e/library.spec.ts) cover nested navigation,
+late previews, moves, renames, revoked recent access, switching accounts,
+thumbnail fallback, refresh without downloading the video, the five-minute
+sweep continuing while Videos is open and a non-blocking notice when moving
+out of a shared folder. They also check immediate display during a delayed
+listing and reconciliation with a rename.
+[Picker tests](../../src/lib/__tests__/googlePicker.test.ts) cover cancellation,
+expiry, resource keys and a mismatched linked file.

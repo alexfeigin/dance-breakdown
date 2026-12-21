@@ -1,0 +1,181 @@
+import { expect, it, vi } from 'vitest'
+import { discoverWorkspace, DriveError, folderType } from '../drive'
+import { accessChange, changeVideo, deleteDocument, moveItem, offerVideoTrash } from '../driveLibrary'
+import { downloadVideo, openDocument, saveLocal } from '../driveDocuments'
+import { makeBreakdown, makePattern } from '../seed'
+import { FakeDrive } from './fakeDrive'
+
+const clip = new File(['first'], 'dance.mp4', { type: 'video/mp4' })
+const replacement = new File(['second'], 'new.mp4', { type: 'video/mp4' })
+async function setup() {
+  const drive = new FakeDrive(crypto.randomUUID())
+  const signal = new AbortController().signal
+  const folders = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal)
+  const target = { ...folders, drive, signal }
+  const sample = makeBreakdown({
+    title: 'First', video: { kind: 'local', fileName: clip.name },
+    patterns: [makePattern({ title: 'Spin', timestamp: 2, notes: 'Step', leaders: 'Left', followers: 'Right' })],
+  })
+  const { file } = await saveLocal(target, sample, clip, signal, vi.fn())
+  const { plan } = await openDocument(drive, file, signal)
+  const video = drive.files.find(item => item.name === clip.name)!
+  return { target, drive, signal, file, plan, video }
+}
+
+it('moves a reused video by ID and replaces only one reference, preserving every annotation', async () => {
+  const { target, drive, signal, file, plan, video } = await setup()
+  const { file: other } = await saveLocal(target, { ...plan, title: 'Second' }, undefined, signal, vi.fn())
+  const folder = drive.seedFolder(target.videos.id, 'Dances', true)
+  await moveItem(drive, [target.videos], video, [target.videos, folder], signal)
+  video.name = 'Renamed.mp4'
+  for (const doc of [file, other]) expect((await openDocument(drive, doc, signal)).plan.video).toEqual(plan.video)
+  const saved = await changeVideo(target, file, plan, replacement, signal, vi.fn())
+  expect(saved.plan.patterns).toEqual(plan.patterns)
+  expect(saved.plan.video).not.toEqual(plan.video)
+  expect((await openDocument(drive, other, signal)).plan.video).toEqual(plan.video)
+  expect((await downloadVideo(drive, video, signal, vi.fn())).name).toBe('Renamed.mp4')
+  const restored = await changeVideo(target, file, saved.plan, video, signal, vi.fn())
+  expect(restored.plan.video).toEqual(plan.video)
+  expect(drive.contents.size).toBe(4)
+})
+
+it('refuses stale, cross-library and unwritable moves', async () => {
+  const { target, drive, signal, video } = await setup()
+  const folder = drive.seedFolder(target.videos.id, 'Private', true)
+  const move = (path = [target.videos, folder]) => moveItem(drive, [target.videos], video, path, signal)
+  await expect(move([target.breakdowns])).rejects.toThrow('library')
+  folder.capabilities = {}
+  await expect(move()).rejects.toThrow('writable')
+  folder.capabilities = { canAddChildren: true }
+  folder.parents = ['elsewhere']
+  await expect(move()).rejects.toThrow('moved')
+  expect(video.parents).toEqual([target.videos.id])
+})
+
+it('lets an owner move items into and out of shared folders', async () => {
+  const { target, drive, signal, video } = await setup()
+  const shared = drive.seedFolder(target.videos.id, 'With partner', true)
+  shared.shared = true
+  await moveItem(drive, [target.videos], video, [target.videos, shared], signal)
+  expect(video.parents).toEqual([shared.id])
+  await moveItem(drive, [target.videos, shared], video, [target.videos], signal)
+  expect(video.parents).toEqual([target.videos.id])
+  target.videos.shared = true
+  const folder = drive.seedFolder(target.videos.id, 'Private', true)
+  await moveItem(drive, [target.videos], video, [target.videos, folder], signal)
+  expect(video.parents).toEqual([folder.id])
+})
+
+it('describes inherited access a move removes or adds, ignoring folders both paths share', () => {
+  const folder = (id: string, shared: boolean) => ({ id, name: id, mimeType: folderType, shared })
+  const root = folder('Videos', true)
+  const partner = folder('Partner', true)
+  const studio = folder('Studio', true)
+  const own = folder('Own', false)
+  expect(accessChange([root, own], [root])).toBe('')
+  expect(accessChange([root, partner], [root, own])).toBe('People with access to “Partner” may lose access to this item.')
+  expect(accessChange([root, own], [root, studio])).toBe('People with access to “Studio” will gain access to it.')
+  expect(accessChange([root, partner], [root, studio]))
+    .toBe('People with access to “Partner” may lose access to this item. People with access to “Studio” will gain access to it.')
+})
+
+it('checks live document and video permissions and retains the original on write failure', async () => {
+  const { target, drive, signal, file, plan, video } = await setup()
+  const change = () => changeVideo(target, file, plan, replacement, signal, vi.fn())
+  file.capabilities!.canEdit = false
+  await expect(change()).rejects.toThrow('denied')
+  await expect(deleteDocument(drive, file, signal)).rejects.toThrow()
+  expect(drive.contents.size).toBe(2)
+  file.capabilities!.canEdit = true
+  file.capabilities!.canTrash = false
+  await expect(deleteDocument(drive, file, signal)).rejects.toThrow()
+  video.capabilities!.canDownload = false
+  await expect(changeVideo(target, file, plan, video, signal, vi.fn())).rejects.toThrow('downloadable')
+  drive.writable = false
+  await expect(changeVideo(target, file, plan, null, signal, vi.fn())).rejects.toThrow()
+  expect((await openDocument(drive, file, signal)).plan).toEqual(plan)
+})
+
+for (const action of ['detach', 'replace', 'delete']) {
+  it(action + ' checks nested, external and newly added uses before trashing', async () => {
+    const { target, drive, signal, file, plan, video } = await setup()
+    const { file: other } = await saveLocal(target, { ...plan, title: 'Second' }, undefined, signal, vi.fn())
+    const folder = drive.seedFolder(target.breakdowns.id, 'Workshop', true)
+    other.parents = [drive.seedFolder(folder.id, 'Day two', true).id]
+    if (action === 'delete') await deleteDocument(drive, file, signal)
+    else await changeVideo(target, file, plan, action === 'detach' ? null : replacement, signal, vi.fn())
+    const known = new Map([[other.id, other]])
+    const ask = vi.fn(async () => true)
+    const check = () => offerVideoTrash(target, known, video, signal, ask)
+    known.clear()
+    await check()
+    other.parents = ['outside']
+    known.set(other.id, other)
+    await check()
+    expect(ask).not.toHaveBeenCalled()
+    known.clear()
+    ask.mockImplementationOnce(async () => { other.parents = [folder.id]; return true })
+    await expect(check()).rejects.toThrow('changed')
+    expect(video.trashed).toBeFalsy()
+    other.trashed = true
+    ask.mockResolvedValueOnce(false)
+    await check()
+    expect(video.trashed).toBeFalsy()
+    drive.writable = false
+    await expect(check()).rejects.toThrow('moving the video')
+    expect(video.trashed).toBeFalsy()
+    drive.writable = true
+    await check()
+    expect(video.trashed).toBe(true)
+    if (action === 'detach') {
+      const detached = await openDocument(drive, file, signal)
+      const restored = await changeVideo(target, file, detached.plan, clip, signal, vi.fn())
+      expect(restored.plan.video).not.toEqual(plan.video)
+    }
+  })
+}
+
+it.each(['unowned', 'denied', 'incomplete', 'missing folder', 'damaged', 'not video'])('keeps video without prompting on %s', async fault => {
+  const { target, drive, signal, file, video } = await setup()
+  await deleteDocument(drive, file, signal)
+  if (fault === 'unowned') video.ownedByMe = false
+  if (fault === 'denied') video.capabilities!.canTrash = false
+  if (fault === 'incomplete') drive.incompleteSearch = true
+  if (fault === 'missing folder') drive.getErrors.set(target.breakdowns.id, new DriveError('Missing'))
+  if (fault === 'damaged') drive.files.push({ id: 'bad', parents: [target.breakdowns.id], name: 'bad.breakdown', mimeType: 'application/json' })
+  if (fault === 'not video') video.mimeType = 'application/pdf'
+  const ask = vi.fn(async () => true)
+  const result = offerVideoTrash(target, new Map(), video, signal, ask)
+  if (['incomplete', 'missing folder', 'damaged'].includes(fault)) await expect(result).rejects.toThrow()
+  else await result
+  expect(ask).not.toHaveBeenCalled()
+  expect(video.trashed).toBeFalsy()
+})
+
+it('stops before a replacement write if a different revision arrives during upload', async () => {
+  const { target, drive, signal, plan, file } = await setup()
+  const snapshot = structuredClone(file)
+  const upload = drive.upload.bind(drive)
+  const writes = vi.spyOn(drive, 'upload').mockImplementationOnce(async (...args) => {
+    const result = await upload(...args)
+    file.sha256Checksum = 'another-revision'
+    return result
+  })
+  await expect(changeVideo(target, snapshot, plan, replacement, signal, vi.fn())).rejects.toThrow('changed')
+  expect(writes).toHaveBeenCalledOnce()
+  expect(writes.mock.calls[0][0].data.type).toBe('video/mp4')
+})
+
+it.each(['rename', 'revoke', 'abort'])('does not trash after a %s while confirmation is open', async change => {
+  const { target, drive, file, signal, video } = await setup()
+  await deleteDocument(drive, file, signal)
+  const attempt = new AbortController()
+  const update = vi.spyOn(drive, 'update')
+  await expect(offerVideoTrash(target, new Map(), video, attempt.signal, async () => {
+    if (change === 'rename') video.name = 'Different'
+    if (change === 'revoke') video.capabilities!.canTrash = false
+    if (change === 'abort') attempt.abort()
+    return true
+  })).rejects.toThrow()
+  expect(update).not.toHaveBeenCalled()
+})

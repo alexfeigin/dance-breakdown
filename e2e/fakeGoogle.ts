@@ -82,6 +82,13 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
         const parent = /'([^']+)' in parents/.exec(url.searchParams.get('q') ?? '')![1]
         return route.fulfill({ json: await drive.list(parent, url.searchParams.get('pageToken') ?? undefined) })
       }
+      if (path.startsWith('files/') && request.method() === 'PATCH') {
+        const file = await drive.get(path.slice(6))
+        const change = request.postDataJSON().trashed ? { trashed: true as const } : {
+          addParents: url.searchParams.get('addParents')!, removeParents: url.searchParams.get('removeParents')!,
+        }
+        return route.fulfill({ json: await drive.update(file, change, new AbortController().signal) })
+      }
       if (path.startsWith('files/')) return route.fulfill({ json: await drive.get(decodeURIComponent(path.slice(6))) })
       return route.fulfill({ status: 400 })
     } catch (error) {

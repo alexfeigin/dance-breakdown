@@ -1,4 +1,4 @@
-import { DriveError, FolderUnavailable, folderType, type Drive, type DriveFile } from '../drive'
+import { DriveError, FolderUnavailable, folderType, type Drive, type DriveFile, type FileChange } from '../drive'
 
 import { MissingFile, type Upload, type Progress } from '../fileTransfers'
 import type { DriveReference } from '../types'
@@ -12,7 +12,7 @@ export class FakeDrive implements Drive {
   private nextId = 0
   constructor(readonly permissionId: string, readonly pageSize = 1) {}
 
-  async account() {
+  async account(): ReturnType<Drive['account']> {
     return { permissionId: this.permissionId }
   }
 
@@ -39,6 +39,20 @@ export class FakeDrive implements Drive {
   }
 
   contents = new Map<string, Blob>()
+
+  async update(ref: DriveFile, change: FileChange, signal: AbortSignal) {
+    signal.throwIfAborted()
+    const file = await this.metadata(ref)
+    if (!this.writable) throw new DriveError('Denied')
+    if ('trashed' in change) {
+      if (!file.capabilities?.canTrash) throw new DriveError('Denied')
+      file.trashed = true
+    } else {
+      if (!file.parents?.includes(change.removeParents)) throw new DriveError('Moved')
+      file.parents = [change.addParents]
+    }
+    return file
+  }
 
   async reserve() {
     return this.permissionId + '-' + this.nextId++
@@ -68,7 +82,7 @@ export class FakeDrive implements Drive {
     if (create && this.contents.has(id)) throw new DriveError('Already exists')
     const file: DriveFile = create ? {
       id, name: create.name, parents: [create.parent], mimeType: data.type, shared: false, ownedByMe: true,
-      capabilities: { canDownload: true, canEdit: true },
+      capabilities: { canDownload: true, canEdit: true, canTrash: true },
     } : await this.metadata({ id, resourceKey })
     if (!file.capabilities?.canEdit) throw new DriveError('Denied')
     const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())
@@ -82,7 +96,7 @@ export class FakeDrive implements Drive {
 
   seedFolder(parent: string, name: string, ownedByMe: boolean): DriveFile {
     const file = {
-      id: this.permissionId + '-' + this.nextId++, parents: [parent], name, ownedByMe, shared: false, mimeType: folderType,
+      id: this.permissionId + '-' + this.nextId++, parents: [parent], name, ownedByMe, shared: false, capabilities: { canAddChildren: ownedByMe }, mimeType: folderType,
     }
     this.files.push(file)
     return file

@@ -1,6 +1,8 @@
 node_modules
 dist
 *.local
+# Temporary implementation handoffs stay local to the checkout.
+.handoff-*.md
 .DS_Store
 
 # Ignored Pages checkout used by `npm run publish:site`.

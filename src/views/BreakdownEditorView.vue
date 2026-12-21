@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { confirmDelete } from '../composables/confirmation'
+import { ask, confirmDelete } from '../composables/confirmation'
 import { useDriveView } from '../composables/driveView'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -8,7 +8,7 @@ import type { Pattern } from '../lib/types'
 import { makePattern } from '../lib/seed'
 import { fileSlug, formatBreakdown } from '../lib/markdown'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faEye, faScissors } from '@fortawesome/free-solid-svg-icons'
+import { faEye, faScissors, faFilm, faTrashCan, faCopy, faEllipsis } from '@fortawesome/free-solid-svg-icons'
 import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
 import { exportBreakdown, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
@@ -187,6 +187,16 @@ function loopPattern(pattern: Pattern) {
 }
 
 /* ---------- cut times: on their own screen, so the place to tap never moves ---------- */
+async function clearCuts() {
+  const plan = breakdown.value
+  if (!plan || !await ask({
+    title: 'Clear all Cuts?', action: 'Clear all Cuts', destructive: true,
+    message: 'Remove every start time? Your Segments, notes and video will stay in place.',
+  }) || plan !== breakdown.value) return
+  videoPanel.value?.clearLoop()
+  for (const segment of plan.patterns) segment.timestamp = null
+}
+
 function openCutMode() {
   videoPanel.value?.clearLoop()
   if (drive) return drive.navigate('cut')
@@ -307,7 +317,7 @@ if (!drive && router.currentRoute.value.query.new) {
           />
           <button v-else type="button" class="add-description" @click="revealDescription">+ Add description</button>
         </div>
-        <div class="actions">
+        <div class="actions" :class="{ 'drive-actions': drive }">
           <SaveToDrive v-if="!drive" :breakdown="breakdown" />
           <DropMenu v-if="!drive" ref="videoMenu" :label="videoLabel" align="right">
             <div class="menu-label">Local file</div>
@@ -324,6 +334,10 @@ if (!drive && router.currentRoute.value.query.new) {
             <p v-if="youtubeError" class="yt-error">{{ youtubeError }}</p>
           </DropMenu>
 
+          <button v-if="drive" :disabled="drive.needsSave" :title="drive.needsSave ? 'Save changes first' : undefined"
+            @click="videoPanel?.pause(); drive.chooseVideo()">
+            <FontAwesomeIcon :icon="faFilm" /> {{ breakdown.video ? 'Change video' : 'Add video' }}
+          </button>
           <DropMenu ref="addMenu" label="+ Add pattern" align="right">
             <button type="button" @click="addPattern()">Blank pattern</button>
             <div class="menu-divider" />
@@ -345,12 +359,14 @@ if (!drive && router.currentRoute.value.query.new) {
             <FontAwesomeIcon :icon="faEye" /> View
           </button>
 
-          <button type="button" class="primary" @click="copyBreakdown">Copy breakdown</button>
+          <button v-if="!drive" type="button" class="primary" @click="copyBreakdown">Copy Breakdown</button>
 
-          <DropMenu label="More" align="right">
+          <DropMenu label="More" align="right" :compact="!!drive" :title="drive ? 'More' : undefined">
+            <template v-if="drive" #label><FontAwesomeIcon :icon="faEllipsis" /><span class="visually-hidden">More</span></template>
+            <button v-if="drive" @click="copyBreakdown"><FontAwesomeIcon :icon="faCopy" /> Copy Breakdown</button>
             <button type="button" @click="downloadMarkdown">Download Markdown (.md)</button>
             <button v-if="!drive" type="button" @click="router.push({ name: 'print', params: { id: routeKey(breakdown) } })">Printable handout</button>
-            <button type="button" @click="downloadJson">Export breakdown file (.json)</button>
+            <button type="button" @click="downloadJson">Export Breakdown file (.json)</button>
             <button v-if="!drive" type="button" @click="slugDialog?.show()">Edit URL…</button>
             <div class="menu-divider" />
             <button
@@ -363,9 +379,14 @@ if (!drive && router.currentRoute.value.query.new) {
               {{ settings.autoCapitalize ? '✓' : '　' }} Auto-capitalize notes
             </button>
             <div class="menu-divider" />
-            <button v-if="!drive" type="button" @click="duplicateThisBreakdown">Duplicate breakdown</button>
-            <button v-if="!drive" type="button" class="danger" @click="deleteThisBreakdown">Delete breakdown</button>
+            <button type="button" :disabled="!breakdown.patterns.some(p => p.timestamp != null)" @click="clearCuts"><FontAwesomeIcon :icon="faScissors" /> Clear all Cuts</button>
+            <button v-if="!drive" type="button" @click="duplicateThisBreakdown">Duplicate Breakdown</button>
+            <button v-if="!drive" type="button" class="danger" @click="deleteThisBreakdown">Delete Breakdown</button>
+            <button v-if="drive?.canDelete" class="danger" :disabled="drive.needsSave" :title="drive.needsSave ? 'Save changes first' : undefined" @click="drive.deleteDocument()">
+              <FontAwesomeIcon :icon="faTrashCan" /> Delete Breakdown
+            </button>
           </DropMenu>
+          <small v-if="drive?.needsSave" class="muted">Save your edits to enable video changes.</small>
         </div>
       </div>
     </div>
@@ -498,6 +519,7 @@ if (!drive && router.currentRoute.value.query.new) {
   padding: 2px 0;
 }
 .add-description:hover { color: var(--accent); }
+.drive-actions small { flex-basis: 100%; text-align: right; }
 .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; padding-top: 4px; }
 .file-option { width: 100%; justify-content: flex-start; border: 0; font-weight: 500; padding: 8px 10px; }
 .file-option:hover { background: var(--hover); }
@@ -524,10 +546,14 @@ if (!drive && router.currentRoute.value.query.new) {
   .video-col { position: static; }
   .breakdown-header-inner { flex-direction: column; gap: 10px; }
   .actions { justify-content: flex-start; }
+  .drive-actions small { text-align: left; }
 }
 @media (max-width: 600px) {
   .breakdown-header-inner { padding: 12px 14px; }
   .actions { gap: 7px; }
+  .drive-actions { gap: 5px; }
+  .drive-actions > button, .drive-actions :deep(summary) { padding-inline: 7px; }
+  .drive-actions :deep(.icon-menu summary) { font-size: 16px; }
   .actions :deep(.menu-panel) { left: 0; right: auto; }
 }
 </style>

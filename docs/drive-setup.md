@@ -59,13 +59,17 @@ Open <http://localhost:5174/>. This loads the settings for development. Choose
 **Open from Google Drive** and select a test account. Allow pop-ups for this
 origin. The app uses `drive.file` to find or create **Dance Breakdown** in
 My Drive and its **Videos** and **Breakdowns** folders. Check the account
-and file list, then use **Switch account** to reconnect. **Disconnect**
-clears the app session. It leaves the Google grant and Drive files intact.
+and file list, then use **Switch account** to reconnect. The connection
+survives reloads and browser restarts until the token expires, after which
+**Open from Google Drive** reconnects the same account. **Disconnect**
+clears the app session and the remembered account. It leaves the Google grant
+and Drive files intact.
 Only files authorized for this app are visible. Open a .breakdown to view its contents. To test a private save, create a
 disposable Local Breakdown and choose **Save to Google Drive**. Confirm the
 account, then reopen the file in a fresh browser with that account.
-See the [document contract](contracts/drive-documents.md). Picker selection
-is a separate milestone. The OAuth login
+See the [document contract](contracts/drive-documents.md). Use **Open another Breakdown** in the Breakdowns tab to open a shared Breakdown.
+For a linked video that needs separate authorization, select **Authorize linked video**.
+Keep Picker frame URLs out of logs and screenshots because they can contain credentials. The OAuth login
 inside the app is separate from the CLI login. If port 5174 is busy, check
 whether the local experiment is already running there. Switching to 5173
 or `127.0.0.1` changes the origin and the browser storage you see.
@@ -89,8 +93,8 @@ to be verified. Confirm file creation and a working Google request separately.
   To enable workspace discovery on a static host, set `VITE_DRIVE_CLIENT`
   at build time and register the host's exact HTTPS origin (without a subpath)
   in the OAuth web client. Run `npm run build` and serve `dist/` at the desired
-  path. This step only needs the public client ID. The probe also uses Picker
-  and needs the project number and restricted key.
+  path. This step only needs the public client ID. Google Picker in the app and probe
+  also needs the project number and restricted key.
   A browser build that uses the key exposes it to its visitors. Keep the key restricted.
 - This development key allows `http://localhost:5174/*` and the Google Picker and
   Drive APIs. Keep a separate key for a deployed origin. Configure the OAuth
