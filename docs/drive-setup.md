@@ -21,8 +21,8 @@ npm run dev
 ```
 
 Open the URL printed by Vite (normally <http://localhost:5173/>). Expect the
-local-only Breakdown list. A fresh browser still gets the sample until issue
-#3 changes first launch. Try an edit, reload and export a backup. The build
+Breakdown list. A fresh browser starts empty. Choose **Create locally**,
+edit the title, reload and export a backup. The build
 type-checks the app and produces `dist/`. None of these steps requires Google
 Cloud, an API key or a running probe.
 
@@ -55,8 +55,14 @@ Start or restart Vite after setup. Use the exact origin registered with Google.
 npm run dev -- --mode drive --host localhost --port 5174 --strictPort
 ```
 
-Open <http://localhost:5174/>. This loads the settings for development. The
-app will still look local until the Drive UI is implemented. The OAuth login
+Open <http://localhost:5174/>. This loads the settings for development. Choose
+**Open from Google Drive** and select a test account. Allow pop-ups for this
+origin. The app uses `drive.file` to find or create **Dance Breakdown** in
+My Drive and its **Videos** and **Breakdowns** folders. Check the account
+and file list, then use **Switch account** to reconnect. **Disconnect**
+clears the app session. It leaves the Google grant and Drive files intact.
+Only files authorized for this app are visible. Picker selection and opening
+file contents are separate milestones. The OAuth login
 inside the app is separate from the CLI login. If port 5174 is busy, check
 whether the local experiment is already running there. Switching to 5173
 or `127.0.0.1` changes the origin and the browser storage you see.
@@ -74,7 +80,12 @@ to be verified. Confirm file creation and a working Google request separately.
 
 ## Browser and publishing boundaries
 
-- Only Vite's `drive` mode loads this file. The current production app has no Drive integration.
+- Only Vite's `drive` mode loads this file. The ordinary build works without Google.
+  To enable workspace discovery on a static host, set `VITE_DRIVE_CLIENT`
+  at build time and register the host's exact HTTPS origin (without a subpath)
+  in the OAuth web client. Run `npm run build` and serve `dist/` at the desired
+  path. This step only needs the public client ID. The probe also uses Picker
+  and needs the project number and restricted key.
   A browser build that uses the key exposes it to its visitors. Keep the key restricted.
 - This development key allows `http://localhost:5174/*` and the Google Picker and
   Drive APIs. Keep a separate key for a deployed origin. Configure the OAuth
