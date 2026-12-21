@@ -30,41 +30,13 @@ playback (#7) and sharing (#8) can proceed independently. Copies (#9) depend
 on #7. Whichever of #5 and #8 lands second should verify the prompt to share a
 replacement recording with existing recipients.
 
-### Storage and Drive testing after #3
+### Behaviour after #3
 
-[LocalStore](../src/lib/localStore.ts) reads Local Breakdowns and the Move Library.
-A missing collection gets its first-run default (no Breakdowns and a starter
-library). An empty array stays empty. Invalid collections or rejected reads
-stop the editor before it can register autosave or clear data. The local
-adapter reads and writes both `plans` and `library` together in
-`wcs-sequence-planner` / `kv`. On page hide, `writePendingSave` synchronously
-copies unsaved data to `wcs-sequence-planner:pending`. A valid pending save
-takes precedence on load and is removed after its IndexedDB write succeeds.
-Autosave only removes a matching snapshot this tab wrote or recovered.
-Concurrent edits in different tabs still share one database and pending key.
-If IndexedDB fails to open, saving stays paused. A valid pending save can
-still be downloaded as a JSON backup and imported in another browser.
-A damaged pending save is available as raw text for manual recovery.
-Discarding it requires confirmation and checks for changes from other tabs.
-Reset clears local data, the pending save and preferences. It keeps Drive
-folder IDs.
-Local video URLs last one session. Backups preserve the filename.
-Import assigns fresh IDs, so keep remote identity separate when opening files.
-
-[FakeDrive](../src/lib/__tests__/fakeDrive.ts) implements the same Drive
-operations as the network adapter. Create one per account and pass a login
-function and an API factory to [createDriveSession](../src/composables/drive.ts).
-Use a short page size, set `writable` to false or mock a method once to delay
-or reject a request. Extend both adapters when adding document operations.
-The app caches folder IDs by account permission ID and parent. Reconnecting
-checks known IDs. If a known folder is trashed, missing, no longer owned
-or denied file access, the app asks before adopting a unique replacement
-or creating one. Cancel to retain the saved ID and restore access in Drive.
-Quota errors and expired grants leave folder references intact. With no saved
-ID, duplicate visible names require renaming the extras.
-A fresh browser can only find folders visible to this app under
-their expected names. Renaming on another device or simultaneous first
-connections from separate devices can still produce duplicate folders.
+The behaviour #3 established is specified, with its limitations and tests, in
+the [local persistence](contracts/local-persistence.md),
+[Drive session](contracts/drive-session.md) and
+[Drive Workspace](contracts/drive-workspace.md) contracts. This document keeps
+the history of the experiments.
 
 ### App verification · 21 December 2026
 
