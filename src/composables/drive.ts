@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, type Ref } from 'vue'
 import { discoverWorkspace, driveExpiredMessage, googleDrive, type DriveFile, type ConnectedWorkspace } from '../lib/drive'
 import { isDocument } from '../lib/driveLibrary'
 import { createDocumentCache } from './documentCache'
@@ -8,6 +8,7 @@ import { UserFacingError } from '../lib/userFacingError'
 import { pickFile } from '../lib/googlePicker'
 import { forgetSession, forgetToken, rememberedHint, rememberedToken, rememberGrant } from '../lib/rememberedGrant'
 import type { DriveReference } from '../lib/types'
+import { driveViewWriter, loadDriveView, wipeDriveViews, type CachedDocument } from '../lib/driveViewCache'
 
 /**
  * A connected grant and the library state it holds. The methods below are the
@@ -31,29 +32,57 @@ export type Workspace = ConnectedWorkspace & {
   moved(item: DriveFile, from: DriveFile): void
   /** A document moved to Drive trash. */
   removed(id: string): void
+  /** Folders and root listing confirmed by discovery after a remembered view was shown. */
+  discovered(result: Pick<ConnectedWorkspace, 'root' | 'videos' | 'breakdowns' | 'files'>): void
+  /** Changes when the root listing is replaced outside the library view. */
+  readonly listing: Readonly<Ref<number>>
 }
 
-function library(connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>): Workspace {
-  const documents = createDocumentCache(connected)
+type Discovered = Awaited<ReturnType<typeof discoverWorkspace>>
+
+function library(
+  connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>,
+  remembered: CachedDocument[], store: ReturnType<typeof driveViewWriter>,
+): Workspace {
+  const documents = createDocumentCache(connected, remembered, store)
   const state = Object.assign(connected, {
     ...extra,
     documents,
     known: new Map<string, DriveReference>(connected.files.filter(isDocument).map(file => [file.id, file])),
     recent: [] as DriveFile[],
     path: [connected.breakdowns],
+    listing: ref(0),
   })
+  function keepListing() {
+    const { account, root, videos, breakdowns, files } = state
+    void store.listing({ account, root, videos, breakdowns, files })
+  }
   // A changed root listing stays in the five-minute sweep if the sweep was covering it.
   function setRoot(files: DriveFile[]) {
     documents.follow(state.files, files)
     state.files = files
+    keepListing()
   }
   return Object.assign(state, {
     browsed(next: DriveFile[], items: DriveFile[]) {
       state.path = next
       if (next[0].id !== state.breakdowns.id) return
-      if (next.length === 1) state.files = items
+      if (next.length === 1) {
+        state.files = items
+        keepListing()
+      }
       for (const item of items.filter(isDocument)) state.known.set(item.id, item)
       documents.show(items)
+    },
+    discovered(result: Pick<Discovered, 'root' | 'videos' | 'breakdowns' | 'files'>) {
+      const sweeping = state.path.length === 1 && state.path[0].id === state.breakdowns.id
+      Object.assign(state, { root: result.root, videos: result.videos, breakdowns: result.breakdowns })
+      if (![state.breakdowns.id, state.videos.id].includes(state.path[0].id)) state.path = [state.breakdowns]
+      for (const item of result.files.filter(isDocument)) state.known.set(item.id, item)
+      if (sweeping) documents.show(result.files)
+      state.files = result.files
+      keepListing()
+      state.listing.value++
     },
     selected(file: DriveFile) {
       state.known.set(file.id, file)
@@ -136,6 +165,8 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     clearGrant()
     forgetSession()
     expired.value = false
+    // Callers that leave the page next, such as reset, wait for the wipe.
+    return wipeDriveViews()
   }
 
   function connect() {
@@ -148,7 +179,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   }
 
   // `obtain` runs synchronously inside the caller, so a click keeps its popup activation.
-  async function start(obtain: (signal: AbortSignal) => Promise<{ token: string; expiresAt: number } | null>) {
+  async function start(obtain: (signal: AbortSignal) => Promise<{ token: string; expiresAt: number; account?: string } | null>) {
     cancel()
     const controller = new AbortController()
     const { signal } = controller
@@ -177,14 +208,36 @@ export function createDriveSession(login = authorize, api = googleDrive) {
         expired.value = true
       }, grant.expiresAt - Date.now())
       const drive = api(grant.token, signal)
+      const extra = {
+        pick: (attempt: AbortSignal, linkedId?: string) => pickFile(grant.token, AbortSignal.any([signal, attempt]), linkedId),
+      }
+      const writer = (account: string) => driveViewWriter(account, () => !signal.aborted && active === controller)
+      if (grant.account) {
+        // A restored grant shows this account's last view at once. Discovery
+        // then revalidates it within the same grant, and a failure hides it.
+        const cached = await loadDriveView(grant.account)
+        if (signal.aborted) return
+        if (cached.listing?.account.permissionId === grant.account) {
+          workspace.value = library({ ...cached.listing, drive, signal }, extra, cached.documents, writer(grant.account))
+          connecting.value = false
+        }
+      }
       const result = await discoverWorkspace(drive, localStorage, signal, message => ask({
         title: 'Replace Drive folder?', message, action: 'Continue',
       }, signal))
       if (signal.aborted) return
-      rememberGrant(grant.token, grant.expiresAt, result.account.permissionId, result.account.emailAddress)
-      workspace.value = library({ ...result, drive, signal }, {
-        pick: (attempt: AbortSignal, linkedId?: string) => pickFile(grant.token, AbortSignal.any([signal, attempt]), linkedId),
-      })
+      const account = result.account.permissionId
+      rememberGrant(grant.token, grant.expiresAt, account, result.account.emailAddress)
+      const shown = workspace.value
+      // Same folders: update in place so open views keep their state. Replaced folders get a new workspace.
+      if (shown?.signal === signal && shown.account.permissionId === account
+        && shown.breakdowns.id === result.breakdowns.id && shown.videos.id === result.videos.id) shown.discovered(result)
+      else {
+        const cached = await loadDriveView(account)
+        if (signal.aborted) return
+        workspace.value = library({ ...result, drive, signal }, extra, cached.documents, writer(account))
+        workspace.value.discovered(result)
+      }
     } catch (cause) {
       if (signal.aborted) return
       if (active === controller) clearGrant()

@@ -57,7 +57,9 @@ every saved Breakdown, so a change here is a migration.
 
 **Reset**
 - Reset deletes Local Breakdowns, the Move Library, the Pending Save and
-  preferences. It keeps Drive folder IDs and ends the Drive session.
+  preferences. It keeps Drive folder IDs and ends the Drive session, like
+  Disconnect: the remembered connection, listings and previews are forgotten
+  before the page reloads.
 - If any part of reset fails, autosave resumes with the current in-memory
   data, so the half-cleared storage is written back.
 

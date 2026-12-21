@@ -46,7 +46,8 @@ folder. JSON and .breakdown files get a clickable filename immediately.
 Up to four previews load in parallel. Each checks current metadata and
 reads the document, keeping the original list order. Failure leaves a
 clickable filename. Folder tiles open by ID. Choose **Move to folder** in a file or folder’s three-dot menu, then browse to the destination and choose **Move here**.
-No preview loads the referenced video or writes to Drive or browser storage.
+No preview loads the referenced video or writes to Drive. Confirmed previews
+are remembered in this browser (see below).
 
 [Owner feedback on #14](https://github.com/alexfeigin/dance-breakdown/pull/14#issuecomment-7912437025)
 extended the preview lifetime to the connected grant. The
@@ -57,8 +58,34 @@ video leaves the sweep on that Breakdowns folder. A save, move or trash that
 changes the root listing keeps it in the sweep when the root was being swept. Each sweep checks
 current permissions and SHA-256. Only changed or unverifiable documents
 need another JSON download. A click shares an
-in-flight read. A failed read drops that preview. Replacing the grant,
-disconnecting or expiry aborts requests, clears entries and stops the timer.
+in-flight read. A failed read drops that preview. A document confirmed less
+than a minute ago is skipped, so a listing replaced right after a sweep isn't
+checked twice. Replacing the grant, disconnecting or expiry aborts requests,
+clears the in-memory entries and stops the timer.
+
+### Remembered across reloads
+
+The owner expects a refresh to change nothing on screen
+([#21](https://github.com/alexfeigin/dance-breakdown/issues/21)). The last root
+listing and every confirmed preview are kept per account in the
+`dance-breakdown-drive` IndexedDB database, which
+[`driveViewCache.ts`](../../src/lib/driveViewCache.ts) owns. Local backup, import
+and reset never touch it.
+
+- **A page loads with a remembered token** ([session contract](drive-session.md#remembered-connection)):
+  that account's listing and previews show at once, inside the restored grant.
+  Discovery then confirms the folders and listing in place, and the first sweep
+  checks each preview's access and checksum. Unchanged documents cost a
+  metadata request only. If Drive rejects the token, the grant ends and the
+  view is hidden, so a revoked file can show briefly, as with an
+  [opening snapshot](drive-documents.md#opening).
+- **Any new connection** starts its cache from that account's remembered
+  previews, so reconnecting after expiry or switching back shows them at once.
+- **Writes** happen only while their grant is active. Writes and wipes run in
+  order, so nothing written late can bring data back after Disconnect.
+- **Disconnect** wipes every account's remembered view. Switching accounts keeps
+  each account's data but shows only the connected account's. Expiry keeps it.
+- Storage that is unavailable only means nothing is remembered.
 
 [Opening a card](drive-documents.md) shows its snapshot immediately while
 checking the latest access and revision. A confirmed save updates the
@@ -136,6 +163,10 @@ immediate cached display, changed content, download counts, denied access
 and scheduled refresh. [Unit tests](../../src/lib/__tests__/driveDocuments.test.ts)
 cover pending read reuse, a late response after a save, grant expiry and a
 root listing replaced by a save.
+
+[Remembered-view browser tests](../../e2e/remembered.spec.ts) cover a reload
+before Drive answers, zero downloads for unchanged documents, a rejected token,
+account switching, Disconnect with writes still queued and a blocked database.
 
 [Library browser tests](../../e2e/library.spec.ts) cover nested navigation,
 late previews, moves, renames, revoked recent access, switching accounts,
