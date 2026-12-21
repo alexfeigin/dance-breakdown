@@ -22,7 +22,7 @@ async function setup() {
   return { target, drive, signal, file, plan, video }
 }
 
-it('moves a reused recording by ID and replaces only one reference, preserving every annotation', async () => {
+it('moves a reused video by ID and replaces only one reference, preserving every annotation', async () => {
   const { target, drive, signal, file, plan, video } = await setup()
   const other = await saveLocal(target, { ...plan, title: 'Second' }, undefined, signal, vi.fn())
   const folder = drive.seedFolder(target.videos.id, 'Dances', true)
@@ -39,19 +39,33 @@ it('moves a reused recording by ID and replaces only one reference, preserving e
   expect(drive.contents.size).toBe(4)
 })
 
-it('refuses stale or cross-library moves and shared destinations', async () => {
+it('refuses stale or cross-library moves and any shared folder on either path', async () => {
   const { target, drive, signal, video } = await setup()
   const folder = drive.seedFolder(target.videos.id, 'Private', true)
   const move = (path = [target.videos, folder]) => moveItem(drive, [target.videos], video, path, signal)
   await expect(move([target.breakdowns])).rejects.toThrow('library')
   folder.shared = true
   await expect(move()).rejects.toThrow('private')
+  folder.shared = false
+  folder.capabilities = {}
+  await expect(move()).rejects.toThrow('writable')
+  folder.capabilities = { canAddChildren: true }
+  // Moving out of a shared folder would remove collaborators' inherited access.
+  const shared = drive.seedFolder(target.videos.id, 'With partner', true)
+  shared.shared = true
+  video.parents = [shared.id]
+  await expect(moveItem(drive, [target.videos, shared], video, [target.videos, folder], signal)).rejects.toThrow('private')
+  target.videos.shared = true
+  video.parents = [target.videos.id]
+  await expect(move()).rejects.toThrow('private')
+  target.videos.shared = false
+  expect(video.parents).toEqual([target.videos.id])
   folder.parents = ['elsewhere']
   await expect(move()).rejects.toThrow('moved')
   expect(video.parents).toEqual([target.videos.id])
 })
 
-it('checks live document and recording permissions and retains the original on write failure', async () => {
+it('checks live document and video permissions and retains the original on write failure', async () => {
   const { target, drive, signal, file, plan, video } = await setup()
   const change = () => changeVideo(target, file, plan, replacement, signal, vi.fn())
   file.capabilities!.canEdit = false

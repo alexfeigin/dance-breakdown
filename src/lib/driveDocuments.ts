@@ -143,9 +143,9 @@ async function createPrivate(
   return result
 }
 
-export async function recording(workspace: ConnectedWorkspace, file: File, signal: AbortSignal, report: Report) {
-  if (!file.size) throw new DriveError('Empty recording. Re-open your video and retry.')
-  report('Checking recording…')
+export async function uploadVideo(workspace: ConnectedWorkspace, file: File, signal: AbortSignal, report: Report) {
+  if (!file.size) throw new DriveError('Empty video file. Re-open your video and retry.')
+  report('Checking video…')
   const hash = await checksum(file)
   signal.throwIfAborted()
   const { drive, videos } = workspace
@@ -168,7 +168,7 @@ export async function saveLocal(
     // Check annotations and the document destination before uploading any bytes.
     documentData({ ...plan, video: null })
     await checkFolder(workspace.drive, workspace.breakdowns, signal)
-    const video = await recording(workspace, file, signal, report)
+    const video = await uploadVideo(workspace, file, signal, report)
     plan.video = { kind: 'drive', id: video.id, resourceKey: video.resourceKey }
   }
   signal.throwIfAborted()

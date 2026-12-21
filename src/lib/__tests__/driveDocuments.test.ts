@@ -55,7 +55,7 @@ it('opens a real export with stable IDs, independent video access and explicit m
   expect(drive.contents.size).toBe(2)
 })
 
-it.each(['recording', 'document', 'quota', 'cancel'])('retries after %s without duplicating an upload', async failure => {
+it.each(['video', 'document', 'quota', 'cancel'])('retries after %s without duplicating an upload', async failure => {
   const target = await connect()
   const { drive, signal } = target
   const plan = sample()
@@ -66,7 +66,7 @@ it.each(['recording', 'document', 'quota', 'cancel'])('retries after %s without 
     if (!video && failure === 'quota') throw new DriveError('Quota exceeded')
     const result = await upload(...args)
     if (video && failure === 'cancel') controller.abort()
-    if (video ? failure === 'recording' : failure === 'document') throw Error('Response lost')
+    if (video ? failure === 'video' : failure === 'document') throw Error('Response lost')
     return result
   })
   await expect(saveLocal(target, plan, file, controller.signal, vi.fn())).rejects.toThrow()
@@ -123,7 +123,7 @@ it('uses each resource key for both metadata and media', async () => {
   } finally { vi.unstubAllGlobals() }
 })
 
-it('does not remove a reference when a recording moves between upload and retry', async () => {
+it('does not remove a reference when a video moves between upload and retry', async () => {
   const target = await connect()
   const { drive, signal } = target
   const plan = sample()

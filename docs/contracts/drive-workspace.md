@@ -52,7 +52,8 @@ No preview loads the referenced video or writes to Drive or browser storage.
 extended the preview lifetime to the connected grant. The
 [document cache](../../src/composables/documentCache.ts) keeps validated JSON
 in memory across navigation. Every five minutes it refreshes documents in the last selected Breakdowns
-folder in parallel, skipping overlapping sweeps. Each sweep checks
+folder in parallel, skipping overlapping sweeps. Browsing Videos or choosing a
+video leaves the sweep on that Breakdowns folder. Each sweep checks
 current permissions and SHA-256. Only changed or unverifiable documents
 need another JSON download. A click shares an
 in-flight read. A failed read drops that preview. Replacing the grant,
@@ -71,13 +72,16 @@ opened documents and known document IDs. Disconnect, expiry and replacement
 discard that state. The account menu opens from the account name. The Recent tab appears after the first successful open. Recent links check metadata before listing and wait for
 fresh authorization before showing a document. Google Picker opens accessible
 files in place. Its selection supplies an ID and optional resource key.
-Drive still checks permission separately for the document and recording.
+Drive still checks permission separately for the document and video.
 
 Browse and Refresh check the breadcrumb IDs and read every page. If a folder
 has moved, browse again from the library root. A new folder requires permission
 to add children. Move checks both paths and the current parent, then changes
-parents within one library. The destination must be owned, private and writable
-to avoid granting inherited access. Drive can still refuse the operation.
+parents within one library. Every folder on both the source and destination
+paths must be owned and private, and the destination writable, because a move
+changes inherited access. Moving out of a shared folder would remove
+collaborators' access to a Video or Breakdown, so the app refuses and the user
+can move it in Drive instead. Drive can still refuse the operation.
 After a change, refresh the destination. If a response is lost, check Drive
 before retrying a folder create (unfiled).
 
@@ -89,9 +93,9 @@ visit, competing with live permission checks. Only cleanup scans recursively.
 The [folder browsing handoff](https://github.com/alexfeigin/dance-breakdown/issues/5#issuecomment-7912256465)
 records recursive prefetch as an optional optimization for that view.
 
-## Recording thumbnails
+## Video thumbnails
 
-The Videos tab and recording chooser use the optional
+The Videos tab and video chooser use the optional
 [Drive thumbnailLink](https://developers.google.com/workspace/drive/api/reference/rest/v3/files)
 from the current folder listing for downloadable video files. The browser
 loads images lazily from Google image hosts without an app bearer token or
@@ -128,6 +132,7 @@ cover pending read reuse, a late response after a save and grant expiry.
 
 [Library browser tests](../../e2e/library.spec.ts) cover nested navigation,
 late previews, moves, renames, revoked recent access, switching accounts,
-thumbnail fallback and refresh without downloading the video.
+thumbnail fallback, refresh without downloading the video and the five-minute
+sweep continuing while Videos is open.
 [Picker tests](../../src/lib/__tests__/googlePicker.test.ts) cover cancellation,
 expiry, resource keys and a mismatched linked file.

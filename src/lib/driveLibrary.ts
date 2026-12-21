@@ -1,5 +1,5 @@
 import { children, DriveError, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
-import { forgetTrashedFile, openDocument, recording, saveEdits } from './driveDocuments'
+import { forgetTrashedFile, openDocument, saveEdits, uploadVideo } from './driveDocuments'
 import type { Breakdown, DriveReference } from './types'
 
 export function isDocument(file: DriveFile) {
@@ -20,17 +20,29 @@ export async function checkPath(drive: Drive, path: DriveFile[], signal: AbortSi
   return result
 }
 
+/** Folders inside a library. Workspace folders belong to `discoverWorkspace`. */
+export async function addFolder(drive: Drive, path: DriveFile[], name: string, signal: AbortSignal) {
+  const parent = (await checkPath(drive, path, signal)).at(-1)!
+  if (!parent.capabilities?.canAddChildren) throw new DriveError('Folder creation denied. Refresh Drive.')
+  signal.throwIfAborted()
+  return drive.createFolder(parent.id, name, signal)
+}
+
 export async function moveItem(drive: Drive, source: DriveFile[], item: DriveFile, destination: DriveFile[], signal: AbortSignal) {
-  const from = (await checkPath(drive, source, signal)).at(-1)!
-  const to = (await checkPath(drive, destination, signal)).at(-1)!
+  const sourcePath = await checkPath(drive, source, signal)
+  const destinationPath = await checkPath(drive, destination, signal)
+  const from = sourcePath.at(-1)!
+  const to = destinationPath.at(-1)!
   const current = await drive.metadata(item, signal)
   if (source[0].id !== destination[0].id || destination.some(folder => folder.id === item.id)
     || from.id === to.id || !current.parents?.includes(from.id)) {
     throw new DriveError('Choose another destination in this library. Refresh if the item moved.')
   }
-  if (!to.ownedByMe || to.shared !== false || !to.capabilities?.canAddChildren) {
-    throw new DriveError('Choose a private, writable destination to avoid changing access.')
+  // Changing parents changes inherited access, so both paths must stay private.
+  if (![...sourcePath, ...destinationPath].every(folder => folder.ownedByMe && folder.shared === false)) {
+    throw new DriveError('Move only between private folders you own, so access never changes. Use Drive for shared folders.')
   }
+  if (!to.capabilities?.canAddChildren) throw new DriveError('Choose a writable destination.')
   signal.throwIfAborted()
   return drive.update(current, { addParents: to.id, removeParents: from.id }, signal)
 }
@@ -54,7 +66,7 @@ export async function changeVideo(
   if (choice) {
     if (choice instanceof File && !choice.type.startsWith('video/')) throw new DriveError('Choose a video file.')
     const selected = choice instanceof File
-      ? await recording(workspace, choice, signal, report)
+      ? await uploadVideo(workspace, choice, signal, report)
       : await drive.metadata(choice, signal)
     if (!selected.mimeType.startsWith('video/') || !selected.capabilities?.canDownload) {
       throw new DriveError('Choose a downloadable video in Drive.')
@@ -77,7 +89,7 @@ export async function deleteDocument(drive: Drive, file: DriveFile, signal: Abor
 // Check live documents, including previously opened files outside the library.
 // Any unreadable candidate or incomplete listing stops cleanup before a prompt.
 async function unusedVideo(
-  workspace: ConnectedWorkspace, known: Map<string, DriveReference>, ref: DriveReference, signal: AbortSignal,
+  workspace: ConnectedWorkspace, known: ReadonlyMap<string, DriveReference>, ref: DriveReference, signal: AbortSignal,
 ) {
   const { drive } = workspace
   const video = await drive.metadata(ref, signal)
@@ -107,7 +119,7 @@ async function unusedVideo(
 export class VideoCleanupError extends DriveError {}
 
 export async function offerVideoTrash(
-  workspace: ConnectedWorkspace, known: Map<string, DriveReference>, ref: DriveReference, signal: AbortSignal,
+  workspace: ConnectedWorkspace, known: ReadonlyMap<string, DriveReference>, ref: DriveReference, signal: AbortSignal,
   confirm: (video: DriveFile) => Promise<boolean>,
 ) {
   const video = await unusedVideo(workspace, known, ref, signal)

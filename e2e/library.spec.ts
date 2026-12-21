@@ -75,7 +75,7 @@ async function retime(page: Page) {
   await expect(page.getByLabel('Breakdown title')).toHaveValue('Routine')
 }
 
-test('clear and retime a local recording without losing annotations', async ({ page }) => {
+test('clear and retime a local video without losing annotations', async ({ page }) => {
   const plan = sample()
   await seedStorage(page, { plans: [{ ...plan, video: { kind: 'local', fileName: 'practice.webm' } }] })
   await page.goto('')
@@ -110,7 +110,7 @@ test('attach from nested Videos, retime, detach, keep, relink and delete with se
   await page.getByText('Detach video').click()
   await dialog.getByRole('button', { name: 'Detach video' }).click()
   await expect(dialog).toContainText('Dance.webm')
-  await expect(dialog).toContainText('bytes')
+  await expect(dialog).toContainText('(7 kB)')
   await dialog.getByRole('button', { name: 'Keep video' }).click()
   expect(video.trashed).toBeFalsy()
   const saved = readDocument(await drive.contents.get(doc.id)!.text())
@@ -271,4 +271,22 @@ test('Drive thumbnail loads without a video download, falls back on failure and 
   await expect(preview).toHaveCount(0)
   await expect(page.getByText('Dance.webm')).toHaveCount(0)
   expect(downloads).toEqual([])
+})
+
+test('browsing Videos keeps the five-minute refresh on the last Breakdowns folder', async ({ page }) => {
+  await page.clock.install()
+  const { drive, doc, plan } = await connect(page)
+  const reads: string[] = []
+  page.on('request', request => {
+    if (request.url().includes('/files/doc?alt=media')) reads.push(request.url())
+  })
+  await page.getByRole('button', { name: 'Videos', exact: true }).click()
+  await page.getByText('Practice', { exact: true }).click()
+  await expect(page.getByText('Dance.webm')).toBeVisible()
+  await drive.upload({ id: doc.id, data: new Blob([JSON.stringify(exportBreakdown({ ...plan, title: 'Updated' }))],
+    { type: 'application/json' }) }, new AbortController().signal)
+  await page.clock.fastForward('05:01')
+  await expect.poll(() => reads.length).toBe(1)
+  await page.getByRole('button', { name: 'Breakdowns', exact: true }).click()
+  await expect(page.locator('.card-link h2')).toHaveText('Updated')
 })

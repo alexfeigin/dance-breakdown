@@ -30,7 +30,7 @@ async function open(linked?: string) {
   return { selection, respond, dispose, controller }
 }
 
-it('returns only the selected identity and key, and refuses the wrong linked recording', async () => {
+it('returns only the selected identity and key, and refuses the wrong linked video', async () => {
   const general = await open()
   general.respond({ action: 'loaded' })
   general.respond({ action: 'picked', docs: [{ id: 'external', resourceKey: 'key', name: 'Shared' }] })

@@ -19,8 +19,11 @@ glossary drift took two passes.
 Each kind of write has one owner:
 - Local Breakdowns, the Move Library and the Pending Save: `localStore`
 - preferences: `settings`
-- Drive folders and their cached IDs: `discoverWorkspace`
+- Drive Workspace folders and their cached IDs: `discoverWorkspace`
+- folders created or moved inside a library: `driveLibrary`
 - the Google grant: the Drive session
+- the grant's library state (known documents, recent files, last path and
+  root listing): the `Workspace` methods in `composables/drive.ts`
 
 Views and errors ask the owner to act. They don't write themselves. A
 reviewer should be able to name the one place where a given write can happen.
