@@ -1,8 +1,10 @@
 // Mechanical documentation rules, run by `npm run verify`:
 // - terms that GLOSSARY.md lists after _Avoid_ stay out of UI, accessibility text and docs;
-// - relative Markdown links and their #anchors resolve.
+// - relative Markdown links and their #anchors resolve;
+// - each repo skill is named dance-breakdown-*, has valid frontmatter and is reachable
+//   by both Claude Code (.claude/skills/<name>/) and Codex (.agents/skills/<name>, a symlink to it).
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -70,18 +72,48 @@ export function findBrokenLinks(root, files) {
   return problems
 }
 
+const skillPrefix = 'dance-breakdown-'
+
+// Agent Skills frontmatter (agentskills.io): a name matching the folder, and a description.
+export function findSkillProblems(root, paths) {
+  const problems = []
+  const skills = new Set(paths.map(path => /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]).filter(Boolean))
+  const links = new Set(paths.map(path => /^\.agents\/skills\/([^/]+)$/.exec(path)?.[1]).filter(Boolean))
+  for (const name of skills) {
+    const where = `.claude/skills/${name}/SKILL.md`
+    const front = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(join(root, where), 'utf8'))?.[1] ?? ''
+    const field = key => new RegExp(`^${key}:\\s*(.+)$`, 'm').exec(front)?.[1].trim().replace(/^["']|["']$/g, '')
+    if (field('name') !== name) problems.push(`${where}: frontmatter name must be "${name}"`)
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 64) problems.push(`${where}: name must be lowercase words joined by hyphens, at most 64 characters`)
+    if (!name.startsWith(skillPrefix)) problems.push(`${where}: repo skill names start with ${skillPrefix}, to set them apart from installed skills`)
+    const description = field('description') ?? ''
+    if (!description || description.length > 1024) problems.push(`${where}: description must be 1–1024 characters`)
+    const link = join(root, '.agents/skills', name)
+    if (!links.has(name)) problems.push(`.agents/skills/${name}: missing; link it to ../../.claude/skills/${name} and unignore it so Codex finds the skill`)
+    else if (!lstatSync(link).isSymbolicLink() || realpathSync(link) !== realpathSync(join(root, '.claude/skills', name))) {
+      problems.push(`.agents/skills/${name}: must be a symlink to ../../.claude/skills/${name}`)
+    }
+  }
+  for (const name of links) {
+    if (!skills.has(name)) problems.push(`.agents/skills/${name}: no matching tracked skill in .claude/skills/`)
+  }
+  return problems
+}
+
 export function repoFiles(root) {
   const { stdout, status } = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
   if (status !== 0) throw new Error('git ls-files failed')
-  return stdout.split('\n').filter(path => path && existsSync(join(root, path)))
+  return stdout.split('\n').filter(path => path && (existsSync(join(root, path)) || isLink(join(root, path))))
 }
+
+const isLink = path => { try { return lstatSync(path).isSymbolicLink() } catch { return false } }
 
 export function checkDocs(root) {
   const paths = repoFiles(root)
   const read = path => ({ path, text: readFileSync(join(root, path), 'utf8') })
   const userFacing = paths.filter(path => /\.md$|^index\.html$|^src\/.*\.(vue|ts)$/.test(path)).map(read)
   const terms = avoidedTerms(readFileSync(join(root, 'GLOSSARY.md'), 'utf8'))
-  return [...findAvoidedTerms(userFacing, terms), ...findBrokenLinks(root, userFacing)]
+  return [...findAvoidedTerms(userFacing, terms), ...findBrokenLinks(root, userFacing), ...findSkillProblems(root, paths)]
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

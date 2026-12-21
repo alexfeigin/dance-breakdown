@@ -1,0 +1,3 @@
+interface:
+  display_name: "Review Passes"
+  short_description: "Make review passes converge"

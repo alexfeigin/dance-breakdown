@@ -1,5 +1,5 @@
 ---
-name: ticket-to-pr
+name: dance-breakdown-ticket-to-pr
 description: What this repo expects between picking up a tracker ticket and a reviewed PR. Use when starting work on a GitHub issue, choosing a branch or PR base, handing off to a reviewer, or writing a PR body.
 ---
 
@@ -21,11 +21,11 @@ description: What this repo expects between picking up a tracker ticket and a re
 - **Google credentials are never needed for tests.** Live Drive checks follow
   [`docs/drive-setup.md`](../../../docs/drive-setup.md). They are manual and
   stay out of CI.
-- **Before changing risky behaviour**, use the `failure-modes` skill.
+- **Before changing risky behaviour**, use the `dance-breakdown-failure-modes` skill.
 - **Hand the reviewer your risk.** #10's later review passes found more because
   the handoff named its uncertain areas: "account isolation during
   cancellation and expiry" and "writes after failed reads". Include what you
   are least sure of, what you verified at which commit, and what remains
   unverified.
 - **Done** means [`docs/agents/bar.md`](../../../docs/agents/bar.md).
-- **Review follow-ups**: see the `review-passes` skill.
+- **Review follow-ups**: see the `dance-breakdown-review-passes` skill.
