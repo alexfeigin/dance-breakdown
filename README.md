@@ -46,7 +46,10 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
     `copy(localStorage.getItem('wcs-footwork-lesson-notes-v1'))` in the browser console,
     paste the result into a `.json` file, and import that file.
 
-All data lives in the browser's IndexedDB. There is no server or account. Use
+**Create locally** starts a Breakdown without an account. The browser stores it in
+IndexedDB. Optional **Open from Google Drive** connects to your account and
+lists files in the Drive workspace. Opening and saving Drive documents comes
+in [#4](https://github.com/alexfeigin/dance-breakdown/issues/4). Use
 **Backup → Export everything** to move breakdowns between devices or browsers.
 
 Known limitation: editing in two tabs at once means the tab that saves last wins.

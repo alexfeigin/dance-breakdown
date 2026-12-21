@@ -30,7 +30,7 @@ export function makeBreakdown(fields: Partial<Omit<Breakdown, 'id' | 'createdAt'
   }
 }
 
-/** The footwork-variations routine every new browser starts with (from the author's own lesson). */
+/** Legacy example (from the author's own lesson). */
 export const footworkPreset: PatternDraft[] = [
   {
     title: "Starter step",

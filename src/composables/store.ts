@@ -1,8 +1,8 @@
 import { reactive, ref, toRaw, watch } from 'vue'
-import { clear, createStore, get, set } from 'idb-keyval'
+import { localStorageAdapter } from '../lib/workspaceStorage'
 import type { LibraryEntry, Pattern, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
-import { makePattern, makeBreakdown, seedLibrary, seedBreakdowns } from '../lib/seed'
+import { makePattern, makeBreakdown, seedLibrary } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 
@@ -17,53 +17,21 @@ interface State {
 export const state = reactive<State>({ loaded: false, breakdowns: [], library: [] })
 export const saveStatus = ref<SaveStatus>('loading')
 
-let idb: ReturnType<typeof createStore> | null = null
-// The storage names keep the app's original id and its old 'plans' key: renaming them would strand
-// every saved breakdown.
-function db() {
-  idb ??= createStore('wcs-sequence-planner', 'kv')
-  return idb
-}
-
+const storage = localStorageAdapter()
+export const readFailed = ref(false)
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value)))
-
-/*
- * IndexedDB writes are async and may not finish while a page unloads, so when
- * the page is hidden with a save pending we also write a synchronous
- * localStorage snapshot and recover from it on the next load.
- */
-const PENDING_KEY = 'wcs-sequence-planner:pending'
-// Stored as `plans`, the old name for breakdowns, so a snapshot left by an older version still loads.
-interface Snapshot {
-  plans: Breakdown[]
-  library: LibraryEntry[]
-}
-function writeSnapshot() {
-  try {
-    localStorage.setItem(PENDING_KEY, JSON.stringify({ plans: state.breakdowns, library: state.library }))
-  } catch {
-    /* storage full or unavailable */
-  }
-}
-function readSnapshot(): Snapshot | null {
-  try {
-    const data = JSON.parse(localStorage.getItem(PENDING_KEY) ?? 'null')
-    return data && Array.isArray(data.plans) && Array.isArray(data.library) ? data : null
-  } catch {
-    return null
-  }
-}
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 let pending = false
+let revision = 0
 async function flush(): Promise<void> {
   clearTimeout(saveTimer)
-  pending = false
+  const saving = revision
   if (wiped) return
   try {
-    await set('plans', clone(state.breakdowns), db())
-    await set('library', clone(state.library), db())
-    if (!pending) localStorage.removeItem(PENDING_KEY)
+    await storage.write(clone({ breakdowns: state.breakdowns, library: state.library }))
+    if (saving !== revision || wiped) return
+    pending = false
     saveStatus.value = 'saved'
   } catch (error) {
     console.error('Saving failed', error)
@@ -73,6 +41,7 @@ async function flush(): Promise<void> {
 
 function scheduleSave() {
   if (wiped) return
+  revision++
   pending = true
   saveStatus.value = 'saving'
   clearTimeout(saveTimer)
@@ -83,10 +52,9 @@ let loading: Promise<void> | null = null
 export function loadStore(): Promise<void> {
   loading ??= (async () => {
     try {
-      const [breakdowns, library] = await Promise.all([get<Breakdown[]>('plans', db()), get<LibraryEntry[]>('library', db())])
-      const snapshot = readSnapshot()
-      state.breakdowns = snapshot?.plans ?? (Array.isArray(breakdowns) ? breakdowns : seedBreakdowns())
-      state.library = snapshot?.library ?? (Array.isArray(library) ? library : seedLibrary())
+      const { data, recovered } = await storage.read()
+      state.breakdowns = data.breakdowns ?? []
+      state.library = data.library ?? seedLibrary()
       // Libraries saved when entries still carried default notes.
       state.library = state.library.map(({ id, name }) => ({ id, name }))
       // Breakdowns saved before the song fields existed.
@@ -98,12 +66,13 @@ export function loadStore(): Promise<void> {
       // Named breakdowns without a URL yet (saved before URLs existed, or never left the editor).
       state.breakdowns.forEach(nameSlug)
       saveStatus.value = 'saved'
-      if (snapshot || !Array.isArray(breakdowns) || !Array.isArray(library)) await flush()
+      if (recovered || !data.library || !data.breakdowns) await flush()
       navigator.storage?.persist?.().catch(() => {})
     } catch (error) {
       console.error('Loading failed', error)
-      state.breakdowns = seedBreakdowns()
-      state.library = seedLibrary()
+      readFailed.value = true
+      state.breakdowns = []
+      state.library = []
       saveStatus.value = 'error'
       // Don't save over (or snapshot over) data we merely failed to read.
       state.loaded = true
@@ -113,7 +82,7 @@ export function loadStore(): Promise<void> {
     watch(() => [state.breakdowns, state.library], scheduleSave, { deep: true })
     const onHide = () => {
       if (!pending) return
-      writeSnapshot()
+      storage.checkpoint(state)
       void flush()
     }
     window.addEventListener('pagehide', onHide)
@@ -211,16 +180,14 @@ let wiped = false
 
 /**
  * Delete everything this app keeps in the browser: breakdowns, the library, the unsaved-changes
- * snapshot and settings. The next load starts fresh with the sample breakdown.
+ * snapshot and settings. The next load starts fresh without any breakdowns.
  */
 export async function wipeAllData(): Promise<void> {
+  if (readFailed.value) throw Error('Cannot reset an unread workspace')
   wiped = true
   clearTimeout(saveTimer)
   pending = false
-  await clear(db())
-  for (const key of Object.keys(localStorage)) {
-    if (key.startsWith('wcs-sequence-planner:')) localStorage.removeItem(key)
-  }
+  await storage.reset()
 }
 
 /* ---------- import ---------- */

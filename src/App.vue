@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { findBreakdown, routeKey, saveStatus, state } from './composables/store'
+import { findBreakdown, readFailed, routeKey, saveStatus, state } from './composables/store'
 import { flashMessage } from './composables/flash'
 
+const reload = () => location.reload()
 const route = useRoute()
 const router = useRouter()
 
@@ -26,6 +27,7 @@ watchEffect(() => {
 const viewKey = computed(() => (routeBreakdown.value ? `${String(route.name)}:${routeBreakdown.value.id}` : String(route.params.id ?? route.name)))
 
 const statusText = computed(() => {
+  if (readFailed.value) return 'Storage unavailable'
   if (flashMessage.value) return flashMessage.value
   switch (saveStatus.value) {
     case 'loading':
@@ -59,6 +61,11 @@ watchEffect(() => {
     </div>
   </header>
   <div v-if="!state.loaded" class="page muted">Loading your breakdowns…</div>
+  <div v-else-if="readFailed" class="page" role="alert">
+    <h1>Couldn’t read your local data</h1>
+    <p>Saving is paused to protect your work. Check browser storage access and reload.</p>
+    <button @click="reload">Reload</button>
+  </div>
   <RouterView v-else :key="viewKey" />
 </template>
 
