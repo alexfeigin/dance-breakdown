@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { confirmDelete } from '../composables/confirmation'
+import { useDriveView } from '../composables/driveView'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { VueDraggable } from 'vue-draggable-plus'
@@ -17,13 +19,15 @@ import { settings } from '../composables/settings'
 import PatternCard from '../components/PatternCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import VideoPanel from '../components/VideoPanel.vue'
+import SaveToDrive from '../components/SaveToDrive.vue'
 import CopyDialog from '../components/CopyDialog.vue'
 import SlugDialog from '../components/SlugDialog.vue'
 import AutoTextarea from '../components/AutoTextarea.vue'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
-const breakdown = computed(() => findBreakdown(props.id))
+const drive = useDriveView()
+const breakdown = computed(() => drive?.plan ?? findBreakdown(props.id))
 
 /* Bump updatedAt whenever content (anything except updatedAt) changes. */
 watch(
@@ -185,27 +189,29 @@ function loopPattern(pattern: Pattern) {
 /* ---------- cut times: on their own screen, so the place to tap never moves ---------- */
 function openCutMode() {
   videoPanel.value?.clearLoop()
+  if (drive) return drive.navigate('cut')
   router.push({ name: 'cut', params: { id: routeKey(breakdown.value!) } })
 }
 
 /* ---------- view mode, keeping the video position both ways (?t=seconds) ---------- */
 function openViewMode() {
   const t = videoPanel.value?.getCurrentTime()
+  if (drive) return drive.navigate('view', t)
   router.push({ name: 'view', params: { id: routeKey(breakdown.value!) }, query: t ? { t: t.toFixed(2) } : {} })
 }
-const resumeAt = Number(router.currentRoute.value.query.t)
+const resumeAt = drive?.position ?? Number(router.currentRoute.value.query.t)
 if (resumeAt > 0) {
   watch(hasVideo, ready => ready && videoPanel.value?.seek(resumeAt, false), { once: true })
-  router.replace({ query: {} })
+  if (!drive) router.replace({ query: {} })
 }
 
 /* ---------- URL: made from the title the first time it is named, then kept ---------- */
 const slugDialog = ref<InstanceType<typeof SlugDialog>>()
 /** Called when the title field is left; the URL then switches over (see App.vue). */
 function lockSlug() {
-  if (breakdown.value && nameSlug(breakdown.value)) flash('Breakdown URL set from its name')
+  if (!drive && breakdown.value && nameSlug(breakdown.value)) flash('Breakdown URL set from its name')
 }
-onBeforeUnmount(() => breakdown.value && nameSlug(breakdown.value))
+onBeforeUnmount(() => !drive && breakdown.value && nameSlug(breakdown.value))
 
 /* ---------- export ---------- */
 const copyDialog = ref<InstanceType<typeof CopyDialog>>()
@@ -229,10 +235,11 @@ function duplicateThisBreakdown() {
   router.push({ name: 'breakdown', params: { id: routeKey(copy) } })
   flash('Breakdown duplicated')
 }
-function deleteThisBreakdown() {
-  if (!confirm(`Delete “${breakdown.value!.title}”? This can’t be undone. Export it first if you want a backup.`)) return
-  releaseLocalVideo(breakdown.value!.id)
-  deleteBreakdown(breakdown.value!)
+async function deleteThisBreakdown() {
+  const original = breakdown.value
+  if (!original || !await confirmDelete(original.title)) return
+  releaseLocalVideo(original.id)
+  deleteBreakdown(original)
   router.push({ name: 'breakdowns' })
   flash('Breakdown deleted')
 }
@@ -241,7 +248,7 @@ const vFocus = { mounted: (el: HTMLElement) => el.focus() }
 
 /* Focus the title of a brand-new breakdown. */
 const titleInput = ref<InstanceType<typeof AutoTextarea>>()
-if (router.currentRoute.value.query.new) {
+if (!drive && router.currentRoute.value.query.new) {
   nextTick(() => {
     titleInput.value?.focus()
     titleInput.value?.el?.select()
@@ -301,7 +308,8 @@ if (router.currentRoute.value.query.new) {
           <button v-else type="button" class="add-description" @click="revealDescription">+ Add description</button>
         </div>
         <div class="actions">
-          <DropMenu ref="videoMenu" :label="videoLabel" align="right">
+          <SaveToDrive v-if="!drive" :breakdown="breakdown" />
+          <DropMenu v-if="!drive" ref="videoMenu" :label="videoLabel" align="right">
             <div class="menu-label">Local file</div>
             <label class="btn file-option">
               Open a video from this device…
@@ -341,9 +349,9 @@ if (router.currentRoute.value.query.new) {
 
           <DropMenu label="More" align="right">
             <button type="button" @click="downloadMarkdown">Download Markdown (.md)</button>
-            <button type="button" @click="router.push({ name: 'print', params: { id: routeKey(breakdown) } })">Printable handout</button>
+            <button v-if="!drive" type="button" @click="router.push({ name: 'print', params: { id: routeKey(breakdown) } })">Printable handout</button>
             <button type="button" @click="downloadJson">Export breakdown file (.json)</button>
-            <button type="button" @click="slugDialog?.show()">Edit URL…</button>
+            <button v-if="!drive" type="button" @click="slugDialog?.show()">Edit URL…</button>
             <div class="menu-divider" />
             <button
               type="button"
@@ -355,15 +363,15 @@ if (router.currentRoute.value.query.new) {
               {{ settings.autoCapitalize ? '✓' : '　' }} Auto-capitalize notes
             </button>
             <div class="menu-divider" />
-            <button type="button" @click="duplicateThisBreakdown">Duplicate breakdown</button>
-            <button type="button" class="danger" @click="deleteThisBreakdown">Delete breakdown</button>
+            <button v-if="!drive" type="button" @click="duplicateThisBreakdown">Duplicate breakdown</button>
+            <button v-if="!drive" type="button" class="danger" @click="deleteThisBreakdown">Delete breakdown</button>
           </DropMenu>
         </div>
       </div>
     </div>
 
     <main class="workspace page" :class="{ 'with-video': breakdown.video }">
-      <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" class="video-col" @loop-cleared="loopingId = null">
+      <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" :read-only="!!drive" class="video-col" @loop-cleared="loopingId = null">
         <template #tools>
           <button
             type="button"
@@ -424,7 +432,7 @@ if (router.currentRoute.value.query.new) {
       </section>
     </main>
     <CopyDialog ref="copyDialog" />
-    <SlugDialog ref="slugDialog" :breakdown="breakdown" />
+    <SlugDialog v-if="!drive" ref="slugDialog" :breakdown="breakdown" />
   </template>
 </template>
 

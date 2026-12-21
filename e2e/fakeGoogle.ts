@@ -40,6 +40,21 @@ export async function answerSignIn(page: Page, outcome: Outcome) {
  * access token. Hold an account's responses with `hold` to make them arrive late.
  */
 export async function fakeDriveApi(page: Page, accounts: Record<string, Account>) {
+  await page.route('https://www.googleapis.com/upload/drive/v3/**', async route => {
+    const request = route.request()
+    const token = request.headers().authorization?.replace('Bearer ', '') ?? ''
+    const { drive } = accounts[token]
+    const metadata = request.postDataJSON()
+    const id = metadata.id ?? new URL(request.url()).pathname.split('/').pop()
+    const session = 'https://www.googleapis.com/session/' + id
+    await page.route(session, async put => {
+      const data = new Blob([new Uint8Array(put.request().postDataBuffer()!)], { type: put.request().headers()['content-type'] })
+      const create = metadata.parents && { parent: metadata.parents[0], name: metadata.name }
+      const file = await drive.upload({ id, create, data }, new AbortController().signal)
+      await put.fulfill({ json: file })
+    }, { times: 1 })
+    await route.fulfill({ status: 200, headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } })
+  })
   const respond = async (route: Route) => {
     const request = route.request()
     const token = request.headers().authorization?.replace('Bearer ', '') ?? ''
@@ -51,6 +66,11 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
     const path = url.pathname.replace('/drive/v3/', '')
     const { drive } = account
     try {
+      if (path === 'files/generateIds') return route.fulfill({ json: { ids: [await drive.reserve()] } })
+      if (url.searchParams.get('alt') === 'media') {
+        const data = await drive.download({ id: path.slice(6) }, new AbortController().signal)
+        return route.fulfill({ body: Buffer.from(await data.arrayBuffer()), contentType: data.type })
+      }
       if (path === 'about') {
         return route.fulfill({ json: { user: { permissionId: drive.permissionId, emailAddress: account.email } } })
       }

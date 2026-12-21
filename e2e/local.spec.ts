@@ -1,5 +1,5 @@
 import {
-  acceptDialogs, breakIndexedDB, downloadFrom, driveKeyPrefix, expect, importFile, openMenu, pendingKey,
+  breakIndexedDB, downloadFrom, driveKeyPrefix, expect, importFile, openMenu, pendingKey,
   readDownload, seedStorage, storedItem, test, type LegacyBreakdown,
 } from './fixtures'
 import type { Page } from '@playwright/test'
@@ -102,7 +102,6 @@ type LegacySegment = LegacyBreakdown['patterns'][number]
 test('a damaged pending save can be downloaded raw, then discarded to reach saved data', async ({ page }) => {
   const damaged = '{"plans": [{"id": "trunc'
   await seedStorage(page, { plans: [legacyPlan], library: legacyLibrary, local: { [pendingKey]: damaged } })
-  const dialogs = acceptDialogs(page)
   await page.goto('')
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Couldn’t read your local data')
@@ -113,9 +112,9 @@ test('a damaged pending save can be downloaded raw, then discarded to reach save
     page.getByRole('button', { name: 'Download pending save' }).click()))).toBe(damaged)
 
   await page.getByRole('button', { name: 'Discard damaged save and reload' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard and reload' }).click()
   await expect(page.locator('.breakdown-card h2')).toHaveText(['Footwork Variations'])
   await expect(page.getByRole('alert')).toHaveCount(0)
-  expect(dialogs).toEqual(['Discard the unreadable pending save? Any edits since the last successful save may be lost.'])
   expect(await storedItem(page, pendingKey)).toBeNull()
 })
 
@@ -151,7 +150,6 @@ test('reset clears local work but keeps Drive folder IDs, and a backup restores 
     plans: [legacyPlan], library: legacyLibrary,
     local: { [driveKey]: 'folder-a', 'wcs-sequence-planner:settings': '{"autoCapitalize":false}' },
   })
-  acceptDialogs(page)
   await page.goto('')
   await expect(page.locator('.breakdown-card h2')).toHaveText(['Footwork Variations'])
 
@@ -160,6 +158,7 @@ test('reset clears local work but keeps Drive folder IDs, and a backup restores 
     page.getByRole('button', { name: 'Export everything (.json)' }).click()))
   await openMenu(page, 'Backup')
   await page.getByRole('button', { name: 'Reset local data' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Reset local data' }).click()
 
   await expect(page.getByText('No local breakdowns yet.')).toBeVisible()
   await expect(page.locator('.breakdown-card')).toHaveCount(0)
@@ -175,4 +174,21 @@ test('reset clears local work but keeps Drive folder IDs, and a backup restores 
   await page.locator('.breakdown-card a').click()
   await expect(page.getByRole('combobox', { name: 'Pattern 2 name' })).toHaveValue('my own name for this bit')
   await expect(page.locator('.time-chip')).toHaveText(['00:06.00', '00:08.75'])
+})
+
+test('cancel deletion from the list, then delete in the editor using the app dialog', async ({ page }) => {
+  await seedStorage(page, { plans: [legacyPlan], library: legacyLibrary })
+  await page.goto('')
+  await page.locator('.breakdown-card summary').click()
+  await page.getByRole('button', { name: /Delete/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Delete breakdown?' })
+  await expect(dialog).toContainText(legacyPlan.title)
+  await expect(dialog.getByText('Cancel')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.locator('.card-link').click()
+  await openMenu(page, 'More')
+  await page.getByText('Delete breakdown').click()
+  await dialog.getByRole('button', { name: 'Delete breakdown' }).click()
+  await expect(page.getByText('No local breakdowns yet.')).toBeVisible()
 })

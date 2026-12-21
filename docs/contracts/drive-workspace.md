@@ -16,7 +16,7 @@ folder and is not trashed. Renaming the folder in Drive changes nothing.
 
 **A known ID that stops working** (trashed, missing, no longer owned, or file
 access denied) is never replaced silently, because lost access also looks like
-a 404. The app names the connected account and asks before it adopts a unique
+a 404. The app names the connected account and uses an in-app dialog before it adopts a unique
 replacement or creates a folder. If the user declines, the saved ID is kept, so
 restoring access in Drive restores the workspace.
 
@@ -39,6 +39,33 @@ by name and reuses it.
 **A superseded discovery** writes nothing to the cache after its signal
 aborts.
 
+## Drive cards
+
+The Breakdowns list shows each live child of the top-level Breakdowns
+folder. JSON and .breakdown files get a clickable filename immediately.
+Up to four previews load in parallel. Each checks current metadata and
+reads the document, keeping the original list order. Failure leaves a
+clickable filename. Folder and other file cards show only a name and icon.
+No preview loads the referenced video or writes to Drive or browser storage.
+
+[Owner feedback on #14](https://github.com/alexfeigin/dance-breakdown/pull/14#issuecomment-7912437025)
+extended the preview lifetime to the connected grant. The
+[document cache](../../src/composables/documentCache.ts) keeps validated JSON
+in memory across navigation. Every five minutes it refreshes known top-level
+documents in parallel, skipping overlapping sweeps. Each sweep checks
+current permissions and SHA-256. Only changed or unverifiable documents
+need another JSON download. A click shares an
+in-flight read. A failed read drops that preview. Replacing the grant,
+disconnecting or expiry aborts requests, clears entries and stops the timer.
+
+[Opening a card](drive-documents.md) shows its snapshot immediately while
+checking the latest access and revision. A confirmed save updates the
+snapshot and supersedes older background reads. The cache never holds
+unsaved edits, video bytes or credentials.
+Nested browsing belongs to [#5](https://github.com/alexfeigin/dance-breakdown/issues/5).
+The [folder browsing handoff](https://github.com/alexfeigin/dance-breakdown/issues/5#issuecomment-7912256465)
+records recursive prefetch as an optional optimization for that view.
+
 ## Current limitations
 
 - Discovery is serialized per account with Web Locks, within one browser only.
@@ -50,9 +77,6 @@ aborts.
   [#2](https://github.com/alexfeigin/dance-breakdown/issues/2).
 - Replacement candidates are listed before the confirmation dialog opens. A
   folder restored while the dialog is open is not noticed.
-- The Breakdowns list shows every live child of the folder, including
-  non-Breakdown files. Opening documents is
-  [#4](https://github.com/alexfeigin/dance-breakdown/issues/4).
 
 ## Tests
 
@@ -60,3 +84,9 @@ aborts.
 through `discoverWorkspace` and status mapping through `googleDrive`. Test
 names describe the scenario, so search them for words such as `cached`,
 `ambiguous` or `incomplete`.
+
+[Browser tests](../../e2e/drive.spec.ts) cover progressive cards, a damaged
+document, a slow sibling, a folder, no video request, account switching,
+immediate cached display, changed content, download counts, denied access
+and scheduled refresh. [Unit tests](../../src/lib/__tests__/driveDocuments.test.ts)
+cover pending read reuse, a late response after a save and grant expiry.

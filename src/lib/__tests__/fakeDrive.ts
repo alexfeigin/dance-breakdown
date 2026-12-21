@@ -1,5 +1,8 @@
 import { DriveError, FolderUnavailable, folderType, type Drive, type DriveFile } from '../drive'
 
+import { MissingFile, type Upload, type Progress } from '../fileTransfers'
+import type { DriveReference } from '../types'
+
 export class FakeDrive implements Drive {
   files: DriveFile[] = []
   writable = true
@@ -13,7 +16,8 @@ export class FakeDrive implements Drive {
     return { permissionId: this.permissionId }
   }
 
-  async list(parent: string, pageToken = '0') {
+  async list(parent: string, pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['list']> {
+    attempt?.throwIfAborted()
     if (this.listError) throw this.listError
     const items = this.files.filter(file => !file.trashed && file.parents?.includes(parent))
     const start = Number(pageToken)
@@ -34,9 +38,51 @@ export class FakeDrive implements Drive {
     return this.seedFolder(parent, name, true)
   }
 
+  contents = new Map<string, Blob>()
+
+  async reserve() {
+    return this.permissionId + '-' + this.nextId++
+  }
+
+  async metadata(ref: DriveReference) {
+    const file = await this.get(ref.id).catch(error => {
+      if (error instanceof FolderUnavailable) throw new MissingFile('Missing')
+      throw error
+    })
+    if (file.trashed || file.resourceKey !== ref.resourceKey) throw new DriveError('Unavailable')
+    return file
+  }
+
+  async download(ref: DriveReference, signal: AbortSignal, report?: Progress) {
+    signal.throwIfAborted()
+    const file = await this.metadata(ref)
+    const data = this.contents.get(file.id)
+    if (!file.capabilities?.canDownload || !data) throw new DriveError('Denied')
+    report?.(data.size)
+    return data
+  }
+
+  async upload({ id, data, create, resourceKey }: Upload, signal: AbortSignal, report?: Progress) {
+    signal.throwIfAborted()
+    if (!this.writable) throw new DriveError('Quota exceeded')
+    if (create && this.contents.has(id)) throw new DriveError('Already exists')
+    const file: DriveFile = create ? {
+      id, name: create.name, parents: [create.parent], mimeType: data.type, shared: false, ownedByMe: true,
+      capabilities: { canDownload: true, canEdit: true },
+    } : await this.metadata({ id, resourceKey })
+    if (!file.capabilities?.canEdit) throw new DriveError('Denied')
+    const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())
+    file.sha256Checksum = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
+    file.size = String(data.size)
+    if (create) this.files.push(file)
+    this.contents.set(id, data)
+    report?.(data.size)
+    return file
+  }
+
   seedFolder(parent: string, name: string, ownedByMe: boolean): DriveFile {
     const file = {
-      id: this.permissionId + '-' + this.nextId++, parents: [parent], name, ownedByMe, mimeType: folderType,
+      id: this.permissionId + '-' + this.nextId++, parents: [parent], name, ownedByMe, shared: false, mimeType: folderType,
     }
     this.files.push(file)
     return file
