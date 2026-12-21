@@ -64,7 +64,7 @@ clears the app session. It leaves the Google grant and Drive files intact.
 Only files authorized for this app are visible. Open a .breakdown to view its contents. To test a private save, create a
 disposable Local Breakdown and choose **Save to Google Drive**. Confirm the
 account, then reopen the file in a fresh browser with that account.
-See the [document contract](contracts/drive-documents.md). Use **Open with Google Picker** to open a shared Breakdown.
+See the [document contract](contracts/drive-documents.md). Use **Open another Breakdown** in the Breakdowns tab to open a shared Breakdown.
 For a linked video that needs separate authorization, select **Authorize linked video**.
 Keep Picker frame URLs out of logs and screenshots because they can contain credentials. The OAuth login
 inside the app is separate from the CLI login. If port 5174 is busy, check

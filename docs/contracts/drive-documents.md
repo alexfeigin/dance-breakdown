@@ -61,7 +61,7 @@ Leaving the page or losing the grant releases it. Opening performs no file save.
 ## Changing recordings, deleting and retiming
 
 Save any dirty edits first. In the Drive editor, **Add video** or **Change video**
-offers upload, nested Videos and Google Picker. **Detach video** leaves all Cuts
+opens a dialog with **Upload video**, **Browse Drive** (Google Picker) and the Videos folder. **Detach video** leaves all Cuts
 and annotations intact. Confirming saves this document immediately. Check edit
 rights and the current revision before uploading and again before the document
 write. Existing recordings stay in place. Failed changes retain the previous
@@ -74,7 +74,7 @@ and a link to Drive to request access.
 Cut mode retimes the existing Segments in order, including undo and skip.
 Save changes explicitly for Drive. Local persistence works as before.
 
-**Delete Breakdown** moves only that document to trash after confirmation,
+**More → Delete Breakdown** moves only that document to trash after confirmation,
 a revision check and live edit and trash checks. After a confirmed deletion,
 replacement or detachment, check the old recording's ownership, trash capability,
 video type, size and checksum. Read every visible workspace folder and known

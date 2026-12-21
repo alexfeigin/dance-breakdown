@@ -7,7 +7,9 @@ import { driveViewKey, type Mode } from '../composables/driveView'
 import { downloadVideo, saveEdits } from '../lib/driveDocuments'
 import type { DriveFile } from '../lib/drive'
 import { flash } from '../composables/flash'
-import DriveLibrary from '../components/DriveLibrary.vue'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faArrowLeft, faFloppyDisk } from '@fortawesome/free-solid-svg-icons'
+import DriveVideoDialog from '../components/DriveVideoDialog.vue'
 import { changeVideo, deleteDocument, offerVideoTrash, VideoCleanupError } from '../lib/driveLibrary'
 import type { Breakdown, DriveReference } from '../lib/types'
 import { UserFacingError } from '../lib/userFacingError'
@@ -41,6 +43,10 @@ let position = 0
 provide(driveViewKey, {
   get plan() { return plan.value! },
   get editable() { return editable.value },
+  get canDelete() { return !!documentFile.value?.capabilities?.canTrash },
+  get needsSave() { return dirty.value || saving.value },
+  chooseVideo() { choosing.value = true },
+  deleteDocument() { void manage('delete') },
   get position() { return position },
   video,
   navigate(next, time) {
@@ -195,13 +201,6 @@ async function authorizeVideo() {
   }
 }
 
-function upload(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (file) void manage(file)
-}
-
 async function manage(action: DriveReference | File | 'picker' | 'delete' | null) {
   const target = workspace.value
   const file = documentFile.value
@@ -282,8 +281,8 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
 </script>
 
 <template>
-  <div class="drive-bar panel">
-    <RouterLink to="/">All Breakdowns</RouterLink>
+  <div class="drive-bar">
+    <RouterLink to="/"><FontAwesomeIcon :icon="faArrowLeft" /> All Breakdowns</RouterLink>
     <template v-if="!workspace || wrongAccount">
       <span role="status">{{ error || info || (wrongAccount ? 'Reconnect the original account to recover edits.' : 'Connect to open this Drive Breakdown.') }}</span>
       <button v-if="connecting" @click="cancel">Cancel sign-in</button>
@@ -295,38 +294,34 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       <button v-if="!saving && !opening && !managing && (status || mediaFailed)" :disabled="connecting" @click="connect">Reconnect</button>
       <span v-if="error" role="alert">{{ error }}</span>
       <template v-if="documentFile">
-        <span>{{ editable ? 'Google Drive' : 'Google Drive · View only' }}</span>
+        <span v-if="!editable" class="muted">View only</span>
         <strong v-if="dirty">Unsaved edits</strong>
-        <button v-if="editable" class="primary" :disabled="!dirty || saving || managing" @click="save">Save changes</button>
+        <button v-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="save">
+          <FontAwesomeIcon :icon="faFloppyDisk" /> Save changes
+        </button>
         <span role="status">{{ mediaStatus }}</span>
         <button v-if="mediaFailed" :disabled="managing" @click="loadVideo">Retry video</button>
         <template v-if="linked && mediaFailed">
           <a :href="driveLink" target="_blank" rel="noopener">Open linked video in Drive to request access</a>
           <button :disabled="managing" @click="authorizeVideo">Authorize linked video</button>
         </template>
-        <template v-if="editable && mode === 'edit'">
-          <button :disabled="dirty || saving || managing" @click="choosing = !choosing">
-            {{ choosing ? 'Cancel selection' : plan?.video ? 'Change video' : 'Add video' }}
-          </button>
-          <button v-if="documentFile.capabilities?.canTrash" :disabled="dirty || saving || managing" class="danger" @click="manage('delete')">Delete Breakdown</button>
-          <small v-if="dirty">Save edits before changing the video or deleting this Breakdown.</small>
-        </template>
       </template>
     </template>
   </div>
-  <section v-if="choosing && workspace && editable && !dirty && !wrongAccount" class="page panel">
-    <label class="btn">Upload video
-      <input class="visually-hidden" type="file" accept="video/*" @change="upload" />
-    </label>
-    <button @click="manage('picker')">Select video with Google Picker</button>
-    <button v-if="plan?.video" @click="manage(null)">Detach video</button>
-    <DriveLibrary :workspace="workspace" selecting @select="manage" />
-  </section>
+  <DriveVideoDialog v-if="choosing && workspace && editable && !dirty && !wrongAccount"
+    :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
   <div :inert="managing" style="display: contents">
     <component :is="screens[mode]" :key="videoRevision" v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty)) && plan" :id="fileId" />
   </div>
 </template>
 
 <style scoped>
-.drive-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 10px 16px; }
+.drive-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 24px; max-width: 1260px; margin: auto; font-size: 14px; }
+.drive-bar a:first-child { text-decoration: none; font-weight: 600; margin-right: auto; }
+.drive-bar a svg { margin-right: 5px; }
+.drive-bar span:empty { display: none; }
+@media (max-width: 600px) {
+  .drive-bar { padding: 8px 14px; }
+  .drive-bar strong { order: 1; font-size: 12px; }
+}
 </style>
