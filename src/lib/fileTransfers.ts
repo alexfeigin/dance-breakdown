@@ -1,4 +1,4 @@
-import { DriveError, fields, responseError } from './driveResponse'
+import { AccessLost, DriveError, fields, responseError } from './driveResponse'
 import type { DriveFile, FileChange } from './drive'
 import type { DriveReference } from './types'
 
@@ -17,7 +17,7 @@ export interface FileTransfers {
   upload(file: Upload, signal: AbortSignal, progress?: Progress): Promise<DriveFile>
 }
 
-export class MissingFile extends DriveError {}
+export class MissingFile extends AccessLost {}
 
 const origin = 'https://www.googleapis.com'
 const files = '/drive/v3/files'
@@ -58,7 +58,7 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
     async metadata(file, signal) {
       const response = await request(files + '/' + encodeURIComponent(file.id) + '?fields=' + fields, signal, file)
       const result = await response.json()
-      if (result.id !== file.id || result.trashed) throw new DriveError('Check the file and trash in Drive, then retry.')
+      if (result.id !== file.id || result.trashed) throw new AccessLost('Check the file and trash in Drive, then retry.')
       return result
     },
     async download(file, signal, progress) {
