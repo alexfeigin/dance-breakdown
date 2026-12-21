@@ -97,12 +97,18 @@ for (const withVideo of [true, false]) {
         await other.getByText('Cut times').click()
         await other.getByText('Done', { exact: true }).click()
       }
+      await page.locator('.drive .card-link').click()
+      await expect(page.getByText('Edit breakdown')).toBeVisible()
+      const player = withVideo ? await page.locator('video').elementHandle() : null
+      const started = Date.now()
       await other.getByLabel('Breakdown title').fill('Edited')
       await other.getByText('All Breakdowns').click()
       await other.getByRole('dialog').getByText('Cancel').click()
       await expect(other.getByLabel('Breakdown title')).toHaveValue('Edited')
-      await other.getByText('Save changes').click()
-      await expect(other.getByText('Save changes')).toBeDisabled()
+      await expect(other.getByText('Synced', { exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Edited' })).toBeVisible({ timeout: 7000 })
+      console.log('Edit to second browser in ms', Date.now() - started)
+      if (player) expect(await player.evaluate(node => node.isConnected)).toBe(true)
       await other.getByText('All Breakdowns').click()
       const doc = owner.drive.files.find(item => item.name === 'Practice.breakdown')!
       doc.capabilities!.canEdit = false

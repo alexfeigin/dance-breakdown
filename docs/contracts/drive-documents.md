@@ -36,12 +36,40 @@ remains separate and creates fresh IDs. It does not restore Drive links.
   the upload can leave a saved Drive revision and a newer Local Breakdown.
   The retained copy stays independent. Saving its changes creates a new
   Drive document. To update the first file, open it from the Drive list.
-- **Save changes** only updates a dirty document after rechecking edit access.
-  Changes while saving stay dirty. Navigation asks before discarding them.
-  Expiry hides the document, releases playback and requires the original
-  account and a successful read before showing in-memory edits again.
-  With no unsaved edits, reconnecting as another account opens the same
-  file ID using that account's access. Failure shows the normal Drive error.
+
+## Autosave and recovery
+
+[#6](https://github.com/alexfeigin/dance-breakdown/issues/6) assumes one active
+editor. The last successful save wins across sessions. There is no merge.
+
+- An in-place edit, including a Cut, updates the timestamp and stores a draft
+  in localStorage under the Drive permission ID and file ID. The draft contains
+  the single-document export. It survives page closure, expiry, Disconnect
+  and local reset. It is separate from the Pending Save and preview cache.
+- After 700 ms without edits, or immediately on **Save changes**, recheck
+  access and send JSON only. **Saving** covers one revision at a time. Only
+  confirmation of the current revision by checksum or exact readback clears
+  its draft. Newer edits queue another save. **Retry save** retries a failure.
+- Reconnecting to the network retries unsent edits in the open document.
+  Reopening requires a successful Drive read with the matching account before
+  restoring and retrying a draft. A different account cannot see or retry it.
+  Losing edit rights returns to View mode and keeps the draft. Losing read
+  access hides the document. Reopen or retry after access is restored.
+- Visible documents check Drive every three seconds and on return to the tab.
+  Replace only clean models. Refreshes never count as edits. A changed video
+  restarts playback preparation. A changed recording, Segment order or Cut
+  timeline ends an active Cut session because the undo history may be invalid.
+- Unreadable drafts block editing. A storage write failure warns to keep the
+  tab open and still allows an online save. Browser data clearing or eviction
+  can lose unsynced work. A changed draft in another tab blocks replacement
+  or removal, but storage comparisons are not atomic across tabs. Simultaneous
+  editors and manual repair of damaged drafts are unsupported (unfiled).
+
+[Sync tests](../../src/lib/__tests__/driveSync.test.ts) cover delayed saves,
+stale reads, lost responses, draft replacement, quota and changing access.
+[Browser tests](../../e2e/drive.spec.ts) close a tab offline and reopen the
+same file ID with two accounts. [Two-browser tests](../../e2e/documents.spec.ts)
+time a change reaching a second Chromium context and check player retention.
 
 ## Opening
 
@@ -74,7 +102,7 @@ does not offer Reconnect.
 
 **More → Clear all Cuts** in either editor asks before clearing start times.
 Cut mode retimes the existing Segments in order, including undo and skip.
-Save changes explicitly for Drive. Local persistence works as before.
+Drive autosaves the new times. Local persistence works as before.
 
 **More → Delete Breakdown** moves only that document to trash after confirmation,
 a revision check and live edit and trash checks. After a confirmed deletion,
@@ -104,9 +132,7 @@ upload, retiming, detachment, deletion and explicit trash decisions.
   mobile devices and persistent playback caching belong to
   [#7](https://github.com/alexfeigin/dance-breakdown/issues/7).
 - Reservations end on reload. Check Drive after uncertain completion before
-  restarting. Two simultaneous independent saves can race. Edits are manual,
-  last save wins, and unsaved remote edits do not survive tab closure.
-  Durable recovery is [#6](https://github.com/alexfeigin/dance-breakdown/issues/6).
+  restarting. Two simultaneous independent saves can race.
 - Automatic checksum reuse searches direct children of Videos. Select nested
   videos explicitly. No permission is granted on replacement. Offering to
   share a replacement with existing recipients remains with [#8](https://github.com/alexfeigin/dance-breakdown/issues/8).

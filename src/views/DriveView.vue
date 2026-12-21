@@ -4,8 +4,8 @@ import { useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ask } from '../composables/confirmation'
 import { driveSession } from '../composables/drive'
 import { driveViewKey, type Mode } from '../composables/driveView'
-import { downloadVideo, saveEdits } from '../lib/driveDocuments'
-import type { DriveFile } from '../lib/drive'
+import { downloadVideo } from '../lib/driveDocuments'
+import { useDriveSync } from '../composables/driveSync'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowLeft, faFloppyDisk } from '@fortawesome/free-solid-svg-icons'
@@ -29,14 +29,30 @@ const mediaFailed = ref(false)
 const status = ref('')
 const choosing = ref(false)
 const videoRevision = ref(0)
-const saving = ref(false)
 const opening = ref(false)
-const plan = ref<Breakdown>()
-const documentFile = shallowRef<DriveFile>()
-const editable = computed(() => !!documentFile.value?.capabilities?.canEdit)
-const saved = ref('')
-const dirty = computed(() => !!plan.value && saved.value !== JSON.stringify(plan.value))
-const owner = ref('')
+const managing = ref(false)
+const cuts = (item: Breakdown) => JSON.stringify(item.patterns.map(segment => [segment.id, segment.timestamp]))
+const sync = useDriveSync((before, after) => {
+  const videoChanged = JSON.stringify(before.video) !== JSON.stringify(after.video)
+  // The Cut session's cursor and undo stack refer to specific Segment indices.
+  if (mode.value === 'cut' && (videoChanged || cuts(before) !== cuts(after))) mode.value = 'edit'
+  if (videoChanged) {
+    release()
+    position = 0
+    videoRevision.value++
+    void loadVideo()
+  }
+})
+const { plan, file: documentFile, editable, dirty, owner, durable, saving, save, failure, warning, refreshError } = sync
+watch(documentFile, file => {
+  if (!file) release()
+})
+watch(editable, allowed => {
+  if (!allowed) {
+    choosing.value = false
+    mode.value = 'view'
+  }
+})
 const wrongAccount = computed(() => dirty.value && owner.value !== workspace.value?.account.permissionId)
 const lifetime = new AbortController()
 let position = 0
@@ -67,17 +83,34 @@ function release() {
 }
 function confirmLeave() {
   return !dirty.value || ask({
-    title: 'Discard unsaved Drive edits?', message: 'Your changes will be lost if you leave without saving.',
-    action: 'Discard edits', destructive: true,
+    title: 'Leave with unsaved Drive edits?',
+    message: durable.value ? 'Reopen this Breakdown with the same account in this browser to retry saving.'
+      : 'These edits could not be stored. Leaving will lose them.',
+    action: 'Leave', destructive: !durable.value,
   })
 }
 function warn(event: BeforeUnloadEvent) {
-  if (dirty.value) event.preventDefault()
+  if (dirty.value && !durable.value) event.preventDefault()
 }
+function refresh() {
+  if (!document.hidden && !managing.value && !choosing.value) void sync.refresh()
+}
+function reconnect() {
+  if (!workspace.value || wrongAccount.value || opening.value || managing.value) return
+  if (!documentFile.value) void open()
+  else sync.reconnect()
+}
+const poll = setInterval(refresh, 3000)
+document.addEventListener('visibilitychange', refresh)
+window.addEventListener('online', reconnect)
 window.addEventListener('beforeunload', warn)
 onBeforeRouteLeave(confirmLeave)
 onBeforeRouteUpdate((to, from) => to.params.fileId === from.params.fileId || confirmLeave())
 onBeforeUnmount(() => {
+  sync.stop()
+  clearInterval(poll)
+  document.removeEventListener('visibilitychange', refresh)
+  window.removeEventListener('online', reconnect)
   lifetime.abort()
   release()
   window.removeEventListener('beforeunload', warn)
@@ -106,21 +139,11 @@ async function loadVideo() {
   }
 }
 
-function display(snapshot: Breakdown) {
-  // The editor mutates its model in place. Never hand it the cached object.
-  plan.value = structuredClone(snapshot)
-  saved.value = JSON.stringify(snapshot)
-}
-
 async function open() {
   choosing.value = false
   release()
-  if (!dirty.value) {
-    owner.value = ''
-    plan.value = undefined
-    documentFile.value = undefined
-    position = 0
-  }
+  sync.stop()
+  position = 0
   const target = workspace.value
   if (!target || wrongAccount.value) return
   const signal = AbortSignal.any([target.signal, lifetime.signal])
@@ -130,7 +153,7 @@ async function open() {
   const recent = router.currentRoute.value.query.from === 'recent'
   const cached = !recent && target.documents.preview(props.fileId)
   const showCached = cached && !dirty.value
-  if (showCached) display(cached)
+  if (showCached) plan.value = structuredClone(cached)
   status.value = showCached ? 'Checking for updates…' : 'Opening Breakdown…'
   if (showCached && cached.video?.kind === 'drive') status.value += ' Preparing video…'
   documentFile.value = undefined
@@ -139,10 +162,8 @@ async function open() {
     const source = target.known.get(props.fileId) ?? target.files.find(item => item.id === props.fileId)
     const result = await target.documents.read(source ?? { id: props.fileId }, recent)
     signal.throwIfAborted()
-    if (!dirty.value && result.plan !== cached) display(result.plan)
+    sync.start(target, signal, result)
     target.opened(result.file)
-    owner.value = target.account.permissionId
-    documentFile.value = result.file
     status.value = ''
     void loadVideo()
   } catch (cause) {
@@ -153,28 +174,6 @@ async function open() {
 }
 watch(workspace, open, { immediate: true })
 
-async function save() {
-  const target = workspace.value
-  if (!target || wrongAccount.value || !documentFile.value || !editable.value || !dirty.value || saving.value) return
-  const signal = AbortSignal.any([target.signal, lifetime.signal])
-  const revision = JSON.stringify(plan.value)
-  saving.value = true
-  status.value = 'Saving…'
-  try {
-    const snapshot = JSON.parse(revision)
-    const file = await saveEdits(target.drive, documentFile.value, snapshot, signal)
-    signal.throwIfAborted()
-    target.documents.remember(file, snapshot)
-    documentFile.value = file
-    saved.value = revision
-    status.value = ''
-  } catch (cause) {
-    if (!signal.aborted) status.value = cause instanceof UserFacingError ? cause.message : 'Save unconfirmed. Check Drive and retry.'
-  } finally {
-    saving.value = false
-  }
-}
-
 function fileSize(bytes: number) {
   const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const
   const step = Math.min(units.length - 1, Math.max(0, Math.floor(Math.log10(bytes) / 3)))
@@ -182,7 +181,6 @@ function fileSize(bytes: number) {
     .format(bytes / 1000 ** step)
 }
 
-const managing = ref(false)
 const linked = computed(() => plan.value?.video?.kind === 'drive' ? plan.value.video : undefined)
 const driveLink = computed(() => {
   const ref = linked.value
@@ -212,7 +210,8 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
   const file = documentFile.value
   if (!target || !file || !editable.value || dirty.value || saving.value || managing.value || wrongAccount.value) return
   const signal = AbortSignal.any([target.signal, lifetime.signal])
-  const original: Breakdown = JSON.parse(saved.value)
+  sync.invalidateRead()
+  const original: Breakdown = JSON.parse(JSON.stringify(plan.value))
   const old = original.video
   const deleting = action === 'delete'
   managing.value = true
@@ -242,11 +241,10 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       })
       signal.throwIfAborted()
       target.documents.remember(result.file, result.plan)
-      documentFile.value = result.file
       release()
       position = 0
       videoRevision.value++
-      display(result.plan)
+      sync.accept(result)
       void loadVideo()
     }
     const completed = deleting ? 'Breakdown moved to trash.' : 'Video change saved.'
@@ -294,15 +292,19 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       <button v-else @click="connect">Open from Google Drive</button>
     </template>
     <template v-else>
-      <span role="status">{{ status }}</span>
+      <span role="status">{{ failure || refreshError || status }}</span>
+      <span v-if="warning" role="alert">{{ warning }}</span>
       <button v-if="!documentFile && !opening && !managing" @click="open">Retry</button>
-      <button v-if="!saving && !opening && !managing && status" :disabled="connecting" @click="connect">Reconnect</button>
+      <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" :disabled="connecting" @click="connect">Reconnect</button>
       <span v-if="error" role="alert">{{ error }}</span>
+      <strong v-if="dirty">Unsaved edits</strong>
       <template v-if="documentFile">
         <span v-if="!editable" class="muted">View only</span>
-        <strong v-if="dirty">Unsaved edits</strong>
+        <span v-if="saving" role="status">Saving…</span>
+        <span v-else-if="editable && !dirty && !refreshError && !managing" role="status">Synced</span>
+        <button v-if="dirty && !editable" @click="refresh">Retry access</button>
         <button v-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="save">
-          <FontAwesomeIcon :icon="faFloppyDisk" /> Save changes
+          <FontAwesomeIcon :icon="faFloppyDisk" /> {{ failure ? 'Retry save' : 'Save changes' }}
         </button>
         <span role="status">{{ mediaStatus }}</span>
         <template v-if="linked && mediaFailed">

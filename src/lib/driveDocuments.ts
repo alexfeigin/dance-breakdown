@@ -1,4 +1,5 @@
 import { children, DriveError, folderType, type DriveFile, type Drive, type ConnectedWorkspace } from './drive'
+import { AccessLost } from './driveResponse'
 import { MissingFile } from './fileTransfers'
 import { exportBreakdown, normalizeBpm, SCHEMA_VERSION } from './transfer'
 import type { Breakdown, DriveReference, VideoRef } from './types'
@@ -51,7 +52,7 @@ export async function openDocument(
 ) {
   if (!identifier(ref.id)) throw damaged()
   const file = await drive.metadata(ref, signal)
-  if (!file.capabilities?.canDownload) throw new DriveError('Download denied. Ask the owner for access.')
+  if (!file.capabilities?.canDownload) throw new AccessLost('Download denied. Ask the owner for access.')
   // Check current rights even on a cache hit. Only reuse identical content.
   if (cached && cached.file.id === file.id && file.sha256Checksum && file.sha256Checksum === cached.file.sha256Checksum) {
     return { file, plan: cached.plan }
@@ -84,6 +85,8 @@ function confirmed(file: DriveFile, id: string, hash: string) {
   return file
 }
 
+export class EditingDenied extends DriveError {}
+
 export async function saveEdits(drive: Drive, ref: DriveReference, plan: Breakdown, signal: AbortSignal, expectedHash?: string) {
   const data = documentData(plan)
   const hash = await checksum(data)
@@ -91,7 +94,8 @@ export async function saveEdits(drive: Drive, ref: DriveReference, plan: Breakdo
   if (expectedHash && current.sha256Checksum !== expectedHash) {
     throw new DriveError('Breakdown changed in Drive. Reopen it before trying again.')
   }
-  if (!current.capabilities?.canEdit) throw new DriveError('Editing denied. Check your Drive access.')
+  if (!current.capabilities?.canDownload) throw new AccessLost('Download denied. Ask the owner for access.')
+  if (!current.capabilities.canEdit) throw new EditingDenied('Editing denied. Check your Drive access.')
   signal.throwIfAborted()
   const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data }, signal)
   return confirmed(file, ref.id, hash)

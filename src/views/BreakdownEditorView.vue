@@ -31,7 +31,7 @@ const breakdown = computed(() => drive?.plan ?? findBreakdown(props.id))
 
 /* Bump updatedAt whenever content (anything except updatedAt) changes. */
 watch(
-  () => breakdown.value && JSON.stringify([breakdown.value.title, breakdown.value.description, breakdown.value.song, breakdown.value.bpm, breakdown.value.video, breakdown.value.patterns]),
+  () => !drive && breakdown.value && JSON.stringify([breakdown.value.title, breakdown.value.description, breakdown.value.song, breakdown.value.bpm, breakdown.value.video, breakdown.value.patterns]),
   (now, before) => {
     if (breakdown.value && before !== undefined && now !== before) breakdown.value.updatedAt = Date.now()
   },
