@@ -46,10 +46,16 @@ function documentData(plan: Breakdown) {
   return new Blob([text], { type: 'application/json' })
 }
 
-export async function openDocument(drive: Drive, ref: DriveReference, signal: AbortSignal) {
+export async function openDocument(
+  drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: { file: DriveFile; plan: Breakdown },
+) {
   if (!identifier(ref.id)) throw damaged()
   const file = await drive.metadata(ref, signal)
   if (!file.capabilities?.canDownload) throw new DriveError('Download denied. Ask the owner for access.')
+  // Check current rights even on a cache hit. Only reuse identical content.
+  if (cached && cached.file.id === file.id && file.sha256Checksum && file.sha256Checksum === cached.file.sha256Checksum) {
+    return { file, plan: cached.plan }
+  }
   const data = await drive.download(file, signal)
   return { file, plan: readDocument(await data.text()) }
 }
