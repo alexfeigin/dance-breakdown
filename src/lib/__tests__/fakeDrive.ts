@@ -16,7 +16,8 @@ export class FakeDrive implements Drive {
     return { permissionId: this.permissionId }
   }
 
-  async list(parent: string, pageToken = '0') {
+  async list(parent: string, pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['list']> {
+    attempt?.throwIfAborted()
     if (this.listError) throw this.listError
     const items = this.files.filter(file => !file.trashed && file.parents?.includes(parent))
     const start = Number(pageToken)
