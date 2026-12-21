@@ -1,5 +1,5 @@
 import { reactive, ref, toRaw, watch } from 'vue'
-import { localStorageAdapter } from '../lib/workspaceStorage'
+import { browserWorkspaceStorage, InvalidCheckpoint, type LocalData } from '../lib/workspaceStorage'
 import type { LibraryEntry, Pattern, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
 import { makePattern, makeBreakdown, seedLibrary } from '../lib/seed'
@@ -8,17 +8,17 @@ import { isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 
 export type SaveStatus = 'loading' | 'saving' | 'saved' | 'error'
 
-interface State {
+interface State extends LocalData {
   loaded: boolean
-  breakdowns: Breakdown[]
-  library: LibraryEntry[]
 }
 
 export const state = reactive<State>({ loaded: false, breakdowns: [], library: [] })
 export const saveStatus = ref<SaveStatus>('loading')
 
-const storage = localStorageAdapter()
+const storage = browserWorkspaceStorage()
 export const readFailed = ref(false)
+export const damagedSave = ref<InvalidCheckpoint>()
+const snapshot = (): LocalData => ({ breakdowns: state.breakdowns, library: state.library })
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value)))
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -29,7 +29,7 @@ async function flush(): Promise<void> {
   const saving = revision
   if (wiped) return
   try {
-    await storage.write(clone({ breakdowns: state.breakdowns, library: state.library }))
+    await storage.write(clone(snapshot()))
     if (saving !== revision || wiped) return
     pending = false
     saveStatus.value = 'saved'
@@ -69,7 +69,8 @@ export function loadStore(): Promise<void> {
       if (recovered || !data.library || !data.breakdowns) await flush()
       navigator.storage?.persist?.().catch(() => {})
     } catch (error) {
-      console.error('Loading failed', error)
+      if (error instanceof InvalidCheckpoint) damagedSave.value = error
+      else console.error('Loading failed', error)
       readFailed.value = true
       state.breakdowns = []
       state.library = []
@@ -82,7 +83,7 @@ export function loadStore(): Promise<void> {
     watch(() => [state.breakdowns, state.library], scheduleSave, { deep: true })
     const onHide = () => {
       if (!pending) return
-      storage.checkpoint(state)
+      storage.checkpoint(snapshot())
       void flush()
     }
     window.addEventListener('pagehide', onHide)
@@ -178,16 +179,20 @@ export function patternFromLibrary(entry: LibraryEntry): Pattern {
 /** Set once everything is deleted, so nothing still in memory gets saved back before the reload. */
 let wiped = false
 
-/**
- * Delete everything this app keeps in the browser: breakdowns, the library, the unsaved-changes
- * snapshot and settings. The next load starts fresh without any breakdowns.
- */
+/** Reset local work and preferences while retaining Drive folder references. */
 export async function wipeAllData(): Promise<void> {
   if (readFailed.value) throw Error('Cannot reset an unread workspace')
   wiped = true
   clearTimeout(saveTimer)
-  pending = false
-  await storage.reset()
+  try {
+    await storage.reset()
+    pending = false
+  } catch (error) {
+    wiped = false
+    saveStatus.value = 'error'
+    scheduleSave()
+    throw error
+  }
 }
 
 /* ---------- import ---------- */

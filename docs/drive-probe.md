@@ -40,19 +40,26 @@ adapter reads and writes both `plans` and `library` together in
 `wcs-sequence-planner` / `kv`. On page hide, `checkpoint` synchronously
 copies unsaved data to `wcs-sequence-planner:pending`. A valid checkpoint
 takes precedence on load and is removed after its IndexedDB write succeeds.
-Reset clears the store and app-prefixed browser settings, including cached
-folder IDs. Local video URLs last one session. Backups preserve the filename.
+If a checkpoint is damaged, the editor pauses. Download its original text
+before choosing to discard it and reload from IndexedDB. Reset clears the
+local store, checkpoint and preferences while keeping Drive folder IDs.
+Local video URLs last one session. Backups preserve the filename.
 Import assigns fresh IDs, so keep remote identity separate when opening files.
 
 [FakeDrive](../src/lib/__tests__/fakeDrive.ts) implements the same Drive
 operations as the network adapter. Create one per account and pass a login
-function and an API factory to [driveSession](../src/composables/drive.ts).
+function and an API factory to [createDriveSession](../src/composables/drive.ts).
 Use a short page size, set `writable` to false or mock a method once to delay
 or reject a request. Extend both adapters when adding document operations.
 The app caches folder IDs by account permission ID and parent. Reconnecting
-checks known IDs. If a known folder is inaccessible, discovery stops to avoid
-silently replacing it. With no saved ID, duplicate visible names require
-renaming the extras. The scope cannot discover folders invisible to this app.
+checks known IDs. If a known folder is trashed, missing, no longer owned
+or denied file access, the app asks before adopting a unique replacement
+or creating one. Cancel to retain the saved ID and restore access in Drive.
+Quota errors and expired grants leave folder references intact. With no saved
+ID, duplicate visible names require renaming the extras.
+A fresh browser can only find folders visible to this app under
+their expected names. Renaming on another device or simultaneous first
+connections from separate devices can still produce duplicate folders.
 
 ### App verification · 21 December 2026
 
@@ -65,7 +72,9 @@ renaming the extras. The scope cannot discover folders invisible to this app.
   IndexedDB. Old plan, ID and slug routes worked. Reselecting a placeholder
   video preserved a free-form name, Cut, notes and both role remarks in the
   backup. Reset returned to an empty list and backup import restored the item.
-  This check did not exercise playback or an offline cold start.
+  The review follow-up also checked download and cancellation for a
+  damaged checkpoint, recovery from IndexedDB and retention of a test
+  Drive folder ID after reset. Playback and offline cold start remain untested.
 - Vitest covered stable IDs across accounts, pagination, duplicate names,
   partial creation, delayed responses, denial, expiry, blocked pop-ups,
   missing configuration and storage read failures. Same-tab switching
@@ -106,8 +115,8 @@ The local experiment later added **Authorize linked document** and **Authorize l
 
 ## Optional local experiment
 
-A fresh clone contains the findings. The throwaway probe may still exist in
-the original working directory. Check `npm run` for `drive:probe` and
+**Local spike only.** The probe and its npm scripts were never committed.
+These steps require the original working directory with the local experiment. Check `npm run` for `drive:probe` and
 `drive:build` and confirm `probe/index.html` exists before using these commands.
 A branch named `spike/drive-issue-1` alone does not establish that the files
 are there. If absent, use the app for the checks below as features land.

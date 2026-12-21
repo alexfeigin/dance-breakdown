@@ -1,10 +1,21 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { findBreakdown, readFailed, routeKey, saveStatus, state } from './composables/store'
+import { downloadText } from './lib/browser'
+import { damagedSave, findBreakdown, readFailed, routeKey, saveStatus, state } from './composables/store'
 import { flashMessage } from './composables/flash'
 
 const reload = () => location.reload()
+function discardDamagedSave() {
+  if (!confirm('Discard the unreadable pending save? Any edits since the last successful save may be lost.')) return
+  try {
+    damagedSave.value?.discard()
+    reload()
+  } catch {
+    alert('Browser storage is unavailable. Check storage access and retry.')
+  }
+}
+
 const route = useRoute()
 const router = useRouter()
 
@@ -63,7 +74,12 @@ watchEffect(() => {
   <div v-if="!state.loaded" class="page muted">Loading your breakdowns…</div>
   <div v-else-if="readFailed" class="page" role="alert">
     <h1>Couldn’t read your local data</h1>
-    <p>Saving is paused to protect your work. Check browser storage access and reload.</p>
+    <template v-if="damagedSave">
+      <p>The pending save is damaged. Download a copy before returning to the last saved version.</p>
+      <button @click="downloadText('pending-save.txt', damagedSave.raw)">Download pending save</button>
+      <button @click="discardDamagedSave">Discard damaged save and reload</button>
+    </template>
+    <p v-else>Saving is paused to protect your work. Check browser storage access and reload.</p>
     <button @click="reload">Reload</button>
   </div>
   <RouterView v-else :key="viewKey" />

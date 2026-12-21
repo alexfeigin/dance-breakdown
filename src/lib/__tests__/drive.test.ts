@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { driveSession } from '../../composables/drive'
-import { discoverWorkspace, DriveError } from '../drive'
+import { createDriveSession } from '../../composables/drive'
+import { authorize } from '../googleAuth'
+import { discoverWorkspace, DriveError, FolderUnavailable, googleDrive } from '../drive'
 import { FakeDrive } from './fakeDrive'
 
 beforeEach(() => {
@@ -54,7 +55,7 @@ it('retries after a partial failure without creating duplicates', async () => {
 })
 
 const grant = async () => ({ access_token: 'test', expires_in: 10 })
-it('ignores late account results and clears the previous workspace on denial or expiry', async () => {
+it('ignores late account results and keeps the previous workspace on denial until expiry', async () => {
   vi.useFakeTimers()
   const a = new FakeDrive('a')
   const b = new FakeDrive('b')
@@ -62,7 +63,7 @@ it('ignores late account results and clears the previous workspace on denial or 
   const delayed = new Promise<{ permissionId: string }>(resolve => { finish = resolve })
   vi.spyOn(a, 'account').mockReturnValueOnce(delayed)
   const login = vi.fn(grant)
-  const session = driveSession(login, vi.fn(() => b).mockReturnValueOnce(a))
+  const session = createDriveSession(login, vi.fn(() => b).mockReturnValueOnce(a))
   const late = session.connect()
   await vi.advanceTimersByTimeAsync(1)
   await session.connect()
@@ -72,10 +73,9 @@ it('ignores late account results and clears the previous workspace on denial or 
   expect(a.files).toHaveLength(0)
   login.mockRejectedValueOnce(new DriveError('Denied'))
   const switching = session.connect()
-  expect(session.workspace.value).toBeUndefined()
   await switching
+  expect(session.workspace.value?.account.permissionId).toBe('b')
   expect(session.error.value).toBe('Denied')
-  await session.connect()
   await vi.advanceTimersByTimeAsync(10000)
   expect(session.workspace.value).toBeUndefined()
   expect(session.error.value).toContain('expired')
@@ -84,7 +84,7 @@ it('ignores late account results and clears the previous workspace on denial or 
 it('reports missing configuration without opening a popup', async () => {
   vi.stubEnv('VITE_DRIVE_CLIENT', '')
   try {
-    const session = driveSession()
+    const session = createDriveSession()
     await session.connect()
     expect(session.error.value).toContain('not configured')
   } finally {
@@ -104,7 +104,7 @@ it.each(['denied', 'blocked'])('handles a %s Google popup before calling Drive',
     }),
   } } } })
   try {
-    const session = driveSession(undefined, api)
+    const session = createDriveSession(undefined, api)
     await session.connect()
     expect(session.error.value).toContain(outcome)
     expect(api).not.toHaveBeenCalled()
@@ -121,7 +121,7 @@ it('shows only the selected account’s files on A → B → A', async () => {
     a.files.push({ id: name, name, mimeType: 'application/json', parents: [first.breakdowns.id] })
   }
   const api = vi.fn(() => a).mockReturnValueOnce(a).mockReturnValueOnce(b)
-  const session = driveSession(grant, api)
+  const session = createDriveSession(grant, api)
   await session.connect()
   expect(session.workspace.value?.files.map(f => f.name)).toEqual(['Lesson', 'Practice'])
   await session.connect()
@@ -129,5 +129,132 @@ it('shows only the selected account’s files on A → B → A', async () => {
   await session.connect()
   expect(session.workspace.value?.root.id).toBe(first.root.id)
   expect(session.workspace.value?.files).toHaveLength(2)
+  session.disconnect()
+})
+
+it.each(['deleted', 'denied', 'trashed', 'transferred'])('recovers a %s cached folder only with confirmation', async reason => {
+  const drive = new FakeDrive('a')
+  const { videos, root } = await discover(drive)
+  if (reason === 'deleted') drive.files = drive.files.filter(file => file.id !== videos.id)
+  if (reason === 'denied') {
+    drive.getErrors.set(videos.id, new FolderUnavailable('Denied'))
+    videos.name = 'Unavailable'
+  }
+  if (reason === 'trashed') videos.trashed = true
+  if (reason === 'transferred') videos.ownedByMe = false
+  const before = drive.files.length
+  await expect(discover(drive)).rejects.toThrow(reason === 'trashed' ? 'Restore' : 'folder')
+  expect(drive.files).toHaveLength(before)
+  const confirmed = await discoverWorkspace(drive, localStorage, new AbortController().signal, () => true)
+  expect(confirmed.root.id).toBe(root.id)
+  expect(confirmed.videos.id).not.toBe(videos.id)
+  expect((await discover(drive)).videos.id).toBe(confirmed.videos.id)
+  expect(drive.files).toHaveLength(before + 1)
+})
+
+it('rejects ambiguous replacements and reuses an existing unique one after confirmation', async () => {
+  const drive = new FakeDrive('a')
+  const { root } = await discover(drive)
+  root.trashed = true
+  const other = await drive.createFolder('root', root.name)
+  const extra = await drive.createFolder('root', root.name)
+  const confirm = vi.fn(() => true)
+  const retry = () => discoverWorkspace(drive, localStorage, new AbortController().signal, confirm)
+  await expect(retry()).rejects.toThrow('Multiple folders')
+  expect(confirm).not.toHaveBeenCalled()
+  extra.trashed = true
+  expect((await retry()).root.id).toBe(other.id)
+  expect(confirm).toHaveBeenCalledOnce()
+})
+
+it('never creates from incomplete listings, transient errors or failed authorization', async () => {
+  const drive = new FakeDrive('a')
+  drive.incompleteSearch = true
+  await expect(discover(drive)).rejects.toThrow('incomplete')
+  drive.incompleteSearch = false
+  drive.listError = new DriveError('Expired')
+  await expect(discover(drive)).rejects.toThrow('Expired')
+  expect(drive.files).toHaveLength(0)
+  drive.listError = undefined
+  const { root } = await discover(drive)
+  drive.getErrors.set(root.id, new DriveError('Rate limit'))
+  await expect(discover(drive)).rejects.toThrow('Rate limit')
+  expect(drive.files).toHaveLength(3)
+})
+
+it.each([
+  [401, '', 'expired'],
+  [403, 'rateLimitExceeded', 'request limit'],
+  [403, 'accessNotConfigured', 'disabled'],
+  [403, 'storageQuotaExceeded', 'storage is full'],
+  [403, 'dailyLimitExceeded', 'quota'],
+  [403, 'forbidden', 'denied'],
+  [403, 'insufficientFilePermissions', 'denied access'],
+  [404, '', 'missing'],
+  [429, '', 'request limit'],
+] as const)('maps Drive %i %s to actionable errors', async (status, reason, expected) => {
+  vi.stubGlobal('fetch', async () => Response.json({ error: { errors: [{ reason }] } }, { status }))
+  const drive = googleDrive('test', new AbortController().signal)
+  const error = await drive.get('folder').catch(cause => cause)
+  expect(error.message).toContain(expected)
+  expect(error instanceof FolderUnavailable).toBe(status === 404 || reason === 'insufficientFilePermissions')
+})
+
+it('limits listings to live children and sends pagination separately from authorization', async () => {
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ files: [] }))
+  vi.stubGlobal('fetch', fetch)
+  await googleDrive('test', new AbortController().signal).list('parent', 'next+page')
+  const [url, options] = fetch.mock.calls[0]
+  const params = new URL(url).searchParams
+  expect(params.get('q')).toBe("trashed=false and 'parent' in parents")
+  expect(params.get('pageToken')).toBe('next+page')
+  expect(url).not.toContain('test')
+  expect(new Headers(options.headers).get('Authorization')).toBe('Bearer test')
+})
+
+it('opens the prepared popup synchronously and settles on cancellation', async () => {
+  vi.stubEnv('VITE_DRIVE_CLIENT', 'client')
+  const requestAccessToken = vi.fn()
+  const initTokenClient = () => ({ requestAccessToken })
+  vi.stubGlobal('window', { google: { accounts: { oauth2: { initTokenClient } } } })
+  try {
+    const controller = new AbortController()
+    const result = authorize(controller.signal)
+    expect(requestAccessToken).toHaveBeenCalledOnce()
+    controller.abort()
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it('never opens a popup after waiting for a cold script load', async () => {
+  vi.stubEnv('VITE_DRIVE_CLIENT', 'client')
+  vi.stubGlobal('window', {})
+  const initTokenClient = vi.fn()
+  const script = { onload: vi.fn() }
+  vi.stubGlobal('document', { createElement: () => script, head: { append: vi.fn() } })
+  try {
+    const first = authorize()
+    vi.stubGlobal('window', { google: { accounts: { oauth2: { initTokenClient } } } })
+    script.onload()
+    await expect(first).rejects.toThrow('again')
+    expect(initTokenClient).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it('retains the original session when the chooser is canceled and ignores a late grant', async () => {
+  const login = vi.fn(grant)
+  const api = vi.fn(() => new FakeDrive('a'))
+  const session = createDriveSession(login, api)
+  await session.connect()
+  const original = session.workspace.value
+  const switching = session.connect()
+  session.cancel()
+  await switching
+  expect(api).toHaveBeenCalledOnce()
+  expect(session.workspace.value).toBe(original)
   session.disconnect()
 })
