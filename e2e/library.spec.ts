@@ -105,7 +105,7 @@ test('attach from nested Videos, retime, detach, keep, relink and delete with se
   }
   await attach()
   await retime(page)
-  await page.getByText('Save changes').click()
+  await expect(page.getByText('Synced', { exact: true })).toBeVisible()
   await page.getByText('Change video').click()
   await page.getByText('Detach video').click()
   await dialog.getByRole('button', { name: 'Detach video' }).click()

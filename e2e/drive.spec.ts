@@ -314,3 +314,42 @@ test('a remembered token that Drive rejects shows the expiry and hides the works
   await expect(alert(page)).toHaveCount(0)
   await expect(panel(page)).toHaveCount(0)
 })
+
+test('offline closure protects the draft from another account opening the same file ID', async ({ page, context }) => {
+  const accounts = { owner: account('owner', 'owner@example.test'), other: account('other', 'other@example.test') }
+  for (const { drive } of Object.values(accounts)) {
+    const root = drive.seedFolder('root', 'Dance Breakdown', true)
+    const folder = drive.seedFolder(root.id, 'Breakdowns', true)
+    await drive.upload({
+      id: 'shared', create: { parent: folder.id, name: 'Practice.breakdown' },
+      data: new Blob([JSON.stringify(exportBreakdown(makeBreakdown({ title: 'Original' })))], { type: 'application/json' }),
+    }, new AbortController().signal)
+  }
+  await fakeDriveApi(page, accounts)
+  await page.goto('')
+  await page.getByText('Open from Google Drive').click()
+  await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
+  await panel(page).locator('.card-link').click()
+  await page.getByText('Edit breakdown').click()
+  await page.route('https://www.googleapis.com/**', route => route.abort('internetdisconnected'))
+  await page.getByLabel('Breakdown title').fill('Offline title')
+  await expect(page.getByText(/Save unconfirmed/)).toBeVisible()
+  await page.close()
+
+  const reopened = await context.newPage()
+  await installFakeSignIn(reopened)
+  await fakeDriveApi(reopened, accounts)
+  await reopened.goto('')
+  for (const token of ['other', 'owner'] as const) {
+    await reopened.getByLabel('Drive account').click()
+    await reopened.getByRole('button', { name: 'Switch account' }).click()
+    await answerSignIn(reopened, { token, expiresIn: 3600 })
+    await expect(panel(reopened).locator('.actions span')).toHaveText(accounts[token].email)
+    await panel(reopened).locator('.card-link').click()
+    await expect(reopened.getByText('Synced', { exact: true })).toBeVisible()
+    await expect(reopened.getByRole('heading', { name: token === 'owner' ? 'Offline title' : 'Original' })).toBeVisible()
+    await reopened.getByText('All Breakdowns').click()
+  }
+  expect(await accounts.other.drive.contents.get('shared')!.text()).not.toContain('Offline title')
+  expect(await accounts.owner.drive.contents.get('shared')!.text()).toContain('Offline title')
+})
