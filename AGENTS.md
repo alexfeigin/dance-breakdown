@@ -14,6 +14,16 @@ Uses the five default triage labels: `needs-triage`, `needs-info`, `ready-for-ag
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Repo skills
+
+These skills are tracked in [`.claude/skills/`](.claude/skills/). Other skills in that folder are optional local installs, and nothing depends on them.
+
+- **Before changing or testing behaviour** that touches browser storage, Google sign-in or Drive, permissions, caching or asynchronous UI state, read [`failure-modes`](.claude/skills/failure-modes/SKILL.md).
+- **Taking a ticket to a PR**: [`ticket-to-pr`](.claude/skills/ticket-to-pr/SKILL.md).
+- **Reviewing a PR or answering a review**: [`review-passes`](.claude/skills/review-passes/SKILL.md) and [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
+
+All three share [the bar for a PR](docs/agents/bar.md). CI runs `npm run verify` and `npm run test:browser` on every PR.
+
 ### Google Drive MVP
 
 For #1 and its sub-issues, start with the [implementation handoff](docs/drive-probe.md)

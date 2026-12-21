@@ -1,0 +1,54 @@
+# Coding standards
+
+These are the judgement calls a reviewer makes. Mechanical rules fail
+`npm run verify` instead (lint, types, avoided glossary terms, links). The
+vocabulary is defined in [`GLOSSARY.md`](GLOSSARY.md) and settled decisions in
+[`docs/adr/`](docs/adr/). Behaviour lives in [`docs/contracts/`](docs/contracts/).
+
+## Domain consistency
+
+Code, UI text and accessibility text all use the glossary's terms. For
+example, a visible label, an `aria-label` and the function behind them all say
+**Move Library**. Each concept has one name. A new concept goes into the
+glossary before it spreads. When review finds a drifting term, the fix covers
+every use in the same change: in #10, each rename revealed more uses, and
+glossary drift took two passes.
+
+## Side-effect ownership
+
+Each kind of write has one owner:
+- browser storage: `localStore`
+- Drive folders and their cached IDs: `discoverWorkspace`
+- the Google grant: the Drive session
+
+Views and errors ask the owner to act. They don't write themselves. A
+reviewer should be able to name the one place where a given write can happen.
+
+## Error semantics
+
+An error says what happened and what the user can do. Missing, denied,
+expired, over quota and transient are different situations. A 404 from Drive
+can mean lost access, so it is not proof that a file is gone. Only
+`UserFacingError` messages reach the screen. A failed read never leads to a
+write. Guidance such as "click again" is shown as status, not as an alert.
+
+## Asynchronous lifetimes
+
+Each asynchronous result belongs to the lifetime that started it: an attempt,
+a grant or a load. It is applied only if that lifetime is still current. A
+change to who owns a lifetime, or how long it lasts, updates the relevant
+contract and its tests in the same change. This applies equally to a change
+a reviewer suggests.
+
+## Compatibility
+
+Saved data, backups and links outlive the code. The storage names, the backup
+envelope and old routes (`#/plan/…`, ID links) stay readable. Changing them is
+a migration, tested with data in the old shape. A decision that is hard to
+reverse gets an ADR.
+
+## Scope
+
+A PR delivers its ticket. A related fix or copy change found along the way
+becomes its own ticket, or is noted as unfiled. Scope creep that also changes
+behaviour gets a test and a mention, like any other change.

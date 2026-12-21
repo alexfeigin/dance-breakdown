@@ -58,17 +58,23 @@ Known limitation: editing in two tabs at once means the tab that saves last wins
 
 Vue 3 + TypeScript + Vite, vue-router (hash mode, so the build works from any static host),
 `idb-keyval` for storage, `vue-draggable-plus` (SortableJS) for touch-friendly drag and drop,
-Vitest for unit tests.
+Vitest for unit tests, Playwright for browser regressions.
 
 ## Development
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm test           # unit tests (markdown, time/YouTube parsing, import/export)
-npm run build      # type-check + production build into dist/
-npm run preview    # serve the production build
+npm run dev           # http://localhost:5173
+npm test              # unit tests
+npm run verify        # lint, types, unit tests, build and docs checks (what CI runs)
+npm run test:browser  # Playwright regressions at phone and desktop widths
+npm run preview       # serve the production build
 ```
+
+`test:browser` builds the app into the ignored `.e2e-dist/` and serves it on port 4791.
+It fakes Google sign-in and Drive, and fails if any request leaves the machine.
+Run `npx playwright install chromium` once before the first run.
+Behaviour that survives failures is specified in [`docs/contracts/`](docs/contracts/).
 
 `dist/` is plain static files and can be deployed to GitHub Pages, Netlify, Cloudflare Pages, etc.
 
