@@ -21,7 +21,7 @@ for (const withVideo of [true, false]) {
     await page.goto('')
     await page.locator('.card-link').click()
     await openMenu(page, 'More')
-    const backup = await downloadFrom(page, () => page.getByText('Export breakdown file (.json)').click())
+    const backup = await downloadFrom(page, () => page.getByText('Export Breakdown file (.json)').click())
     await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
     await importFile(page, 'practice.json', await readDownload(backup))
     await page.locator('.card-link').first().click()
@@ -37,8 +37,29 @@ for (const withVideo of [true, false]) {
     await page.getByRole('dialog').getByText('Cancel').click()
     expect(owner.drive.contents.size).toBe(0)
     await save.click()
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    let downloads = 0
+    await page.route('https://www.googleapis.com/drive/v3/files/**', async route => {
+      const url = new URL(route.request().url())
+      const doc = owner.drive.files.find(file => file.name === 'Practice.breakdown')
+      if (doc && url.pathname.endsWith('/' + doc.id)) {
+        // Hold metadata on a cache hit, or force and hold a download without a checksum.
+        if (url.searchParams.get('alt') === 'media') downloads++
+        else if (!withVideo) return route.fulfill({ json: { ...doc, sha256Checksum: undefined } })
+        await gate
+      }
+      await route.fallback()
+    })
     await page.getByRole('dialog').getByText('Save to Drive').click()
+    try {
+      if (!withVideo) await expect.poll(() => downloads).toBe(1)
+      await expect(page.getByText('Lead left')).toBeVisible()
+      await expect(page.getByText(/Checking for updates/)).toBeVisible()
+      await expect(page.getByText('Edit breakdown')).toHaveCount(0)
+    } finally { release() }
     await expect(page.getByRole('button', { name: 'Edit breakdown' })).toBeVisible()
+    expect(downloads).toBe(withVideo ? 0 : 1)
     await page.getByText('All Breakdowns').click()
     await expect(page.locator('.page > .grid .card-link')).toHaveCount(1)
     await page.reload()

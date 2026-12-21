@@ -16,7 +16,7 @@ async function setup() {
     title: 'First', video: { kind: 'local', fileName: clip.name },
     patterns: [makePattern({ title: 'Spin', timestamp: 2, notes: 'Step', leaders: 'Left', followers: 'Right' })],
   })
-  const file = await saveLocal(target, sample, clip, signal, vi.fn())
+  const { file } = await saveLocal(target, sample, clip, signal, vi.fn())
   const { plan } = await openDocument(drive, file, signal)
   const video = drive.files.find(item => item.name === clip.name)!
   return { target, drive, signal, file, plan, video }
@@ -24,7 +24,7 @@ async function setup() {
 
 it('moves a reused video by ID and replaces only one reference, preserving every annotation', async () => {
   const { target, drive, signal, file, plan, video } = await setup()
-  const other = await saveLocal(target, { ...plan, title: 'Second' }, undefined, signal, vi.fn())
+  const { file: other } = await saveLocal(target, { ...plan, title: 'Second' }, undefined, signal, vi.fn())
   const folder = drive.seedFolder(target.videos.id, 'Dances', true)
   await moveItem(drive, [target.videos], video, [target.videos, folder], signal)
   video.name = 'Renamed.mp4'
@@ -99,7 +99,7 @@ it('checks live document and video permissions and retains the original on write
 for (const action of ['detach', 'replace', 'delete']) {
   it(action + ' checks nested, external and newly added uses before trashing', async () => {
     const { target, drive, signal, file, plan, video } = await setup()
-    const other = await saveLocal(target, { ...plan, title: 'Second' }, undefined, signal, vi.fn())
+    const { file: other } = await saveLocal(target, { ...plan, title: 'Second' }, undefined, signal, vi.fn())
     const folder = drive.seedFolder(target.breakdowns.id, 'Workshop', true)
     other.parents = [drive.seedFolder(folder.id, 'Day two', true).id]
     if (action === 'delete') await deleteDocument(drive, file, signal)

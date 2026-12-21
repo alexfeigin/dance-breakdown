@@ -30,7 +30,7 @@ it('opens a real export with stable IDs, independent video access and explicit m
   const { drive, signal } = target
   const plan = parseImport(exportBreakdown(sample())).breakdowns[0]
   const report = vi.fn()
-  const doc = await saveLocal(target, plan, file, signal, report)
+  const { file: doc } = await saveLocal(target, plan, file, signal, report)
   expect(report).toHaveBeenCalledWith('Uploading video · 100%')
   const video = drive.files.find(item => item.parents?.includes(target.videos.id))!
   expect(doc.parents).toEqual([target.breakdowns.id])
@@ -89,7 +89,7 @@ it('isolates retries by account, rejects unavailable files and refuses shared de
   expect(first.drive.contents.size).toBe(0)
   first.videos.shared = false
   await saveLocal(first, plan, file, first.signal, vi.fn())
-  const doc = await saveLocal(other, plan, file, other.signal, vi.fn())
+  const { file: doc } = await saveLocal(other, plan, file, other.signal, vi.fn())
   const opened = await openDocument(other.drive, doc, other.signal)
   expect(opened.plan.video).toMatchObject({ id: expect.stringContaining(other.account.permissionId) })
 })
@@ -137,7 +137,7 @@ it('does not remove a reference when a video moves between upload and retry', as
   })
   await expect(saveLocal(target, plan, file, signal, vi.fn())).rejects.toThrow('Quota')
   spy.mockRestore()
-  const doc = await saveLocal(target, plan, file, signal, vi.fn())
+  const { file: doc } = await saveLocal(target, plan, file, signal, vi.fn())
   const { plan: opened } = await openDocument(drive, doc, signal)
   expect(opened.video).toMatchObject({ kind: 'drive', resourceKey: 'video-key' })
   expect(drive.contents.size).toBe(2)
@@ -163,7 +163,7 @@ it('shares a pending preview, keeps a newer save and drops the cache on grant ex
   const target = await connect()
   const { drive, signal } = target
   const plan = makeBreakdown({ title: 'Initial' })
-  const file = await saveLocal(target, plan, undefined, signal, vi.fn())
+  const { file } = await saveLocal(target, plan, undefined, signal, vi.fn())
   target.files.push(file)
   const original = drive.contents.get(file.id)!
   let release!: (value: Blob) => void
@@ -211,8 +211,8 @@ it('keeps sweeping a root listing that a save replaced, and ignores listings it 
   const target = await connect()
   try {
     const { signal } = target
-    const saved = await saveLocal(target, makeBreakdown({ title: 'Saved later' }), undefined, signal, vi.fn())
-    const elsewhere = await saveLocal(target, makeBreakdown({ title: 'Elsewhere' }), undefined, signal, vi.fn())
+    const { file: saved } = await saveLocal(target, makeBreakdown({ title: 'Saved later' }), undefined, signal, vi.fn())
+    const { file: elsewhere } = await saveLocal(target, makeBreakdown({ title: 'Elsewhere' }), undefined, signal, vi.fn())
     const cache = createDocumentCache(target)
     cache.follow([], [elsewhere])
     cache.follow(target.files, [saved, ...target.files])

@@ -27,9 +27,9 @@ export function ask(options: Confirmation, signal?: AbortSignal) {
 
 export function confirmDelete(title: string) {
   return ask({
-    title: 'Delete breakdown?',
+    title: 'Delete Breakdown?',
     message: '“' + title + '” will be removed from this browser. This can’t be undone. Export a backup first if you want to keep it.',
-    action: 'Delete breakdown',
+    action: 'Delete Breakdown',
     destructive: true,
   })
 }

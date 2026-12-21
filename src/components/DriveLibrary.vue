@@ -82,6 +82,7 @@ async function move() {
   const moved = await moveItem(drive, choice.from, choice.item, path.value, signal)
   signal.throwIfAborted()
   target.moved(moved, choice.from.at(-1)!)
+  files.value = [moved, ...files.value.filter(file => file.id !== moved.id)]
   moving.value = undefined
   await browse(path.value)
 }

@@ -359,14 +359,14 @@ if (!drive && router.currentRoute.value.query.new) {
             <FontAwesomeIcon :icon="faEye" /> View
           </button>
 
-          <button v-if="!drive" type="button" class="primary" @click="copyBreakdown">Copy breakdown</button>
+          <button v-if="!drive" type="button" class="primary" @click="copyBreakdown">Copy Breakdown</button>
 
           <DropMenu label="More" align="right" :compact="!!drive" :title="drive ? 'More' : undefined">
             <template v-if="drive" #label><FontAwesomeIcon :icon="faEllipsis" /><span class="visually-hidden">More</span></template>
-            <button v-if="drive" @click="copyBreakdown"><FontAwesomeIcon :icon="faCopy" /> Copy breakdown</button>
+            <button v-if="drive" @click="copyBreakdown"><FontAwesomeIcon :icon="faCopy" /> Copy Breakdown</button>
             <button type="button" @click="downloadMarkdown">Download Markdown (.md)</button>
             <button v-if="!drive" type="button" @click="router.push({ name: 'print', params: { id: routeKey(breakdown) } })">Printable handout</button>
-            <button type="button" @click="downloadJson">Export breakdown file (.json)</button>
+            <button type="button" @click="downloadJson">Export Breakdown file (.json)</button>
             <button v-if="!drive" type="button" @click="slugDialog?.show()">Edit URL…</button>
             <div class="menu-divider" />
             <button
@@ -380,8 +380,8 @@ if (!drive && router.currentRoute.value.query.new) {
             </button>
             <div class="menu-divider" />
             <button type="button" :disabled="!breakdown.patterns.some(p => p.timestamp != null)" @click="clearCuts"><FontAwesomeIcon :icon="faScissors" /> Clear all Cuts</button>
-            <button v-if="!drive" type="button" @click="duplicateThisBreakdown">Duplicate breakdown</button>
-            <button v-if="!drive" type="button" class="danger" @click="deleteThisBreakdown">Delete breakdown</button>
+            <button v-if="!drive" type="button" @click="duplicateThisBreakdown">Duplicate Breakdown</button>
+            <button v-if="!drive" type="button" class="danger" @click="deleteThisBreakdown">Delete Breakdown</button>
             <button v-if="drive?.canDelete" class="danger" :disabled="drive.needsSave" :title="drive.needsSave ? 'Save changes first' : undefined" @click="drive.deleteDocument()">
               <FontAwesomeIcon :icon="faTrashCan" /> Delete Breakdown
             </button>

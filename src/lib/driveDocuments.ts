@@ -176,5 +176,6 @@ export async function saveLocal(
   // Identical revisions produce identical bytes, including on a retry.
   const data = documentData(plan)
   const hash = await checksum(data)
-  return createPrivate(workspace, workspace.breakdowns, (plan.title || 'Untitled') + '.breakdown', data, hash, signal)
+  const saved = await createPrivate(workspace, workspace.breakdowns, (plan.title || 'Untitled') + '.breakdown', data, hash, signal)
+  return { file: saved, plan }
 }

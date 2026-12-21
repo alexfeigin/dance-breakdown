@@ -48,7 +48,8 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 The workspace opens a file in View mode at `#/drive/<fileId>`. The document
 and video each require their own metadata and download access. A
 [cached preview](drive-workspace.md#drive-cards) from this grant is immediately
-readable during the access check. This means a revoked document can briefly
+readable during the access check. Save to Google Drive seeds this preview
+with the confirmed document, including the uploaded video’s Drive reference. This means a revoked document can briefly
 remain visible until Drive replies. Failed checks hide the snapshot. Editing
 and video download wait for confirmation. Matching SHA-256 skips the second
 JSON download. Changed or unknown checksums require a fresh read. The editor
@@ -68,7 +69,8 @@ write. Existing videos stay in place. Failed changes retain the previous
 reference on screen. Check Drive after a lost acknowledgement or an upload
 followed by a failed document write. A private video may remain for reuse.
 An unavailable video retains its reference with retry, Picker authorization
-and a link to Drive to request access.
+and **Request access in Drive** as the primary action. A video failure alone
+does not offer Reconnect.
 
 **More → Clear all Cuts** in either editor asks before clearing start times.
 Cut mode retimes the existing Segments in order, including undo and skip.
@@ -116,6 +118,9 @@ retry, damaged files, separate capabilities, resource keys and account isolation
 [Reconnect tests](../../e2e/drive.spec.ts) cover expiry with and without edits.
 [Browser tests](../../e2e/documents.spec.ts) run single exports through fresh
 Chromium contexts with fake Drive at narrow and desktop widths. They exercise
+immediate read-only display during delayed metadata and JSON responses,
 playback using a six-second synthetic WebM test pattern, editing, read-only
 access, modal cancellation and a held acknowledgement during a local edit followed by a second save.
+[Library tests](../../e2e/library.spec.ts) check that a video 404 leaves the notes
+and access link visible without Reconnect.
 For live checks use disposable files and [Drive setup](../drive-setup.md).
