@@ -43,6 +43,7 @@ const sync = useDriveSync((before, after) => {
     void loadVideo()
   }
 })
+const { conflict, deciding, unavailableDraft } = sync
 const { plan, file: documentFile, editable, dirty, owner, durable, saving, save, failure, warning, refreshError } = sync
 watch(documentFile, file => {
   if (!file) release()
@@ -96,7 +97,7 @@ function refresh() {
   if (!document.hidden && !managing.value && !choosing.value) void sync.refresh()
 }
 function reconnect() {
-  if (!workspace.value || wrongAccount.value || opening.value || managing.value) return
+  if (!workspace.value || wrongAccount.value || opening.value || managing.value || deciding.value) return
   if (!documentFile.value) void open()
   else sync.reconnect()
 }
@@ -167,12 +168,29 @@ async function open() {
     status.value = ''
     void loadVideo()
   } catch (cause) {
-    if (!signal.aborted) status.value = cause instanceof UserFacingError ? cause.message : 'Could not open this Breakdown. Check Drive access.'
+    if (signal.aborted) return
+    sync.unavailable(target.account.permissionId, props.fileId)
+    status.value = cause instanceof UserFacingError ? cause.message : 'Could not open this Breakdown. Check Drive access.'
   } finally {
     if (!signal.aborted) opening.value = false
   }
 }
 watch(workspace, open, { immediate: true })
+
+function resolveDraft(action: 'discard' | 'overwrite') {
+  const target = workspace.value
+  if (!target || wrongAccount.value) return
+  const overwrite = action === 'overwrite'
+  const label = overwrite ? 'Replace Drive copy' : 'Discard draft'
+  const signal = AbortSignal.any([target.signal, lifetime.signal])
+  return sync.resolveDraft(action, () => ask({
+    title: label + '?',
+    message: overwrite
+      ? 'This replaces the entire Drive Breakdown with your draft. Changes made elsewhere, including notes and video links, will be lost.'
+      : 'This removes your unsaved edits from this browser. The Drive copy stays unchanged.',
+    action: label, destructive: true,
+  }, signal))
+}
 
 function fileSize(bytes: number) {
   const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const
@@ -297,13 +315,16 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       <button v-if="!documentFile && !opening && !managing" @click="open">Retry</button>
       <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" :disabled="connecting" @click="connect">Reconnect</button>
       <span v-if="error" role="alert">{{ error }}</span>
-      <strong v-if="dirty">Unsaved edits</strong>
+      <strong v-if="dirty || unavailableDraft">Unsaved edits</strong>
+      <span v-if="conflict && documentFile" role="alert">Your draft may replace changes saved in Drive. Choose which copy to keep.</span>
+      <button v-if="dirty || unavailableDraft" :disabled="saving || deciding || opening" @click="resolveDraft('discard')">Discard draft</button>
       <template v-if="documentFile">
         <span v-if="!editable" class="muted">View only</span>
         <span v-if="saving" role="status">Saving…</span>
         <span v-else-if="editable && !dirty && !refreshError && !managing" role="status">Synced</span>
         <button v-if="dirty && !editable" @click="refresh">Retry access</button>
-        <button v-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="save">
+        <button v-if="editable && conflict" :disabled="saving || deciding" @click="resolveDraft('overwrite')">Replace Drive copy</button>
+        <button v-else-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="save">
           <FontAwesomeIcon :icon="faFloppyDisk" /> {{ failure ? 'Retry save' : 'Save changes' }}
         </button>
         <span role="status">{{ mediaStatus }}</span>

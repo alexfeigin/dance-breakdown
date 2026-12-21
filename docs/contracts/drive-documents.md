@@ -44,17 +44,33 @@ editor. The last successful save wins across sessions. There is no merge.
 
 - An in-place edit, including a Cut, updates the timestamp and stores a draft
   in localStorage under the Drive permission ID and file ID. The draft contains
-  the single-document export. It survives page closure, expiry, Disconnect
+  the single-document export and the base Drive checksum when available.
+  It survives page closure, expiry, Disconnect
   and local reset. It is separate from the Pending Save and preview cache.
 - After 700 ms without edits, or immediately on **Save changes**, recheck
   access and send JSON only. **Saving** covers one revision at a time. Only
-  confirmation of the current revision by checksum or exact readback clears
-  its draft. Newer edits queue another save. **Retry save** retries a failure.
+  explicit discard or confirmation by checksum or exact readback clears
+  the current draft. Newer edits queue another save. **Retry save** retries a failure.
 - Reconnecting to the network retries unsent edits in the open document.
   Reopening requires a successful Drive read with the matching account before
   restoring and retrying a draft. A different account cannot see or retry it.
   Losing edit rights returns to View mode and keeps the draft. Losing read
-  access hides the document. Reopen or retry after access is restored.
+  access hides the document. Expiry hides it and releases playback. Showing
+  in-memory edits again requires the original account and a successful read.
+  During a save or poll, a 401, missing file or unclassified 403 (even an
+  unreadable error body) also drops the preview and stops playback as a
+  precaution. Reopen or retry after access is restored.
+- A draft keeps its original checksum through polls. Before upload, check
+  that checksum against fresh metadata. A changed checksum or a recovered
+  draft without a verifiable base pauses automatic saves. Editors can confirm
+  **Replace Drive copy** to overwrite the entire document, including notes
+  and the video link. This does not merge edits. An external write between
+  the last metadata check and upload can still race (unfiled).
+- **Discard draft** asks before dropping unsaved edits, restores the last
+  confirmed copy and refreshes it. Viewers can discard too. After a failed
+  open, the matching account can discard without revealing the draft.
+  If another tab replaced the stored draft, keep that replacement and show
+  the Drive copy read-only until reopen. A storage error retains unsaved edits.
 - Visible documents check Drive every three seconds and on return to the tab.
   Replace only clean models. Refreshes never count as edits. A changed video
   restarts playback preparation. A changed recording, Segment order or Cut
@@ -66,9 +82,11 @@ editor. The last successful save wins across sessions. There is no merge.
   editors and manual repair of damaged drafts are unsupported (unfiled).
 
 [Sync tests](../../src/lib/__tests__/driveSync.test.ts) cover delayed saves,
-stale reads, lost responses, draft replacement, quota and changing access.
+stale reads, lost responses, changes on another device, guarded discard,
+draft replacement, quota and changing access.
 [Browser tests](../../e2e/drive.spec.ts) close a tab offline and reopen the
-same file ID with two accounts. [Two-browser tests](../../e2e/documents.spec.ts)
+same file ID with two accounts. They also cover cancellation and discard
+after a downgrade and subsequent reader updates. [Two-browser tests](../../e2e/documents.spec.ts)
 time a change reaching a second Chromium context and check player retention.
 
 ## Opening

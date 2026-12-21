@@ -10,14 +10,16 @@ export function driveDraft(account: string, id: string) {
   let previous = localStorage.getItem(key)
   const plan = previous === null ? undefined : readDocument(previous)
 
+  const baseHash = previous === null ? undefined : JSON.parse(previous).baseHash
+
   function current() {
     return localStorage.getItem(key) === previous
   }
 
-  function replace(next?: Breakdown) {
+  function replace(next?: Breakdown, hash?: string) {
     if (!current()) return false
     if (next) {
-      const text = JSON.stringify(exportBreakdown(next))
+      const text = JSON.stringify({ ...exportBreakdown(next), baseHash: hash })
       localStorage.setItem(key, text)
       previous = text
     } else if (previous !== null) {
@@ -26,5 +28,5 @@ export function driveDraft(account: string, id: string) {
     }
     return true
   }
-  return { plan, current, replace }
+  return { plan, baseHash: typeof baseHash === 'string' ? baseHash : undefined, current, replace }
 }
