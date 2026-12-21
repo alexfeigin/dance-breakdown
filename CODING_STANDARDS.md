@@ -24,6 +24,9 @@ Each kind of write has one owner:
 - the Google grant: the Drive session
 - the grant's library state (known documents, recent files, last path and
   root listing): the `Workspace` methods in `composables/drive.ts`
+- the remembered Drive connection: `rememberedGrant`
+- remembered Drive listings and previews: `driveViewCache`, written only
+  through the document cache and the `Workspace` methods
 
 Views and errors ask the owner to act. They don't write themselves. A
 reviewer should be able to name the one place where a given write can happen.

@@ -66,7 +66,7 @@ async function resetEverything() {
   if (!ok) return
   try {
     await wipeAllData()
-    disconnect()
+    await disconnect()
     location.reload()
   } catch {
     alert('Could not reset local data. Export a backup and check browser storage before retrying.')
@@ -132,7 +132,7 @@ async function importFile(event: Event) {
           <button @click="disconnect"><FontAwesomeIcon :icon="faRightFromBracket" /> Disconnect</button>
         </DropMenu>
       </div>
-      <DriveLibrary :key="workspace.account.permissionId" :workspace="workspace" />
+      <DriveLibrary :key="workspace.account.permissionId + workspace.breakdowns.id + workspace.videos.id" :workspace="workspace" />
     </section>
     <h2><FontAwesomeIcon :icon="faLaptop" /> On this browser</h2>
     <div v-if="!state.breakdowns.length" class="empty-state">

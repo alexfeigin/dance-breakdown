@@ -3,15 +3,29 @@ import { shallowReactive } from 'vue'
 import type { ConnectedWorkspace, DriveFile } from '../lib/drive'
 import { openDocument } from '../lib/driveDocuments'
 import type { Breakdown, DriveReference } from '../lib/types'
+import type { CachedDocument, driveViewWriter } from '../lib/driveViewCache'
 
 const refreshInterval = 5 * 60_000
+const recheckAfter = 60_000
 type Snapshot = Awaited<ReturnType<typeof openDocument>>
 
-/** One cache per grant. Only confirmed, read-only snapshots belong here. */
-export function createDocumentCache(workspace: ConnectedWorkspace) {
+/**
+ * One cache per grant. Only confirmed, read-only snapshots belong here. It
+ * starts from the previews remembered for this account and keeps them in step.
+ */
+export function createDocumentCache(
+  workspace: ConnectedWorkspace, remembered: CachedDocument[] = [], store?: ReturnType<typeof driveViewWriter>,
+) {
   const { drive, signal } = workspace
-  const entries = shallowReactive(new Map<string, Snapshot | null>())
+  const entries = shallowReactive(new Map<string, Snapshot | null>(remembered.map(entry => [entry.file.id, entry])))
   const pending = new Map<string, Promise<Snapshot>>()
+  // When each document was last confirmed, so a listing replaced moments after a sweep is not checked twice.
+  const checked = new Map<string, number>()
+  function keep(id: string, entry: Snapshot | null) {
+    entries.set(id, entry)
+    if (entry) void store?.document(entry)
+    else void store?.drop(id)
+  }
 
   function preview(id: string) {
     const entry = entries.get(id)
@@ -22,7 +36,7 @@ export function createDocumentCache(workspace: ConnectedWorkspace) {
     if (signal.aborted) return
     // An older background read must never replace a confirmed save.
     pending.delete(file.id)
-    entries.set(file.id, { file, plan })
+    keep(file.id, { file, plan })
   }
 
   function read(ref: DriveReference, fresh = false) {
@@ -33,11 +47,12 @@ export function createDocumentCache(workspace: ConnectedWorkspace) {
     const request = openDocument(drive, ref, signal, cached ?? undefined)
       .then(result => {
         signal.throwIfAborted()
-        if (pending.get(ref.id) === request) entries.set(ref.id, result)
+        if (pending.get(ref.id) === request) keep(ref.id, result)
+        checked.set(ref.id, Date.now())
         return result
       })
       .catch(error => {
-        if (pending.get(ref.id) === request) entries.set(ref.id, null)
+        if (pending.get(ref.id) === request) keep(ref.id, null)
         throw error
       })
       .finally(() => {
@@ -57,6 +72,7 @@ export function createDocumentCache(workspace: ConnectedWorkspace) {
     async function worker() {
       for (const file of queue) {
         if (signal.aborted || current !== visible) return
+        if (Date.now() - (checked.get(file.id) ?? -Infinity) < recheckAfter) continue
         // A failure is local to the card. Opening it can retry and explain the error.
         await read(file).catch(() => {})
       }
@@ -84,6 +100,7 @@ export function createDocumentCache(workspace: ConnectedWorkspace) {
   function forget(id: string) {
     pending.delete(id)
     entries.delete(id)
+    void store?.drop(id)
   }
   return { preview, read, remember, show, follow, forget }
 }

@@ -300,7 +300,7 @@ test('a connection survives reloads and new tabs until expiry, then reconnects t
   expect(await signInHint(page)).toBeNull()
 })
 
-test('a remembered token that Drive rejects shows the expiry and never the old workspace', async ({ page }) => {
+test('a remembered token that Drive rejects shows the expiry and hides the workspace', async ({ page }) => {
   const accounts: Record<string, ReturnType<typeof a>> = { 'token-a': a() }
   await fakeDriveApi(page, accounts)
   await page.goto('')
