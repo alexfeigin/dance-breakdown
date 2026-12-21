@@ -44,7 +44,7 @@ function restoreDefaults() {
   <div class="page narrow">
     <div class="toolbar">
       <div>
-        <h1>Pattern library</h1>
+        <h1>Move Library</h1>
         <p class="muted sub">
           Reusable patterns for the “+ Add pattern” menu.
         </p>

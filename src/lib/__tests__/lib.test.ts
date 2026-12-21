@@ -4,7 +4,7 @@ import { canonicalYouTubeUrl, parseYouTube } from '../youtube'
 import { fileSlug, formatBreakdown, songLine } from '../markdown'
 import { exportBackup, exportBreakdown, normalizeBpm, parseImport } from '../transfer'
 import { makePattern, makeBreakdown, seedLibrary } from '../seed'
-import { seedBreakdowns } from './legacySample'
+import { legacySampleBreakdowns } from './legacySample'
 
 describe('time', () => {
   it('formats seconds', () => {
@@ -104,7 +104,7 @@ describe('formatBreakdown', () => {
 
 describe('import / export', () => {
   it('round-trips a full backup with fresh ids', () => {
-    const breakdowns = seedBreakdowns()
+    const breakdowns = legacySampleBreakdowns()
     const library = seedLibrary()
     const result = parseImport(JSON.parse(JSON.stringify(exportBackup(breakdowns, library))))
     expect(result.breakdowns).toHaveLength(1)

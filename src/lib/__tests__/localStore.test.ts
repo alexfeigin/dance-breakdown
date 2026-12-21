@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { makeBreakdown, makePattern } from '../seed'
-import { seedBreakdowns } from './legacySample'
+import { legacySampleBreakdowns } from './legacySample'
 import { exportBackup, parseImport } from '../transfer'
 
 const db = vi.hoisted(() => new Map<string, unknown>())
@@ -50,7 +50,7 @@ it('round trips edits, copies, deletion and reset', async () => {
   expect((await open()).state.breakdowns).toEqual([])
 })
 it('keeps existing samples and intentionally empty libraries', async () => {
-  const samples = seedBreakdowns()
+  const samples = legacySampleBreakdowns()
   db.set('plans', samples)
   db.set('library', [])
   const store = await open()
@@ -58,7 +58,7 @@ it('keeps existing samples and intentionally empty libraries', async () => {
   expect(store.state.breakdowns[0].id).toBe(samples[0].id)
 })
 it('recovers pending legacy data, resolves both keys and preserves annotations through backup', async () => {
-  db.set('plans', seedBreakdowns())
+  db.set('plans', legacySampleBreakdowns())
   const pattern = makePattern({ title: 'Free choice!', leaders: 'Left', followers: 'Right', timestamp: 0 })
   const breakdown = makeBreakdown({ title: 'My turn', patterns: [pattern], video: { kind: 'local', fileName: 'dance.mov' } })
   const library = [{ id: 'move', name: 'Pivot' }]
@@ -76,7 +76,7 @@ it('recovers pending legacy data, resolves both keys and preserves annotations t
   expect(imported.breakdowns[0].patterns[0]).toMatchObject({ ...pattern, id: expect.any(String) })
 })
 it.each(['rejected', 'malformed'])('never persists or resets after a %s read, even on page hide', async failure => {
-  const original = failure === 'rejected' ? seedBreakdowns() : 'unexpected'
+  const original = failure === 'rejected' ? legacySampleBreakdowns() : 'unexpected'
   db.set('plans', original)
   if (failure === 'rejected') {
     const { getMany } = await import('idb-keyval')
@@ -94,7 +94,7 @@ it.each(['rejected', 'malformed'])('never persists or resets after a %s read, ev
   expect(storage.removeItem).not.toHaveBeenCalled()
 })
 
-it('checkpoints pending edits synchronously when the page hides', async () => {
+it('writes a pending save synchronously when the page hides', async () => {
   const store = await open()
   store.createBreakdown({ title: 'Last edit' })
   await vi.advanceTimersByTimeAsync(1)
@@ -105,18 +105,18 @@ it('checkpoints pending edits synchronously when the page hides', async () => {
 })
 
 it.each(['{', '{"plans":false}', '{"plans":[null],"library":[]}'])('preserves a damaged snapshot for explicit recovery (%s)', async raw => {
-  const saved = seedBreakdowns()
+  const saved = legacySampleBreakdowns()
   db.set('plans', saved)
   db.set('library', [])
   storage.getItem.mockReturnValue(raw)
   const store = await open()
-  expect(store.damagedSave.value?.raw).toBe(raw)
+  expect(store.pendingSaveRecovery.value?.raw).toBe(raw)
   expect(storage.removeItem).not.toHaveBeenCalled()
   expect(db.get('plans')).toEqual(saved)
   storage.getItem.mockReturnValueOnce('newer save')
-  store.damagedSave.value!.discard()
+  store.discardDamagedPendingSave()
   expect(storage.removeItem).not.toHaveBeenCalled()
-  store.damagedSave.value!.discard()
+  store.discardDamagedPendingSave()
   expect(storage.removeItem).toHaveBeenCalledWith(key)
   storage.getItem.mockReturnValue(null)
   expect((await open()).state.breakdowns[0].id).toBe(saved[0].id)
@@ -133,7 +133,48 @@ it('resumes saving when reset fails', async () => {
   const { clear } = await import('idb-keyval')
   vi.mocked(clear).mockRejectedValueOnce(Error('Reset failed'))
   await expect(store.wipeAllData()).rejects.toThrow('Reset failed')
+  expect(store.saveStatus.value).toBe('saving')
   store.createBreakdown({ title: 'After failure' })
   await vi.advanceTimersByTimeAsync(400)
   expect((await open()).state.breakdowns[0].title).toBe('After failure')
+})
+
+it('offers a portable pending backup without writes when IndexedDB rejects the read', async () => {
+  const breakdown = makeBreakdown({ title: 'Latest', patterns: [makePattern({ title: 'Pivot', timestamp: 0 })] })
+  const library = [{ id: 'move', name: 'Turn' }]
+  const raw = JSON.stringify({ plans: [breakdown], library })
+  storage.getItem.mockReturnValue(raw)
+  const { getMany } = await import('idb-keyval')
+  vi.mocked(getMany).mockRejectedValueOnce(Error('Unavailable'))
+  const store = await open()
+  expect(store.readFailed.value).toBe(true)
+  const data = store.pendingSaveRecovery.value!.data!
+  const imported = parseImport(exportBackup(data.breakdowns, data.library))
+  expect(imported.breakdowns[0].title).toBe('Latest')
+  expect(imported.breakdowns[0].patterns[0].timestamp).toBe(0)
+  expect(imported.library[0].name).toBe('Turn')
+  store.discardDamagedPendingSave()
+  await expect(store.wipeAllData()).rejects.toThrow()
+  window.dispatchEvent(new Event('pagehide'))
+  await vi.advanceTimersByTimeAsync(500)
+  expect(db.size).toBe(0)
+  expect(storage.setItem).not.toHaveBeenCalled()
+  expect(storage.removeItem).not.toHaveBeenCalled()
+  expect((await open()).state.breakdowns[0].id).toBe(breakdown.id)
+})
+
+it('restores the current local data if reset clears IndexedDB but removing preferences fails', async () => {
+  const store = await open()
+  store.createBreakdown({ title: 'Keep this' })
+  store.addLibraryEntry('Keep this move')
+  await vi.advanceTimersByTimeAsync(400)
+  storage.removeItem.mockImplementationOnce(() => {}).mockImplementationOnce(() => { throw Error('Denied') })
+  await expect(store.wipeAllData()).rejects.toThrow('Denied')
+  expect(db.size).toBe(0)
+  expect(store.saveStatus.value).toBe('saving')
+  await vi.advanceTimersByTimeAsync(400)
+  expect(store.saveStatus.value).toBe('saved')
+  const reloaded = await open()
+  expect(reloaded.state.breakdowns[0].title).toBe('Keep this')
+  expect(reloaded.state.library.at(-1)?.name).toBe('Keep this move')
 })

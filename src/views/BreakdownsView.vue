@@ -8,15 +8,11 @@ import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
 import { flash } from '../composables/flash'
 import DropMenu from '../components/DropMenu.vue'
-import { prepareGoogle } from '../lib/googleAuth'
 import { driveSession } from '../composables/drive'
 
-const { workspace, connecting, error, connect, cancel, disconnect } = driveSession
+const { workspace, connecting, error, info, connect, cancel, disconnect } = driveSession
 
-onMounted(() => {
-  // Local editing stays available if the script fails. A click will retry.
-  prepareGoogle()?.catch(() => {})
-})
+onMounted(driveSession.prepare)
 
 const router = useRouter()
 const search = ref('')
@@ -123,6 +119,7 @@ function relative(ts: number): string {
     </div>
 
     <p v-if="error" role="alert">{{ error }} You can still work locally.</p>
+    <p v-else-if="info" role="status">{{ info }}</p>
     <button v-if="connecting" class="small" @click="cancel">Cancel connection</button>
     <section v-if="workspace && !connecting" class="panel drive">
       <div class="actions">

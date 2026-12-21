@@ -1,5 +1,5 @@
 import { reactive, ref, toRaw, watch } from 'vue'
-import { browserWorkspaceStorage, InvalidCheckpoint, type LocalData } from '../lib/workspaceStorage'
+import { browserLocalStore, PendingSaveRecovery, type LocalData } from '../lib/localStore'
 import type { LibraryEntry, Pattern, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
 import { makePattern, makeBreakdown, seedLibrary } from '../lib/seed'
@@ -15,9 +15,14 @@ interface State extends LocalData {
 export const state = reactive<State>({ loaded: false, breakdowns: [], library: [] })
 export const saveStatus = ref<SaveStatus>('loading')
 
-const storage = browserWorkspaceStorage()
+const storage = browserLocalStore()
 export const readFailed = ref(false)
-export const damagedSave = ref<InvalidCheckpoint>()
+export const pendingSaveRecovery = ref<PendingSaveRecovery>()
+export function discardDamagedPendingSave() {
+  const pending = pendingSaveRecovery.value
+  if (pending && !pending.data) storage.discardPendingSave(pending.raw)
+}
+
 const snapshot = (): LocalData => ({ breakdowns: state.breakdowns, library: state.library })
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value)))
 
@@ -69,7 +74,7 @@ export function loadStore(): Promise<void> {
       if (recovered || !data.library || !data.breakdowns) await flush()
       navigator.storage?.persist?.().catch(() => {})
     } catch (error) {
-      if (error instanceof InvalidCheckpoint) damagedSave.value = error
+      if (error instanceof PendingSaveRecovery) pendingSaveRecovery.value = error
       else console.error('Loading failed', error)
       readFailed.value = true
       state.breakdowns = []
@@ -83,7 +88,7 @@ export function loadStore(): Promise<void> {
     watch(() => [state.breakdowns, state.library], scheduleSave, { deep: true })
     const onHide = () => {
       if (!pending) return
-      storage.checkpoint(snapshot())
+      storage.writePendingSave(snapshot())
       void flush()
     }
     window.addEventListener('pagehide', onHide)
@@ -181,7 +186,7 @@ let wiped = false
 
 /** Reset local work and preferences while retaining Drive folder references. */
 export async function wipeAllData(): Promise<void> {
-  if (readFailed.value) throw Error('Cannot reset an unread workspace')
+  if (readFailed.value) throw Error('Cannot reset unread local data')
   wiped = true
   clearTimeout(saveTimer)
   try {
@@ -189,7 +194,6 @@ export async function wipeAllData(): Promise<void> {
     pending = false
   } catch (error) {
     wiped = false
-    saveStatus.value = 'error'
     scheduleSave()
     throw error
   }

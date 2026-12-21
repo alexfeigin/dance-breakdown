@@ -1,4 +1,4 @@
-import { DriveError } from './drive'
+import { UserFacingError } from './userFacingError'
 
 interface Grant {
   access_token: string
@@ -24,11 +24,12 @@ export function prepareGoogle() {
   loading ??= new Promise<void>((resolve, reject) => {
     const script = document.createElement('script')
     script.src = 'https://accounts.google.com/gsi/client'
-    script.onload = () => {
-      if (oauth()) resolve()
-      else reject(new DriveError('Google sign-in failed to load. Check browser settings and retry.'))
+    const failed = () => {
+      script.remove()
+      reject(new UserFacingError('Google sign-in failed to load. Check your connection and browser settings.'))
     }
-    script.onerror = () => reject(new DriveError('Google sign-in is unavailable. Check your connection and retry.'))
+    script.onload = () => oauth() ? resolve() : failed()
+    script.onerror = failed
     document.head.append(script)
   }).finally(() => { loading = undefined })
   return loading
@@ -36,13 +37,13 @@ export function prepareGoogle() {
 
 export async function authorize(signal?: AbortSignal) {
   const client = import.meta.env.VITE_DRIVE_CLIENT
-  if (!client) throw new DriveError('Google Drive is not configured on this site.')
+  if (!client) throw new UserFacingError('Google Drive is not configured on this site.')
   signal?.throwIfAborted()
   const provider = oauth()
   if (!provider) {
     // A network wait can consume the click's popup activation. Require another click.
     await prepareGoogle()
-    throw new DriveError('Google sign-in is ready. Select Open from Google Drive again.')
+    return null
   }
   return new Promise<Grant>((resolve, reject) => {
     const abort = () => reject(signal?.reason)
@@ -53,12 +54,12 @@ export async function authorize(signal?: AbortSignal) {
       include_granted_scopes: false,
       callback: grant => {
         signal?.removeEventListener('abort', abort)
-        if (grant.error || !grant.access_token) reject(new DriveError('Drive access was denied.'))
+        if (grant.error || !grant.access_token) reject(new UserFacingError('Drive access was denied.'))
         else resolve(grant)
       },
       error_callback: () => {
         signal?.removeEventListener('abort', abort)
-        reject(new DriveError('Google sign-in closed or was blocked. Allow pop-ups and retry.'))
+        reject(new UserFacingError('Google sign-in closed or was blocked. Allow pop-ups and retry.'))
       },
     }).requestAccessToken({ prompt: 'select_account' })
   })

@@ -38,7 +38,7 @@ const footworkPreset = [
   },
 ]
 
-export function seedBreakdowns() {
+export function legacySampleBreakdowns() {
   return [
     makeBreakdown({
       title: "WCS Lesson Plan: Footwork Variations",
