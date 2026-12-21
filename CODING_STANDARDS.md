@@ -17,7 +17,8 @@ glossary drift took two passes.
 ## Side-effect ownership
 
 Each kind of write has one owner:
-- browser storage: `localStore`
+- Local Breakdowns, the Move Library and the Pending Save: `localStore`
+- preferences: `settings`
 - Drive folders and their cached IDs: `discoverWorkspace`
 - the Google grant: the Drive session
 

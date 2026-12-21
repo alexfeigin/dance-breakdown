@@ -37,8 +37,9 @@ superseded attempt changes nothing.
 - **The attempt fails** (chooser closed, access denied, Drive error): the
   message is shown. A grant from this attempt ends. The previous grant
   survives if the attempt failed before its grant arrived.
-- **Cancel** abandons the pending attempt and clears messages. The active grant
-  survives, unless it belongs to the cancelled attempt.
+- **Cancel** abandons the pending attempt and clears its messages. The active
+  grant survives, unless it belongs to the cancelled attempt. An expiry that
+  already happened stays visible.
 - **Disconnect** ends both lifetimes and all messages.
 - **The active grant expires**:
   - while its own discovery runs: the attempt is cancelled;
