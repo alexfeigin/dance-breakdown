@@ -34,7 +34,7 @@ const videoEl = ref<HTMLVideoElement>()
 function reopen(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
-  setLocalVideo(props.breakdown.id, file)
+  if (!setLocalVideo(props.breakdown.id, file)) return
   props.breakdown.video = { kind: 'local', fileName: file.name }
   error.value = ''
 }

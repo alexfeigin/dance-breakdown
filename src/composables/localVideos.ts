@@ -1,4 +1,6 @@
 import { reactive } from 'vue'
+import { checkVideoSize, VideoTooLarge } from '../lib/videoSize'
+import { flash } from './flash'
 
 /**
  * Object URLs for local video files, keyed by breakdown id. They only live for the
@@ -11,8 +13,16 @@ export function getLocalVideo(breakdownId: string) {
 }
 
 export function setLocalVideo(breakdownId: string, file: File) {
+  try {
+    checkVideoSize(file.size)
+  } catch (error) {
+    if (!(error instanceof VideoTooLarge)) throw error
+    flash(error.message, 5000)
+    return false
+  }
   releaseLocalVideo(breakdownId)
   urls.set(breakdownId, { url: URL.createObjectURL(file), name: file.name, file })
+  return true
 }
 
 export function releaseLocalVideo(breakdownId: string) {

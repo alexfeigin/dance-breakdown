@@ -1,3 +1,4 @@
+import { checkVideoSize } from './videoSize'
 import { children, DriveError, folderType, type DriveFile, type Drive, type ConnectedWorkspace } from './drive'
 import { AccessLost } from './driveResponse'
 import { MissingFile } from './fileTransfers'
@@ -150,6 +151,7 @@ async function createPrivate(
 }
 
 export async function uploadVideo(workspace: ConnectedWorkspace, file: File, signal: AbortSignal, report: Report) {
+  checkVideoSize(file.size)
   if (!file.size) throw new DriveError('Empty video file. Re-open your video and retry.')
   report('Checking video…')
   const hash = await checksum(file)

@@ -75,3 +75,32 @@ it('prefers comparable checksums to revision changes when returning to playback'
   expect(recordingChanged(identity, { ...file, sha256Checksum: undefined, size: undefined })).toBe(false)
   expect(recordingChanged(identity, { ...file, sha256Checksum: undefined, headRevisionId: 'second' })).toBe(true)
 })
+
+it('accepts exactly 250 MB and refuses larger metadata even on uncached retry', async () => {
+  const { file, media, read, target, ref, grant } = await setup()
+  file.size = '250000001'
+  await expect(read()).rejects.toThrow('250 MB')
+  await expect(downloadVideo(target, ref, grant.signal, vi.fn(), false)).rejects.toThrow('250 MB')
+  expect(media).not.toHaveBeenCalled()
+  file.size = '250000000'
+  media.mockRejectedValueOnce(new Error('transfer started'))
+  await expect(read()).rejects.toThrow('transfer started')
+})
+
+it('stops an uncached stream at the limit when Drive omits the size', async () => {
+  const { file, read, media } = await setup()
+  file.size = undefined
+  // Simulate a large response without allocating the recording in the test.
+  const chunk = new Uint8Array(1)
+  Object.defineProperty(chunk, 'length', { value: 250_000_000 })
+  const cancel = vi.fn()
+  media.mockResolvedValueOnce(new ReadableStream({
+    start(controller) {
+      controller.enqueue(chunk)
+      controller.enqueue(new Uint8Array(1))
+    },
+    cancel,
+  }))
+  await expect(read()).rejects.toThrow('250 MB')
+  expect(cancel).toHaveBeenCalledOnce()
+})
