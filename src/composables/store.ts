@@ -217,22 +217,22 @@ export function applyImport(result: ImportResult): { breakdowns: number; library
 }
 
 /**
- * Add a finished copy and wait for the browser to store it. A failed write
- * removes it again, so a retry cannot leave two.
+ * Store a finished copy, then show it. Until the write succeeds it stays out of
+ * the state that autosave and the Pending Save read, so a failed copy cannot
+ * come back later and a retry cannot leave two.
  */
 export async function addLocalCopy(copy: Breakdown): Promise<Breakdown> {
   const failed = () => new UserFacingError('This browser could not store the copy. Check browser storage and retry.')
   if (readFailed.value || wiped) throw failed()
-  applyImport({ breakdowns: [copy], library: [] })
-  const added = state.breakdowns.find(item => item.id === copy.id)!
+  nameSlug(copy)
   try {
-    await storage.write(clone(snapshot()))
+    await storage.write(clone({ ...snapshot(), breakdowns: [copy, ...state.breakdowns] }))
   } catch (error) {
     console.error('Saving a local copy failed', error)
-    deleteBreakdown(added)
     throw failed()
   }
-  return added
+  state.breakdowns.unshift(copy)
+  return state.breakdowns[0]
 }
 
 export async function removeSavedLocal(original: Breakdown, saved: Breakdown, current: () => boolean) {

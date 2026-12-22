@@ -123,13 +123,27 @@ export function forgetTrashedFile(id: string) {
   }
 }
 
+/** Whether this page still counts on a file it created. Moving it to trash in the app ends that. */
+export function isReserved(id: string) {
+  return [...reservations.values()].some(reservation => reservation.id === id)
+}
+
+/** A created file was found shared. Its reservation ends, so an informed retry makes a new private file. */
+export class CreatedFileShared extends DriveError {}
+
 async function createOnce(
   drive: Drive, key: string, hash: string, signal: AbortSignal, create: (id: string) => Promise<DriveFile>,
+  onReserved?: (id: string) => void,
 ) {
+  function isPrivate(file: DriveFile) {
+    if (file.shared === false) return file
+    reservations.delete(key)
+    throw new CreatedFileShared('“' + file.name + '” is in your Drive but is now shared. Check who can see it there, or save again for a new private file.')
+  }
   let reserved = reservations.get(key)
   if (reserved) {
     try {
-      return confirmed(await drive.metadata(reserved, signal), reserved.id, hash)
+      return isPrivate(confirmed(await drive.metadata(reserved, signal), reserved.id, hash))
     } catch (error) {
       if (!(error instanceof MissingFile)) throw error
     }
@@ -137,15 +151,16 @@ async function createOnce(
     reserved = { id: await drive.reserve(signal) }
     reservations.set(key, reserved)
   }
+  onReserved?.(reserved.id)
   const result = await create(reserved.id)
   confirmed(result, reserved.id, hash)
   reserved.resourceKey = result.resourceKey
-  return result
+  return isPrivate(result)
 }
 
 function createPrivate(
   workspace: ConnectedWorkspace, folder: DriveFile, name: string, data: Blob,
-  hash: string, signal: AbortSignal, report?: Report,
+  hash: string, signal: AbortSignal, report?: Report, onReserved?: (id: string) => void,
 ) {
   const { drive, account } = workspace
   const key = JSON.stringify([account.permissionId, folder.id, hash])
@@ -154,7 +169,7 @@ function createPrivate(
     signal.throwIfAborted()
     return drive.upload({ id, create: { name, parent: folder.id }, data }, signal,
       report && progress('Uploading video · ', data.size, report))
-  })
+  }, onReserved)
 }
 
 /**
@@ -175,11 +190,14 @@ export function copyVideo(workspace: ConnectedWorkspace, source: DriveFile, docu
 }
 
 /** Create a private document. The same Breakdown produces the same bytes, so a retry cannot create a second file. */
-export async function createDocument(workspace: ConnectedWorkspace, plan: Breakdown, signal: AbortSignal) {
+export async function createDocument(
+  workspace: ConnectedWorkspace, plan: Breakdown, signal: AbortSignal, onReserved?: (id: string, hash: string) => void,
+) {
   const data = documentData(plan)
   const hash = await checksum(data)
   const name = (plan.title || 'Untitled') + '.breakdown'
-  return { file: await createPrivate(workspace, workspace.breakdowns, name, data, hash, signal), plan }
+  return { file: await createPrivate(workspace, workspace.breakdowns, name, data, hash, signal, undefined,
+    id => onReserved?.(id, hash)), plan }
 }
 
 /** Fail on unusable annotations or destination before creating or copying a video. */

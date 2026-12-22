@@ -202,11 +202,21 @@ another decision. The source document, Video and permissions are never written.
 - A restricted choice stays visible with its reason. **Save without the video** is
   never preselected. A failure or a changed source never switches to another
   choice. One that is no longer allowed is cleared for the user to decide.
-- **Retries continue one copy.** Its content, IDs and reserved files are kept in
-  the page per account, source revision and choice until the document is
+- **Retries continue one copy.** The page keeps one unfinished copy per account
+  and source document, with its IDs and reserved files, until the document is
   confirmed. That covers failures, Cancel, closing the dialog and reconnecting.
   After confirmation, copying again makes a separate copy. A reload forgets an
   unfinished copy, so check Drive before starting over.
+- **An unfinished copy is settled before any new write.** If its document did
+  reach Drive but the source, recording or choice changed since, or the document
+  was edited, the save stops and names it. If it never arrived, a changed
+  request starts over. Separate copies never share Breakdown or Segment IDs.
+- **Private means checked.** A created file that turns out to be shared, on the
+  first try or a retry, stops the save. Saving again makes a new private file.
+  [Private saves](#saving) check their document the same way. They still reuse a
+  matching video already in Videos, whoever can see it.
+- **Save locally** compares the downloaded recording with the one confirmed, and
+  asks again if Drive replaced it in between.
 - An independent Video copy skips the checksum reuse that uploads have, because
   the match could be the original. If the document then fails, the message says
   the Video copy is in Videos. Changing the choice leaves that file there.

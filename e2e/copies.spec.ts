@@ -213,3 +213,33 @@ test('a stopped video copy and a changed size are reported, and retrying makes o
   expect(videos()).toHaveLength(1)
   expect(copies()).toHaveLength(1)
 })
+
+test('a copy that landed without an answer is named before another choice makes a second one', async ({ page }) => {
+  const { drive, dialog, copies, videos } = await open(page)
+  await page.route('https://www.googleapis.com/upload/drive/v3/files?**', async route => {
+    const { id, name, parents } = route.request().postDataJSON()
+    const session = 'https://www.googleapis.com/session/' + id
+    await page.route(session, async put => {
+      await drive.upload({ id, create: { name, parent: parents[0] },
+        data: new Blob([put.request().postData()!], { type: 'application/json' }) }, new AbortController().signal)
+      await put.abort()
+    }, { times: 1 })
+    await route.fulfill({ status: 200, headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } })
+  }, { times: 1 })
+  await page.getByRole('button', { name: 'Save a copy' }).click()
+  await dialog.getByLabel(/Copy the video too/).check()
+  const save = dialog.getByRole('button', { name: 'Save a copy to my Drive' })
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('video copy finished')
+  await dialog.getByLabel(/Use the original video/).check()
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('An earlier copy did reach your Drive as “Feedback (copy).breakdown”')
+  expect(copies()).toHaveLength(1)
+  await save.click()
+  await expect(dialog.getByText(/depends on someone else’s video/)).toBeVisible()
+  expect(copies()).toHaveLength(2)
+  expect(videos()).toHaveLength(1)
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await page.getByText('All Breakdowns').click()
+  await expect(page.locator('.drive .card-link').filter({ hasText: 'Feedback (copy)' })).toHaveCount(2)
+})

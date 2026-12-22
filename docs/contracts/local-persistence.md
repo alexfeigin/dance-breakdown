@@ -59,8 +59,8 @@ every saved Breakdown, so a change here is a migration.
 - [Save locally](drive-documents.md#saving-a-copy) adds an ordinary Local Breakdown
   with fresh IDs, a unique URL and the Video’s file name.
 - The recording is downloaded before anything is stored. Success is reported
-  only after IndexedDB accepts the write. A failed write removes the copy again,
-  so a retry leaves one.
+  only after IndexedDB accepts the write. Until then autosave and the Pending
+  Save never see the copy, so a failed one cannot return after a reload.
 - The player reads the cached Drive bytes without copying them into memory. It
   holds them independently of the Google grant, so Disconnect, expiry and
   eviction leave it playing. Closing the video, deleting the copy or reset

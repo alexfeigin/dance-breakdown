@@ -12,7 +12,7 @@ import { getLocalVideo } from '../composables/localVideos'
 import { routeKey } from '../composables/store'
 import { downloadUrl } from '../lib/browser'
 import type { DriveFile } from '../lib/drive'
-import { CopySourceChanged, copyToDrive, readCopySource, restriction, type CopySource, type VideoChoice } from '../lib/driveCopy'
+import { CopySourceChanged, copyToDrive, EarlierCopyFound, readCopySource, restriction, type CopySource, type VideoChoice } from '../lib/driveCopy'
 import { UserFacingError } from '../lib/userFacingError'
 import { BrowserStorageFull } from '../lib/videoCache'
 import { fileSize } from '../lib/videoSize'
@@ -140,6 +140,7 @@ function finish(result: NonNullable<typeof done.value>) {
 
 function fail(cause: unknown, stopped: boolean) {
   if (cause instanceof CopySourceChanged) review(cause.current)
+  if (cause instanceof EarlierCopyFound && !target.signal.aborted) target.added(cause.file)
   if (cause instanceof BrowserStorageFull) persist.value = false
   const known = cause instanceof UserFacingError
   if (destination.value === 'drive') {

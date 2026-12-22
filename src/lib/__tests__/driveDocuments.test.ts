@@ -227,3 +227,19 @@ it('keeps sweeping a root listing that a save replaced, and ignores listings it 
     vi.useRealTimers()
   }
 })
+
+it('a retried private save flags its document if it became shared, then saves a private one', async () => {
+  const target = await connect()
+  const { drive, signal } = target
+  const plan = { ...sample(), video: null }
+  const upload = drive.upload.bind(drive)
+  vi.spyOn(drive, 'upload').mockImplementationOnce(async (...args) => {
+    await upload(...args)
+    throw new Error('Connection lost')
+  })
+  const save = () => saveLocal(target, plan, undefined, signal, vi.fn())
+  await expect(save()).rejects.toThrow('Connection lost')
+  drive.files.find(item => item.parents?.includes(target.breakdowns.id))!.shared = true
+  await expect(save()).rejects.toThrow('now shared')
+  expect((await save()).file.shared).toBe(false)
+})

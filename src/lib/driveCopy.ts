@@ -1,6 +1,7 @@
 import { DriveError, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
 import { AccessLost } from './driveResponse'
-import { checkDestination, copyVideo, createDocument, openDocument } from './driveDocuments'
+import { checkDestination, copyVideo, createDocument, CreatedFileShared, isReserved, openDocument } from './driveDocuments'
+import { MissingFile } from './fileTransfers'
 import { copyContent } from './seed'
 import type { Breakdown, DriveReference } from './types'
 import { exceedsVideoLimit, videoLimitLabel } from './videoSize'
@@ -66,9 +67,48 @@ export async function confirmCopySource(drive: Drive, source: CopySource, choice
   return current
 }
 
-// The new Breakdown stays the same across failures, cancellation and reconnecting,
-// so a retry continues that copy. A confirmed copy ends it: copying again is deliberate.
-const unfinished = new Map<string, Breakdown>()
+export class EarlierCopyFound extends DriveError {
+  constructor(readonly file: DriveFile) {
+    super('An earlier copy did reach your Drive as “' + file.name + '”.' + (file.shared === false ? '' : ' It is now shared.')
+      + ' Open it from Breakdowns, or save again for another copy.')
+  }
+}
+
+interface Unfinished {
+  /** The source content, recording and choice this copy was started for. */
+  revision: string
+  copy: Breakdown
+  videoId?: string
+  document?: { id: string; hash: string }
+}
+
+// One unfinished copy per account and source document. It keeps its identity across
+// failures, cancellation and reconnecting, so a retry continues it. Confirming it, or
+// telling the user what became of it, ends it: copying again is then deliberate.
+const unfinished = new Map<string, Unfinished>()
+
+/**
+ * Settle an unfinished copy before any new write. Its document may have reached Drive
+ * without a response. If so, and it is no longer exactly what a retry would confirm,
+ * say so instead of quietly adding another.
+ */
+async function resume(drive: Drive, slot: string, revision: string, signal: AbortSignal) {
+  const entry = unfinished.get(slot)
+  if (!entry) return
+  const { document, videoId } = entry
+  if ([document?.id, videoId].every(id => !id || isReserved(id))) {
+    const landed = document && await drive.metadata({ id: document.id }, signal).catch(cause => {
+      if (cause instanceof MissingFile) return undefined
+      throw cause
+    })
+    if (landed && (entry.revision !== revision || landed.sha256Checksum !== document?.hash)) {
+      unfinished.delete(slot)
+      throw new EarlierCopyFound({ ...landed })
+    }
+    if (entry.revision === revision) return entry
+  }
+  unfinished.delete(slot)
+}
 
 export async function copyToDrive(
   workspace: ConnectedWorkspace, source: CopySource, choice: VideoChoice,
@@ -81,27 +121,40 @@ export async function copyToDrive(
   const current = await confirmCopySource(drive, source, choice, signal)
   const denied = restriction(current, 'drive')
   if (denied) throw new DriveError(denied)
-  const key = JSON.stringify([account.permissionId, source.file.id, current.plan, choice])
-  const copy = unfinished.get(key) ?? copyContent(current.plan, { title: (current.plan.title || 'Untitled') + ' (copy)' })
-  unfinished.set(key, copy)
+  const slot = JSON.stringify([account.permissionId, source.file.id])
+  const { id, resourceKey, sha256Checksum, size } = current.video ?? {}
+  const revision = JSON.stringify([current.plan, choice,
+    choice === 'reuse' && [id, resourceKey], choice === 'copy' && [id, sha256Checksum, size]])
+  const entry: Unfinished = await resume(drive, slot, revision, signal)
+    ?? { revision, copy: copyContent(current.plan, { title: (current.plan.title || 'Untitled') + ' (copy)' }) }
+  unfinished.set(slot, entry)
+  const { copy } = entry
   await checkDestination(workspace, copy, signal)
 
   let video = copy.video
   if (video?.kind === 'drive') {
     if (choice === 'copy') {
       report('Copying video in Drive…')
-      const { id, resourceKey } = await copyVideo(workspace, current.video!, copy.id, signal)
-      video = { kind: 'drive', id, resourceKey }
+      const copied = await copyVideo(workspace, current.video!, copy.id, signal).catch(cause => {
+        if (cause instanceof CreatedFileShared) unfinished.delete(slot)
+        throw cause
+      })
+      entry.videoId = copied.id
+      video = { kind: 'drive', id: copied.id, resourceKey: copied.resourceKey }
     } else if (choice === 'reuse') video = { ...video, resourceKey: current.video!.resourceKey }
     else video = null
   }
   try {
     signal.throwIfAborted()
     report('Saving Breakdown…')
-    const saved = await createDocument(workspace, { ...copy, video }, signal)
-    unfinished.delete(key)
+    const saved = await createDocument(workspace, { ...copy, video }, signal, (id, hash) => { entry.document = { id, hash } })
+    unfinished.delete(slot)
     return saved
   } catch (cause) {
+    if (cause instanceof CreatedFileShared) {
+      unfinished.delete(slot)
+      throw cause
+    }
     if (choice !== 'copy' || video?.kind !== 'drive') throw cause
     throw new DriveError((cause instanceof DriveError ? cause.message : 'Breakdown not confirmed.')
       + ' The video copy finished and is in your Videos folder. Retry to use it.')
