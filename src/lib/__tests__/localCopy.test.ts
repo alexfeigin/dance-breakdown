@@ -256,3 +256,65 @@ it('a Breakdown being removed does not come back with a copy stored meanwhile', 
   expect(state.breakdowns.map(item => item.title)).toEqual(['Feedback'])
   expect(stored().map(item => item.title)).toEqual(['Feedback'])
 })
+
+/** Hold an unrelated autosave, and start a copy that has to wait for it. */
+async function queueBehindAutosave(choice: 'download' | 'none') {
+  const context = await setup()
+  const source = await context.read()
+  let release = () => {}
+  setMany.mockClear()
+  setMany.mockImplementationOnce((pairs: [string, unknown][]) => new Promise<void>(resolve => {
+    release = () => { pairs.forEach(([key, value]) => db.set(key, value)); resolve() }
+  }))
+  const other = context.createBreakdown({ title: 'other' })
+  await vi.waitFor(async () => {
+    await vi.advanceTimersByTimeAsync(400)
+    expect(setMany).toHaveBeenCalledTimes(1)
+  })
+  const cancel = new AbortController()
+  const disconnect = new AbortController()
+  const saving = context.saveLocally({ ...context.target, signal: disconnect.signal }, source, choice, cancel.signal, vi.fn())
+  const settled = saving.then(copy => ({ copy, error: undefined }), error => ({ copy: undefined, error }))
+  // Long enough for the download to finish and the copy to join the queue.
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve))
+  expect(setMany).toHaveBeenCalledTimes(1)
+  return { ...context, other, cancel, disconnect, settled, release: () => release() }
+}
+
+it.each([
+  ['cancel', 'download'], ['cancel', 'none'], ['disconnect', 'download'], ['disconnect', 'none'],
+] as const)('%s while waiting for another write stores no copy (%s)', async (how, choice) => {
+  const context = await queueBehindAutosave(choice)
+  context[how].abort()
+  context.release()
+  const { error } = await context.settled
+  expect(error?.name).toBe('AbortError')
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(context.stored().map(item => item.title)).toEqual(['other'])
+  expect(context.state.breakdowns.map(item => item.title)).toEqual(['other'])
+})
+
+it('a cancel after the copy’s own write began reports the stored copy', async () => {
+  const context = await queueBehindAutosave('none')
+  let commit = () => {}
+  setMany.mockImplementationOnce((pairs: [string, unknown][]) => new Promise<void>(resolve => {
+    commit = () => { pairs.forEach(([key, value]) => db.set(key, value)); resolve() }
+  }))
+  context.release()
+  await vi.waitFor(() => expect(setMany).toHaveBeenCalledTimes(2))
+  context.cancel.abort()
+  commit()
+  expect((await context.settled).copy?.title).toBe('Feedback')
+  expect(context.stored().map(item => item.title)).toEqual(['Feedback', 'other'])
+})
+
+it('gives a waiting copy a URL that is still free when it is stored', async () => {
+  const context = await queueBehindAutosave('none')
+  context.setSlug(context.other, 'feedback')
+  context.release()
+  const { copy } = await context.settled
+  expect(copy!.title).toBe('Feedback')
+  expect(copy!.slug).toBeTruthy()
+  // URLs are compared ignoring case.
+  expect(copy!.slug!.toLowerCase()).not.toBe(context.other.slug!.toLowerCase())
+})

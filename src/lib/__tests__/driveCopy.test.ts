@@ -397,3 +397,41 @@ it('never copies a video that Drive has no checksum for', async () => {
   await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('cannot confirm')
   expect(copy).not.toHaveBeenCalled()
 })
+
+it.each([
+  ['moved', true], ['moved', false], ['Videos folder replaced', true], ['Videos folder replaced', false],
+] as const)('keeps a copied video that is no longer in Videos and says so (%s, document landed: %s)', async (how, landed) => {
+  const { drive, workspace, signal, read, videos, documents } = await setup()
+  loseDocumentResponse(drive, landed)
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('in your Videos folder')
+  const [video] = videos()
+  let target = workspace
+  if (how === 'moved') video.parents = ['archive']
+  else {
+    drive.files.find(file => file.id === workspace.videos.id)!.name = 'Archive'
+    target = { ...workspace, ...await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal) }
+    expect(target.videos.id).not.toBe(workspace.videos.id)
+  }
+  const parents = [...video.parents!]
+  const copy = vi.spyOn(drive, 'copy')
+  const saved = await copyToDrive(target, await read(), 'copy', signal, report)
+  expect(saved.videoElsewhere).toBe(true)
+  expect(saved.plan.video).toMatchObject({ id: video.id })
+  expect(documents().map(file => file.id)).toEqual([saved.file.id])
+  expect(copy).not.toHaveBeenCalled()
+  expect(video.parents).toEqual(parents)
+})
+
+it('does not claim a moved video is in Videos when the document fails again', async () => {
+  const { drive, workspace, signal, read, videos } = await setup()
+  loseDocumentResponse(drive, false)
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('in your Videos folder')
+  videos()[0].parents = ['archive']
+  vi.mocked(drive.upload).mockRejectedValueOnce(new Error('Connection lost'))
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('in another folder')
+})
+
+it('reports a fresh video copy as being in Videos', async () => {
+  const { workspace, signal, read } = await setup()
+  expect((await copyToDrive(workspace, await read(), 'copy', signal, report)).videoElsewhere).toBe(false)
+})

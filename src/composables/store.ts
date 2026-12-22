@@ -231,14 +231,18 @@ export function applyImport(result: ImportResult): { breakdowns: number; library
 /**
  * Store a finished copy, then show it. Until the write succeeds it stays out of
  * the state that autosave and the Pending Save read, so a failed copy cannot
- * come back later and a retry cannot leave two.
+ * come back later and a retry cannot leave two. `signal` can stop it until its
+ * own write starts, including while it waits for other writes.
  */
-export async function addLocalCopy(copy: Breakdown): Promise<Breakdown> {
+export async function addLocalCopy(copy: Breakdown, signal: AbortSignal): Promise<Breakdown> {
   const failed = () => new UserFacingError('This browser could not store the copy. Check browser storage and retry.')
   if (readFailed.value || wiped) throw failed()
-  nameSlug(copy)
+  let started = false
   try {
-    await inTurn(async () => {
+    return await inTurn(async () => {
+      signal.throwIfAborted()
+      started = true
+      nameSlug(copy)
       let seen
       do {
         if (wiped) throw failed()
@@ -248,12 +252,13 @@ export async function addLocalCopy(copy: Breakdown): Promise<Breakdown> {
       } while (seen !== hides)
       // Before the next queued write takes its snapshot.
       state.breakdowns.unshift(copy)
+      return state.breakdowns[0]
     })
   } catch (error) {
+    if (!started) throw error
     console.error('Saving a local copy failed', error)
     throw failed()
   }
-  return state.breakdowns[0]
 }
 
 export async function removeSavedLocal(original: Breakdown, saved: Breakdown, current: () => boolean) {

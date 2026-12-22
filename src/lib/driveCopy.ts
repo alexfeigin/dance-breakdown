@@ -91,7 +91,7 @@ export class EarlierCopyFound extends DriveError {
 
 type Created = { id: string; hash: string }
 interface Unfinished {
-  /** The source, recording, choice and destination folders this copy was started for. */
+  /** The source, recording and choice this copy was started for. */
   revision: string
   copy: Breakdown
   /** Files this copy asked Drive to create. Their IDs are kept before each request is sent. */
@@ -174,14 +174,16 @@ export async function copyToDrive(
   if (denied) throw new DriveError(denied)
   const original = current.video
   const slot = JSON.stringify([account.permissionId, source.file.id])
-  const revision = JSON.stringify([current.plan, choice, breakdowns.id, videos.id,
+  const revision = JSON.stringify([current.plan, choice,
     choice === 'reuse' && [original?.id, original?.resourceKey], choice === 'copy' && original && recording(original)])
   const earlier = await resume(workspace, slot, revision, signal)
   const entry: Unfinished = earlier?.entry
     ?? { revision, copy: copyContent(current.plan, { title: (current.plan.title || 'Untitled') + ' (copy)' }) }
+  // A copied video the user moved stays where it is. Only the messages change.
+  const videoElsewhere = !!earlier?.video && !earlier.video.parents?.includes(videos.id)
   if (earlier?.document) {
     unfinished.delete(slot)
-    return { file: earlier.document, plan: entry.document!.plan }
+    return { file: earlier.document, plan: entry.document!.plan, videoElsewhere }
   }
   unfinished.set(slot, entry)
   await checkDestination(workspace, entry.copy, signal)
@@ -208,7 +210,7 @@ export async function copyToDrive(
     const file = await create(drive, created, breakdowns, signal, () =>
       drive.upload({ id: created.id, create: { name, parent: breakdowns.id }, data }, signal))
     unfinished.delete(slot)
-    return { file, plan }
+    return { file, plan, videoElsewhere }
   } catch (cause) {
     if (cause instanceof CreatedFileShared) {
       unfinished.delete(slot)
@@ -216,6 +218,6 @@ export async function copyToDrive(
     }
     if (!copied) throw cause
     throw new DriveError((cause instanceof DriveError ? cause.message : 'Breakdown not confirmed.')
-      + ' The video copy finished and is in your Videos folder. Retry to use it.')
+      + ' The video copy finished and is in ' + (videoElsewhere ? 'another folder in your Drive' : 'your Videos folder') + '. Retry to use it.')
   }
 }

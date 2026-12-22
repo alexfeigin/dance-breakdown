@@ -103,7 +103,7 @@ async function save() {
   problem.value = ''
   try {
     if (destination.value === 'drive') {
-      const { file, plan } = await copyToDrive(target, from, policy, signal, report)
+      const { file, plan, videoElsewhere } = await copyToDrive(target, from, policy, signal, report)
       if (!target.signal.aborted) {
         target.documents.remember(file, plan)
         target.added(file)
@@ -111,7 +111,7 @@ async function save() {
       const shared = policy === 'reuse' && !from.video?.ownedByMe
       finish({
         message: 'Copy saved to ' + account + '.' + (shared ? ' It still depends on someone else’s video.'
-          : policy === 'copy' ? ' Its own video is in your Videos folder.' : ''),
+          : policy === 'copy' ? ' Its own video is in ' + (videoElsewhere ? 'another folder in your Drive.' : 'your Videos folder.') : ''),
         route: { name: 'drive', params: { fileId: file.id } },
       })
     } else {

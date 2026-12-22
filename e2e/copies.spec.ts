@@ -214,6 +214,21 @@ test('a stopped video copy and a changed size are reported, and retrying makes o
   expect(copies()).toHaveLength(1)
 })
 
+test('a video copy moved out of Videos is kept, and the message says where it is', async ({ page }) => {
+  const { dialog, copies, videos } = await open(page)
+  await page.route('https://www.googleapis.com/upload/drive/v3/files?**', route => route.abort(), { times: 1 })
+  await page.getByRole('button', { name: 'Save a copy' }).click()
+  await dialog.getByLabel(/Copy the video too/).check()
+  const save = dialog.getByRole('button', { name: 'Save a copy to my Drive' })
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('is in your Videos folder')
+  videos()[0].parents = ['archive']
+  await save.click()
+  await expect(dialog.getByRole('status')).toContainText('Its own video is in another folder in your Drive.')
+  expect(videos()).toEqual([])
+  expect(copies()).toHaveLength(1)
+})
+
 test('a copy that landed without an answer is named before another choice makes a second one', async ({ page }) => {
   const { drive, dialog, copies, videos } = await open(page)
   await page.route('https://www.googleapis.com/upload/drive/v3/files?**', async route => {
