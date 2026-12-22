@@ -27,7 +27,7 @@ export interface Change<T> {
   /** Undefined deletes the item. */
   value?: T
   position: number
-  /** The revision the result gets, chosen before writing so a repeated write is recognized. */
+  /** The revision the result gets, the same each time these edits are sent, so a repeated write is recognized. */
   revision: string
   /** Stored revisions these edits already include: the one the tab loaded, and any it may have written since. */
   lineage: string[]
@@ -64,7 +64,7 @@ export function fingerprint(value: unknown): string {
   return JSON.stringify(value, (_, item) => item && typeof item === 'object' && !Array.isArray(item)
     ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1))) : item)
 }
-const same = (a: unknown, b: unknown) => fingerprint(a) === fingerprint(b)
+export const same = (a: unknown, b: unknown) => fingerprint(a) === fingerprint(b)
 const digest = (value: unknown) => bytesToHex(sha256(utf8ToBytes(fingerprint(value))))
 
 const suffix = ' (conflicting copy)'
@@ -185,13 +185,16 @@ export class Records<T extends Item> {
 
   /**
    * Store one tab's change. Returns the ID that holds it: a copy's if another tab
-   * changed the item too, or undefined if what is stored already stands.
+   * changed the item too, or undefined if what is stored already stands. `before`
+   * says that this change was stored earlier.
    */
-  apply(change: Change<T>): string | undefined {
+  apply(change: Change<T>, before = false): string | undefined {
     const { id, value, position, revision, lineage } = change
     const stored = this.get(id)
-    // A Pending Save can be recovered by more than one page.
-    if (stored && contains(stored, revision)) return id
+    // Another page may have recovered these edits, and gone on from there or deleted the item.
+    const holder = [...stored ? [stored] : [], ...this.all()].find(record => contains(record, revision))
+    if (holder) return holder.revision === revision ? holder.value.id : undefined
+    if (before) return undefined
     const theirs = stored && !lineage.includes(stored.revision)
     if (!value) {
       // An edit elsewhere outlives a deletion here.
@@ -223,7 +226,6 @@ export class Records<T extends Item> {
 
   private conflict({ value, revision, lineage, copyId }: Change<T>, position: number) {
     const earlier = this.get(copyId)
-    if (earlier && contains(earlier, revision)) return copyId
     // Another page may have recovered this tab's Pending Save, and the copy may have been edited there.
     const id = earlier && !lineage.includes(earlier.revision) ? newId() : copyId
     const copy = this.kind.fit(this.kind.copy(value!, id), this.others(id), true)
@@ -259,8 +261,8 @@ interface Marker {
   /** False until the Move Library has had its first-run contents. */
   seeded: boolean
   imported: { breakdowns: ImportedItems; library: ImportedItems }
-  /** The last Pending Save stored from each key, newest last. One can stay behind in localStorage. */
-  recovered?: Record<string, string>
+  /** By Pending Save key: the revisions last stored for that tab, newest tab last. */
+  stored?: Record<string, string[]>
 }
 export const markerKey = 'records'
 // Keep the names older versions use, so their data stays readable to them too.
@@ -374,13 +376,24 @@ export function clearRecords(values: Map<string, unknown>) {
   values.set(markerKey, { ...marker, seeded: false })
 }
 
-/** Note that a Pending Save is stored by this transaction. Returns false if it already was. */
-export function claimPendingSave(values: Map<string, unknown>, key: string, id: string): boolean {
+/** Revisions from this tab that were stored, by itself or from its Pending Save. Their records may be gone since. */
+export const storedFrom = (values: Map<string, unknown>, key: string) => new Set(readMarker(values)?.stored?.[key])
+
+/**
+ * Note what this transaction stores for a tab. A tab whose Pending Save is still
+ * `present` is never forgotten. Of the others, which may be open and unaware of it,
+ * the last 500 are kept.
+ */
+export function noteStored(values: Map<string, unknown>, key: string, revisions: string[], present: () => string[]) {
   const marker = readMarker(values)!
-  const { [key]: last, ...others } = marker.recovered ?? {}
-  if (last === id) return false
-  values.set(markerKey, { ...marker, recovered: Object.fromEntries([...Object.entries(others), [key, id]].slice(-100)) })
-  return true
+  if (!revisions.length || same(marker.stored?.[key], revisions)) return
+  const { [key]: _, ...others } = marker.stored ?? {}
+  let keys = [...Object.keys(others), key]
+  if (keys.length > 500) {
+    const keep = new Set([...present(), ...keys.slice(-500)])
+    keys = keys.filter(item => keep.has(item))
+  }
+  values.set(markerKey, { ...marker, stored: Object.fromEntries(keys.map(item => [item, item === key ? revisions : others[item]])) })
 }
 
 /** A tab stored its own Move Library, so it needs no first-run contents. */
