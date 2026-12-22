@@ -1,7 +1,8 @@
 import { createDocumentCache } from '../../composables/documentCache'
 import { expect, it, vi } from 'vitest'
 import { discoverWorkspace, DriveError, googleDrive } from '../drive'
-import { downloadVideo, openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
+import { downloadVideo } from '../driveVideo'
+import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
 import { makeBreakdown, makePattern } from '../seed'
 import { exportBreakdown, parseImport } from '../transfer'
 import { FakeDrive } from './fakeDrive'
@@ -39,10 +40,10 @@ it('opens a real export with stable IDs, independent video access and explicit m
   const upload = vi.spyOn(drive, 'upload')
   const opened = await openDocument(drive, doc, signal)
   expect(opened.plan).toEqual({ ...plan, video: { kind: 'drive', id: video.id } })
-  expect(await (await downloadVideo(drive, video, signal, report)).data.text()).toBe('recording')
+  expect(await (await downloadVideo(target, video, signal, report)).data.text()).toBe('recording')
   expect(report).toHaveBeenCalledWith('Downloading video · 100%')
   video.capabilities!.canDownload = false
-  await expect(downloadVideo(drive, video, signal, report)).rejects.toThrow('denied')
+  await expect(downloadVideo(target, video, signal, report)).rejects.toThrow('denied')
   expect((await openDocument(drive, doc, signal)).plan).toEqual(opened.plan)
   doc.capabilities!.canEdit = false
   await expect(saveEdits(drive, doc, opened.plan, signal)).rejects.toThrow('denied')
@@ -117,7 +118,7 @@ it('uses each resource key for both metadata and media', async () => {
     .mockResolvedValueOnce(new Response('movie'))
   vi.stubGlobal('fetch', fetch)
   try {
-    await downloadVideo(drive, ref, signal, vi.fn())
+    await downloadVideo({ drive, signal, account: { permissionId: 'owner' } }, ref, signal, vi.fn())
     expect(fetch).toHaveBeenCalledTimes(2)
     for (const [, init] of fetch.mock.calls) expect(init.headers.get('X-Goog-Drive-Resource-Keys')).toBe('movie/key')
   } finally { vi.unstubAllGlobals() }

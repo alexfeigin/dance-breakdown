@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { discoverWorkspace, DriveError, folderType } from '../drive'
 import { accessChange, changeVideo, deleteDocument, moveItem, offerVideoTrash } from '../driveLibrary'
-import { downloadVideo, openDocument, saveLocal } from '../driveDocuments'
+import { downloadVideo } from '../driveVideo'
+import { openDocument, saveLocal } from '../driveDocuments'
 import { makeBreakdown, makePattern } from '../seed'
 import { FakeDrive } from './fakeDrive'
 
@@ -33,7 +34,7 @@ it('moves a reused video by ID and replaces only one reference, preserving every
   expect(saved.plan.patterns).toEqual(plan.patterns)
   expect(saved.plan.video).not.toEqual(plan.video)
   expect((await openDocument(drive, other, signal)).plan.video).toEqual(plan.video)
-  expect((await downloadVideo(drive, video, signal, vi.fn())).name).toBe('Renamed.mp4')
+  expect((await downloadVideo(target, video, signal, vi.fn())).name).toBe('Renamed.mp4')
   const restored = await changeVideo(target, file, saved.plan, video, signal, vi.fn())
   expect(restored.plan.video).toEqual(plan.video)
   expect(drive.contents.size).toBe(4)

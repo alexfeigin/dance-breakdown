@@ -66,13 +66,6 @@ function progress(label: string, size: number, report: Report) {
   return (bytes: number) => report(label + (size ? Math.floor(100 * bytes / size) + '%' : bytes + ' bytes'))
 }
 
-export async function downloadVideo(drive: Drive, ref: DriveReference, signal: AbortSignal, report: Report) {
-  const file = await drive.metadata(ref, signal)
-  if (!file.capabilities?.canDownload) throw new DriveError('Video download denied. Ask the owner for access.')
-  const data = await drive.download(file, signal, progress('Downloading video · ', Number(file.size), report))
-  return { data, name: file.name }
-}
-
 async function checksum(data: Blob) {
   const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
