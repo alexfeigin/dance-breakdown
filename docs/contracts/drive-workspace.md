@@ -123,8 +123,9 @@ inherited access is the owner's call and is never blocked
 ([owner decision](https://github.com/alexfeigin/dance-breakdown/pull/15#issuecomment-7919764977)).
 While choosing a destination, a notice names the shared folders whose people
 may lose access or will gain it, comparing the checked source and destination
-paths. For owner moves the app tries to [preserve inherited roles](drive-sharing.md)
-and reports any it could not copy. Drive still
+paths. For owner moves the notice explains that the app will try to
+[preserve inherited roles](drive-sharing.md) and flag any access it cannot
+confirm. For other moves the notice warns that people may lose access. Drive still
 refuses a move the user cannot make, and its error is shown.
 After Drive confirms a move, show the returned item immediately in the
 destination. Refresh the listing to pick up subsequent changes. If a response is lost, check Drive

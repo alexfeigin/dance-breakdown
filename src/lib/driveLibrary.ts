@@ -34,13 +34,15 @@ export async function addFolder(drive: Drive, path: DriveFile[], name: string, s
  * Describes how a move changes inherited access, or returns nothing. Owners may
  * move shared items: this informs and never blocks.
  */
-export function accessChange(source: readonly DriveFile[], destination: readonly DriveFile[]) {
+export function accessChange(source: readonly DriveFile[], destination: readonly DriveFile[], ownedByMe: boolean) {
   const shared = (path: readonly DriveFile[], other: readonly DriveFile[]) => path
     .filter(folder => folder.shared && !other.some(item => item.id === folder.id)).map(folder => '“' + folder.name + '”')
   const leaving = shared(source, destination)
   const joining = shared(destination, source)
   return [
-    leaving.length && 'People with access to ' + leaving.join(', ') + ' may lose access to this item.',
+    leaving.length && (ownedByMe
+      ? 'We’ll try to keep access for people who use this item through ' + leaving.join(', ') + '. We’ll flag any access we can’t confirm.'
+      : 'People with access to ' + leaving.join(', ') + ' may lose access to this item.'),
     joining.length && 'People with access to ' + joining.join(', ') + ' will gain access to it.',
   ].filter(Boolean).join(' ')
 }

@@ -299,9 +299,11 @@ test('an owner moves a video out of a shared folder after a notice that does not
   await page.getByText('Practice', { exact: true }).click()
   await page.getByLabel('Actions for Dance.webm').click()
   await page.getByRole('button', { name: 'Move to folder' }).click()
-  await expect(page.getByText(/may lose access/)).toHaveCount(0)
+  await expect(page.getByText(/try to keep access|may lose access/)).toHaveCount(0)
   await page.getByRole('navigation', { name: 'Drive folders' }).getByRole('button', { name: 'Videos' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'People with access to “Practice” may lose access to this item.' })).toBeVisible()
+  const notice = page.getByRole('status').filter({ hasText: 'try to keep access' })
+  await expect(notice).toContainText('through “Practice”')
+  await expect(notice).toContainText('flag any access we can’t confirm')
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
   const list = drive.list.bind(drive)

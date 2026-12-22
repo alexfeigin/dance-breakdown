@@ -42,7 +42,7 @@ async function toggleCreate() {
   folderInput.value?.focus()
 }
 const recent = shallowRef<DriveFile[]>([])
-const moveNotice = computed(() => moving.value && accessChange(moving.value.from, path.value))
+const moveNotice = computed(() => moving.value && accessChange(moving.value.from, path.value, !!moving.value.item.ownedByMe))
 const canCreate = computed(() => folder.value.capabilities?.canAddChildren)
 
 async function run(action: () => Promise<void>) {
