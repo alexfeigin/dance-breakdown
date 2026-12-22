@@ -1,4 +1,4 @@
-# Private Drive Breakdowns
+# Drive Breakdowns
 
 [Issue #4](https://github.com/alexfeigin/dance-breakdown/issues/4) covers an explicit
 save and a second browser opening the file through its own Drive session.
@@ -225,8 +225,9 @@ upload, retiming, detachment, deletion and explicit trash decisions.
 - Reservations end on reload. Check Drive after uncertain completion before
   restarting. Two simultaneous independent saves can race.
 - Automatic checksum reuse searches direct children of Videos. Select nested
-  videos explicitly. No permission is granted on replacement. Offering to
-  share a replacement with existing recipients remains with [#8](https://github.com/alexfeigin/dance-breakdown/issues/8).
+  videos explicitly. On a shared Breakdown, attaching a different Drive video
+  opens [sharing](drive-sharing.md) after saving. Only an explicit action
+  grants access to the replacement.
   A concurrent external permission change after a folder check remains possible
   (unfiled). Verify effective access in Drive after a concurrent change.
 

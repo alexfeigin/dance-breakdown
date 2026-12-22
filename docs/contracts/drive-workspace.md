@@ -109,7 +109,9 @@ opened documents and known document IDs. Disconnect, expiry and replacement
 discard that state. The account menu opens from the account name. The Recent tab appears after the first successful open. Recent links check metadata before listing and wait for
 fresh authorization before showing a document. Google Picker opens accessible
 files in place. Its selection supplies an ID and optional resource key.
-Drive still checks permission separately for the document and video.
+Drive checks permission separately for the document and video. The
+[shared library](drive-sharing.md) remembers opened, unowned documents
+across reloads independently of Recent.
 
 Browse and Refresh check the breadcrumb IDs and read every page. A visited
 folder shows its remembered listing while that check runs (see below). If a folder
@@ -121,8 +123,8 @@ inherited access is the owner's call and is never blocked
 ([owner decision](https://github.com/alexfeigin/dance-breakdown/pull/15#issuecomment-7919764977)).
 While choosing a destination, a notice names the shared folders whose people
 may lose access or will gain it, comparing the checked source and destination
-paths. Keeping recipients' access automatically is
-[#20](https://github.com/alexfeigin/dance-breakdown/issues/20). Drive still
+paths. For owner moves the app tries to [preserve inherited roles](drive-sharing.md)
+and reports any it could not copy. Drive still
 refuses a move the user cannot make, and its error is shown.
 After Drive confirms a move, show the returned item immediately in the
 destination. Refresh the listing to pick up subsequent changes. If a response is lost, check Drive

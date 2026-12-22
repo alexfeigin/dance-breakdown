@@ -144,3 +144,45 @@ Compare **Test first MiB** (HTTP 206 and elapsed time) with time to first playba
 | Android Chrome | Pending | Pending | Pending | Pending |
 
 Record follow-up evidence against the corresponding ticket. Include actual browser or device results, what remains untested and any change to the preliminary verdict. If another scope appears necessary, document the failed case before changing authorization.
+
+## Sharing walkthrough · 2026-12-22
+
+Desktop Chrome on localhost with two approved accounts and disposable content.
+Two small synthetic WebM files received Viewer grants one second apart. Only
+the first was opened in Drive. Its preview recognized the file but reported
+it too small to play. Times below are seconds after the second grant, from
+Picker's loaded callback. Manual sampling varied by several seconds.
+
+| Picker view | First round | Second round |
+| --- | --- | --- |
+| General, visible grid | +13 neither | +53 neither |
+| WebM filter | +30 neither | +64 neither |
+| Both IDs | +37 both | +70 both |
+
+No selection until after the second round. Signed-in metadata requests
+returned 404 on both before sharing and again after sharing, including
+after preview. After selecting the first file they returned 200 and 404.
+Both permission deletions returned 204. Recipient reads then returned 404
+on both. API-key reads without OAuth returned 404 throughout. These samples
+establish neither a fixed wait nor a preview requirement.
+
+With a separate Breakdown and test clip, the recipient followed the copied
+app link. Targeted selection restored the notes and Cut in View mode. The
+owner upgraded only the document to Editor and granted video Viewer
+separately. Targeted video selection restored the player. A recipient note
+edit synced and appeared for the owner. The shared card survived reload.
+Removing video access blocked playback on reopen and left the edited notes.
+Removing document access hid the notes and left a removable unavailable card.
+
+A temporary development page exercised the paired share function with a
+real document grant followed by moving the disposable recording to trash
+before video revalidation. The result reported the successful grant and
+unconfirmed video separately. This tested a live second-file read failure.
+A denied permission write was exercised with the fake. In a separate owner
+move, the new folder listed Viewer while the first child read still listed
+only Owner. After the move the child listed Viewer and Owner. The timing
+does not isolate when inheritance propagated or prove which write kept it.
+
+All temporary grants were removed and disposable files and folder moved to
+trash. No public grant or live key-required link was tested. Physical phone
+checks remain with [#1](https://github.com/alexfeigin/dance-breakdown/issues/1).
