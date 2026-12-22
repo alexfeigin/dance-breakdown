@@ -1,3 +1,4 @@
+import { checkVideoSize } from './videoSize'
 import { AccessLost } from './driveResponse'
 import type { ConnectedWorkspace, DriveFile } from './drive'
 import type { DriveReference } from './types'
@@ -21,6 +22,7 @@ export async function checkVideo(target: Target, ref: DriveReference, signal: Ab
   if (file.id !== ref.id || file.trashed || !file.capabilities?.canDownload) {
     throw new AccessLost('Video download denied. Ask the owner for access.')
   }
+  checkVideoSize(Number(file.size))
   return file
 }
 
@@ -64,6 +66,8 @@ export async function downloadVideo(
       return stream.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, output) {
           bytes += chunk.length
+          // Metadata can be missing or stale by the time the response arrives.
+          checkVideoSize(bytes)
           notify('Downloading video · ' + (size ? Math.floor(100 * bytes / size) + '%' : bytes + ' bytes'))
           output.enqueue(chunk)
         },

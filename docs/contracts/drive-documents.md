@@ -111,6 +111,26 @@ before editing. Video failure leaves annotations usable with a retry action.
 Playback uses a temporary object URL shared across View, editor and Cut mode.
 Leaving the page or losing the grant releases it. Opening performs no file save.
 
+## Video size limit
+
+The [per-video limit](../../src/lib/videoSize.ts) is **250 MB** (250,000,000
+bytes inclusive). Local selection, reselection and replacement check the file
+before releasing the previous player. Drive uploads check before hashing or
+uploading. Selecting an existing Drive Video checks live metadata before
+saving the reference. Rejection preserves the previous Video and Cuts.
+
+Opening a Breakdown or returning to the tab checks the linked Video's size
+before playback. An oversized recording gets no media request or cache read.
+Annotations remain usable and **Open video in Drive** offers external playback.
+If the reported size is absent or stale, a transfer can start. The stream
+stops before passing more than 250 MB to disk or the temporary Blob.
+Streaming larger recordings is deferred to [#2](https://github.com/alexfeigin/dance-breakdown/issues/2).
+
+[Library tests](../../src/lib/__tests__/driveLibrary.test.ts) cover refusal
+before hashing, uploading or writing a reference. [Playback tests](../../src/lib/__tests__/driveVideo.test.ts)
+check the boundary, uncached retry and missing size. [Browser tests](../../e2e/library.spec.ts)
+check local replacement, external playback links and editable annotations.
+
 ## Reusing a Drive Video
 
 Playback and future [local copies](https://github.com/alexfeigin/dance-breakdown/issues/9)
@@ -141,7 +161,7 @@ across accounts. Files in use or inaccessible can remain. Like other site
 data these bytes are available to code on this origin and users with access
 to the browser profile. An account switch alone leaves the cache on disk.
 
-Without writable OPFS or Web Locks, or above the size budget, the browser
+Without writable OPFS or Web Locks, the browser
 buffers a temporary Blob. **Retry without caching** also uses that path
 after a write failure. It can require substantial memory. **Open video in
 Drive** offers external preview during a download or playback failure.

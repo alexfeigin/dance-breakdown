@@ -13,6 +13,7 @@ import { faArrowLeft, faFloppyDisk } from '@fortawesome/free-solid-svg-icons'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
 import { changeVideo, deleteDocument, offerVideoTrash, VideoCleanupError } from '../lib/driveLibrary'
 import type { Breakdown, DriveReference } from '../lib/types'
+import { VideoTooLarge } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
 import BreakdownWatchView from './BreakdownWatchView.vue'
 import BreakdownEditorView from './BreakdownEditorView.vue'
@@ -26,7 +27,7 @@ const screens = { view: BreakdownWatchView, edit: BreakdownEditorView, cut: Brea
 const mode = ref<Mode>('view')
 const video = shallowRef<{ url: string; name: string; identity: PlayingVideo }>()
 const mediaStatus = ref('')
-const mediaFailed = ref<'access' | 'playback'>()
+const mediaFailed = ref<'access' | 'playback' | 'size'>()
 const status = ref('')
 const choosing = ref(false)
 const videoRevision = ref(0)
@@ -160,7 +161,7 @@ async function loadVideo(persist = true) {
 function videoFailure(cause: unknown) {
   release()
   mediaStatus.value = cause instanceof UserFacingError ? cause.message : 'Video unavailable. Check your connection.'
-  mediaFailed.value = cause instanceof AccessLost ? 'access' : 'playback'
+  mediaFailed.value = cause instanceof AccessLost ? 'access' : cause instanceof VideoTooLarge ? 'size' : 'playback'
 }
 
 function playbackError(event: Event) {
@@ -325,7 +326,13 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       await router.replace('/')
     }
   } catch (cause) {
-    if (!signal.aborted) status.value = cause instanceof UserFacingError ? cause.message : 'Change unconfirmed. Check Drive before retrying.'
+    if (signal.aborted) return
+    if (cause instanceof VideoTooLarge) {
+      status.value = ''
+      flash(cause.message, 5000)
+      return
+    }
+    status.value = cause instanceof UserFacingError ? cause.message : 'Change unconfirmed. Check Drive before retrying.'
   } finally {
     managing.value = false
   }
@@ -364,7 +371,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
           <a v-if="mediaFailed === 'access'" class="btn primary" :href="driveLink" target="_blank" rel="noopener">Request access in Drive</a>
           <button :disabled="managing" @click="loadVideo()">Retry video</button>
           <button v-if="mediaFailed === 'playback'" :disabled="managing" @click="loadVideo(false)">Retry without caching</button>
-          <button v-else :disabled="managing" @click="authorizeVideo">Authorize linked video</button>
+          <button v-else-if="mediaFailed === 'access'" :disabled="managing" @click="authorizeVideo">Authorize linked video</button>
         </template>
       </template>
     </template>

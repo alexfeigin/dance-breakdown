@@ -498,3 +498,59 @@ test('foreground checks preserve checksumless playback until the recording chang
   await expect(player).toBeVisible()
   await expect(player).not.toHaveAttribute('src', second!)
 })
+
+test('an oversized linked video leaves annotations and external playback available without fetching media', async ({ page }) => {
+  const plan = sample()
+  plan.video = { kind: 'drive', id: 'movie' }
+  const { video } = await connect(page, plan)
+  video.size = '250000001'
+  let downloads = 0
+  page.on('request', request => {
+    if (request.url().includes('/files/movie?alt=media')) downloads++
+  })
+  await page.locator('.drive .card-link').click()
+  await expect(page.getByText(/250 MB/)).toBeVisible()
+  await expect(page.getByText('Open video in Drive')).toHaveAttribute('href', /movie/)
+  await expect(page.getByText('Left', { exact: true })).toBeVisible()
+  await expect(page.locator('video')).toHaveCount(0)
+  await expect(page.getByText('Retry without caching')).toHaveCount(0)
+  await page.getByText('Edit breakdown').click()
+  await expect(page.getByLabel('Breakdown title')).toBeEditable()
+  expect(downloads).toBe(0)
+})
+
+test('an oversized local replacement leaves the original video playing', async ({ page }) => {
+  const plan = sample()
+  await seedStorage(page, { plans: [{ ...plan, video: { kind: 'local', fileName: 'practice.webm' } }] })
+  await page.goto('')
+  await page.locator('.card-link').click()
+  await page.getByLabel('Re-open video').setInputFiles('e2e/practice.webm')
+  const player = page.locator('video')
+  const src = await player.getAttribute('src')
+  await openMenu(page, 'Video: local file')
+  await page.getByLabel('Open a video from this device').evaluate(input => {
+    const file = new File(['clip'], 'large.mp4', { type: 'video/mp4' })
+    Object.defineProperty(file, 'size', { value: 250_000_001 })
+    Object.defineProperty(input, 'files', { value: [file] })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(page.getByText(/250 MB/)).toBeVisible()
+  await expect(player).toHaveAttribute('src', src!)
+})
+
+test('adding an oversized Drive video leaves the editor ready to choose again', async ({ page }) => {
+  const { video, doc, drive } = await connect(page)
+  video.size = '250000001'
+  const original = drive.contents.get(doc.id)
+  await page.locator('.drive .card-link').click()
+  await page.getByText('Edit breakdown').click()
+  await page.getByText('Add video').click()
+  await page.getByText('Practice', { exact: true }).click()
+  await page.getByText('Dance.webm', { exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Save video' }).click()
+  await expect(page.getByText(/250 MB/)).toBeVisible()
+  await expect(page.getByText('Updating Breakdown…')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
+  await expect(page.getByText('Add video')).toBeEnabled()
+  expect(drive.contents.get(doc.id)).toBe(original)
+})

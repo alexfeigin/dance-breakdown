@@ -70,7 +70,10 @@ every saved Breakdown, so a change here is a migration.
 - If localStorage is full, the Pending Save is skipped silently. IndexedDB may
   still succeed.
 - Local video files last one session. Breakdowns and backups keep the file
-  name, and the editor asks for the file again.
+  name, and the editor asks for the file again. Files over the
+  [250 MB limit](drive-documents.md#video-size-limit) are refused without
+  changing the saved name or replacing an active player. The
+  [browser tests](../../e2e/library.spec.ts) cover oversized replacements.
 - Import assigns fresh IDs. Keep remote identity (Drive file IDs) separate from
   local IDs when opening files.
 
