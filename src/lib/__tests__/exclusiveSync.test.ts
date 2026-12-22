@@ -4,6 +4,7 @@ import { createDocumentCache } from '../../composables/documentCache'
 import { useDriveSync } from '../../composables/driveSync'
 import { discoverWorkspace } from '../drive'
 import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
+import { takeDraft } from '../driveDraft'
 import type { EditLease } from '../editLease'
 import { makeBreakdown, makePattern } from '../seed'
 import { FakeDrive } from './fakeDrive'
@@ -241,4 +242,63 @@ it('brings a newer version back when the previous tab’s upload lands on top of
   await b.take(fakeLease())
   await pass(5000)
   expect([b.conflict.value, b.plan.value!.title, await saved()]).toEqual([true, 'Second', 'First'])
+})
+
+it('an edit stored while another tab is taking the draft over survives beside it', () => {
+  const plan = makeBreakdown({ title: 'First' })
+  const a = takeDraft('owner', 'file', 'a')
+  a.replace(plan, 'base')
+  vi.mocked(localStorage.removeItem).mockImplementationOnce(key => {
+    a.replace({ ...plan, title: 'Woke' }, 'base')
+    entries.delete(key)
+  })
+  const b = takeDraft('owner', 'file', 'b')
+  expect(b.plan!.title).toBe('First')
+  b.replace({ ...plan, title: 'Successor' }, 'base')
+  expect(drafts().sort()).toEqual(['Successor', 'Woke'])
+})
+
+it('edits that could not be stored can be kept once editing and storage are back', async () => {
+  const { drive, open, read, saved } = await setup()
+  const a = await open(fakeLease())
+  await a.type('First')
+  const write = vi.mocked(localStorage.setItem).getMockImplementation()!
+  vi.mocked(localStorage.setItem).mockImplementation(() => { throw Error('Quota') })
+  await a.type('Only here')
+  a.relinquish()
+  vi.mocked(localStorage.setItem).mockImplementation(write)
+  const b = await open()
+  await b.take(fakeLease())
+  await b.save()
+  b.relinquish()
+  expect(await saved()).toBe('First')
+  await a.take(fakeLease(), await read())
+  expect([a.conflict.value, a.durable.value, a.warning.value]).toEqual([true, true, ''])
+  const result = await a.keepBoth(forever)
+  expect(a.failure.value).toBe('')
+  expect(result!.plan.title).toBe('Only here (conflicting copy)')
+  expect(await saved()).toBe('First')
+  expect(drive.files.filter(file => file.name.startsWith('Only here'))).toHaveLength(1)
+  expect(entries.size).toBe(0)
+})
+
+it('a full browser storage stops the takeover and leaves the draft as it was', async () => {
+  const { open, upload } = await setup()
+  const a = await open(fakeLease())
+  await a.type('Draft')
+  a.relinquish()
+  const before = [...entries]
+  const write = vi.mocked(localStorage.setItem).getMockImplementation()!
+  vi.mocked(localStorage.setItem).mockImplementation(() => { throw Error('Quota') })
+  const b = await open()
+  await b.take(fakeLease())
+  expect([b.editable.value, b.dirty.value]).toEqual([false, false])
+  expect(b.warning.value).toBe('Unsaved edits are waiting in this browser, but its storage is full. Free some space, then reopen this Breakdown.')
+  b.relinquish()
+  expect(b.warning.value).toContain('storage is full')
+  expect([...entries]).toEqual(before)
+  expect(upload).not.toHaveBeenCalled()
+  vi.mocked(localStorage.setItem).mockImplementation(write)
+  await b.take(fakeLease())
+  expect([b.plan.value!.title, b.warning.value]).toEqual(['Draft', ''])
 })
