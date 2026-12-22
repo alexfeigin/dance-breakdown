@@ -240,8 +240,14 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         result = await copyDraft(active.target, original, snapshot, entry.copy, AbortSignal.any([active.signal, cancel]), copy => {
           if (stopped()) throw new Error('Save cancelled')
           if (!entry.current()) throw new UserFacingError('Draft changed in another tab. Check that tab before retrying.')
+          const before = entry.copy
           entry.copy = copy
           durable.value = persist(plan.value)
+          if (durable.value || !copy) return
+          // Without a stored reservation, a reload would make a second document.
+          entry.copy = before
+          durable.value = persist(plan.value)
+          throw new UserFacingError('Browser storage is full, so this could not start safely. Free some space, then choose Keep both again.')
         })
         if (stopped()) return
       } while (sent !== revision)
@@ -258,7 +264,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     } catch (cause) {
       if (stopped()) return
       failure.value = (cause instanceof UserFacingError ? cause.message : cancel.aborted ? 'Stopped.' : 'Your version is not confirmed in Drive.')
-        + ' Your draft is kept.' + (entry.copy ? ' Keep both again to finish the same copy.' : '')
+        + ' Your draft is kept.' + (entry.copy && !(cause instanceof UserFacingError) ? ' Keep both again to finish the same copy.' : '')
     } finally {
       if (session === active) {
         saving.value = keeping.value = false
