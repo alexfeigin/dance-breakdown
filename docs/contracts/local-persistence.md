@@ -1,19 +1,31 @@
 # Local persistence
 
 How Local Breakdowns, the Move Library and the Pending Save survive reloads,
-failures and resets. Code: [`localStore.ts`](../../src/lib/localStore.ts) (the
-storage adapter) and [`store.ts`](../../src/composables/store.ts) (loading,
-autosave and reset). Terms are defined in the [glossary](../../GLOSSARY.md).
+failures, resets and edits in several tabs. Code:
+[`localRecords.ts`](../../src/lib/localRecords.ts) (the format, the migration and
+the rules for combining edits), [`localStore.ts`](../../src/lib/localStore.ts)
+(what this tab changed, and the Pending Save) and
+[`store.ts`](../../src/composables/store.ts) (loading, autosave and reset). Terms are defined in the [glossary](../../GLOSSARY.md).
 
 ## Storage format
 
 The names are legacy and part of the format. Renaming any of them strands
 every saved Breakdown, so a change here is a migration.
 
-- IndexedDB database `wcs-sequence-planner`, object store `kv`, keys `plans`
-  (the Breakdowns) and `library`. Both keys are read and written together.
-- localStorage `wcs-sequence-planner:pending`: the Pending Save, JSON
-  `{ plans, library }`.
+- IndexedDB database `wcs-sequence-planner`, object store `kv`
+  ([ADR 0003](../adr/0003-store-each-local-item-separately.md)):
+  - `breakdown:<id>` and `move:<id>`: one record per Breakdown and per Move
+    Library entry, `{ revision, history, position, value }`. Unknown fields and
+    keys are kept.
+  - `records`: marks the migration as done, and what was taken from the old lists.
+  - `plans` (the Breakdowns) and `library`: the lists older versions read and
+    write. This version reads them and never changes them, except on reset.
+- localStorage `wcs-sequence-planner:pending:<tab>`: one tab's Pending Save,
+  JSON `{ plans, library, changes }`. `changes` names the edited items and the
+  revisions they were based on. If everything doesn't fit, `plans` and `library`
+  hold only the edited items.
+- localStorage `wcs-sequence-planner:pending`: a Pending Save from an older
+  version, `{ plans, library }` with everything and no revisions.
 - localStorage `wcs-sequence-planner:settings` (preferences) and
   `wcs-sequence-planner:drive:…` (Drive folder IDs, see
   [Drive Workspace](drive-workspace.md)). The prefixes live in
@@ -26,8 +38,9 @@ every saved Breakdown, so a change here is a migration.
 **Reading**
 - A missing collection gets its first-run default: no Breakdowns, and the
   starter Move Library. An empty array stays empty.
-- A valid Pending Save takes precedence over IndexedDB. It is written to
-  IndexedDB on load and then removed.
+- Every valid Pending Save is recovered on load, item by item, under the
+  [rules for several tabs](#several-tabs). It is removed after IndexedDB accepts
+  the result. Recovering one twice changes nothing.
 - A failed read never leads to a write. When IndexedDB rejects, holds an
   invalid collection, or the Pending Save is damaged, the app stops before
   autosave or page-hide saving is registered. No view mounts, and reset is
@@ -40,14 +53,14 @@ every saved Breakdown, so a change here is a migration.
     confirmation, and only if no other tab has replaced it meanwhile.
 
 **Writing**
-- Edits autosave after a short debounce. When the page is hidden with unsaved
-  edits, a Pending Save is written synchronously before the IndexedDB write
-  starts.
-- A tab removes the Pending Save only after a successful IndexedDB write, and
-  only if the stored copy is the exact one this tab wrote or recovered. A
-  copy from another tab stays.
-- IndexedDB saves and removals run one at a time. Each save takes its snapshot when it starts, so
-  an older snapshot never lands after a newer one from the same tab.
+- Edits autosave after a short debounce. A save writes only the items this tab
+  changed. When the page is hidden with unsaved edits, a Pending Save is written
+  synchronously before the IndexedDB write starts.
+- A tab removes its Pending Save only after a successful IndexedDB write that
+  includes it. A copy from another tab stays.
+- Each save, removal or reset is one transaction that reads the current records,
+  compares revisions and writes. They run one at a time. If a stored record is
+  damaged, nothing is written.
 
 **Confirmation and Drive saves**
 - Local deletion, reset and damaged Pending Save discard use an in-app
@@ -55,16 +68,13 @@ every saved Breakdown, so a change here is a migration.
 - A [private save](drive-documents.md) removes only the matching Local
   Breakdown in a read-write IndexedDB transaction. A Pending Save, a changed
   revision in either tab or a failed transaction keeps the browser copy.
-  A successful removal skips the redundant whole-store autosave.
 
 **Copies from Drive**
 - [Save locally](drive-documents.md#saving-a-copy) adds an ordinary Local Breakdown
   with fresh IDs, a unique URL and the Video’s file name.
 - The recording is downloaded before anything is stored. Success is reported
   only after IndexedDB accepts the write. Until then autosave and the Pending
-  Save never see the copy, so a failed one cannot return after a reload. If the
-  page is hidden meanwhile, the Pending Save lacks the copy. The copy is then
-  written again to replace it before success is reported.
+  Save never see the copy, so a failed one cannot return after a reload.
 - Cancel or Disconnect stores nothing if the copy's own write has not started,
   even while it waits for another write. Once that write starts, the copy is
   kept and reported as saved.
@@ -84,11 +94,50 @@ every saved Breakdown, so a change here is a migration.
   so those are cleared as well.
 - If any part of reset fails, autosave resumes with the current in-memory
   data, so the half-cleared storage is written back.
+- Other open tabs drop what they had not edited. A tab running an older version
+  cannot bring the deleted items back by saving its list, only items edited there
+  since.
+
+## Several tabs
+
+A tab reads what others stored when they announce a save, when it becomes visible
+and with each of its own saves. The same rules apply to a recovered Pending Save,
+and to Breakdowns and Move Library entries one at a time.
+
+| Situation | Result |
+| --- | --- |
+| Tabs changed different items | Both are saved. |
+| Another tab changed it, no unsaved edits here | This tab shows the newer version. Following it is not an edit. |
+| Both tabs changed it | The stored version stays. This tab's edits become a [conflicting copy](../../GLOSSARY.md), and the user is told. |
+| Deleted in one tab, edited in the other | The edited version is kept. |
+| Only the URL changed in one of them | Both changes are combined. |
+
+- A conflicting copy has new Breakdown and Segment IDs, the title “… (conflicting
+  copy)” and a unique URL. A tab that was editing continues on the copy: the
+  address bar follows, and the fields and a local video on screen stay as they
+  are. Later edits go to the copy. For a Move Library entry both names are kept,
+  without a suffix. Two new entries with the same name become one.
+- If two tabs give different Breakdowns the same URL, the one stored later gets a
+  number. The tab keeps showing the Breakdown it had open.
+- A changed Segment order or Cut from another tab ends an open Cut session,
+  because its undo history no longer fits.
+- If all storage was emptied under an open tab, the tab writes its data again.
+
+**Older versions.** The first load creates the records from `plans` and `library`
+in one transaction. If it is interrupted, nothing was written and the next load
+starts over. Tabs still running an older version keep writing the lists. Their
+new edits are taken on load and when a tab becomes visible. An item edited in both
+versions becomes a conflicting copy, which the old tab's later edits then follow.
+Deletions there are not followed, because a stale list looks the same. A Pending
+Save in the old format wins over the list, but one older than what is stored
+becomes a conflicting copy.
 
 ## Current limitations
 
-- Tabs share one database and one Pending Save key. The tab that saves last
-  wins.
+- Two tabs that hear about each other's saves in time avoid most conflicts, but
+  nothing stops both from editing the same Local Breakdown.
+- After a conflict, a looping Segment keeps looping but its button shows it as
+  stopped.
 - If localStorage is full, the Pending Save is skipped silently. IndexedDB may
   still succeed.
 - Local video files last one session. Breakdowns and backups keep the file
@@ -102,7 +151,11 @@ every saved Breakdown, so a change here is a migration.
 ## Tests
 
 [`localStore.test.ts`](../../src/lib/__tests__/localStore.test.ts) tests the
-adapter and store against an in-memory `idb-keyval`, and
+adapter and store against an in-memory transaction store, and
 [`e2e/local.spec.ts`](../../e2e/local.spec.ts) tests the visible workflows.
+[`localTabs.test.ts`](../../src/lib/__tests__/localTabs.test.ts) opens several tabs
+over the same storage for each rule above, the migration and Pending Saves.
+[`e2e/tabs.spec.ts`](../../e2e/tabs.spec.ts) repeats the main ones with real tabs and
+real IndexedDB.
 Test names describe the scenario, so search them for words such as `pending`,
 `reset` or `legacy`.

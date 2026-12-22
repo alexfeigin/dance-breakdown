@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, watchEffect } from 'vue'
+import { computed, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ConfirmationDialog from './components/ConfirmationDialog.vue'
 import { ask, confirmation } from './composables/confirmation'
 import { downloadText } from './lib/browser'
 import { exportBackup } from './lib/transfer'
-import { discardDamagedPendingSave, pendingSaveRecovery, findBreakdown, readFailed, routeKey, saveStatus, state } from './composables/store'
+import { discardDamagedPendingSave, pendingSaveRecovery, findBreakdown, readFailed, routeKey, saveStatus, showBreakdown, state } from './composables/store'
 import { flashMessage } from './composables/flash'
+import { objectKey } from './lib/objectKey'
 
 const reload = () => location.reload()
 function downloadPendingBackup() {
@@ -36,6 +37,8 @@ router.afterEach((_to, _from, failure) => {
   if (!failure) confirmation.value?.finish(false)
 })
 
+watch(() => route.params.id, key => showBreakdown(typeof key === 'string' ? key : undefined), { immediate: true, flush: 'sync' })
+
 /** The breakdown in the URL, if any. */
 const routeBreakdown = computed(() => {
   const key = route.params.id
@@ -43,7 +46,7 @@ const routeBreakdown = computed(() => {
 })
 /*
  * Keep the address bar on the breakdown's current URL: old uuid links, a breakdown that was
- * just named, or one whose URL was edited. The page is keyed on the breakdown's id, so this
+ * just named, or one whose URL was edited. The page is keyed on the breakdown itself, so this
  * doesn't reload it (the video keeps playing).
  */
 watchEffect(() => {
@@ -54,7 +57,7 @@ watchEffect(() => {
 })
 const viewKey = computed(() => {
   if (route.params.fileId) return `drive:${route.params.fileId}`
-  if (routeBreakdown.value) return `${String(route.name)}:${routeBreakdown.value.id}`
+  if (routeBreakdown.value) return `${String(route.name)}:${objectKey(routeBreakdown.value)}`
   return String(route.params.id ?? route.name)
 })
 

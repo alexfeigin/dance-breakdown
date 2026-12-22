@@ -33,6 +33,14 @@ export function releaseLocalVideo(breakdownId: string) {
   return current?.release?.()
 }
 
+/** Keep playing the same file for a Breakdown that got a new ID. */
+export function moveLocalVideo(from: string, to: string) {
+  const current = urls.get(from)
+  if (!current) return
+  urls.set(to, current)
+  urls.delete(from)
+}
+
 /** Resolves once cached bytes are free to be cleared. */
 export function releaseLocalVideos() {
   return Promise.all([...urls.keys()].map(releaseLocalVideo))

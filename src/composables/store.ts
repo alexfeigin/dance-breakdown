@@ -1,11 +1,13 @@
-import { reactive, ref, toRaw, watch } from 'vue'
+import { reactive, ref, shallowRef, toRaw, watch } from 'vue'
 import { browserLocalStore, PendingSaveRecovery, type LocalData } from '../lib/localStore'
 import type { LibraryEntry, Pattern, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
 import { UserFacingError } from '../lib/userFacingError'
-import { copyContent, makePattern, makeBreakdown, seedLibrary } from '../lib/seed'
+import { copyContent, makePattern, makeBreakdown } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
+import { flash } from './flash'
+import { moveLocalVideo, releaseLocalVideo } from './localVideos'
 
 export type SaveStatus = 'loading' | 'saving' | 'saved' | 'error'
 
@@ -16,7 +18,19 @@ interface State extends LocalData {
 export const state = reactive<State>({ loaded: false, breakdowns: [], library: [] })
 export const saveStatus = ref<SaveStatus>('loading')
 
-const storage = browserLocalStore()
+/** The Breakdown whose Segments or Cuts another tab just changed. */
+export const cutsReplaced = shallowRef<{ id: string }>()
+
+const storage = browserLocalStore({
+  applying: update => keepShown(update),
+  conflict(copy, from) {
+    if (from) moveLocalVideo(from, copy.id)
+    tell(`“${copy.title}” has your edits. Another tab changed the original too, and both were kept.`)
+  },
+  entryConflict: entry => tell(`“${entry.name}” was changed in another tab too. Both names were kept in the Move Library.`),
+  cutsReplaced: ({ id }) => { cutsReplaced.value = { id } },
+  removed: id => void releaseLocalVideo(id),
+})
 export const readFailed = ref(false)
 export const pendingSaveRecovery = ref<PendingSaveRecovery>()
 export function discardDamagedPendingSave() {
@@ -24,18 +38,21 @@ export function discardDamagedPendingSave() {
   if (pending && !pending.data) storage.discardPendingSave(pending.raw)
 }
 
-const snapshot = (): LocalData => ({ breakdowns: state.breakdowns, library: state.library })
+/** A message about data must be seen, so one from a hidden page waits until it is visible. */
+function tell(message: string) {
+  if (document.visibilityState !== 'hidden') return flash(message, 12_000)
+  document.addEventListener('visibilitychange', () => tell(message), { once: true })
+}
+
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value)))
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
-let committedRemoval: string | undefined
+/** Set when storage changed the state, so that isn't mistaken for an edit. */
+let followed = false
 let pending = false
 let revision = 0
-/** Pending Saves written on page hide. */
-let hides = 0
 
-// One write at a time, each taking its snapshot when it starts. A snapshot taken
-// earlier could otherwise land after, and undo, a newer write.
+// One transaction at a time, each comparing the state when it starts.
 let writes: Promise<unknown> = Promise.resolve()
 function inTurn<T>(write: () => Promise<T>): Promise<T> {
   const turn = writes.then(write)
@@ -43,12 +60,17 @@ function inTurn<T>(write: () => Promise<T>): Promise<T> {
   return turn
 }
 
-async function flush(): Promise<void> {
+// Tells other tabs to read what this one stored.
+const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('wcs-sequence-planner:local')
+const announce = () => channel?.postMessage('stored')
+
+/** Store this tab's edits and show other tabs' newer versions. */
+async function flush(older = false): Promise<void> {
   clearTimeout(saveTimer)
   const saving = revision
   if (wiped) return
   try {
-    await inTurn(async () => { if (!wiped) await storage.write(clone(snapshot())) })
+    await inTurn(async () => { if (!wiped && await storage.sync(state, older)) announce() })
     if (saving !== revision || wiped) return
     pending = false
     saveStatus.value = 'saved'
@@ -59,13 +81,11 @@ async function flush(): Promise<void> {
 }
 
 function scheduleSave() {
-  // The conditional removal already committed. Avoid rewriting other tabs' data.
-  if (committedRemoval !== undefined) {
-    const unchanged = committedRemoval === JSON.stringify(snapshot())
-    committedRemoval = undefined
-    if (unchanged) return
-  }
   if (wiped) return
+  if (followed) {
+    followed = false
+    if (storage.unchanged(state)) return
+  }
   revision++
   pending = true
   saveStatus.value = 'saving'
@@ -77,21 +97,8 @@ let loading: Promise<void> | null = null
 export function loadStore(): Promise<void> {
   loading ??= (async () => {
     try {
-      const { data, recovered } = await storage.read()
-      state.breakdowns = data.breakdowns ?? []
-      state.library = data.library ?? seedLibrary()
-      // Libraries saved when entries still carried default notes.
-      state.library = state.library.map(({ id, name }) => ({ id, name }))
-      // Breakdowns saved before the song fields existed.
-      state.breakdowns.forEach(breakdown => {
-        breakdown.song ??= ''
-        breakdown.bpm ??= null
-        breakdown.slug ??= null
-      })
-      // Named breakdowns without a URL yet (saved before URLs existed, or never left the editor).
-      state.breakdowns.forEach(nameSlug)
+      if (await storage.load(state)) announce()
       saveStatus.value = 'saved'
-      if (recovered || !data.library || !data.breakdowns) await flush()
       navigator.storage?.persist?.().catch(() => {})
     } catch (error) {
       if (error instanceof PendingSaveRecovery) {
@@ -107,14 +114,20 @@ export function loadStore(): Promise<void> {
       return
     }
     state.loaded = true
+    followed = false
     watch(() => [state.breakdowns, state.library], scheduleSave, { deep: true })
     const onHide = () => {
-      if (!pending) return
-      if (storage.writePendingSave(snapshot())) hides++
+      if (!pending || wiped) return
+      storage.writePendingSave(state)
       void flush()
     }
     window.addEventListener('pagehide', onHide)
-    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && onHide())
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') onHide()
+      // Tabs running an older version don't announce their saves.
+      else void flush(true)
+    })
+    channel?.addEventListener('message', () => void flush())
   })()
   return loading
 }
@@ -124,9 +137,36 @@ export function loadStore(): Promise<void> {
 /** Slugs a breakdown had earlier in this session, so a URL that was just replaced still resolves. */
 const formerSlugs = new Map<string, string>()
 
+/** The key in the address bar, and the Breakdown it stands for if that was decided by what is on screen. */
+let shownKey: string | undefined
+const shown = shallowRef<{ key: string; id: string }>()
+
+/** Tell the store which key the page shows. */
+export function showBreakdown(key: string | undefined) {
+  if (key === shownKey) return
+  shownKey = key
+  shown.value = undefined
+}
+
+/**
+ * Another tab's change can give the URL on screen to a different Breakdown: the
+ * original of a conflicting copy, or one that took the same name first. Stay with
+ * the one the user was looking at until the address bar has its new URL.
+ */
+function keepShown(update: () => void) {
+  const open = shownKey === undefined ? undefined : findBreakdown(shownKey)
+  update()
+  followed = true
+  if (open && state.breakdowns.includes(open) && findBreakdown(shownKey!) !== open) shown.value = { key: shownKey!, id: open.id }
+}
+
+/** Whether this Breakdown is exactly as stored, so a change on screen came from storage and is not an edit. */
+export const isStored = (breakdown: Breakdown) => storage.isStored(breakdown)
+
 /** The breakdown a URL points at: by its slug (ignoring case), its id, or a slug it had before. */
 export function findBreakdown(key: string): Breakdown | undefined {
   return (
+    (shown.value?.key === key ? state.breakdowns.find(p => p.id === shown.value!.id) : undefined) ??
     state.breakdowns.find(p => p.slug && sameSlug(p.slug, key)) ??
     state.breakdowns.find(p => p.id === key) ??
     state.breakdowns.find(p => p.id === formerSlugs.get(key.toLowerCase()))
@@ -205,8 +245,9 @@ export async function wipeAllData(): Promise<void> {
   wiped = true
   clearTimeout(saveTimer)
   try {
-    await storage.reset()
+    await inTurn(() => storage.reset())
     pending = false
+    announce()
   } catch (error) {
     wiped = false
     scheduleSave()
@@ -242,16 +283,13 @@ export async function addLocalCopy(copy: Breakdown, signal: AbortSignal): Promis
     return await inTurn(async () => {
       signal.throwIfAborted()
       started = true
+      if (wiped) throw failed()
       nameSlug(copy)
-      let seen
-      do {
-        if (wiped) throw failed()
-        seen = hides
-        await storage.write(clone({ ...snapshot(), breakdowns: [copy, ...state.breakdowns] }))
-        // A Pending Save written meanwhile lacks the copy and wins on reload. Write again to replace it.
-      } while (seen !== hides)
-      // Before the next queued write takes its snapshot.
-      state.breakdowns.unshift(copy)
+      const stored = await storage.add(copy)
+      announce()
+      // Before the next queued write compares the state.
+      state.breakdowns.unshift(stored)
+      followed = true
       return state.breakdowns[0]
     })
   } catch (error) {
@@ -275,9 +313,10 @@ export async function removeSavedLocal(original: Breakdown, saved: Breakdown, cu
       if (!wiped && state.breakdowns.includes(original)) scheduleSave()
       return false
     }
-    // Before the next queued write takes its snapshot.
+    announce()
+    // Before the next queued write compares the state.
     deleteBreakdown(original)
-    committedRemoval = JSON.stringify(snapshot())
+    followed = true
     return true
   })
 }

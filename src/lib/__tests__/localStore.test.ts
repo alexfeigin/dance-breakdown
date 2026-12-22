@@ -3,34 +3,27 @@ import { makeBreakdown, makePattern } from '../seed'
 import { legacySampleBreakdowns } from './legacySample'
 import { exportBackup, parseImport } from '../transfer'
 
-const db = vi.hoisted(() => new Map<string, unknown>())
-vi.mock('idb-keyval', () => ({
-  createStore: () => db,
-  getMany: vi.fn(async (keys: string[]) => keys.map(key => structuredClone(db.get(key)))),
-  update: async (key: string, updater: (value: unknown) => unknown) => db.set(key, updater(db.get(key))),
-  setMany: async (pairs: [string, unknown][]) => pairs.forEach(([key, value]) => db.set(key, value)),
-  clear: vi.fn(async () => db.clear()),
-}))
+vi.mock('../kv', () => import('./fakeKv'))
+const kv = await import('./fakeKv')
+const { db, read, commit, storedBreakdowns, storedEntries } = kv
 const key = 'wcs-sequence-planner:pending'
-const storage = {
-  getItem: vi.fn((): string | null => null),
-  setItem: vi.fn(),
-  removeItem: vi.fn(),
-}
+let storage: ReturnType<typeof kv.fakeStorage>
+let page: ReturnType<typeof kv.fakePage>
 beforeEach(() => {
-  db.clear()
-  vi.resetAllMocks()
+  kv.resetKv()
   vi.useFakeTimers()
-  vi.stubGlobal('window', new EventTarget())
-  vi.stubGlobal('document', Object.assign(new EventTarget(), { createElement: vi.fn() }))
-  vi.stubGlobal('localStorage', storage)
+  vi.stubGlobal('BroadcastChannel', undefined)
+  storage = kv.fakeStorage()
+  page = kv.fakePage()
 })
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 async function open() {
   vi.resetModules()
+  vi.doMock('../kv', () => kv)
   const store = await import('../../composables/store')
   await store.loadStore()
   return store
@@ -63,12 +56,11 @@ it('recovers pending legacy data, resolves both keys and preserves annotations t
   const pattern = makePattern({ title: 'Free choice!', leaders: 'Left', followers: 'Right', timestamp: 0 })
   const breakdown = makeBreakdown({ title: 'My turn', patterns: [pattern], video: { kind: 'local', fileName: 'dance.mov' } })
   const library = [{ id: 'move', name: 'Pivot' }]
-  storage.getItem.mockReturnValue(JSON.stringify({
+  storage.items.set(key, JSON.stringify({
     plans: [{ ...breakdown, song: undefined, bpm: undefined, slug: undefined }], library,
   }))
   const store = await open()
-  expect(storage.removeItem).toHaveBeenCalledWith(key)
-  storage.getItem.mockReturnValue(null)
+  expect(storage.items.has(key)).toBe(false)
   const saved = (await open()).findBreakdown(breakdown.id)!
   expect(saved).toMatchObject({ song: '', bpm: null, video: breakdown.video })
   expect(store.findBreakdown('my_turn')?.id).toBe(breakdown.id)
@@ -79,15 +71,12 @@ it('recovers pending legacy data, resolves both keys and preserves annotations t
 it.each(['rejected', 'malformed'])('never persists or resets after a %s read, even on page hide', async failure => {
   const original = failure === 'rejected' ? legacySampleBreakdowns() : 'unexpected'
   db.set('plans', original)
-  if (failure === 'rejected') {
-    const { getMany } = await import('idb-keyval')
-    vi.mocked(getMany).mockRejectedValueOnce(Error('Read failed'))
-  }
+  if (failure === 'rejected') read.mockRejectedValueOnce(Error('Read failed'))
   vi.spyOn(console, 'error').mockImplementationOnce(() => {})
   const store = await open()
   expect(store.saveStatus.value).toBe('error')
   store.createBreakdown()
-  window.dispatchEvent(new Event('pagehide'))
+  page.hide()
   await vi.advanceTimersByTimeAsync(500)
   await expect(store.wipeAllData()).rejects.toThrow()
   expect([...db]).toEqual([['plans', original]])
@@ -97,7 +86,7 @@ it.each(['rejected', 'malformed'])('never persists or resets after a %s read, ev
 
 it('leaves a pending save from another tab intact during autosave', async () => {
   const store = await open()
-  storage.getItem.mockReturnValue(JSON.stringify({ plans: legacySampleBreakdowns(), library: [] }))
+  storage.items.set(key, JSON.stringify({ plans: legacySampleBreakdowns(), library: [] }))
   store.createBreakdown({ title: 'This tab' })
   await vi.advanceTimersByTimeAsync(400)
   expect(store.saveStatus.value).toBe('saved')
@@ -108,17 +97,22 @@ it('blocks autosave when stored records are incomplete', async () => {
   db.set('plans', [{ title: 'Incomplete', patterns: [] }])
   vi.spyOn(console, 'error').mockImplementationOnce(() => {})
   expect((await open()).readFailed.value).toBe(true)
-  expect(db.has('library')).toBe(false)
+  expect([...db.keys()]).toEqual(['plans'])
 })
 
 it('writes a pending save synchronously when the page hides', async () => {
   const store = await open()
   store.createBreakdown({ title: 'Last edit' })
   await vi.advanceTimersByTimeAsync(1)
-  window.dispatchEvent(new Event('pagehide'))
-  expect(storage.setItem).toHaveBeenCalledWith(key, JSON.stringify({
-    plans: store.state.breakdowns, library: store.state.library,
-  }))
+  page.hide()
+  const [own] = kv.pendingKeys(storage.items)
+  expect(own).not.toBe(key)
+  expect(JSON.parse(storage.items.get(own)!)).toMatchObject({
+    plans: JSON.parse(JSON.stringify(store.state.breakdowns)), library: JSON.parse(JSON.stringify(store.state.library)),
+  })
+  await vi.advanceTimersByTimeAsync(1)
+  expect(kv.pendingKeys(storage.items)).toEqual([])
+  expect(storedBreakdowns()[0].title).toBe('Last edit')
 })
 
 it.each([
@@ -130,30 +124,32 @@ it.each([
   const saved = legacySampleBreakdowns()
   db.set('plans', saved)
   db.set('library', [])
-  storage.getItem.mockReturnValue(raw)
+  storage.items.set(key, raw)
   const store = await open()
   expect(store.pendingSaveRecovery.value?.raw).toBe(raw)
   expect(storage.removeItem).not.toHaveBeenCalled()
+  expect([...db.keys()]).toEqual(['plans', 'library'])
   expect(db.get('plans')).toEqual(saved)
-  storage.getItem.mockReturnValueOnce('newer save')
+  storage.items.set(key, 'newer save')
   store.discardDamagedPendingSave()
-  expect(storage.removeItem).not.toHaveBeenCalled()
+  expect(storage.items.get(key)).toBe('newer save')
+  storage.items.set(key, raw)
   store.discardDamagedPendingSave()
-  expect(storage.removeItem).toHaveBeenCalledWith(key)
-  storage.getItem.mockReturnValue(null)
+  expect(storage.items.has(key)).toBe(false)
   expect((await open()).state.breakdowns[0].id).toBe(saved[0].id)
 })
 
 it('keeps Drive identities when resetting local data', async () => {
   const store = await open()
+  storage.items.set(key, 'older').set(key + ':tab', 'other tab').set('wcs-sequence-planner:settings', '{}')
+  storage.items.set('wcs-sequence-planner:drive:folder', 'id')
   await store.wipeAllData()
-  expect(storage.removeItem.mock.calls).toEqual([[key], ['wcs-sequence-planner:settings']])
+  expect([...storage.items]).toEqual([['wcs-sequence-planner:drive:folder', 'id']])
 })
 
 it('resumes saving when reset fails', async () => {
   const store = await open()
-  const { clear } = await import('idb-keyval')
-  vi.mocked(clear).mockRejectedValueOnce(Error('Reset failed'))
+  commit.mockRejectedValueOnce(Error('Reset failed'))
   await expect(store.wipeAllData()).rejects.toThrow('Reset failed')
   expect(store.saveStatus.value).toBe('saving')
   store.createBreakdown({ title: 'After failure' })
@@ -166,10 +162,9 @@ it('offers a portable pending backup without writes when IndexedDB rejects the r
   const breakdown = makeBreakdown({ title: 'Latest', patterns: [makePattern(annotations)] })
   const library = [{ id: 'move', name: 'Turn' }]
   const raw = JSON.stringify({ plans: [breakdown], library })
-  storage.getItem.mockReturnValue(raw)
-  const { getMany } = await import('idb-keyval')
+  storage.items.set(key, raw)
   const failure = Error('Unavailable')
-  vi.mocked(getMany).mockRejectedValueOnce(failure)
+  read.mockRejectedValueOnce(failure)
   const log = vi.spyOn(console, 'error').mockImplementationOnce(() => {})
   const store = await open()
   expect(store.readFailed.value).toBe(true)
@@ -181,7 +176,7 @@ it('offers a portable pending backup without writes when IndexedDB rejects the r
   expect(imported.library[0].name).toBe('Turn')
   store.discardDamagedPendingSave()
   await expect(store.wipeAllData()).rejects.toThrow()
-  window.dispatchEvent(new Event('pagehide'))
+  page.hide()
   await vi.advanceTimersByTimeAsync(500)
   expect(db.size).toBe(0)
   expect(storage.setItem).not.toHaveBeenCalled()
@@ -194,9 +189,10 @@ it('restores the current local data if reset clears IndexedDB but removing prefe
   store.createBreakdown({ title: 'Keep this' })
   store.addLibraryEntry('Keep this move')
   await vi.advanceTimersByTimeAsync(400)
-  storage.removeItem.mockImplementationOnce(() => {}).mockImplementationOnce(() => { throw Error('Denied') })
+  storage.removeItem.mockImplementationOnce(() => { throw Error('Denied') })
   await expect(store.wipeAllData()).rejects.toThrow('Denied')
-  expect(db.size).toBe(0)
+  expect(storedBreakdowns()).toEqual([])
+  expect(storedEntries()).toEqual([])
   expect(store.saveStatus.value).toBe('saving')
   await vi.advanceTimersByTimeAsync(400)
   expect(store.saveStatus.value).toBe('saved')
@@ -211,10 +207,11 @@ it.each(['edit', 'other tab', 'pending', 'expired', 'success'])('conditionally r
   await vi.advanceTimersByTimeAsync(400)
   const saved = JSON.parse(JSON.stringify(plan))
   if (outcome === 'edit') plan.title = 'Newer'
-  if (outcome === 'other tab') db.set('plans', [{ ...saved, title: 'Other' }])
-  if (outcome === 'pending') storage.getItem.mockReturnValue('newer pending data')
+  const recordKey = 'breakdown:' + plan.id
+  if (outcome === 'other tab') db.set(recordKey, { ...db.get(recordKey) as object, revision: 'theirs', value: { ...saved, title: 'Other' } })
+  if (outcome === 'pending') storage.items.set(key, 'newer pending data')
   expect(await store.removeSavedLocal(plan, saved, () => outcome !== 'expired')).toBe(outcome === 'success')
   await vi.advanceTimersByTimeAsync(400)
   expect(store.state.breakdowns).toHaveLength(outcome === 'success' ? 0 : 1)
-  expect(db.get('plans')).toEqual(outcome === 'success' ? [] : [{ ...saved, title: outcome === 'other tab' ? 'Other' : plan.title }])
+  expect(storedBreakdowns()).toEqual(outcome === 'success' ? [] : [{ ...saved, title: outcome === 'other tab' ? 'Other' : plan.title }])
 })
