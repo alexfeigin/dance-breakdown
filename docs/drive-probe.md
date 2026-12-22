@@ -199,10 +199,10 @@ shared as Viewer. Checks for [#17](https://github.com/alexfeigin/dance-breakdown
 | --- | --- |
 | Breakdown shared only through a folder, then approved | Listed by `not 'me' in owners`. Never listed by `sharedWithMe=true` |
 | Breakdown shared directly, then approved | Listed by both queries |
-| Time from approval to the list | One file within 9 s, a Breakdown and its video within about 10 s, one through a folder after about 57 s. Another Breakdown took between two and four minutes, after its own video was listed |
+| Time from approval to the list | One file within 9 s, a Breakdown and its video within about 10 s, one through a folder after about 57 s. Another Breakdown took about two minutes, longer than its own video |
 | Picker with two IDs, one not shared with the recipient | Only the accessible file is shown. Selecting it works |
 | Selecting two files | A plain click replaces the selection. ⌘ click adds to it. Both files opened by ID right after |
-| A Breakdown that stayed out of the list | One of five was still missing about 14 minutes after approval, also after its owner renamed it. Drive reported it as authorized and it opened by ID throughout. The cause is unknown |
+| A Breakdown that stayed out of the list | One of five was still missing more than 10 minutes after approval, also after its owner renamed it. Drive reported it as authorized and it opened by ID throughout. The cause is unknown |
 | Tiles while the list lags | A just-approved Breakdown showed at once and after a reload, before the list had it |
 | Disconnect, then reconnect | The browser's copy was wiped. Every listed Breakdown came back |
 | The Breakdown missing from the list, after Disconnect | No tile until its link was opened. It then opened without Picker and its tile appeared |

@@ -408,7 +408,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       <span v-if="warning" role="alert">{{ warning }}</span>
       <template v-if="!documentFile && !opening && !managing">
         <button class="primary" @click="authorize('document')"><FontAwesomeIcon :icon="faKey" /> Authorize Breakdown{{ link.video ? ' and video' : '' }}</button>
-        <span v-if="link.video" class="hint">Select both files in Google’s window. On a computer, hold Ctrl or ⌘ for the second one.</span>
+        <span v-if="link.video" class="hint">If Google shows both files, select both. On a computer, hold Ctrl or ⌘ for the second one.</span>
         <span class="hint">New shares can take time to appear. Try again later or check access in Drive.</span>
         <button class="quiet" @click="open()"><FontAwesomeIcon :icon="faRotateRight" /> Retry</button>
         <button class="quiet" @click="authorize('document', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
