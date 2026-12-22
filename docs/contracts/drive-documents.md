@@ -148,9 +148,13 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
 - **No answer.** After 1.5 seconds of silence the lock is taken. A tab that answered
   is never overruled, however long it takes. Cancel or closing that tab ends the wait.
 - **Waking up.** Right before content or a deletion is sent, the tab asks the browser whether it
-  still holds the lock. Each lease writes its own draft entry, so a tab that lost its
-  lease can't change or delete its successor's draft. What it typed after that is kept
-  as a separate draft. Edits that browser storage refused stay in that tab, unsaved.
+  still holds the lock. Each lease has its own draft entry, with a new key for every
+  version, so tabs can't change or delete each other's drafts, even during a takeover.
+  What a tab typed after it lost the lease is kept as a separate draft.
+- **Full storage.** Edits that browser storage refused stay in their tab, unsaved, and
+  are stored again when it takes editing back. Storing a version or taking a draft over
+  briefly needs room for a second copy. Without it, the earlier entry stays as it was.
+  A tab that can't take a draft over says so and doesn't edit.
 - **Several drafts** come up one at a time in View. One that doesn't continue the
   revision in Drive is a conflict and is never uploaded unasked.
 - Without Web Locks, every tab can edit and they share one draft entry. An entry that

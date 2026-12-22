@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { DriveFile } from '../lib/drive'
 import { copyDraft } from '../lib/driveCopy'
-import { driveDraft, peekDraft, storeDraft, takeDraft, type DriveDraft } from '../lib/driveDraft'
+import { DraftStorageFull, driveDraft, peekDraft, storeDraft, takeDraft, type DriveDraft } from '../lib/driveDraft'
 import { leasedDrive, type EditLease } from '../lib/editLease'
 import { AccessLost } from '../lib/driveResponse'
 import { EditingDenied, openDocument, RevisionChanged, saveEdits } from '../lib/driveDocuments'
@@ -142,6 +142,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       target: { ...target, account: target.account, documents: target.documents, breakdowns: target.breakdowns, drive: leasedDrive(target.drive, lease) },
       signal: AbortSignal.any([signal, lease.signal]),
     }
+    // Edits that storage refused earlier need an entry again before anything is done with them.
+    if (dirty.value && !durable.value) durable.value = persist(plan.value)
   }
 
   /** Start editing with a lease, from what Drive and this browser hold now. Without `remote`, Drive couldn't be read. */
@@ -203,6 +205,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     const account = owner.value
     confirmed = remote
     if (!dirty.value && owned.value) {
+      if (unreadable) warning.value = ''
       unreadable = false
       try {
         draft.value = held ? takeDraft(account, remote.file.id, held.id, remote.file.sha256Checksum) : driveDraft(account, remote.file.id)
@@ -212,10 +215,10 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
           plan.value = draft.value.plan
           dirty.value = durable.value = true
         }
-      } catch {
+      } catch (cause) {
         draft.value = undefined
         unreadable = true
-        warning.value = 'Cannot read the browser draft. Check browser storage and reopen to edit.'
+        warning.value = cause instanceof DraftStorageFull ? cause.message : 'Cannot read the browser draft. Check browser storage and reopen to edit.'
       }
     }
     file.value = remote.file

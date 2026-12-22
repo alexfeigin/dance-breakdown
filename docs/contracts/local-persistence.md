@@ -141,7 +141,7 @@ becomes a conflicting copy.
 - Two tabs that hear about each other's saves in time avoid most conflicts, but
   nothing stops both from editing the same Local Breakdown.
 - After a conflict, a looping Segment keeps looping but its button shows it as
-  stopped.
+  stopped ([#41](https://github.com/alexfeigin/dance-breakdown/issues/41)).
 - If localStorage is full, the Pending Save is skipped silently. IndexedDB may
   still succeed.
 - Local video files last one session. Breakdowns and backups keep the file
