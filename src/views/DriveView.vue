@@ -382,7 +382,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       <span role="status">{{ failure || refreshError || status }}</span>
       <span v-if="warning" role="alert">{{ warning }}</span>
       <template v-if="!documentFile && !opening && !managing">
-        <button class="primary" @click="authorize('document')"><FontAwesomeIcon :icon="faKey" /> Authorize linked Breakdown</button>
+        <button class="primary" @click="authorize('document')"><FontAwesomeIcon :icon="faKey" /> Authorize Breakdown</button>
         <span class="hint">New shares can take time to appear. Try again later or check access in Drive.</span>
         <button class="quiet" @click="open()"><FontAwesomeIcon :icon="faRotateRight" /> Retry</button>
         <button class="quiet" @click="authorize('document', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
@@ -409,13 +409,13 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
           <a v-if="linked && mediaFailed !== 'access'" :href="driveLink" target="_blank" rel="noopener">Open video in Drive</a>
           <template v-if="linked && mediaFailed && mediaFailed !== 'size'">
             <a v-if="mediaFailed === 'access'" class="btn primary" :href="driveLink" target="_blank" rel="noopener">
-              Request access in Drive <FontAwesomeIcon :icon="faArrowUpRightFromSquare" />
+              Request access <FontAwesomeIcon :icon="faArrowUpRightFromSquare" />
             </a>
             <button class="quiet" :disabled="managing" @click="loadVideo()"><FontAwesomeIcon :icon="faRotateRight" /> Retry video</button>
             <button v-if="mediaFailed === 'playback'" class="quiet" :disabled="managing" @click="loadVideo(false)">Retry without caching</button>
             <template v-if="mediaFailed === 'access'">
-              <button class="quiet" :disabled="managing" @click="authorize('video')"><FontAwesomeIcon :icon="faKey" /> Authorize linked video</button>
-              <button class="quiet" :disabled="managing" @click="authorize('video', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive for video</button>
+              <button class="quiet" :disabled="managing" @click="authorize('video')"><FontAwesomeIcon :icon="faKey" /> Authorize video</button>
+              <button class="quiet" :disabled="managing" @click="authorize('video', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
             </template>
           </template>
         </div>
