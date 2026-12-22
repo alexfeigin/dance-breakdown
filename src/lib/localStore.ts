@@ -67,7 +67,7 @@ function parsePendingSave(key: string, raw: string): PendingSave | undefined {
     if (kept && !(validKept(kept.breakdowns) && validKept(kept.library))) return undefined
     const values = <T extends { id: string }>(items: T[], list: Change<T>[]) =>
       list.map(change => ({ ...change, value: items.find(item => item.id === change.id) }))
-    return { key, raw, data, kept: kept ?? { breakdowns: {}, library: {} }, changes: { breakdowns: values(plans, changes.breakdowns), library: values(library, changes.library) } }
+    return { key, raw, data, kept, changes: { breakdowns: values(plans, changes.breakdowns), library: values(library, changes.library) } }
   } catch {
     // Preserve the original bytes for manual recovery, including truncated JSON.
     return undefined
@@ -101,21 +101,28 @@ const pendingId = ({ breakdowns, library }: Changes) => [...breakdowns, ...libra
  */
 function rebuildRecords(saves: PendingSave[]) {
   const values = new Map<string, unknown>()
-  const rebuild = <T extends { id: string }>(kind: Kind<T>, tabs: { items: T[]; changes: Change<T>[]; kept: Kept }[]) => {
+  const rebuild = <T extends { id: string }>(kind: Kind<T>, tabs: { items: T[]; changes: Change<T>[]; kept?: Kept }[]) => {
     const records = new Records(kind, values)
     const add = (value: T, position: number, revision: string) => {
       const known = records.get(value.id)
       if (!known || kind.updatedAt(value) > kind.updatedAt(known.value)) values.set(kind.prefix + value.id, { revision, history: [], position, value })
     }
     // Versions that nobody edited come first, so one of the same age isn't hidden by an edit.
-    for (const { items, kept } of tabs) for (const item of items) if (Object.hasOwn(kept, item.id)) add(item, kept[item.id][1], kept[item.id][0])
+    for (const { items, changes, kept = {} } of tabs) {
+      const changed = new Set(changes.map(change => change.id))
+      items.forEach((item, i) => {
+        if (changed.has(item.id)) return
+        const [revision, position] = Object.hasOwn(kept, item.id) ? kept[item.id] : [newId(), i]
+        add(item, position, revision)
+      })
+    }
     for (const { changes } of tabs) {
       for (const { id, base, position, lineage } of changes) if (kind.valid(base) && base.id === id && lineage.length) add(base, position, lineage[0])
     }
   }
   const tabs = saves.filter(save => save.changes)
-  rebuild(breakdownKind, tabs.map(({ data, changes, kept }) => ({ items: data.breakdowns, changes: changes!.breakdowns, kept: kept!.breakdowns })))
-  rebuild(libraryKind, tabs.map(({ data, changes, kept }) => ({ items: data.library, changes: changes!.library, kept: kept!.library })))
+  rebuild(breakdownKind, tabs.map(({ data, changes, kept }) => ({ items: data.breakdowns, changes: changes!.breakdowns, kept: kept?.breakdowns })))
+  rebuild(libraryKind, tabs.map(({ data, changes, kept }) => ({ items: data.library, changes: changes!.library, kept: kept?.library })))
   return values
 }
 

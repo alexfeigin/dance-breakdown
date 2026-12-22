@@ -245,6 +245,31 @@ it.each(['discarded', 'found in Drive after all'])('a draft that was %s takes it
   expect((await text(copies()[1].id)).description).toBe('new session')
 })
 
+it('an unfinished copy ends with the draft that reached Drive, even if that is only noticed later', async () => {
+  const { editor, loseResponse, copies, drive, file, text, upload } = await conflicted()
+  loseResponse()
+  await editor.keepBoth(forever)
+  const [first] = copies()
+  const before = await text(first.id)
+  // The fake returns its own file object. Replace it, so what the editor read stays as it was.
+  drive.files.splice(drive.files.indexOf(file), 1, structuredClone(file))
+  upload.mockImplementationOnce(async (...args) => {
+    editor.plan.value!.description = 'typed meanwhile'
+    await FakeDrive.prototype.upload.call(drive, ...args)
+    throw new Error('Lost response')
+  })
+  await editor.resolveDraft('overwrite', async () => true)
+  await editor.refresh()
+  expect(editor.dirty.value && !editor.conflict.value).toBe(true)
+  expect(drafts()[0].copy).toBeUndefined()
+  await saveEdits(drive, file, { ...await text(file.id), description: 'Phone again' }, forever)
+  await editor.refresh()
+  expect(editor.conflict.value).toBe(true)
+  expect(await editor.keepBoth(forever)).toBeTruthy()
+  expect(await text(first.id)).toEqual(before)
+  expect(copies()).toHaveLength(2)
+})
+
 it('replacing the Drive copy instead forgets the unfinished copy', async () => {
   const { editor, loseResponse } = await conflicted()
   loseResponse()

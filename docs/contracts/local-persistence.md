@@ -149,7 +149,7 @@ becomes a conflicting copy.
 - After a conflict, a looping Segment keeps looping but its button shows it as
   stopped.
 - If one update brings several conflicts, only the last message is shown. All the
-  copies are kept.
+  copies are kept ([#44](https://github.com/alexfeigin/dance-breakdown/issues/44)).
 - If localStorage is full, the Pending Save is skipped silently. IndexedDB may
   still succeed.
 - Local video files last one session. Breakdowns and backups keep the file
