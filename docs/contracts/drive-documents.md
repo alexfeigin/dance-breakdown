@@ -200,7 +200,8 @@ another decision. The source document, Video and permissions are never written.
 - A copy has new Breakdown and Segment IDs. It carries no recipients. YouTube
   links carry over, and a Breakdown without a Drive Video asks no Video question.
 - A restricted choice stays visible with its reason. **Save without the video** is
-  never preselected, and a failure never switches to another choice.
+  never preselected. A failure or a changed source never switches to another
+  choice. One that is no longer allowed is cleared for the user to decide.
 - **Retries continue one copy.** Its content, IDs and reserved files are kept in
   the page per account, source revision and choice until the document is
   confirmed. That covers failures, Cancel, closing the dialog and reconnecting.
