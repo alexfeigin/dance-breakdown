@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
+import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { account, answerSignIn, fakeDriveApi, hold } from './fakeGoogle'
+import { account, answerSignIn, fakeDriveApi, hold, installFakePicker, installFakeSignIn, pickerWindows } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { exportBreakdown } from '../src/lib/transfer'
 
@@ -27,7 +28,7 @@ test('share a keyed link, recover partial failure, then revoke only the Breakdow
   await answerSignIn(page, grant)
   await page.getByRole('button', { name: 'Share', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByLabel('App link')).toHaveValue(/\/#\/drive\/feedback\?resourcekey=test-key$/)
+  await expect(dialog.getByLabel('App link')).toHaveValue(/\/#\/drive\/feedback\?resourcekey=test-key&video=clip$/)
   await dialog.getByLabel('Email').fill('recipient@example.test')
   await dialog.getByLabel('Role').selectOption('writer')
   await expect(dialog.getByText('Grants Viewer access to the video.')).toBeVisible()
@@ -71,36 +72,150 @@ test('opting out of video sharing leaves existing video access alone', async ({ 
   expect(await drive.permissions(video)).toEqual([viewer])
 })
 
-test('shared cards recheck access across reload and can be forgotten after revocation', async ({ page }) => {
-  const { teacher, drive, doc, video } = await example()
-  doc.ownedByMe = false
-  doc.capabilities = { canDownload: true }
-  drive.files.splice(drive.files.indexOf(video), 1)
-  await fakeDriveApi(page, { teacher })
-  await page.goto('/#/drive/feedback')
-  await expect(page.getByText(/requires sign-in/)).toBeVisible()
-  await page.getByText('Open from Google Drive').click()
+/** A Breakdown and Video someone else owns, as the recipient's Drive holds them once approved. */
+async function received() {
+  const { teacher: reader, drive, doc, video } = await example()
+  // A playable recording, so the player keeps it.
+  const recording = new Blob([new Uint8Array(await readFile('e2e/practice.webm'))], { type: 'video/webm' })
+  await drive.upload({ id: video.id, data: recording }, new AbortController().signal)
+  video.mimeType = recording.type
+  for (const file of [doc, video]) Object.assign(file, { ownedByMe: false, parents: undefined, capabilities: { canDownload: true } })
+  const approve = (...files: Array<typeof doc>) => drive.files.push(...files)
+  const revoke = (file: typeof doc) => { drive.files = drive.files.filter(item => item.id !== file.id) }
+  return { reader, drive, doc, video, approve, revoke }
+}
+const sharedSection = (page: Page) => page.locator('.shared')
+const sharedTile = (page: Page, name = 'Feedback') => sharedSection(page).getByRole('heading', { name })
+async function connect(page: Page) {
+  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
   await answerSignIn(page, grant)
-  await expect(page.getByText('View only')).toBeVisible()
-  await expect(page.getByText('Authorize video')).toBeVisible()
-  await page.getByText('All Breakdowns').click()
-  await expect(page.getByText('Shared with you')).toBeVisible()
-  const discovery = page.waitForResponse(response => response.url().includes('/drive/v3/files?q='))
+}
+
+test('a shared Breakdown follows Drive across reload, Disconnect, a second browser, a rename and lost access', async ({ page, browser, baseURL }) => {
+  const { reader, drive, doc, revoke } = await received()
+  await fakeDriveApi(page, { teacher: reader })
+  await page.goto('')
+  await connect(page)
+  await expect(sharedTile(page)).toBeVisible()
+  await expect(page.getByText('Forget')).toHaveCount(0)
+
+  // The tile is on screen before Drive answers.
+  const release = hold(reader)
   await page.reload()
-  await discovery
-  await expect(page.getByRole('heading', { name: 'Feedback' })).toBeVisible()
-  const release = hold(teacher)
-  drive.files.splice(drive.files.indexOf(doc), 1)
-  await page.reload()
-  await expect(page.getByText('Open another Breakdown')).toBeVisible()
-  await expect(page.getByText('Feedback')).toHaveCount(0)
+  await expect(sharedTile(page)).toBeVisible()
   release()
-  await expect(page.getByText(/no longer shared/)).toBeVisible()
-  await page.getByText('Forget', { exact: true }).click()
-  await expect(page.getByText(/no longer shared/)).toHaveCount(0)
+
+  await page.getByLabel('Drive account').click()
+  await page.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(sharedSection(page)).toHaveCount(0)
+  await connect(page)
+  await expect(sharedTile(page)).toBeVisible()
+
+  const second = await browser.newContext({ baseURL })
+  const other = await second.newPage()
+  await installFakeSignIn(other)
+  await fakeDriveApi(other, { teacher: reader })
+  await other.goto('')
+  await connect(other)
+  await expect(sharedTile(other)).toBeVisible()
+  await second.close()
+
+  // The owner files it elsewhere under another name.
+  Object.assign(doc, { name: 'Week 2.breakdown', parents: ['another-folder'] })
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(sharedSection(page).getByText('Week 2.breakdown')).toBeVisible()
+
+  revoke(doc)
   await page.reload()
   await expect(page.getByText('Open another Breakdown')).toBeVisible()
-  await expect(page.getByText(/no longer shared/)).toHaveCount(0)
+  await expect(sharedSection(page)).toHaveCount(0)
+  expect(drive.files.some(file => file.id === doc.id)).toBe(false)
+})
+
+test('one Google window approves the Breakdown and its Video, and the tile shows before Drive lists it', async ({ page }) => {
+  const { reader, drive, doc, video, approve, revoke } = await received()
+  revoke(doc)
+  revoke(video)
+  await fakeDriveApi(page, { teacher: reader })
+  await page.goto('/#/drive/feedback?video=clip')
+  await installFakePicker(page, [['feedback', 'clip']])
+  await connect(page)
+  const authorize = page.getByRole('button', { name: 'Authorize Breakdown and video' })
+  await expect(authorize).toBeVisible()
+  drive.unlisted.add(doc.id)
+  approve(doc, video)
+  await authorize.click()
+  await expect(page.getByRole('heading', { name: 'Feedback' })).toBeVisible()
+  await expect(page.locator('video')).toHaveCount(1)
+  await expect(page.getByText('Authorize video')).toHaveCount(0)
+  expect(await pickerWindows(page)).toEqual([{ ids: ['feedback', 'clip'], multiple: true }])
+  await page.getByText('All Breakdowns').click()
+  await expect(sharedTile(page)).toBeVisible()
+  // Drive's list still leaves it out after a reload.
+  const listed = page.waitForResponse(response => response.url().includes('not+%27me%27+in+owners'))
+  await page.reload()
+  await listed
+  await page.waitForLoadState('networkidle')
+  await expect(sharedTile(page)).toBeVisible()
+})
+
+test('approving only one of the two files works, whichever comes first', async ({ page }) => {
+  const { reader, doc, video, approve, revoke } = await received()
+  revoke(doc)
+  revoke(video)
+  await fakeDriveApi(page, { teacher: reader })
+  await page.goto('/#/drive/feedback?video=clip')
+  await installFakePicker(page, [['clip'], ['feedback'], ['clip']])
+  await connect(page)
+  const authorize = page.getByRole('button', { name: 'Authorize Breakdown and video' })
+  await authorize.click()
+  await expect(page.getByText('The video is authorized. Now authorize the Breakdown to open it.')).toBeVisible()
+  approve(doc)
+  await authorize.click()
+  // Notes stay readable without the Video, and its separate step is still there.
+  await expect(page.getByRole('heading', { name: 'Feedback' })).toBeVisible()
+  await expect(page.getByText('Turn')).toBeVisible()
+  approve(video)
+  await page.getByRole('button', { name: 'Authorize video' }).click()
+  await expect(page.locator('video')).toHaveCount(1)
+  expect((await pickerWindows(page)).map(item => item.ids)).toEqual([['feedback', 'clip'], ['feedback', 'clip'], ['clip']])
+})
+
+test('links without a Video ask for the Breakdown alone, and a replaced Video falls back to its own step', async ({ page }) => {
+  const { reader, doc, video, approve, revoke } = await received()
+  revoke(doc)
+  revoke(video)
+  await fakeDriveApi(page, { teacher: reader })
+  await page.goto('/#/drive/feedback')
+  await installFakePicker(page, ['cancel', ['feedback', 'old-clip'], ['clip']])
+  await connect(page)
+  await page.getByRole('button', { name: 'Authorize Breakdown', exact: true }).click()
+  await expect.poll(() => pickerWindows(page)).toEqual([{ ids: ['feedback'], multiple: false }])
+
+  await page.evaluate(() => { location.hash = '/drive/feedback?video=old-clip&videokey=old-key' })
+  approve(doc)
+  await page.getByRole('button', { name: 'Authorize Breakdown and video' }).click()
+  await expect(page.getByText('Turn')).toBeVisible()
+  approve(video)
+  await page.getByRole('button', { name: 'Authorize video' }).click()
+  await expect(page.locator('video')).toHaveCount(1)
+  expect((await pickerWindows(page)).at(-1)).toEqual({ ids: ['clip'], multiple: false })
+})
+
+test('a failed shared list keeps the tiles and says so', async ({ page }) => {
+  const { reader, drive } = await received()
+  await fakeDriveApi(page, { teacher: reader })
+  await page.goto('')
+  await connect(page)
+  await expect(sharedTile(page)).toBeVisible()
+  drive.sharedListIncomplete = true
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(sharedSection(page).getByRole('status')).toHaveText('Could not check which Breakdowns are shared with you. Refresh to try again.')
+  await expect(sharedTile(page)).toBeVisible()
+  drive.sharedListIncomplete = false
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(sharedSection(page).getByRole('status')).toHaveCount(0)
+  await expect(sharedTile(page)).toBeVisible()
 })
 
 test('an unavailable video requires explicit document-only sharing and a replacement waits for consent', async ({ page }) => {
@@ -143,33 +258,7 @@ test('a late shared file can be authorized after cancellation and a wrong genera
   drive.files.splice(drive.files.indexOf(doc), 1)
   await fakeDriveApi(page, { teacher })
   await page.goto('/#/drive/feedback?resourcekey=sample')
-  await page.evaluate(() => {
-    let attempt = 0
-    class DocsView {
-      id = ''
-      setFileIds(id: string) { this.id = id; return this }
-      setIncludeFolders() { return this }
-    }
-    class PickerBuilder {
-      view!: DocsView
-      callback!: (answer: object) => void
-      setOAuthToken() { return this }
-      setDeveloperKey() { return this }
-      setAppId() { return this }
-      addView(view: DocsView) { this.view = view; return this }
-      setCallback(fn: (answer: object) => void) { this.callback = fn; return this }
-      build() {
-        return {
-          dispose() {},
-          setVisible: () => {
-            const id = this.view.id || 'wrong'
-            this.callback(attempt++ === 0 ? { action: 'cancel' } : { action: 'picked', docs: [{ id }] })
-          },
-        }
-      }
-    }
-    Object.assign((window as unknown as { google: object }).google, { picker: { PickerBuilder, DocsView } })
-  })
+  await installFakePicker(page, ['cancel', ['wrong'], ['feedback']])
   await page.getByText('Open from Google Drive').click()
   await answerSignIn(page, grant)
   const authorize = page.getByText('Authorize Breakdown')

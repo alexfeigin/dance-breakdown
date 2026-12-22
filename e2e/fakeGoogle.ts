@@ -84,7 +84,9 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
         return route.fulfill({ json: await drive.createFolder(parents[0], name) })
       }
       if (path === 'files') {
-        const parent = /'([^']+)' in parents/.exec(url.searchParams.get('q') ?? '')![1]
+        const q = url.searchParams.get('q') ?? ''
+        if (q.includes("not 'me' in owners")) return route.fulfill({ json: await drive.listShared(url.searchParams.get('pageToken') ?? undefined) })
+        const parent = /'([^']+)' in parents/.exec(q)![1]
         return route.fulfill({ json: await drive.list(parent, url.searchParams.get('pageToken') ?? undefined) })
       }
       const permissions = /^files\/([^/]+)\/permissions(?:\/([^/]+))?$/.exec(path)
@@ -125,6 +127,45 @@ export function account(permissionId: string, email: string, documents: string[]
     for (const name of documents) drive.files.push({ id: permissionId + '-' + name, name, mimeType: 'application/json', parents: [breakdowns.id] })
   }
   return { drive, email, answered: 0 }
+}
+
+/** Google Picker, replaced after the page loads. Each window records its files and selects the next answer. */
+export async function installFakePicker(page: Page, answers: Array<string[] | 'cancel'>) {
+  await page.evaluate(answers => {
+    const windows: Array<{ ids: string[]; multiple: boolean }> = []
+    class DocsView {
+      ids = ''
+      setFileIds(ids: string) { this.ids = ids; return this }
+      setIncludeFolders() { return this }
+    }
+    class PickerBuilder {
+      view!: DocsView
+      multiple = false
+      callback!: (answer: object) => void
+      setOAuthToken() { return this }
+      setDeveloperKey() { return this }
+      setAppId() { return this }
+      enableFeature() { this.multiple = true; return this }
+      addView(view: DocsView) { this.view = view; return this }
+      setCallback(fn: (answer: object) => void) { this.callback = fn; return this }
+      build() {
+        return {
+          dispose() {},
+          setVisible: () => {
+            windows.push({ ids: this.view.ids.split(',').filter(Boolean), multiple: this.multiple })
+            const answer = answers.shift() ?? 'cancel'
+            this.callback(answer === 'cancel' ? { action: 'cancel' } : { action: 'picked', docs: answer.map(id => ({ id })) })
+          },
+        }
+      }
+    }
+    const target = window as unknown as { google: object; __pickerWindows: typeof windows }
+    target.__pickerWindows = windows
+    Object.assign(target.google, { picker: { PickerBuilder, DocsView, Feature: { MULTISELECT_ENABLED: 'multiple' } } })
+  }, answers)
+}
+export function pickerWindows(page: Page) {
+  return page.evaluate(() => (window as unknown as { __pickerWindows: Array<{ ids: string[]; multiple: boolean }> }).__pickerWindows)
 }
 
 /** Delay an account's Drive responses until the returned function is called. */

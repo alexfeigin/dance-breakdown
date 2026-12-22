@@ -30,6 +30,8 @@ const result = ref('')
 const warning = ref('')
 const includeVideo = ref(true)
 const displayedVideo = ref(props.video?.id)
+// The Video named in the link, as the saved Breakdown refers to it.
+const linkedVideo = shallowRef(props.video)
 const canShareVideo = computed(() => recording.value?.file.capabilities?.canShare)
 const labels: Record<string, string> = { reader: 'Viewer', commenter: 'Commenter', writer: 'Editor', owner: 'Owner' }
 
@@ -42,6 +44,7 @@ async function load() {
   if (!file.sha256Checksum) throw new DriveError('Cannot verify the Breakdown revision. Check access in Drive.')
   doc.value = { file, permissions: await drive.permissions(file, signal) }
   const linked = plan.video?.kind === 'drive' ? plan.video : undefined
+  linkedVideo.value = linked && { id: linked.id, resourceKey: linked.resourceKey }
   if (linked?.id !== displayedVideo.value) {
     displayedVideo.value = linked?.id
     includeVideo.value = false
@@ -172,7 +175,7 @@ onBeforeUnmount(() => {
       </form>
       <p v-else>You can copy the link. Ask the owner to change Breakdown access.</p>
       <div class="link">
-        <input ref="link" readonly aria-label="App link" :value="appUrl(doc.file)" />
+        <input ref="link" readonly aria-label="App link" :value="appUrl(doc.file, linkedVideo)" />
         <button class="quiet" :disabled="busy" @click="copy"><FontAwesomeIcon :icon="faLink" /> Copy link</button>
       </div>
       <p class="hint">Send this link. No email is sent. Recipients sign in with Google.</p>

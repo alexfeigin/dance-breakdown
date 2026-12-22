@@ -19,10 +19,26 @@ export class FakeDrive implements Drive {
   async list(parent: string, pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['list']> {
     attempt?.throwIfAborted()
     if (this.listError) throw this.listError
-    const items = this.files.filter(file => !file.trashed && file.parents?.includes(parent))
+    return this.page(this.files.filter(file => file.parents?.includes(parent)), pageToken, this.incompleteSearch)
+  }
+
+  /** Files that Drive's shared list leaves out for now, although they open by ID. */
+  unlisted = new Set<string>()
+  sharedListError?: DriveError
+  sharedListIncomplete = false
+
+  async listShared(pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['listShared']> {
+    attempt?.throwIfAborted()
+    if (this.sharedListError) throw this.sharedListError
+    const shared = this.files.filter(file => file.ownedByMe === false && file.mimeType !== folderType && !this.unlisted.has(file.id))
+    return this.page(shared, pageToken, this.sharedListIncomplete)
+  }
+
+  private page(files: DriveFile[], pageToken: string, incompleteSearch: boolean) {
+    const items = files.filter(file => !file.trashed)
     const start = Number(pageToken)
     const end = start + this.pageSize
-    return { incompleteSearch: this.incompleteSearch, files: items.slice(start, end), nextPageToken: end < items.length ? String(end) : undefined }
+    return { incompleteSearch, files: items.slice(start, end), nextPageToken: end < items.length ? String(end) : undefined }
   }
 
   async get(id: string) {

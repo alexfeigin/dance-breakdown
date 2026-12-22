@@ -88,6 +88,8 @@ and reset never touch it.
   Drive, and a folder never visited loads before it shows. Moves and trash
   update the remembered source listing. Every write re-checks Drive itself, so
   nothing acts on a remembered copy.
+- **Shared Breakdowns** are remembered with the view, per account, and checked
+  as the [sharing contract](drive-sharing.md#shared-library-and-moves) describes.
 - **Any new connection** starts its cache from that account's remembered
   previews, so reconnecting after expiry or switching back shows them at once.
 - **Writes** happen only while their grant is active. Writes and wipes run in
@@ -110,8 +112,8 @@ discard that state. The account menu opens from the account name. The Recent tab
 fresh authorization before showing a document. Google Picker opens accessible
 files in place. Its selection supplies an ID and optional resource key.
 Drive checks permission separately for the document and video. The
-[shared library](drive-sharing.md) remembers opened, unowned documents
-across reloads independently of Recent.
+[shared library](drive-sharing.md#shared-library-and-moves) comes from Drive's own list,
+independently of Recent.
 
 Browse and Refresh check the breadcrumb IDs and read every page. A visited
 folder shows its remembered listing while that check runs (see below). If a folder

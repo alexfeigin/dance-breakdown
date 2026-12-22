@@ -16,7 +16,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
-import { driveUrl } from '../lib/driveSharing'
+import { driveUrl, linkedFiles } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
 import { changeVideo, deleteDocument, offerVideoTrash, VideoCleanupError } from '../lib/driveLibrary'
 import type { Breakdown, DriveReference } from '../lib/types'
@@ -41,10 +41,8 @@ const sharing = ref<'share' | 'replacement'>()
 const copying = ref(false)
 // Save locally joins the transfer that playback uses, so it follows the same caching choice.
 const persisted = ref(true)
-const documentRef = computed(() => {
-  const key = router.currentRoute.value.query.resourcekey
-  return { id: props.fileId, resourceKey: typeof key === 'string' && /^[\w-]+$/.test(key) ? key : undefined }
-})
+const link = computed(() => linkedFiles(props.fileId, router.currentRoute.value.query))
+const documentRef = computed(() => link.value.document)
 const videoRevision = ref(0)
 const opening = ref(false)
 const managing = ref(false)
@@ -169,7 +167,9 @@ async function loadVideo(persist = true, resourceKey?: string) {
   const signal = AbortSignal.any([target.signal, lifetime.signal, playback.signal])
   mediaStatus.value = 'Preparing video…'
   try {
-    const result = await downloadVideo(target, { ...ref, resourceKey: resourceKey ?? ref.resourceKey }, signal, text => {
+    // The link's Video can be outdated: its key counts only for the Video this Breakdown uses now.
+    const linkKey = link.value.video?.id === ref.id ? link.value.video.resourceKey : undefined
+    const result = await downloadVideo(target, { ...ref, resourceKey: resourceKey ?? ref.resourceKey ?? linkKey }, signal, text => {
       if (!signal.aborted) mediaStatus.value = text
     }, persist)
     signal.throwIfAborted()
@@ -201,7 +201,7 @@ function playbackError(event: Event) {
 
 /** The draft after **Keep both** saved it as its own document. */
 const kept = ref<{ id: string; title: string }>()
-async function open(selection?: DriveReference) {
+async function open(selection?: DriveReference, picked: DriveReference[] = []) {
   copying.value = false
   sharing.value = undefined
   choosing.value = false
@@ -215,7 +215,7 @@ async function open(selection?: DriveReference) {
   opening.value = true
   mediaStatus.value = ''
   mediaFailed.value = undefined
-  const requireLive = !!selection || !!documentRef.value.resourceKey || target.shared.has(props.fileId)
+  const requireLive = !!selection || !!documentRef.value.resourceKey || target.shared.value.some(item => item.id === props.fileId)
     || ['recent', 'shared'].includes(String(router.currentRoute.value.query.from))
   const cached = !requireLive && target.documents.preview(props.fileId)
   const showCached = cached && !dirty.value
@@ -233,7 +233,8 @@ async function open(selection?: DriveReference) {
     sync.start(target, signal, result)
     target.opened(result.file)
     status.value = ''
-    void loadVideo()
+    const ref = result.plan.video
+    void loadVideo(true, ref?.kind === 'drive' ? picked.find(item => item.id === ref.id)?.resourceKey : undefined)
   } catch (cause) {
     if (signal.aborted) return
     sync.unavailable(target.account.permissionId, props.fileId)
@@ -284,10 +285,15 @@ async function authorize(kind: 'video' | 'document', browse = false) {
   sync.invalidateRead()
   const signal = AbortSignal.any([target.signal, lifetime.signal])
   try {
-    const selected = await target.pick(signal, browse ? undefined : id)
-    if (!selected || signal.aborted) return
-    if (selected.id !== id) throw new UserFacingError('Choose the linked file and retry.')
-    if (kind === 'document') await open(selected)
+    const video = kind === 'document' ? link.value.video : undefined
+    const picked = await target.pick(signal, browse ? undefined : [...new Set([id, ...(video ? [video.id] : [])])])
+    if (!picked.length || signal.aborted) return
+    const selected = picked.find(file => file.id === id)
+    if (!selected) {
+      throw new UserFacingError(!browse && video ? 'The video is authorized. Now authorize the Breakdown to open it.'
+        : 'Choose the linked file and retry.')
+    }
+    if (kind === 'document') await open(selected, picked)
     else if (linked.value?.id === id) await loadVideo(true, selected.resourceKey)
   } catch (cause) {
     if (!signal.aborted) {
@@ -314,7 +320,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
   status.value = ''
   try {
     if (action === 'picker') {
-      const choice = await target.pick(signal)
+      const [choice] = await target.pick(signal)
       if (!choice) return
       action = choice
     }
@@ -401,7 +407,8 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       <span role="status">{{ failure || refreshError || status }}</span>
       <span v-if="warning" role="alert">{{ warning }}</span>
       <template v-if="!documentFile && !opening && !managing">
-        <button class="primary" @click="authorize('document')"><FontAwesomeIcon :icon="faKey" /> Authorize Breakdown</button>
+        <button class="primary" @click="authorize('document')"><FontAwesomeIcon :icon="faKey" /> Authorize Breakdown{{ link.video ? ' and video' : '' }}</button>
+        <span v-if="link.video" class="hint">Select both files in Google’s window. On a computer, hold Ctrl or ⌘ for the second one.</span>
         <span class="hint">New shares can take time to appear. Try again later or check access in Drive.</span>
         <button class="quiet" @click="open()"><FontAwesomeIcon :icon="faRotateRight" /> Retry</button>
         <button class="quiet" @click="authorize('document', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>

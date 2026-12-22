@@ -1,11 +1,11 @@
 import { clear, createStore, del, entries, set } from 'idb-keyval'
 import { driveCacheDatabase } from './storageKeys'
 import type { DriveFile } from './drive'
-import type { Breakdown, DriveReference } from './types'
+import type { Breakdown } from './types'
 
 /**
  * What a Drive view needs to look unchanged after a reload: the last root
- * listing and confirmed document previews, per account (ADR 0002). It is a
+ * listing, the Breakdowns shared with the account and confirmed document previews, per account (ADR 0002). It is a
  * display cache only. Drive still checks access before anything is opened.
  */
 export interface CachedListing {
@@ -25,7 +25,9 @@ let store: ReturnType<typeof createStore> | undefined
 const db = () => store ??= createStore(driveCacheDatabase, 'views')
 const listingKey = (account: string) => account + '/listing'
 const documentPrefix = (account: string) => account + '/document/'
-const sharedPrefix = (account: string) => account + '/shared/'
+const sharedKey = (account: string) => account + '/shared-files'
+// Before #17 each opened shared document had its own entry. Drive lists those files now.
+const oldSharedPrefix = (account: string) => account + '/shared/'
 const folderPrefix = (account: string) => account + '/folder/'
 
 // Writes and wipes run in order, so a Disconnect cannot be undone by a write
@@ -41,18 +43,19 @@ export async function loadDriveView(account: string) {
   try {
     const all = await entries<string, unknown>(db())
     const documents: CachedDocument[] = []
-    const shared: DriveReference[] = []
+    let shared: DriveFile[] = []
     const folders: CachedFolder[] = []
     let listing: CachedListing | undefined
     for (const [key, value] of all) {
       if (key === listingKey(account)) listing = value as CachedListing
       else if (key.startsWith(documentPrefix(account))) documents.push(value as CachedDocument)
-      else if (key.startsWith(sharedPrefix(account))) shared.push(value as DriveReference)
+      else if (key === sharedKey(account)) shared = value as DriveFile[]
+      else if (key.startsWith(oldSharedPrefix(account))) void enqueue(() => del(key, db()))
       else if (key.startsWith(folderPrefix(account))) folders.push(value as CachedFolder)
     }
     return { listing, documents, folders, shared }
   } catch {
-    return { documents: [], folders: [] }
+    return { documents: [], folders: [], shared: [] }
   }
 }
 
@@ -62,8 +65,7 @@ export function driveViewWriter(account: string, live: () => boolean) {
   // Plans can arrive as reactive proxies, which IndexedDB cannot clone. They are plain JSON.
   const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
   return {
-    shared: ({ id, resourceKey }: DriveReference) => write(() => set(sharedPrefix(account) + id, { id, resourceKey }, db())),
-    forgetShared: (id: string) => write(() => del(sharedPrefix(account) + id, db())),
+    shared: (value: readonly DriveFile[]) => write(() => set(sharedKey(account), plain(value), db())),
     listing: (value: CachedListing) => write(() => set(listingKey(account), plain(value), db())),
     document: (value: CachedDocument) => write(() => set(documentPrefix(account) + value.file.id, plain(value), db())),
     drop: (id: string) => write(() => del(documentPrefix(account) + id, db())),

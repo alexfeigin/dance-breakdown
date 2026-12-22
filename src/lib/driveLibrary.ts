@@ -1,11 +1,21 @@
 import { inherited, restoreAccess } from './driveSharing'
 import { checkVideoSize } from './videoSize'
-import { children, DriveError, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
+import { children, DriveError, everyPage, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
 import { forgetTrashedFile, openDocument, saveEdits, uploadVideo } from './driveDocuments'
 import type { Breakdown, DriveReference } from './types'
 
 export function isDocument(file: DriveFile) {
   return file.mimeType !== folderType && (file.name.endsWith('.breakdown') || file.mimeType === 'application/json')
+}
+
+/** Drive can leave the resource key out. Keep the one the file was opened with. */
+export function withKey(file: DriveFile, known?: DriveReference): DriveFile {
+  return { ...file, resourceKey: file.resourceKey ?? known?.resourceKey }
+}
+
+/** Breakdowns shared with this account, from Google Drive's own list. */
+export async function sharedDocuments(drive: Drive, signal: AbortSignal) {
+  return (await everyPage((token, attempt) => drive.listShared(token, attempt), signal)).filter(isDocument)
 }
 
 export async function checkPath(drive: Drive, path: DriveFile[], signal: AbortSignal) {
@@ -115,7 +125,8 @@ export async function deleteDocument(drive: Drive, file: DriveFile, signal: Abor
   forgetTrashedFile(current.id)
 }
 
-// Check live documents, including previously opened files outside the library.
+// Check live documents, including shared ones and previously opened files outside the library.
+// The shared list is read here because this browser may not have loaded it yet.
 // Any unreadable candidate or incomplete listing stops cleanup before a prompt.
 async function unusedVideo(
   workspace: ConnectedWorkspace, known: ReadonlyMap<string, DriveReference>, ref: DriveReference, signal: AbortSignal,
@@ -137,6 +148,7 @@ async function unusedVideo(
       else if (isDocument(file)) candidates.set(file.id, file)
     }
   }
+  for (const file of await sharedDocuments(drive, signal)) candidates.set(file.id, withKey(file, known.get(file.id)))
   for (const candidate of candidates.values()) {
     signal.throwIfAborted()
     const { plan } = await openDocument(drive, candidate, signal)
