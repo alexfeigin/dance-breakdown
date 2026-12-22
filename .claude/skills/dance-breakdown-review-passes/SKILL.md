@@ -42,5 +42,15 @@ What the passes ran into:
 - **Briefs re-read the whole history,** at about 75–97k tokens per track, per
   pass. Carrying open findings and risk areas forward would have shrunk them.
 
+Lessons from the #15 review:
+
+- **Owner-requested fixes belong on the PR's branch.** A fix the owner asked
+  for during review went onto a stacked branch (#22). When the implementer
+  checked out #15's branch, the requested behaviour seemed to vanish. If another
+  agent shares the checkout, coordinate before committing there.
+- **Out-of-scope findings become issues, not comment text.** The owner called
+  notes left only in a PR comment "where good comments go to die". See
+  [the bar](../../../docs/agents/bar.md) for where deferrals go.
+
 One-call answers (head checkout, CI results, review comments):
 [`docs/agents/shortcuts.md`](../../../docs/agents/shortcuts.md).
