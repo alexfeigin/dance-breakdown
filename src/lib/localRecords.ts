@@ -205,7 +205,10 @@ export class Records<T extends Item> {
       this.put(fitted, stored?.position ?? position, revision, lineage)
       return id
     }
-    const combined = this.kind.combine(change.base, value, stored.value)
+    const undone = same(change.base, value)
+    // An edit that was undone before it reached storage. The other tab never saw it.
+    if (undone && !lineage.slice(1).some(sent => contains(stored, sent))) return undefined
+    const combined = undone ? undefined : this.kind.combine(change.base, value, stored.value)
     if (combined) {
       if (same(stored.value, combined)) return undefined
       const fitted = this.kind.fit(combined, this.others(id), false) ?? combined

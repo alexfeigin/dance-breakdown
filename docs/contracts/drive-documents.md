@@ -115,9 +115,10 @@ and then shows the one from Drive with a link to the new one. Code: `copyDraft` 
 - The draft is cleared only after Drive confirms the new document with everything
   that was typed. Failure, Cancel, Disconnect and a lost response keep it.
 - The reserved file ID, the new IDs and the checksums sent are stored with the
-  draft. A retry finishes or updates the same document, also after a reload. If
-  that document was changed or shared since, it is named and kept, and the next
-  try makes a new one. If it was trashed, a new one is made.
+  draft before anything is sent. If browser storage refuses them, nothing is sent.
+  A retry finishes or updates the same document, also after a reload. If that
+  document was changed or shared since, also right before the upload, it is named
+  and kept, and the next try makes a new one. If it was trashed, a new one is made.
 
 [Conflict tests](../../src/lib/__tests__/keepBoth.test.ts) cover these cases, and
 [browser tests](../../e2e/conflicts.spec.ts) the journey.

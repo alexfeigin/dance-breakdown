@@ -88,7 +88,7 @@ export class EditingDenied extends DriveError {}
 
 export async function saveEdits(
   drive: Drive, ref: DriveReference, plan: Breakdown, signal: AbortSignal,
-  expectedHash?: string, beforeUpload?: (hash: string) => void,
+  expectedHash?: string, beforeUpload?: (hash: string, current: DriveFile) => void,
 ) {
   const data = documentData(plan)
   const hash = await checksum(data)
@@ -99,7 +99,7 @@ export async function saveEdits(
     throw new RevisionChanged(current.sha256Checksum)
   }
   signal.throwIfAborted()
-  beforeUpload?.(hash)
+  beforeUpload?.(hash, current)
   const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data }, signal)
   return confirmed(file, ref.id, hash)
 }

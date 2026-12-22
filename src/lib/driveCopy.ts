@@ -240,6 +240,12 @@ export async function copyDraft(
   const denied = restriction({ file: await drive.metadata(original, signal), plan: draft }, 'drive')
   if (denied) throw new DriveError(denied)
 
+  /** The earlier document is no longer this draft's private copy. Leave it, and let the next try make a new one. */
+  function abandon(file: DriveFile): never {
+    record(undefined)
+    throw new EarlierCopyFound({ ...file }, !!file.parents?.includes(breakdowns.id), '')
+  }
+
   let landed: DriveFile | undefined
   if (earlier) {
     try {
@@ -251,10 +257,7 @@ export async function copyDraft(
       else if (!(cause instanceof MissingFile)) throw cause
     }
   }
-  if (landed && earlier && (landed.shared !== false || !earlier.hashes.includes(landed.sha256Checksum!))) {
-    record(undefined)
-    throw new EarlierCopyFound({ ...landed }, !!landed.parents?.includes(breakdowns.id), '')
-  }
+  if (landed && earlier && (landed.shared !== false || !earlier.hashes.includes(landed.sha256Checksum!))) abandon(landed)
 
   const ids = { ...earlier?.ids }
   for (const { id } of [draft, ...draft.patterns]) if (!Object.hasOwn(ids, id)) ids[id] = newId()
@@ -268,7 +271,10 @@ export async function copyDraft(
   const id = earlier?.id ?? await drive.reserve(signal)
   signal.throwIfAborted()
   record({ id, hashes: [...earlier?.hashes ?? [], hash], ids })
-  const file = landed ? await saveEdits(drive, landed, plan, signal, landed.sha256Checksum)
+  const file = landed ? await saveEdits(drive, landed, plan, signal, landed.sha256Checksum, (_, current) => {
+    // It can be shared after the first check. Newer private edits must not follow.
+    if (current.shared !== false) abandon(current)
+  })
     : confirmed(await drive.upload({ id, create: { name, parent: breakdowns.id }, data }, signal), id, hash)
   try {
     return { file: checkPrivate(file), plan }

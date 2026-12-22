@@ -278,6 +278,45 @@ it('a recovered URL change does not let its tab overwrite what it was combined w
   expect(storedBreakdowns().find(item => item.id === plan.id)!.patterns[0].notes).toBe('From A')
 })
 
+it.each(['commits', 'is aborted'])('undoing an edit while it is being stored survives a crash when that write %s', async outcome => {
+  const { a } = await pair()
+  let finish = () => {}
+  commit.mockImplementationOnce(() => new Promise<void>((resolve, reject) => {
+    finish = outcome === 'commits' ? resolve : () => reject(Error('Aborted'))
+  }))
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  a.entry('move')!.name = 'Intermediate'
+  await settle()
+  a.entry('move')!.name = 'Pivot'
+  await nextTick()
+  commit.mockImplementationOnce(() => new Promise<void>(() => {}))
+  a.page.hide()
+  finish()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(storedEntries()[0].name).toBe(outcome === 'commits' ? 'Intermediate' : 'Pivot')
+  kv.crash()
+  const reopened = await open()
+  expect(reopened.names()).toEqual(['Pivot', 'Spin'])
+  expect(storedEntries().map(item => item.name)).toEqual(['Pivot', 'Spin'])
+})
+
+it('an edit that was undone before it was ever stored does not compete with another tab', async () => {
+  const { a, b, plan } = await pair()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  commit.mockRejectedValueOnce(Error('Aborted'))
+  a.entry('move')!.name = 'Intermediate'
+  await settle()
+  a.entry('move')!.name = 'Pivot'
+  b.entry('move')!.name = 'From B'
+  b.find(plan.id)!.title = 'Turn B'
+  await nextTick()
+  await b.look()
+  await a.look()
+  expect(a.names()).toEqual(['From B', 'Spin'])
+  expect(storedEntries().map(item => item.name)).toEqual(['From B', 'Spin'])
+  expect(a.flashMessage.value).toBe('')
+})
+
 it('tells the user about a conflict once the page is visible again', async () => {
   const { a, b, plan } = await pair()
   a.find(plan.id)!.title = 'A'

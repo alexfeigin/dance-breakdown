@@ -112,6 +112,47 @@ it('edits made after a lost response are added to the document that landed', asy
   await expectKept({ ...draft, updatedAt: expect.any(Number) as never, patterns: [...draft.patterns, { ...makePattern({ title: 'C' }) }] })
 })
 
+it('never sends newer edits to a copy that is shared while the retry checks it', async () => {
+  const { editor, loseResponse, copies, drive, text, upload } = await conflicted()
+  loseResponse()
+  await editor.keepBoth(forever)
+  const copy = copies()[0]
+  editor.plan.value!.description = 'Private update'
+  await nextTick()
+  upload.mockClear()
+  const metadata = drive.metadata.bind(drive)
+  let reads = 0
+  vi.spyOn(drive, 'metadata').mockImplementation(async ref => {
+    if (ref.id === copy.id && ++reads === 2) copy.shared = true
+    return structuredClone(await metadata(ref))
+  })
+  await editor.keepBoth(forever)
+  expect(upload).not.toHaveBeenCalled()
+  expect((await text(copy.id)).description).toBe('')
+  expect(editor.failure.value).toContain('It is now shared.')
+  expect(drafts()[0].plans[0].description).toBe('Private update')
+  await editor.keepBoth(forever)
+  expect(copies()).toHaveLength(2)
+  expect((await text(copies()[1].id)).description).toBe('Private update')
+  expect(copies()[1].shared).toBe(false)
+})
+
+it('sends nothing until the reservation is stored, so a reload cannot make a second copy', async () => {
+  const { editor, open, loseResponse, upload, expectKept, copies } = await conflicted()
+  loseResponse()
+  vi.mocked(localStorage.setItem).mockImplementationOnce(() => { throw Error('Quota') })
+  await editor.keepBoth(forever)
+  expect(upload).not.toHaveBeenCalled()
+  expect(copies()).toEqual([])
+  expect(editor.failure.value).toBe('Browser storage is full, so this could not start safely. Free some space, then choose Keep both again. Your draft is kept.')
+  expect(editor.conflict.value && editor.dirty.value && editor.durable.value).toBe(true)
+  expect(drafts()).toHaveLength(1)
+  await editor.keepBoth(forever)
+  editor.stop()
+  await (await open()).keepBoth(forever)
+  await expectKept()
+})
+
 it('edits made during the upload are in the new document before the draft goes', async () => {
   const { editor, upload, drive, text, copies } = await conflicted()
   upload.mockImplementationOnce(async (...args) => {

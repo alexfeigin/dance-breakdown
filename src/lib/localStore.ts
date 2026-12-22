@@ -118,8 +118,13 @@ class Collection<T extends { id: string }> {
     return this.tracks.get(item.id)?.json === fingerprint(toRaw(item))
   }
 
+  /** Stored, and no other version was sent since that may still land or be recovered. */
+  private settled(item: T) {
+    return this.stored(item) && this.tracks.get(item.id)!.lineage.length === 1
+  }
+
   unchanged(live: T[]) {
-    return live.length === this.tracks.size && live.every(item => this.stored(item))
+    return live.length === this.tracks.size && live.every(item => this.settled(item))
   }
 
   private place(live: T[]) {
@@ -150,7 +155,7 @@ class Collection<T extends { id: string }> {
     }
     live.forEach((item, i) => {
       present.add(item.id)
-      if (this.stored(item)) return
+      if (this.settled(item)) return
       let track = this.tracks.get(item.id)
       if (!track) this.tracks.set(item.id, track = { position: positions[i], lineage: [], copyId: newId() })
       add(item.id, track, plain(item))

@@ -57,6 +57,9 @@ every saved Breakdown, so a change here is a migration.
 - Edits autosave after a short debounce. A save writes only the items this tab
   changed. When the page is hidden with unsaved edits, a Pending Save is written
   synchronously before the IndexedDB write starts.
+- An edit that is undone while its save is still running counts as a change until
+  the outcome is known, so the Pending Save holds the undone state. If the edit
+  never reached storage, undoing it doesn't compete with another tab.
 - A tab removes its Pending Save only after a successful IndexedDB write that
   includes it. A copy from another tab stays.
 - Each save, removal or reset is one transaction that reads the current records,
