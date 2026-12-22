@@ -199,6 +199,8 @@ function playbackError(event: Event) {
   mediaFailed.value = 'playback'
 }
 
+/** The draft after **Keep both** saved it as its own document. */
+const kept = ref<{ id: string; title: string }>()
 async function open(selection?: DriveReference) {
   copying.value = false
   sharing.value = undefined
@@ -257,8 +259,6 @@ function resolveDraft(action: 'discard' | 'overwrite') {
   }, signal))
 }
 
-/** The draft after **Keep both** saved it as its own document. */
-const kept = ref<{ id: string; title: string }>()
 const keepDenied = computed(() => documentFile.value && plan.value
   && restriction({ file: documentFile.value, plan: plan.value }, 'drive'))
 let keepAttempt: AbortController | undefined
