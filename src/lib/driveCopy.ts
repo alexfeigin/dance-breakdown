@@ -28,7 +28,7 @@ export async function readCopySource(
   } catch (cause) {
     signal.throwIfAborted()
     return { ...source, problem: cause instanceof AccessLost
-      ? 'Video missing or inaccessible. Check your access in Drive.'
+      ? 'Video missing or inaccessible. Close this to authorize it or request access.'
       : 'Could not check the video. Check again before copying it.' }
   }
 }
