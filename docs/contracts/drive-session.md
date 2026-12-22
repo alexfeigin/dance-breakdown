@@ -66,7 +66,8 @@ calls it.
   a rejected restore): the token is forgotten and the account's email is
   kept as a hint. **Open from Google Drive** then asks Google for that account
   without the chooser. **Switch account** always shows the chooser.
-- **Disconnect** forgets the token and the hint.
+- **Disconnect** forgets the token and the hint. It also attempts to remove
+  [unused cached videos](drive-documents.md#reusing-a-drive-video).
 - Storage that cannot be read or written only means the session is not
   remembered. Sign-in still works.
 

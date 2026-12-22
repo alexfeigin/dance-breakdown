@@ -330,3 +330,254 @@ test('a linked video 404 leaves notes and access recovery without Reconnect', as
   await expect(page.getByRole('link', { name: /request access/i })).toHaveAttribute('href', /missing/)
   await expect(page.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
 })
+
+test('two Breakdowns share verified video across reload, denial, corruption and eviction', async ({ page }) => {
+  const plan = sample()
+  plan.video = { kind: 'drive', id: 'movie' }
+  const { drive, doc, video } = await connect(page, plan)
+  const signal = new AbortController().signal
+  await drive.upload({ id: 'second', create: { parent: doc.parents![0], name: 'Second.breakdown' },
+    data: new Blob([JSON.stringify(exportBreakdown({ ...plan, title: 'Another' }))], { type: 'application/json' }) }, signal)
+  let downloads = 0
+  page.on('request', request => {
+    if (request.url().includes('/files/movie?alt=media')) downloads++
+  })
+  const home = page.getByText('All Breakdowns')
+  const player = page.locator('video')
+  async function play(count: number) {
+    await expect(player).toBeVisible()
+    expect(downloads).toBe(count)
+    await home.click()
+  }
+  await page.locator('.drive .card-link').click()
+  await play(1)
+  video.name = 'Renamed.webm'
+  await page.reload()
+  const second = page.locator('.drive .card-link').filter({ hasText: 'Another' })
+  await second.click()
+  await play(1)
+  video.capabilities!.canDownload = false
+  await second.click()
+  await expect(page.getByText(/Video download denied/)).toBeVisible()
+  await expect(page.getByText('Left', { exact: true })).toBeVisible()
+  await expect(player).toHaveCount(0)
+  expect(downloads).toBe(1)
+  video.capabilities!.canDownload = true
+  await page.getByText('Retry video', { exact: true }).click()
+  await play(1)
+
+  for (const damage of ['same size', 'partial', 'evict']) {
+    await page.evaluate(async damage => {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('drive-videos')
+      for await (const handle of dir.values()) {
+        if (handle.kind !== 'file') continue
+        if (damage === 'evict') return dir.removeEntry(handle.name)
+        const size = (await handle.getFile()).size
+        const stream = await handle.createWritable()
+        await stream.write(new Uint8Array(damage === 'partial' ? 1 : size))
+        return stream.close()
+      }
+      throw new Error('Missing cached video')
+    }, damage)
+    const expected = downloads + 1
+    await second.click()
+    await play(expected)
+  }
+  const original = drive.contents.get(video.id)!
+  await drive.upload({ id: video.id, data: new Blob([original, ' '], { type: original.type }) }, signal)
+  await second.click()
+  await play(5)
+  await page.getByLabel('Drive account').click()
+  await page.getByText('Clear video cache').click()
+  await expect(page.getByText('Video cache cleared')).toBeVisible()
+  await second.click()
+  await play(6)
+})
+
+test('quota failure leaves annotations and permits an uncached retry', async ({ page }) => {
+  const plan = sample()
+  plan.video = { kind: 'drive', id: 'movie' }
+  await connect(page, plan)
+  await page.evaluate(() => {
+    Object.defineProperty(FileSystemFileHandle.prototype, 'createWritable', {
+      value: async () => new WritableStream({
+        write() { throw new DOMException('Full', 'QuotaExceededError') },
+      }),
+    })
+  })
+  await page.locator('.drive .card-link').click()
+  await expect(page.getByText(/Browser storage full/)).toBeVisible()
+  await expect(page.getByText('Left', { exact: true })).toBeVisible()
+  await expect(page.getByText('Open video in Drive')).toHaveAttribute('href', /movie/)
+  await page.getByText('Retry without caching', { exact: true }).click()
+  await expect(page.locator('video')).toBeVisible()
+})
+
+test('interrupted media never becomes a cache hit and a playback error can be retried', async ({ page }) => {
+  const plan = sample()
+  plan.video = { kind: 'drive', id: 'movie' }
+  await connect(page, plan)
+  let downloads = 0
+  await page.route('**/files/movie?alt=media', route => ++downloads === 1 ? route.abort() : route.fallback())
+  await page.locator('.drive .card-link').click()
+  await expect(page.getByText('Left', { exact: true })).toBeVisible()
+  await page.getByText('Retry video', { exact: true }).click()
+  const player = page.locator('video')
+  await expect.poll(() => player.evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThan(0)
+  expect(downloads).toBe(2)
+  await player.dispatchEvent('error')
+  await expect(player).toHaveCount(0)
+  await page.getByText('Retry video', { exact: true }).click()
+  await expect(player).toBeVisible()
+  expect(downloads).toBe(2)
+  await page.getByText('All Breakdowns').click()
+  await page.getByLabel('Drive account').click()
+  await page.getByText('Disconnect', { exact: true }).click()
+  await expect.poll(() => page.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('drive-videos')
+    return (await dir.keys().next()).done
+  })).toBe(true)
+})
+
+test('returning to a visible tab rechecks video access and releases revoked playback', async ({ page }) => {
+  const plan = sample()
+  plan.video = { kind: 'drive', id: 'movie' }
+  const { video } = await connect(page, plan)
+  await page.locator('.drive .card-link').click()
+  const player = page.locator('video')
+  await expect(player).toBeVisible()
+  const url = await player.getAttribute('src')
+  video.capabilities!.canDownload = false
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByText(/Video download denied/)).toBeVisible()
+  await expect(player).toHaveCount(0)
+  await expect(page.getByText('Left', { exact: true })).toBeVisible()
+  expect(await page.evaluate(url => fetch(url!).then(() => true, () => false), url)).toBe(false)
+})
+
+test('foreground checks preserve checksumless playback until the recording changes', async ({ page }) => {
+  const plan = sample()
+  plan.video = { kind: 'drive', id: 'movie' }
+  const { video, drive } = await connect(page, plan)
+  video.sha256Checksum = undefined
+  let transfers = 0
+  page.on('request', request => {
+    if (request.url().includes('/files/movie?alt=media')) transfers++
+  })
+  async function resume() {
+    const metadata = page.waitForResponse(response => response.url().includes('/files/movie?fields='))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await (await metadata).finished()
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  }
+  await page.locator('.drive .card-link').click()
+  const player = page.locator('video')
+  await expect.poll(() => player.evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThan(0)
+  await player.evaluate(v => { (v as HTMLVideoElement).currentTime = 1.5 })
+  const src = await player.getAttribute('src')
+  for (let i = 0; i < 3; i++) await resume()
+  expect(transfers).toBe(1)
+  await expect(player).toHaveAttribute('src', src!)
+  await expect(player).toHaveJSProperty('currentTime', 1.5)
+
+  const replacement = new Blob([drive.contents.get(video.id)!, ' '], { type: video.mimeType })
+  drive.contents.set(video.id, replacement)
+  video.size = String(replacement.size)
+  video.headRevisionId = 'first'
+  await resume()
+  await expect.poll(() => transfers).toBe(2)
+  await expect(player).toBeVisible()
+  await expect(player).not.toHaveAttribute('src', src!)
+
+  const second = await player.getAttribute('src')
+  await resume()
+  await expect(player).toHaveAttribute('src', second!)
+  video.headRevisionId = 'second'
+  await resume()
+  await expect.poll(() => transfers).toBe(3)
+  await expect(player).toBeVisible()
+  await expect(player).not.toHaveAttribute('src', second!)
+})
+
+test('an oversized linked video leaves annotations and external playback available without fetching media', async ({ page }) => {
+  const plan = sample()
+  plan.video = { kind: 'drive', id: 'movie' }
+  const { video } = await connect(page, plan)
+  video.size = '250000001'
+  let downloads = 0
+  page.on('request', request => {
+    if (request.url().includes('/files/movie?alt=media')) downloads++
+  })
+  await page.locator('.drive .card-link').click()
+  await expect(page.getByText(/250 MB/)).toBeVisible()
+  await expect(page.getByText('Open video in Drive')).toHaveAttribute('href', /movie/)
+  await expect(page.getByText('Left', { exact: true })).toBeVisible()
+  await expect(page.locator('video')).toHaveCount(0)
+  await expect(page.getByText('Retry without caching')).toHaveCount(0)
+  await expect(page.getByText('Retry video', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/Choose a smaller video/)).toHaveCount(0)
+  await page.getByText('Edit breakdown').click()
+  await expect(page.getByLabel('Breakdown title')).toBeEditable()
+  expect(downloads).toBe(0)
+})
+
+test('an oversized local replacement leaves the original video playing', async ({ page }) => {
+  const plan = sample()
+  await seedStorage(page, { plans: [{ ...plan, video: { kind: 'local', fileName: 'practice.webm' } }] })
+  await page.goto('')
+  await page.locator('.card-link').click()
+  await page.getByLabel('Re-open video').setInputFiles('e2e/practice.webm')
+  const player = page.locator('video')
+  const src = await player.getAttribute('src')
+  await openMenu(page, 'Video: local file')
+  await page.getByLabel('Open a video from this device').evaluate(input => {
+    const file = new File(['clip'], 'large.mp4', { type: 'video/mp4' })
+    Object.defineProperty(file, 'size', { value: 250_000_001 })
+    Object.defineProperty(input, 'files', { value: [file] })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await expect(page.getByText(/250 MB/)).toBeVisible()
+  await expect(player).toHaveAttribute('src', src!)
+})
+
+test('adding an oversized Drive video leaves the editor ready to choose again', async ({ page }) => {
+  const { video, doc, drive } = await connect(page)
+  const size = video.size
+  video.size = '250000001'
+  const original = drive.contents.get(doc.id)
+  await page.locator('.drive .card-link').click()
+  await page.getByText('Edit breakdown').click()
+  await page.getByText('Add video').click()
+  await page.getByText('Practice', { exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const choice = dialog.getByRole('button', { name: /Dance.webm/ })
+  await expect(choice).toBeDisabled()
+  await expect(choice).toContainText('Over 250 MB')
+  video.size = size
+  await dialog.getByRole('button', { name: 'Refresh' }).click()
+  await expect(choice).toBeEnabled()
+  await expect(choice).not.toContainText('Over 250 MB')
+  // A replacement in Drive can invalidate the listing before confirmation.
+  video.size = '250000001'
+  await choice.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Save video' }).click()
+  await expect(page.getByText(/250 MB/)).toBeVisible()
+  await expect(page.getByText('Updating Breakdown…')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
+  await expect(page.getByText('Add video')).toBeEnabled()
+  expect(drive.contents.get(doc.id)).toBe(original)
+})
+
+test('a reader can open an oversized video in Drive without editor or retry prompts', async ({ page }) => {
+  const plan = sample()
+  plan.video = { kind: 'drive', id: 'movie' }
+  const { doc, video } = await connect(page, plan)
+  doc.capabilities!.canEdit = false
+  video.size = '250000001'
+  await page.locator('.drive .card-link').click()
+  await expect(page.getByText('View only')).toBeVisible()
+  await expect(page.getByText(/250 MB limit.*Open it in Drive/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open video in Drive' })).toHaveAttribute('href', /movie/)
+  await expect(page.getByRole('button', { name: /Retry video|Retry without caching|Authorize linked video/ })).toHaveCount(0)
+  await expect(page.getByText('Left', { exact: true })).toBeVisible()
+})

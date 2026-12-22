@@ -4,7 +4,8 @@ import { useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ask } from '../composables/confirmation'
 import { driveSession } from '../composables/drive'
 import { driveViewKey, type Mode } from '../composables/driveView'
-import { downloadVideo } from '../lib/driveDocuments'
+import { AccessLost } from '../lib/driveResponse'
+import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '../lib/driveVideo'
 import { useDriveSync } from '../composables/driveSync'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -12,6 +13,7 @@ import { faArrowLeft, faFloppyDisk } from '@fortawesome/free-solid-svg-icons'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
 import { changeVideo, deleteDocument, offerVideoTrash, VideoCleanupError } from '../lib/driveLibrary'
 import type { Breakdown, DriveReference } from '../lib/types'
+import { VideoTooLarge } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
 import BreakdownWatchView from './BreakdownWatchView.vue'
 import BreakdownEditorView from './BreakdownEditorView.vue'
@@ -23,9 +25,9 @@ const { workspace, prepare, connect, connecting, error, info, cancel } = driveSe
 prepare()
 const screens = { view: BreakdownWatchView, edit: BreakdownEditorView, cut: BreakdownCutView }
 const mode = ref<Mode>('view')
-const video = shallowRef<{ url: string; name: string }>()
+const video = shallowRef<{ url: string; name: string; identity: PlayingVideo }>()
 const mediaStatus = ref('')
-const mediaFailed = ref(false)
+const mediaFailed = ref<'access' | 'playback' | 'size'>()
 const status = ref('')
 const choosing = ref(false)
 const videoRevision = ref(0)
@@ -77,7 +79,7 @@ provide(driveViewKey, {
 let playback: AbortController | undefined
 function release() {
   playback?.abort()
-  mediaFailed.value = false
+  mediaFailed.value = undefined
   mediaStatus.value = ''
   if (video.value) URL.revokeObjectURL(video.value.url)
   video.value = undefined
@@ -96,13 +98,32 @@ function warn(event: BeforeUnloadEvent) {
 function refresh() {
   if (!document.hidden && !managing.value && !choosing.value) void sync.refresh()
 }
+let foreground: AbortController | undefined
+async function resume() {
+  foreground?.abort()
+  if (document.hidden) return
+  refresh()
+  const target = workspace.value
+  const ref = plan.value?.video
+  if (!target || !video.value || !playback || ref?.kind !== 'drive') return
+  foreground = new AbortController()
+  const signal = AbortSignal.any([target.signal, playback.signal, foreground.signal])
+  try {
+    const file = await checkVideo(target, ref, signal)
+    if (!signal.aborted && recordingChanged(video.value.identity, file)) {
+      void loadVideo()
+    }
+  } catch (cause) {
+    if (!signal.aborted) videoFailure(cause)
+  }
+}
 function reconnect() {
   if (!workspace.value || wrongAccount.value || opening.value || managing.value || deciding.value) return
   if (!documentFile.value) void open()
   else sync.reconnect()
 }
 const poll = setInterval(refresh, 3000)
-document.addEventListener('visibilitychange', refresh)
+document.addEventListener('visibilitychange', resume)
 window.addEventListener('online', reconnect)
 window.addEventListener('beforeunload', warn)
 onBeforeRouteLeave(confirmLeave)
@@ -110,34 +131,50 @@ onBeforeRouteUpdate((to, from) => to.params.fileId === from.params.fileId || con
 onBeforeUnmount(() => {
   sync.stop()
   clearInterval(poll)
-  document.removeEventListener('visibilitychange', refresh)
+  document.removeEventListener('visibilitychange', resume)
   window.removeEventListener('online', reconnect)
   lifetime.abort()
   release()
   window.removeEventListener('beforeunload', warn)
 })
 
-async function loadVideo() {
+async function loadVideo(persist = true) {
   const target = workspace.value
   const ref = plan.value?.video
   if (!target || wrongAccount.value || ref?.kind !== 'drive') return
-  playback?.abort()
+  release()
   playback = new AbortController()
   const signal = AbortSignal.any([target.signal, lifetime.signal, playback.signal])
   mediaStatus.value = 'Preparing video…'
-  mediaFailed.value = false
   try {
-    const result = await downloadVideo(target.drive, ref, signal, text => {
+    const result = await downloadVideo(target, ref, signal, text => {
       if (!signal.aborted) mediaStatus.value = text
-    })
+    }, persist)
     signal.throwIfAborted()
-    video.value = { url: URL.createObjectURL(result.data), name: result.name }
+    video.value = { url: URL.createObjectURL(result.data), name: result.name, identity: result.identity }
     mediaStatus.value = ''
   } catch (cause) {
-    if (signal.aborted) return
-    mediaStatus.value = cause instanceof UserFacingError ? cause.message : 'Video unavailable. Check your connection.'
-    mediaFailed.value = true
+    if (!signal.aborted) videoFailure(cause)
   }
+}
+
+function videoFailure(cause: unknown) {
+  release()
+  if (cause instanceof VideoTooLarge) {
+    mediaStatus.value = cause.playbackMessage
+    mediaFailed.value = 'size'
+    return
+  }
+  mediaStatus.value = cause instanceof UserFacingError ? cause.message : 'Video unavailable. Check your connection.'
+  mediaFailed.value = cause instanceof AccessLost ? 'access' : 'playback'
+}
+
+function playbackError(event: Event) {
+  const player = event.target
+  if (!(player instanceof HTMLVideoElement) || player.currentSrc !== video.value?.url) return
+  release()
+  mediaStatus.value = 'Playback failed. Retry video or try another format in Drive.'
+  mediaFailed.value = 'playback'
 }
 
 async function open() {
@@ -150,7 +187,7 @@ async function open() {
   const signal = AbortSignal.any([target.signal, lifetime.signal])
   opening.value = true
   mediaStatus.value = ''
-  mediaFailed.value = false
+  mediaFailed.value = undefined
   const recent = router.currentRoute.value.query.from === 'recent'
   const cached = !recent && target.documents.preview(props.fileId)
   const showCached = cached && !dirty.value
@@ -294,7 +331,13 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       await router.replace('/')
     }
   } catch (cause) {
-    if (!signal.aborted) status.value = cause instanceof UserFacingError ? cause.message : 'Change unconfirmed. Check Drive before retrying.'
+    if (signal.aborted) return
+    if (cause instanceof VideoTooLarge) {
+      status.value = ''
+      flash(cause.message, 5000)
+      return
+    }
+    status.value = cause instanceof UserFacingError ? cause.message : 'Change unconfirmed. Check Drive before retrying.'
   } finally {
     managing.value = false
   }
@@ -328,17 +371,19 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
           <FontAwesomeIcon :icon="faFloppyDisk" /> {{ failure ? 'Retry save' : 'Save changes' }}
         </button>
         <span role="status">{{ mediaStatus }}</span>
-        <template v-if="linked && mediaFailed">
-          <a class="btn primary" :href="driveLink" target="_blank" rel="noopener">Request access in Drive</a>
-          <button :disabled="managing" @click="loadVideo">Retry video</button>
-          <button :disabled="managing" @click="authorizeVideo">Authorize linked video</button>
+        <a v-if="linked && mediaStatus && mediaFailed !== 'access'" :href="driveLink" target="_blank" rel="noopener">Open video in Drive</a>
+        <template v-if="linked && mediaFailed && mediaFailed !== 'size'">
+          <a v-if="mediaFailed === 'access'" class="btn primary" :href="driveLink" target="_blank" rel="noopener">Request access in Drive</a>
+          <button :disabled="managing" @click="loadVideo()">Retry video</button>
+          <button v-if="mediaFailed === 'playback'" :disabled="managing" @click="loadVideo(false)">Retry without caching</button>
+          <button v-else-if="mediaFailed === 'access'" :disabled="managing" @click="authorizeVideo">Authorize linked video</button>
         </template>
       </template>
     </template>
   </div>
   <DriveVideoDialog v-if="choosing && workspace && editable && !dirty && !wrongAccount"
     :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
-  <div :inert="managing" style="display: contents">
+  <div :inert="managing" style="display: contents" @error.capture="playbackError">
     <component :is="screens[mode]" :key="videoRevision" v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty)) && plan" :id="fileId" />
   </div>
 </template>

@@ -34,7 +34,7 @@ const videoEl = ref<HTMLVideoElement>()
 function reopen(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
-  setLocalVideo(props.breakdown.id, file)
+  if (!setLocalVideo(props.breakdown.id, file)) return
   props.breakdown.video = { kind: 'local', fileName: file.name }
   error.value = ''
 }
@@ -227,7 +227,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
         playsinline
         preload="metadata"
         @loadedmetadata="videoEl && (videoEl.playbackRate = speed)"
-        @error="error = 'This video could not be played in this browser. Try another video format.'"
+        @error="!drive && (error = 'This video could not be played in this browser. Try another video format.')"
         @play="playing = true"
         @pause="playing = false"
         @ended="playing = false"

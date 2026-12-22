@@ -67,6 +67,10 @@ export class FakeDrive implements Drive {
     return file
   }
 
+  async media(ref: DriveReference, signal: AbortSignal) {
+    return (await this.download(ref, signal)).stream()
+  }
+
   async download(ref: DriveReference, signal: AbortSignal, report?: Progress) {
     signal.throwIfAborted()
     const file = await this.metadata(ref)

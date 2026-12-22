@@ -9,6 +9,7 @@ import {
 import type { Workspace } from '../composables/drive'
 import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
 import { accessChange, addFolder, checkPath, isDocument, moveItem } from '../lib/driveLibrary'
+import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
 import DriveThumbnail from './DriveThumbnail.vue'
 import DriveItemMenu from './DriveItemMenu.vue'
@@ -239,8 +240,9 @@ function openLibrary(root: DriveFile) {
             <DriveItemMenu :name="file.name" :busy="busy" @move="startMove(file)" />
           </BreakdownCard>
           <li v-else-if="selecting" class="panel tile">
-            <button class="file" :disabled="busy" @click="emit('select', file)">
-              <DriveThumbnail :file="file" compact /> {{ file.name }}
+            <button class="file" :disabled="busy || exceedsVideoLimit(Number(file.size))" @click="emit('select', file)">
+              <DriveThumbnail :file="file" compact />
+              <span>{{ file.name }}<small v-if="exceedsVideoLimit(Number(file.size))">Over {{ videoLimitLabel }}</small></span>
             </button>
           </li>
           <li v-else class="panel video-tile">
@@ -293,6 +295,7 @@ form input { flex: 1; width: 0; min-width: 110px; }
 .folders { margin-bottom: 14px; gap: 8px; }
 .tile { min-width: 0; border-radius: 9px; background: var(--paper); border: 1px solid var(--line); }
 .file { flex: 1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; justify-content: flex-start; white-space: normal; font-size: 14px; font-weight: 600; color: var(--ink); min-width: 0; }
+.file small { display: block; color: var(--danger); }
 .file svg, .recents svg { color: var(--accent); font-size: 17px; }
 .file svg + svg, .recents svg + svg { margin-left: auto; color: var(--muted); font-size: 12px; }
 .recents a { padding: 14px 6px; gap: 10px; border-bottom: 1px solid var(--line); text-decoration: none; }
