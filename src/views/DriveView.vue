@@ -412,7 +412,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     </template>
   </div>
   <DriveShare v-if="sharing && workspace && documentFile && !wrongAccount" :workspace="workspace"
-    :document="documentFile" :video="linked" :replacement="sharing === 'replacement'" @close="sharing = undefined" />
+    :document="documentFile" :video="linked" :replacement="sharing === 'replacement'" @close="sharing = undefined; refresh()" />
   <DriveVideoDialog v-if="choosing && workspace && editable && !dirty && !wrongAccount"
     :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
   <div :inert="managing" style="display: contents" @error.capture="playbackError">

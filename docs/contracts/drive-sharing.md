@@ -13,9 +13,18 @@ all pages of permissions. It checks the files again before writing. Share the
 Breakdown as Viewer or Editor and optionally include its video as Viewer.
 The button names the scope. When video sharing is unavailable the only
 invitation offered is explicitly for the Breakdown alone. New grants suppress
-notification email. Send the copied link separately.
+notification email. Send the copied link separately. If Drive rejects a silent
+invitation because the address has no Google Account, use a Google Account
+address or enable **Notify people** in Drive. The app never enables email
+automatically. A rejected invitation is distinct from a lost response.
+
+**Refresh access** reads the current saved Breakdown and its linked video.
+A changed video starts unchecked. Refreshing permissions leaves any editor
+draft alone. Closing the dialog resumes the document refresh.
 
 The document goes first. A failed or uncertain first grant stops the operation.
+If a new document grant is missing from the next listing, check again once.
+If still missing, skip the video and tell the sender it was never attempted.
 If only the video fails, the document grant stands. Retry reads both grant
 lists and skips sufficient direct rights. The app matches the supplied email
 case-insensitively and recognizes common consumer Gmail variants. Other aliases,
@@ -23,8 +32,10 @@ hidden addresses and indirect group membership may be indistinguishable.
 Use the primary address and check Drive for indirect access. A concurrent
 change between the final read and write remains possible.
 
-Owners can change an individual role or remove a grant on one file. Inherited
-access may still apply. Changing the recording offers a Viewer grant to each
+Owners can change a document role or remove a grant on either file. The app
+can reduce video Editor to Viewer but never offers to promote a video Viewer.
+Grants identified as inherited only are managed in Drive. Inherited access
+may still apply after removing a direct grant. Changing the recording offers a Viewer grant to each
 visible individual recipient who lacks a matching video grant. Closing the
 dialog makes no new grants. Closing during a request cannot undo a write
 Drive already received. Reopen sharing to check the result.
@@ -34,8 +45,8 @@ Drive already received. Reopen sharing to check the result.
 Links retain the static site path and use the existing hash route with a
 document ID and optional resource key. No OAuth or API credentials travel
 in the link. Each Drive request uses the corresponding file's key. Sign-in
-is required in the app. Signed-out visitors can try Drive directly. Public
-app reads remain unverified in [#8](https://github.com/alexfeigin/dance-breakdown/issues/8).
+is required in the app. Signed-out visitors can try Drive directly. Live public
+app reads and key-required links await [#28](https://github.com/alexfeigin/dance-breakdown/issues/28).
 
 A 404 can mean missing app authorization, missing access or a missing file.
 Offer a targeted Picker, general browsing, retry and a direct Drive link.
@@ -56,15 +67,21 @@ Known shared references participate in video cleanup until forgotten.
 For [#20](https://github.com/alexfeigin/dance-breakdown/issues/20) the
 owner can still move an item if the permission lookup fails. Report that
 uncertainty and skip permission writes. When leaving a shared folder, compare
-the parent and item permissions by recipient ID before moving. Check the
-item again after the move and restore lost roles individually without email.
+the item with every shared ancestor being left, by recipient ID. Recheck
+missing item grants once. If still absent, report the recipient and never
+infer access from the folder alone. After moving, restore confirmed lost
+roles individually without email. A sufficient role may be stale, so check
+it again. If it still appears without evidence of a sufficient direct grant,
+report uncertainty and leave it alone. Drive may take longer to propagate
+permissions than these checks allow.
 Preserve link discovery settings. Report failures and skip grants whose
 conditions cannot be reproduced, including expiring grants. A move and its
 permission writes are separate operations. Review Drive if interrupted.
 
 [Unit checks](../../src/lib/__tests__/driveSharing.test.ts) cover pagination,
 role preservation, independent revocation, partial success, uncertain responses,
-aborts and moves. [Picker checks](../../src/lib/__tests__/googlePicker.test.ts)
+rejected invitations, aborts and moves with delayed permission reads. [Picker checks](../../src/lib/__tests__/googlePicker.test.ts)
 cover cancellation and stale callbacks. [Browser checks](../../e2e/sharing.spec.ts)
-exercise links, delayed discovery, replacement, retry and revoked cards.
+exercise links, delayed discovery, replacement, dialog refresh after a remote
+edit, retry, revoked cards and account switches with delayed shared reads.
 See the [live walkthrough](../drive-probe.md#sharing-walkthrough--2026-12-22).

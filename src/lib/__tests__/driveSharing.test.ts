@@ -106,3 +106,79 @@ it('reads back an uncertain first grant and preserves stronger video access unde
   await expect(share(drive, doc, video, address, 'reader', signal)).resolves.toContain('Video: Existing access kept')
   expect(write).toHaveBeenCalledOnce()
 })
+
+it('reports a rejected silent invitation without retry advice or a video grant', async () => {
+  const { doc, video, signal } = setup()
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    if (init.method === 'POST') return Response.json({
+      error: { message: 'Sorry, you cannot share with this recipient because they do not have a Google Account. Notify people must be checked.' },
+    }, { status: 400 })
+    return Response.json(url.includes('/permissions') ? { permissions: [] } : url.includes('/video?') ? video : doc)
+  })
+  vi.stubGlobal('fetch', fetch)
+  try {
+    const result = await share(googleDrive('test', signal), doc, video, email, 'reader', signal)
+    expect(result).toMatch(/rejected.*Google Account.*Video: No change attempted/)
+    expect(result).not.toMatch(/unconfirmed|retry|reach your workspace/i)
+    expect(fetch.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1)
+  } finally { vi.unstubAllGlobals() }
+})
+
+for (const lag of ['before', 'after', 'both', 'persistent', 'nested']) {
+  it('handles permission lag during a move: ' + lag, async () => {
+    const { drive, video, signal, write } = setup()
+    const root = drive.seedFolder('root', 'Videos', true)
+    const folder = drive.seedFolder(root.id, 'Shared', true)
+    folder.shared = true
+    const source = [root, folder]
+    if (lag === 'nested') source.push(drive.seedFolder(folder.id, 'Sub', true))
+    video.parents = [source.at(-1)!.id]
+    let before = 0
+    let after = 0
+    vi.spyOn(drive, 'permissions').mockImplementation(async file => {
+      if (file.id === folder.id) return [viewer]
+      if (file.id !== video.id) return []
+      if (video.parents?.includes(root.id)) {
+        if (lag === 'persistent' || (lag === 'after' && !after++)) return [viewer]
+        return []
+      }
+      return lag === 'both' || (lag === 'before' && !before++) ? [] : [viewer]
+    })
+    const report = vi.fn()
+    await moveItem(drive, source, video, [root], signal, report)
+    if (lag === 'both' || lag === 'persistent') {
+      expect(write).not.toHaveBeenCalled()
+      expect(report).toHaveBeenCalledWith(expect.stringContaining(email))
+    } else {
+      expect(write).toHaveBeenCalledOnce()
+      expect(write.mock.calls[0][1]).toMatchObject({ create: { emailAddress: email, role: 'reader' } })
+    }
+  })
+}
+
+it('rechecks a delayed document listing before sharing the video', async () => {
+  const { drive, doc, video, signal, write } = setup()
+  const read = drive.permissions.bind(drive)
+  let docs = 0
+  vi.spyOn(drive, 'permissions').mockImplementation(async ref => {
+    if (ref.id === doc.id && ++docs === 2) return []
+    return read(ref)
+  })
+  await expect(share(drive, doc, video, email, 'reader', signal)).resolves.toContain('Video: Viewer granted')
+  expect(write).toHaveBeenCalledTimes(2)
+})
+
+it('never attempts the video when a new document grant stays absent', async () => {
+  const { drive, doc, video, signal, write } = setup()
+  vi.spyOn(drive, 'permissions').mockResolvedValue([])
+  await expect(share(drive, doc, video, email, 'reader', signal)).resolves.toContain('Video: No change attempted')
+  expect(write.mock.calls.map(([file]) => file.id)).toEqual([doc.id])
+})
+
+it('does not remove or edit a grant that became inherited only', async () => {
+  const { drive, doc, signal, write } = setup()
+  drive.grants.set(doc.id, [{ ...viewer, permissionDetails: [{ inherited: true, role: 'reader' }] }])
+  await expect(changeRole(drive, doc, viewer, undefined, signal)).rejects.toThrow('changed')
+  await expect(changeRole(drive, doc, viewer, 'writer', signal)).rejects.toThrow('changed')
+  expect(write).not.toHaveBeenCalled()
+})

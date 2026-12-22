@@ -1,5 +1,5 @@
 import { DriveError, type Drive, type DriveFile } from './drive'
-import type { Grant, Permission } from './fileTransfers'
+import { InvitationRejected, type Grant, type Permission } from './fileTransfers'
 import type { DriveReference } from './types'
 
 export function driveUrl(ref: DriveReference) {
@@ -19,7 +19,15 @@ export function recipient(p: Grant) {
   return p.emailAddress || p.domain || (p.type === 'anyone' ? 'Anyone' : 'Unknown recipient')
 }
 
+export function inheritedOnly(p: Permission) {
+  return !!p.permissionDetails?.length && p.permissionDetails.every(detail => detail.inherited)
+}
+
 export function manageable(p: Permission) {
+  return !inheritedOnly(p) && transferable(p)
+}
+
+export function transferable(p: Permission) {
   return !p.deleted && !p.pendingOwner && !p.view && ['writer', 'commenter', 'reader'].includes(p.role)
 }
 
@@ -81,24 +89,29 @@ export async function share(drive: Drive, doc: DriveFile, video: DriveFile | und
     documentResult = await grantAtLeast(drive, doc, email, role, signal)
   } catch (error) {
     signal.throwIfAborted()
+    if (error instanceof InvitationRejected) return 'Breakdown: ' + error.message + (video ? ' Video: No change attempted.' : '')
     const reason = error instanceof DriveError ? error.message : 'Check Drive before retrying.'
     return 'Breakdown: Access unconfirmed. ' + (video ? 'Video: No change attempted. ' : '') + reason
   }
   if (!video) return 'Breakdown: ' + documentResult + '.'
   let videoResult
   try {
-    const current = await writable(drive, doc, signal)
-    if (!matching(current.permissions, email)) throw changed()
+    let current = await writable(drive, doc, signal)
+    if (!matching(current.permissions, email)) current = await writable(drive, doc, signal)
+    if (!matching(current.permissions, email)) {
+      return 'Breakdown: ' + documentResult + '. Video: No change attempted. Check the Breakdown grant in Drive before retrying.'
+    }
     videoResult = await grantAtLeast(drive, video, email, 'reader', signal)
-  } catch {
+  } catch (error) {
     signal.throwIfAborted()
+    if (error instanceof InvitationRejected) return 'Breakdown: ' + documentResult + '. Video: ' + error.message
     videoResult = 'Access unconfirmed. Check Drive or retry sharing'
   }
   return 'Breakdown: ' + documentResult + '. Video: ' + videoResult + '.'
 }
 
 function exactGrant(p: Permission): Grant | undefined {
-  if (!manageable(p) || p.expirationTime) return
+  if (!transferable(p) || p.expirationTime) return
   const { type, role, emailAddress, domain, allowFileDiscovery } = p
   if (emailAddress && (type === 'user' || type === 'group')) return { type, role, emailAddress }
   if (typeof allowFileDiscovery !== 'boolean') return
@@ -106,35 +119,69 @@ function exactGrant(p: Permission): Grant | undefined {
   if (type === 'anyone') return { type, role, allowFileDiscovery }
 }
 
-// Compare the item with its parent before moving. Restore only a lost
-// role, never a parent grant that was absent on the item.
-export async function inherited(drive: Drive, parent: DriveFile, item: DriveFile, signal: AbortSignal) {
-  const source = await drive.permissions(parent, signal)
-  const previous = await drive.permissions(item, signal)
-  return previous.flatMap(p => {
-    const parentGrant = source.find(s => s.id === p.id && !s.deleted)
-    if (!parentGrant || p.role === 'owner' || p.deleted) return []
-    // A temporary folder grant must never become permanent on the item.
-    return [{ ...p, expirationTime: p.expirationTime ?? parentGrant.expirationTime }]
-  })
+// A folder grant alone cannot distinguish delayed propagation from restricted
+// inheritance. Only restore roles confirmed on the item before the move.
+export async function inherited(drive: Drive, folders: DriveFile[], item: DriveFile, signal: AbortSignal) {
+  const candidates = new Map<string, Permission>()
+  for (const folder of folders) {
+    for (const grant of await drive.permissions(folder, signal)) {
+      if (grant.deleted || grant.role === 'owner') continue
+      const earlier = candidates.get(grant.id)
+      candidates.set(grant.id, { ...grant, expirationTime: grant.expirationTime ?? earlier?.expirationTime })
+    }
+  }
+  async function snapshot() {
+    const grants = await drive.permissions(item, signal)
+    const confirmed: Permission[] = []
+    const uncertain: string[] = []
+    for (const source of candidates.values()) {
+      const previous = grants.find(p => p.id === source.id && !p.deleted)
+      if (!previous) uncertain.push(recipient(source))
+      else if (previous.role !== 'owner' && !previous.permissionDetails?.some(detail =>
+        detail.inherited === false && detail.role === previous.role)) {
+        confirmed.push({ ...previous, expirationTime: previous.expirationTime ?? source.expirationTime })
+      }
+    }
+    return { confirmed, uncertain }
+  }
+  const first = await snapshot()
+  return first.uncertain.length ? snapshot() : first
 }
 
-export async function restoreAccess(drive: Drive, moved: DriveFile, previous: Permission[], signal: AbortSignal) {
-  const failed: string[] = []
-  for (const p of previous) {
+const roles = ['reader', 'commenter', 'writer', 'owner']
+function sufficient(current: Permission | undefined, previous: Permission) {
+  return current && !current.deleted && roles.indexOf(current.role) >= roles.indexOf(previous.role)
+}
+
+export async function restoreAccess(
+  drive: Drive, moved: DriveFile, previous: Awaited<ReturnType<typeof inherited>>, signal: AbortSignal,
+) {
+  const failed = [...previous.uncertain]
+  for (const p of previous.confirmed) {
     signal.throwIfAborted()
     try {
-      const { file, permissions } = await access(drive, moved, signal)
-      const current = permissions.find(other => other.id === p.id)
-      const rank = ['reader', 'commenter', 'writer', 'owner']
-      if (current && !current.deleted && rank.indexOf(current.role) >= rank.indexOf(p.role)) continue
+      let state = await access(drive, moved, signal)
+      let current = state.permissions.find(other => other.id === p.id)
+      // A just-removed inherited grant may still be listed. Recheck once.
+      // Without evidence of a direct grant we cannot promise it will stick.
+      if (sufficient(current, p)) {
+        state = await access(drive, moved, signal)
+        current = state.permissions.find(other => other.id === p.id)
+        if (sufficient(current, p)) {
+          const direct = current?.permissionDetails?.some(detail =>
+            detail.inherited === false && roles.indexOf(detail.role) >= roles.indexOf(p.role))
+          if (!direct) failed.push(recipient(p))
+          continue
+        }
+      }
       const grant = exactGrant(p)
-      if (!file.ownedByMe || !file.capabilities?.canShare || !grant || (current && (!manageable(current) || current.expirationTime))) {
+      if (!state.file.ownedByMe || !state.file.capabilities?.canShare || !grant
+        || (current && (!manageable(current) || current.expirationTime))) {
         failed.push(recipient(p))
         continue
       }
       signal.throwIfAborted()
-      await drive.changePermission(file, current ? { id: current.id, role: p.role } : { create: grant }, signal)
+      await drive.changePermission(state.file, current ? { id: current.id, role: p.role } : { create: grant }, signal)
     } catch {
       signal.throwIfAborted()
       failed.push(recipient(p))

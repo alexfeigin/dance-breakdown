@@ -49,7 +49,8 @@ export async function moveItem(
   drive: Drive, source: DriveFile[], item: DriveFile, destination: DriveFile[], signal: AbortSignal,
   report: (warning: string) => void = () => {},
 ) {
-  const from = (await checkPath(drive, source, signal)).at(-1)!
+  const checked = await checkPath(drive, source, signal)
+  const from = checked.at(-1)!
   const to = (await checkPath(drive, destination, signal)).at(-1)!
   const current = await drive.metadata(item, signal)
   if (source[0].id !== destination[0].id || destination.some(folder => folder.id === item.id)
@@ -59,14 +60,15 @@ export async function moveItem(
   // Shared folders are allowed. Drive itself refuses a move the user cannot make.
   if (!to.capabilities?.canAddChildren) throw new DriveError('Choose a writable destination.')
   signal.throwIfAborted()
-  const leaving = current.ownedByMe && from.shared && !destination.some(folder => folder.id === from.id)
-  const previous = leaving ? await inherited(drive, from, current, signal).catch(() => undefined) : []
+  const leaving = checked.filter(folder => folder.shared && !destination.some(next => next.id === folder.id))
+  if (!current.ownedByMe || !leaving.length) return drive.update(current, { addParents: to.id, removeParents: from.id }, signal)
+  const previous = await inherited(drive, leaving, current, signal).catch(() => undefined)
   signal.throwIfAborted()
   const moved = await drive.update(current, { addParents: to.id, removeParents: from.id }, signal)
   if (!previous) report('Moved. Could not check inherited access. Review permissions in Drive.')
   else {
     const failed = await restoreAccess(drive, moved, previous, signal)
-    if (failed.length) report('Moved. Check access in Drive for: ' + failed.join(', '))
+    if (failed.length) report('Moved. Could not confirm continued access. Check Drive for ' + failed.join(', ') + '.')
   }
   return moved
 }
