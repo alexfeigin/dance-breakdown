@@ -119,10 +119,15 @@ and aborts it when finished with the Blob. Each request checks live metadata
 and download permission before joining any transfer or reading storage. The
 account permission ID, Video ID, SHA-256 and size must match. A rename or move
 does not invalidate the recording. Missing checksum or size means a fresh
-transfer. The last caller leaving cancels outstanding work. Returning to a
-visible tab rechecks loaded playback and releases it on failure or reloads
-changed content. Permission changes during uninterrupted playback can go
-unnoticed until the next check.
+transfer on each new open. The last caller leaving cancels outstanding work.
+
+Returning to a visible tab rechecks live access and releases playback on
+failure. A different byte count or SHA-256 triggers a reload. If either
+checksum is missing, a change in Drive head revision also triggers a reload
+when both revision IDs are available. Otherwise the player keeps its current
+URL and position. A same-size replacement without comparable checksums or
+revision IDs can go undetected until the next open. Permission changes during
+uninterrupted playback can go unnoticed until the next check.
 
 [Video storage](../../src/lib/videoCache.ts) streams to the origin private
 file system (OPFS). Only closed, size-checked and checksum-verified bytes

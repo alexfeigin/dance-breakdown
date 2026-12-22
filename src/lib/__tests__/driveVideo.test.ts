@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { downloadVideo } from '../driveVideo'
+import { downloadVideo, recordingChanged } from '../driveVideo'
 import { FakeDrive } from './fakeDrive'
 
 async function setup() {
@@ -64,4 +64,14 @@ it('ends an interrupted stream on grant loss and rejects late results', async ()
   grant.abort()
   await expect(result).rejects.toThrow()
   expect(cancel).toHaveBeenCalledOnce()
+})
+
+it('prefers comparable checksums to revision changes when returning to playback', async () => {
+  const { read, file } = await setup()
+  file.headRevisionId = 'first'
+  const { identity } = await read()
+  expect(recordingChanged(identity, { ...file, headRevisionId: 'second' })).toBe(false)
+  expect(recordingChanged(identity, { ...file, sha256Checksum: 'changed' })).toBe(true)
+  expect(recordingChanged(identity, { ...file, sha256Checksum: undefined, size: undefined })).toBe(false)
+  expect(recordingChanged(identity, { ...file, sha256Checksum: undefined, headRevisionId: 'second' })).toBe(true)
 })

@@ -11,6 +11,7 @@ export interface DriveFile {
   shared?: boolean
   resourceKey?: string
   sha256Checksum?: string
+  headRevisionId?: string
   size?: string
   thumbnailLink?: string
   capabilities?: { canEdit?: boolean; canDownload?: boolean; canTrash?: boolean; canAddChildren?: boolean }
