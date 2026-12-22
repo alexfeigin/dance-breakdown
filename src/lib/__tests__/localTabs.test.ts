@@ -540,6 +540,15 @@ describe('the backup offered when IndexedDB cannot be read', () => {
     })).toEqual({ titles: ['From A', 'From B'], names: ['Pivot', 'Spin'] })
   })
 
+  it('has the unedited items of a Pending Save that does not name their revisions', async () => {
+    const { titles, names } = await backup((a, _b, plan) => {
+      a.find(plan.id)!.title = 'From A'
+      storage.setItem.mockImplementationOnce((key, value) => { storage.items.set(key, JSON.stringify({ ...JSON.parse(value), kept: undefined })) })
+    })
+    expect(titles).toEqual(['From A', 'Other'])
+    expect(names).toEqual(['Pivot', 'Spin'])
+  })
+
   it('has an item another tab saved in the meantime beside an older edit', async () => {
     const { a, b, plan, other } = await pair()
     b.find(plan.id)!.title = 'Saved by B'

@@ -107,6 +107,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     sentHash = undefined
     failure.value = ''
     conflict.value = false
+    // An unconfirmed second document belonged to the conflict that this upload ended.
+    if (draft.value) draft.value.copy = undefined
     durable.value = persist(plan.value)
     return true
   }
