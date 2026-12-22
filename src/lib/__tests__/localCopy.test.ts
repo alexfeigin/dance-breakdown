@@ -12,13 +12,18 @@ vi.mock('idb-keyval', () => ({
   setMany,
 }))
 beforeEach(() => {
+  // An earlier test's autosave must not write into this one.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   db.clear()
   setMany.mockReset().mockImplementation(async (pairs: [string, unknown][]) => pairs.forEach(([key, value]) => db.set(key, value)))
   vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('document', Object.assign(new EventTarget(), { createElement: vi.fn() }))
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
 })
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 async function setup() {
   vi.resetModules()
@@ -141,4 +146,80 @@ it('a failed copy stays gone after a reload, even when the page was hidden mid-w
   const reloaded = await import('../../composables/store')
   await reloaded.loadStore()
   expect(reloaded.state.breakdowns.map(item => item.title)).toEqual(['Unsaved work'])
+})
+
+it('asks again when only the revision shows that the recording changed', async () => {
+  const { saveLocally, state, target, read, signal, clip, drive } = await setup()
+  Object.assign(clip, { sha256Checksum: undefined, headRevisionId: 'one' })
+  const source = await read()
+  clip.headRevisionId = 'two'
+  drive.contents.set('clip', new Blob(['different'], { type: 'video/mp4' }))
+  await expect(saveLocally(target, source, 'download', signal, vi.fn())).rejects.toThrow('changed in Drive')
+  expect(state.breakdowns).toEqual([])
+})
+
+/** localStorage that survives a reload, and IndexedDB writes the test can hold back. */
+async function hideDuringSave(full = false) {
+  const items = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (full) throw new Error('Full')
+      items.set(key, value)
+    },
+    removeItem: (key: string) => { items.delete(key) },
+  })
+  const context = await setup()
+  const other = context.createBreakdown({ title: 'other' })
+  const source = await context.read()
+  const writes: { commit: () => void; fail: () => void }[] = []
+  setMany.mockClear()
+  setMany.mockImplementation((pairs: [string, unknown][]) => new Promise<void>((resolve, reject) => {
+    writes.push({
+      commit: () => { pairs.forEach(([key, value]) => db.set(key, value)); resolve() },
+      fail: () => reject(new Error('Full')),
+    })
+  }))
+  const saving = context.saveLocally(context.target, source, 'none', context.signal, vi.fn())
+  const next = (count: number) => vi.waitFor(() => expect(writes).toHaveLength(count))
+  await next(1)
+  other.title = 'other, edited'
+  window.dispatchEvent(new Event('pagehide'))
+  async function reload() {
+    setMany.mockImplementation(async (pairs: [string, unknown][]) => pairs.forEach(([key, value]) => db.set(key, value)))
+    vi.resetModules()
+    const store = await import('../../composables/store')
+    await store.loadStore()
+    return store.state.breakdowns.map(item => item.title)
+  }
+  return { saving, writes, next, reload }
+}
+
+it('a reported local copy survives an immediate reload after the page was hidden mid-write', async () => {
+  const { saving, writes, reload } = await hideDuringSave()
+  let saved = false
+  void saving.then(() => { saved = true })
+  // Commit writes in call order and stop at the moment success is reported.
+  await vi.waitFor(() => {
+    writes.forEach(write => write.commit())
+    expect(saved).toBe(true)
+  })
+  expect(await reload()).toEqual(['Feedback', 'other, edited'])
+})
+
+it('a copy whose last write failed stays gone, and the hidden edits survive', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { saving, writes, next, reload } = await hideDuringSave()
+  const failure = expect(saving).rejects.toThrow('could not store')
+  writes[0].commit()
+  await next(2)
+  writes[1].fail()
+  await failure
+  expect(await reload()).toEqual(['other, edited'])
+})
+
+it('needs no second write when the hidden page could not store a Pending Save', async () => {
+  const { saving, writes } = await hideDuringSave(true)
+  writes[0].commit()
+  expect((await saving).title).toBe('Feedback')
 })
