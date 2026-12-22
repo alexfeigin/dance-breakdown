@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCheck, faPause, faPlay, faRotateLeft, faScissors } from '@fortawesome/free-solid-svg-icons'
-import { findBreakdown, routeKey } from '../composables/store'
+import { cutsReplaced, findBreakdown, routeKey } from '../composables/store'
 import { flash } from '../composables/flash'
 import { formatTime } from '../lib/time'
 import { addedCount, cut, cutKeyAction, skip, startSession, undo, type CutSession } from '../lib/cutting'
@@ -89,6 +89,13 @@ function finish(message?: string) {
   if (drive) return drive.navigate('edit', t)
   void router.push({ name: 'breakdown', params: { id: breakdown.value ? routeKey(breakdown.value) : props.id }, query: t ? { t: t.toFixed(2) } : {} })
 }
+
+// Another tab changed the Segments or Cuts. Undo here refers to the earlier ones.
+watch(cutsReplaced, changed => {
+  if (drive || !changed || changed.id !== breakdown.value?.id) return
+  flash('Cuts changed in another tab')
+  back()
+})
 
 /* ---------- input ---------- */
 const CONTROLS = '.video-panel, button, a, select, input, label, textarea'

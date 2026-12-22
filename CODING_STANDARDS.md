@@ -17,7 +17,8 @@ glossary drift took two passes.
 ## Side-effect ownership
 
 Each kind of write has one owner:
-- Local Breakdowns, the Move Library and the Pending Save: `localStore`
+- Local Breakdowns, the Move Library and the Pending Save: `localStore`, by the
+  rules in `localRecords`
 - preferences: `settings`
 - Drive Workspace folders and their cached IDs: `discoverWorkspace`
 - folders created or moved inside a library: `driveLibrary`
