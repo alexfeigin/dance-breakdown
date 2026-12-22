@@ -1,6 +1,6 @@
-import { confirmCopySource, type CopySource, type VideoChoice } from '../lib/driveCopy'
+import { confirmCopySource, CopySourceChanged, readCopySource, type CopySource, type VideoChoice } from '../lib/driveCopy'
 import { DriveError, type ConnectedWorkspace } from '../lib/drive'
-import { downloadVideo } from '../lib/driveVideo'
+import { downloadVideo, recordingChanged } from '../lib/driveVideo'
 import { copyContent } from '../lib/seed'
 import { setLocalVideo } from './localVideos'
 import { addLocalCopy } from './store'
@@ -17,7 +17,7 @@ export async function saveLocally(
   signal = AbortSignal.any([target.signal, signal])
   signal.throwIfAborted()
   report('Checking access…')
-  const { plan, video } = await confirmCopySource(target.drive, source, choice, signal)
+  const { file: document, plan, video } = await confirmCopySource(target.drive, source, choice, signal)
   if (plan.video?.kind !== 'drive') return addLocalCopy(copyContent(plan))
   if (choice === 'none') return addLocalCopy(copyContent(plan, { video: null }))
   if (choice !== 'download') throw new DriveError('Choose what to do with the video.')
@@ -27,6 +27,10 @@ export async function saveLocally(
   try {
     const result = await downloadVideo(target, { ...plan.video, resourceKey: video!.resourceKey },
       AbortSignal.any([signal, transfer.signal]), report, persist)
+    // The download reads the file again. It must still be the recording the user confirmed.
+    if (recordingChanged(result.identity, video!)) {
+      throw new CopySourceChanged(await readCopySource(target.drive, document, signal))
+    }
     release = await result.hold()
     signal.throwIfAborted()
     const file = new File([result.data], result.name, { type: result.data.type })

@@ -98,3 +98,47 @@ it('stops before storing when the account disconnects during the download', asyn
   await expect(saveLocally(target, source, 'download', new AbortController().signal, vi.fn())).rejects.toThrow()
   expect(state.breakdowns).toEqual([])
 })
+
+it('refuses a recording replaced between the confirmation and the download', async () => {
+  const { saveLocally, state, target, read, signal, drive, getLocalVideo } = await setup()
+  const source = await read()
+  const metadata = drive.metadata.bind(drive)
+  let reads = 0
+  vi.spyOn(drive, 'metadata').mockImplementation(async ref => {
+    // The confirmation reads the video first. The download reads it again.
+    if (ref.id === 'clip' && ++reads === 2) await drive.upload({ id: 'clip', data: new Blob(['different recording'], { type: 'video/mp4' }) }, signal)
+    return metadata(ref)
+  })
+  const failure = await saveLocally(target, source, 'download', signal, vi.fn()).catch(error => error)
+  expect(failure.message).toMatch('changed in Drive')
+  expect(failure.current.video.size).toBe('19')
+  expect(state.breakdowns).toEqual([])
+  const copy = await saveLocally(target, failure.current, 'download', signal, vi.fn())
+  expect(await getLocalVideo(copy.id)!.file.text()).toBe('different recording')
+})
+
+it('a failed copy stays gone after a reload, even when the page was hidden mid-write', async () => {
+  const items = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => { items.set(key, value) },
+    removeItem: (key: string) => { items.delete(key) },
+  })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { saveLocally, createBreakdown, target, read, signal } = await setup()
+  createBreakdown({ title: 'Unsaved work' })
+  const source = await read()
+  let fail!: (error: Error) => void
+  setMany.mockClear()
+  setMany.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject })).mockRejectedValue(new Error('Full'))
+  const saving = expect(saveLocally(target, source, 'none', signal, vi.fn())).rejects.toThrow('could not store')
+  await vi.waitFor(() => expect(setMany).toHaveBeenCalled())
+  window.dispatchEvent(new Event('pagehide'))
+  fail(new Error('Full'))
+  await saving
+  setMany.mockImplementation(async (pairs: [string, unknown][]) => pairs.forEach(([key, value]) => db.set(key, value)))
+  vi.resetModules()
+  const reloaded = await import('../../composables/store')
+  await reloaded.loadStore()
+  expect(reloaded.state.breakdowns.map(item => item.title)).toEqual(['Unsaved work'])
+})

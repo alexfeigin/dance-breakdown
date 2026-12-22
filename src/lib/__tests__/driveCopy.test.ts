@@ -211,3 +211,71 @@ it('refuses a shared destination before copying a recording', async () => {
   await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('private, owned')
   expect(videos()).toEqual([])
 })
+
+/** The document reaches Drive but its response does not. */
+function loseDocumentResponse(drive: FakeDrive, land = true) {
+  const upload = drive.upload.bind(drive)
+  let lost = false
+  vi.spyOn(drive, 'upload').mockImplementation(async (...args) => {
+    if (lost || args[0].data.type !== 'application/json') return upload(...args)
+    lost = true
+    if (land) await upload(...args)
+    throw new Error('Connection lost')
+  })
+}
+const planIds = async (drive: FakeDrive, files: DriveFile[]) =>
+  Promise.all(files.map(async file => JSON.parse(await drive.contents.get(file.id)!.text()).plans[0].id as string))
+
+it.each(['recording', 'choice', 'edited copy'] as const)(
+  'accounts for a copy that landed unnoticed before starting another after a changed %s', async change => {
+    const { drive, workspace, signal, read, clip, videos, documents } = await setup()
+    loseDocumentResponse(drive)
+    await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow()
+    const [landed] = documents()
+    if (change === 'recording') {
+      clip.capabilities!.canEdit = true
+      await drive.upload({ id: 'clip', resourceKey: 'video-key', data: new Blob(['another recording'], { type: 'video/mp4' }) }, signal)
+    } else if (change === 'edited copy') {
+      const text = await drive.contents.get(landed.id)!.text()
+      await drive.upload({ id: landed.id, data: new Blob([text.replace('"notes":"Step"', '"notes":"Mine"')], { type: 'application/json' }) }, signal)
+    }
+    const next = change === 'choice' ? 'reuse' : 'copy'
+    await expect(copyToDrive(workspace, await read(), next, signal, report)).rejects.toThrow('earlier copy')
+    expect(videos()).toHaveLength(1)
+    expect(documents()).toHaveLength(1)
+    // Now that the user knows, another copy is deliberate and shares no identity.
+    await copyToDrive(workspace, await read(), next, signal, report)
+    expect(documents()).toHaveLength(2)
+    expect(new Set(await planIds(drive, documents())).size).toBe(2)
+  })
+
+it('starts over with new identities when the unfinished copy never landed and the source changed', async () => {
+  const { drive, workspace, signal, read, documents } = await setup()
+  loseDocumentResponse(drive, false)
+  await expect(copyToDrive(workspace, await read(), 'reuse', signal, report)).rejects.toThrow('Connection lost')
+  await copyToDrive(workspace, await read(), 'none', signal, report)
+  expect(documents()).toHaveLength(1)
+})
+
+it('flags a document that became shared before its retry, then allows a new private copy', async () => {
+  const { drive, workspace, signal, read, documents } = await setup()
+  loseDocumentResponse(drive)
+  await expect(copyToDrive(workspace, await read(), 'reuse', signal, report)).rejects.toThrow('Connection lost')
+  documents()[0].shared = true
+  await expect(copyToDrive(workspace, await read(), 'reuse', signal, report)).rejects.toThrow('shared')
+  const { file } = await copyToDrive(workspace, await read(), 'reuse', signal, report)
+  expect(file.shared).toBe(false)
+  expect(new Set(await planIds(drive, documents())).size).toBe(2)
+})
+
+it.each([true, false])('flags a video copy that became shared before the retry (document landed: %s)', async landed => {
+  const { drive, workspace, signal, read, videos } = await setup()
+  loseDocumentResponse(drive, landed)
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('video copy finished')
+  const [first] = videos()
+  first.shared = true
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('shared')
+  const { plan } = await copyToDrive(workspace, await read(), 'copy', signal, report)
+  expect(plan.video).not.toMatchObject({ id: first.id })
+  expect(videos().find(file => plan.video?.kind === 'drive' && file.id === plan.video.id)?.shared).toBe(false)
+})
