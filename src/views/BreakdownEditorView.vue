@@ -137,8 +137,9 @@ function openLocal(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file || !breakdown.value) return
-  setLocalVideo(breakdown.value.id, file)
-  breakdown.value.video = { kind: 'local', fileName: file.name }
+  if (setLocalVideo(breakdown.value.id, file)) {
+    breakdown.value.video = { kind: 'local', fileName: file.name }
+  }
   input.value = ''
   videoMenu.value?.close()
 }

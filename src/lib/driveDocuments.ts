@@ -1,3 +1,4 @@
+import { checkVideoSize } from './videoSize'
 import { children, DriveError, folderType, type DriveFile, type Drive, type ConnectedWorkspace } from './drive'
 import { AccessLost } from './driveResponse'
 import { MissingFile } from './fileTransfers'
@@ -64,13 +65,6 @@ export async function openDocument(
 type Report = (message: string) => void
 function progress(label: string, size: number, report: Report) {
   return (bytes: number) => report(label + (size ? Math.floor(100 * bytes / size) + '%' : bytes + ' bytes'))
-}
-
-export async function downloadVideo(drive: Drive, ref: DriveReference, signal: AbortSignal, report: Report) {
-  const file = await drive.metadata(ref, signal)
-  if (!file.capabilities?.canDownload) throw new DriveError('Video download denied. Ask the owner for access.')
-  const data = await drive.download(file, signal, progress('Downloading video · ', Number(file.size), report))
-  return { data, name: file.name }
 }
 
 async function checksum(data: Blob) {
@@ -157,6 +151,7 @@ async function createPrivate(
 }
 
 export async function uploadVideo(workspace: ConnectedWorkspace, file: File, signal: AbortSignal, report: Report) {
+  checkVideoSize(file.size)
   if (!file.size) throw new DriveError('Empty video file. Re-open your video and retry.')
   report('Checking video…')
   const hash = await checksum(file)

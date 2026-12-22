@@ -13,7 +13,8 @@ export interface FileTransfers {
   update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile>
   reserve(signal: AbortSignal): Promise<string>
   metadata(file: DriveReference, signal: AbortSignal): Promise<DriveFile>
-  download(file: DriveReference, signal: AbortSignal, progress?: Progress): Promise<Blob>
+  media(file: DriveReference, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>
+  download(file: DriveReference, signal: AbortSignal): Promise<Blob>
   upload(file: Upload, signal: AbortSignal, progress?: Progress): Promise<DriveFile>
 }
 
@@ -56,25 +57,18 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
       return id
     },
     async metadata(file, signal) {
-      const response = await request(files + '/' + encodeURIComponent(file.id) + '?fields=' + fields, signal, file)
+      const response = await request(files + '/' + encodeURIComponent(file.id) + '?fields=' + fields + ',headRevisionId', signal, file)
       const result = await response.json()
       if (result.id !== file.id || result.trashed) throw new AccessLost('Check the file and trash in Drive, then retry.')
       return result
     },
-    async download(file, signal, progress) {
+    async media(file, signal) {
       const response = await request(files + '/' + encodeURIComponent(file.id) + '?alt=media', signal, file)
       if (!response.body) throw new DriveError('Empty download. Retry the download.')
-      const reader = response.body.getReader()
-      const chunks: BlobPart[] = []
-      let bytes = 0
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        chunks.push(value)
-        bytes += value.byteLength
-        progress?.(bytes)
-      }
-      return new Blob(chunks, { type: response.headers.get('Content-Type') ?? '' })
+      return response.body
+    },
+    async download(file, signal) {
+      return new Response(await this.media(file, signal)).blob()
     },
     async upload(file, signal, progress) {
       const { create, data, id } = file

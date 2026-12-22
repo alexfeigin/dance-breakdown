@@ -1,3 +1,4 @@
+import { checkVideoSize } from './videoSize'
 import { children, DriveError, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
 import { forgetTrashedFile, openDocument, saveEdits, uploadVideo } from './driveDocuments'
 import type { Breakdown, DriveReference } from './types'
@@ -81,6 +82,7 @@ export async function changeVideo(
     if (!selected.mimeType.startsWith('video/') || !selected.capabilities?.canDownload) {
       throw new DriveError('Choose a downloadable video in Drive.')
     }
+    checkVideoSize(Number(selected.size))
     video = { kind: 'drive', id: selected.id, resourceKey: selected.resourceKey }
   }
   const snapshot = { ...plan, video, updatedAt: Date.now() }

@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { discoverWorkspace, DriveError, folderType } from '../drive'
 import { accessChange, changeVideo, deleteDocument, moveItem, offerVideoTrash } from '../driveLibrary'
-import { downloadVideo, openDocument, saveLocal } from '../driveDocuments'
+import { downloadVideo } from '../driveVideo'
+import { openDocument, saveLocal } from '../driveDocuments'
 import { makeBreakdown, makePattern } from '../seed'
 import { FakeDrive } from './fakeDrive'
 
@@ -33,7 +34,7 @@ it('moves a reused video by ID and replaces only one reference, preserving every
   expect(saved.plan.patterns).toEqual(plan.patterns)
   expect(saved.plan.video).not.toEqual(plan.video)
   expect((await openDocument(drive, other, signal)).plan.video).toEqual(plan.video)
-  expect((await downloadVideo(drive, video, signal, vi.fn())).name).toBe('Renamed.mp4')
+  expect((await downloadVideo(target, video, signal, vi.fn())).name).toBe('Renamed.mp4')
   const restored = await changeVideo(target, file, saved.plan, video, signal, vi.fn())
   expect(restored.plan.video).toEqual(plan.video)
   expect(drive.contents.size).toBe(4)
@@ -178,4 +179,21 @@ it.each(['rename', 'revoke', 'abort'])('does not trash after a %s while confirma
     return true
   })).rejects.toThrow()
   expect(update).not.toHaveBeenCalled()
+})
+
+it('refuses oversized uploads and Drive selections before hashing or changing a Breakdown', async () => {
+  const { target, drive, signal, file, plan, video } = await setup()
+  const upload = vi.spyOn(drive, 'upload')
+  const large = new File(['clip'], 'large.mp4', { type: 'video/mp4' })
+  Object.defineProperty(large, 'size', { value: 250_000_001 })
+  const read = vi.spyOn(large, 'arrayBuffer')
+  const local = { ...plan, video: { kind: 'local' as const, fileName: large.name } }
+  await expect(saveLocal(target, local, large, signal, vi.fn())).rejects.toThrow('250 MB')
+  video.size = '250000001'
+  for (const choice of [large, video]) {
+    await expect(changeVideo(target, file, plan, choice, signal, vi.fn())).rejects.toThrow('250 MB')
+  }
+  expect(read).not.toHaveBeenCalled()
+  expect(upload).not.toHaveBeenCalled()
+  expect((await openDocument(drive, file, signal)).plan).toEqual(plan)
 })

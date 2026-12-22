@@ -1,3 +1,4 @@
+import { clearVideoCache } from '../lib/videoCache'
 import { computed, ref, shallowRef, type Ref } from 'vue'
 import { discoverWorkspace, driveExpiredMessage, googleDrive, type DriveFile, type ConnectedWorkspace } from '../lib/drive'
 import { isDocument } from '../lib/driveLibrary'
@@ -204,7 +205,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     forgetSession()
     expired.value = false
     // Callers that leave the page next, such as reset, wait for the wipe.
-    return wipeDriveViews()
+    return Promise.all([wipeDriveViews(), clearVideoCache()])
   }
 
   function connect() {
