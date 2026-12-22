@@ -109,6 +109,8 @@ async function find(drive: Drive, created: Created | undefined, signal: AbortSig
   if (!created) return { state: 'none' } as const
   try {
     const file = await drive.metadata({ id: created.id }, signal)
+    // Drive can take a while to compute one. That says nothing about the content.
+    if (!file.sha256Checksum) throw new DriveError('Drive cannot confirm “' + file.name + '” yet. Try again later.')
     const state = file.sha256Checksum !== created.hash ? 'changed' : file.shared !== false ? 'shared' : 'intact'
     return { state, file: { ...file } } as const
   } catch (cause) {

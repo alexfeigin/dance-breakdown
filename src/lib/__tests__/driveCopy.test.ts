@@ -371,3 +371,29 @@ it.each([
   if (changed) await expect(saving).rejects.toBeInstanceOf(CopySourceChanged)
   else await saving
 })
+
+it.each(['document', 'video'] as const)('waits while Drive has no checksum for a landed %s', async kind => {
+  const { drive, workspace, signal, read, videos, documents } = await setup()
+  loseDocumentResponse(drive, kind === 'document')
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('video copy finished')
+  const [landed] = kind === 'document' ? documents() : videos()
+  const checksum = landed.sha256Checksum
+  landed.sha256Checksum = undefined
+  const files = drive.files.length
+  for (let retry = 0; retry < 2; retry++) {
+    await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('cannot confirm')
+  }
+  expect(drive.files).toHaveLength(files)
+  landed.sha256Checksum = checksum
+  const { file, plan } = await copyToDrive(workspace, await read(), 'copy', signal, report)
+  expect(documents().map(item => item.id)).toEqual([file.id])
+  expect(videos().map(item => item.id)).toEqual([plan.video?.kind === 'drive' && plan.video.id])
+})
+
+it('never copies a video that Drive has no checksum for', async () => {
+  const { drive, workspace, signal, read, clip } = await setup()
+  clip.sha256Checksum = undefined
+  const copy = vi.spyOn(drive, 'copy')
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('cannot confirm')
+  expect(copy).not.toHaveBeenCalled()
+})
