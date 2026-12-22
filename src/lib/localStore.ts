@@ -1,4 +1,11 @@
-import { clear, createStore, getMany, setMany, update } from 'idb-keyval'
+import { toRaw } from 'vue'
+import { newId } from './ids'
+import { openKv } from './kv'
+import {
+  breakdownKind, clearRecords, fingerprint, importOldLists, isMigrated, libraryKind, nameBreakdowns, noteStored, Records, markSeeded, same, storedFrom,
+  validList,
+  type Change, type Kind, type StoredRecord,
+} from './localRecords'
 import { databaseName, pendingKey, settingsKey } from './storageKeys'
 import type { Breakdown, LibraryEntry } from './types'
 
@@ -7,125 +14,516 @@ export interface LocalData {
   library: LibraryEntry[]
 }
 
-export interface LocalStore {
-  read(): Promise<{ data: Partial<LocalData>; recovered: boolean }>
-  write(data: LocalData): Promise<void>
-  /** Whether the copy was written. Storage can be full. */
-  writePendingSave(data: LocalData): boolean
-  discardPendingSave(raw: string): void
-  removeSaved(plan: Breakdown, stillCurrent: () => boolean): Promise<void>
-  reset(): Promise<void>
+/** Reported synchronously while stored changes are applied to the data on screen. */
+export interface LocalEvents {
+  /** Wraps every update of the data on screen, so the caller can follow the Breakdown it shows. */
+  applying(update: () => void): void
+  /** This tab's edits are now in a conflicting copy. `from` is the ID they had, if they were on screen. */
+  conflict(copy: Breakdown, from?: string): void
+  /** Move Library entries were changed in two tabs, and both names are kept. */
+  entryConflict(entry: LibraryEntry): void
+  /** Other tabs changed the Segments or Cuts of these Breakdowns. Reported once per update. */
+  cutsReplaced(ids: ReadonlySet<string>): void
+  /** Another tab deleted this Breakdown. */
+  removed(id: string): void
 }
 
-// A valid pending save can still be exported if IndexedDB is unavailable.
+/** What can still be saved to a file when loading failed: all data that could be read, or a damaged Pending Save as text. */
 export class PendingSaveRecovery extends Error {
-  constructor(readonly raw: string, readonly data?: LocalData, options?: ErrorOptions) {
-    super(data ? 'Unable to read IndexedDB' : 'Invalid pending save', options)
+  constructor(readonly raw: string | undefined, readonly data?: LocalData, options?: ErrorOptions) {
+    super(data ? 'Unable to read local data' : 'Invalid pending save', options)
   }
 }
 
-// Legacy plans predate song, bpm and slug. Their IDs and annotations are required.
-function validPlans(plans: unknown) {
-  return Array.isArray(plans) && plans.every((plan: Breakdown) =>
-    typeof plan?.id === 'string' && typeof plan.title === 'string' && typeof plan.description === 'string'
-    && (plan.slug == null || typeof plan.slug === 'string')
-    && (plan.song == null || typeof plan.song === 'string')
-    && Array.isArray(plan.patterns) && plan.patterns.every(segment =>
-      typeof segment?.id === 'string' && typeof segment.title === 'string'
-      && typeof segment.notes === 'string' && typeof segment.leaders === 'string'
-      && typeof segment.followers === 'string' && (segment.timestamp === null || Number.isFinite(segment.timestamp))))
+type Changes = { [K in keyof LocalData]: Change<LocalData[K][number]>[] }
+
+interface PendingSave {
+  key: string
+  raw: string
+  data: LocalData
+  /** Missing in the format older versions write, which holds everything and says nothing about what changed. */
+  changes?: Changes
+  kept?: { [K in keyof LocalData]: Kept }
 }
 
-function validLibrary(library: unknown) {
-  return Array.isArray(library) && library.every(item => typeof item?.id === 'string' && typeof item.name === 'string')
+/** Revision and position of the items a tab had not changed, by ID. */
+type Kept = Record<string, [revision: string, position: number]>
+
+const validKept = (kept: unknown) => !!kept && typeof kept === 'object'
+  && Object.values(kept).every(item => Array.isArray(item) && typeof item[0] === 'string' && Number.isFinite(item[1]))
+
+function validChanges(changes: unknown): changes is Change<never>[] {
+  return Array.isArray(changes) && changes.every(change => typeof change?.id === 'string' && typeof change.revision === 'string'
+    && typeof change.copyId === 'string' && Number.isFinite(change.position)
+    && Array.isArray(change.lineage) && change.lineage.every((item: unknown) => typeof item === 'string'))
 }
 
-function parsePendingSave(raw: string): LocalData | undefined {
+function parsePendingSave(key: string, raw: string): PendingSave | undefined {
   try {
-    const { plans, library } = JSON.parse(raw)
-    if (validPlans(plans) && validLibrary(library)) {
-      return { breakdowns: plans, library }
-    }
+    const { plans, library, changes, kept } = JSON.parse(raw)
+    if (!validList(breakdownKind, plans) || !validList(libraryKind, library)) return undefined
+    const data = { breakdowns: plans, library }
+    if (key === pendingKey) return { key, raw, data }
+    if (!validChanges(changes?.breakdowns) || !validChanges(changes.library)) return undefined
+    if (kept && !(validKept(kept.breakdowns) && validKept(kept.library))) return undefined
+    const values = <T extends { id: string }>(items: T[], list: Change<T>[]) =>
+      list.map(change => ({ ...change, value: items.find(item => item.id === change.id) }))
+    return { key, raw, data, kept, changes: { breakdowns: values(plans, changes.breakdowns), library: values(library, changes.library) } }
   } catch {
     // Preserve the original bytes for manual recovery, including truncated JSON.
+    return undefined
   }
-  return undefined
 }
 
-// Keep the original database, store and "plans" keys so existing Breakdowns stay accessible.
-const objectStore = 'kv'
-const plansKey = 'plans'
-const libraryKey = 'library'
+// Each tab writes its own Pending Save. Older versions share `pendingKey`.
+const tabPrefix = pendingKey + ':'
+function pendingKeys() {
+  const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)
+  return keys.filter(key => key === pendingKey || key.startsWith(tabPrefix)).sort()
+}
 
-export function browserLocalStore(): LocalStore {
-  // Only acknowledge a snapshot this tab recovered or wrote.
-  let pendingSnapshot: string | undefined
-  let store: ReturnType<typeof createStore>
-  const db = () => store ??= createStore(databaseName, objectStore)
+/** What this tab knows about one stored item. */
+interface Track<T> {
+  /** The item as last loaded or saved. Undefined until a new item is stored. */
+  base?: T
+  json?: string
+  position: number
+  lineage: string[]
+  copyId: string
+  /** The last version sent. Sending it again keeps its revision. */
+  sent?: { json?: string; revision: string }
+}
+
+const revisions = ({ breakdowns, library }: Changes) => [...breakdowns, ...library].map(change => change.revision)
+
+/**
+ * The records as Pending Saves know them, from before their edits. Tabs can have
+ * loaded different versions of an item. The newest is used, and an edit of another
+ * one then competes with it like it would in storage. If it can't be told which of
+ * two is newer, both are in the backup.
+ */
+function rebuildRecords(saves: PendingSave[]) {
+  const values = new Map<string, unknown>()
+  const rebuild = <T extends { id: string }>(kind: Kind<T>, tabs: { items: T[]; changes: Change<T>[]; kept?: Kept }[]) => {
+    const put = (value: T, position: number, revision: string) => values.set(kind.prefix + value.id, { revision, history: [], position, value })
+    const unedited = new Map<string, { item: T; position: number; revision: string }[]>()
+    for (const { items, changes, kept = {} } of tabs) {
+      const changed = new Set(changes.map(change => change.id))
+      items.forEach((item, i) => {
+        if (changed.has(item.id)) return
+        const [revision, position] = Object.hasOwn(kept, item.id) ? kept[item.id] : [newId(), i]
+        const versions = unedited.get(item.id) ?? []
+        if (!versions.some(version => same(version.item, item))) unedited.set(item.id, [...versions, { item, position, revision }])
+      })
+    }
+    for (const versions of unedited.values()) {
+      const date = Math.max(...versions.map(version => kind.updatedAt(version.item)))
+      versions.filter(version => kind.updatedAt(version.item) === date).forEach(({ item, position, revision }, i) => {
+        if (i) put(kind.copy(item, newId()), position, newId())
+        else put(item, position, revision)
+      })
+    }
+    const records = new Records(kind, values)
+    for (const { changes } of tabs) {
+      for (const { id, base, position, lineage } of changes) {
+        if (!kind.valid(base) || base.id !== id || !lineage.length) continue
+        const known = records.get(id)
+        if (!known || kind.updatedAt(base) > kind.updatedAt(known.value)) put(base, position, lineage[0])
+      }
+    }
+  }
+  const tabs = saves.filter(save => save.changes)
+  rebuild(breakdownKind, tabs.map(({ data, changes, kept }) => ({ items: data.breakdowns, changes: changes!.breakdowns, kept: kept?.breakdowns })))
+  rebuild(libraryKind, tabs.map(({ data, changes, kept }) => ({ items: data.library, changes: changes!.library, kept: kept?.library })))
+  return values
+}
+
+const plain = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value)))
+const cuts = (item: object) => JSON.stringify((item as Partial<Breakdown>).patterns?.map(segment => [segment.id, segment.timestamp]))
+
+/** Make `live` equal to `value` in place. Segments keep their objects, so fields and players on screen stay. */
+function overwrite(live: object, value: object) {
+  const target = live as Record<string, unknown>
+  for (const key of Object.keys(target)) if (!(key in value)) delete target[key]
+  for (const [key, next] of Object.entries(plain(value))) {
+    if (fingerprint(target[key]) === fingerprint(next)) continue
+    if (key !== 'patterns') target[key] = next
+    else {
+      const segments = new Map((target.patterns as Breakdown['patterns']).map(segment => [segment.id, segment]))
+      target.patterns = (next as Breakdown['patterns']).map(segment => {
+        const existing = segments.get(segment.id)
+        if (existing) overwrite(existing, segment)
+        return existing ?? segment
+      })
+    }
+  }
+}
+
+/** One collection as this tab sees it: what is on screen, and what each item was when last stored. */
+class Collection<T extends { id: string }> {
+  private tracks = new Map<string, Track<T>>()
+  constructor(readonly kind: Kind<T>) {}
+
+  forget() {
+    this.tracks.clear()
+  }
+
+  /** Whether the item is exactly as stored. */
+  stored(item: T) {
+    return this.tracks.get(item.id)?.json === fingerprint(toRaw(item))
+  }
+
+  /** Stored, and no other version was sent since that may still land or be recovered. */
+  private settled(item: T) {
+    return this.stored(item) && this.tracks.get(item.id)!.lineage.length === 1
+  }
+
+  unchanged(live: T[]) {
+    return live.length === this.tracks.size && live.every(item => this.settled(item))
+  }
+
+  private place(live: T[]) {
+    const known = live.map(item => this.tracks.get(item.id)?.position)
+    for (let start = 0; start < live.length; start++) {
+      if (known[start] !== undefined) continue
+      let end = start
+      while (end < live.length && known[end] === undefined) end++
+      const [before, after, count] = [known[start - 1], known[end], end - start]
+      for (let i = 0; i < count; i++) {
+        known[start + i] = before === undefined ? (after === undefined ? i : after - count + i)
+          : after === undefined ? before + 1 + i : before + (after - before) * (i + 1) / (count + 1)
+      }
+    }
+    return known as number[]
+  }
+
+  /** What differs from storage. Each change gets the revision it will be stored under. */
+  changes(live: T[]): Change<T>[] {
+    const result: Change<T>[] = []
+    const positions = this.place(live)
+    const present = new Set<string>()
+    const add = (id: string, track: Track<T>, value?: T) => {
+      const json = value && fingerprint(value)
+      if (!track.sent || track.sent.json !== json) {
+        track.sent = { json, revision: newId() }
+        // Until the outcome is known, storage may hold this revision.
+        track.lineage.push(track.sent.revision)
+      }
+      const { revision } = track.sent
+      const lineage = track.lineage.filter(item => item !== revision)
+      result.push({ id, value, position: track.position, revision, lineage, base: track.base, copyId: track.copyId })
+    }
+    live.forEach((item, i) => {
+      present.add(item.id)
+      if (this.settled(item)) return
+      let track = this.tracks.get(item.id)
+      if (!track) this.tracks.set(item.id, track = { position: positions[i], lineage: [], copyId: newId() })
+      add(item.id, track, plain(item))
+    })
+    for (const [id, track] of this.tracks) if (!present.has(id)) add(id, track)
+    return result
+  }
+
+  /** What a Pending Save says about the items it doesn't change. */
+  kept(changes: Change<T>[]): Kept {
+    const changed = new Set(changes.map(change => change.id))
+    return Object.fromEntries([...this.tracks].filter(([id]) => !changed.has(id)).map(([id, { lineage, position }]) => [id, [lineage[0], position]]))
+  }
+
+  snapshot(live: T[]) {
+    return new Map(live.map(item => [item.id, fingerprint(toRaw(item))]))
+  }
+
+  track({ value, revision, position }: StoredRecord<T>, lineage: string[] = [], sent?: Track<T>['sent']) {
+    this.tracks.set(value.id, { base: value, json: fingerprint(value), position, lineage: [revision, ...lineage], copyId: newId(), sent })
+  }
+
+  untrack(id: string) {
+    this.tracks.delete(id)
+  }
+
+  /**
+   * Show what is stored after this tab sent `sent`. `holders` says which record has
+   * each change: its own, a conflicting copy, or none when the stored one stands. The
+   * user may have gone on editing since `snapshot`. Those edits stay on screen, and
+   * the next save compares them with what they were based on.
+   */
+  follow(live: T[], records: StoredRecord<T>[], snapshot: Map<string, string>, sent: Change<T>[],
+    holders: Map<string, string | undefined>, events: FollowEvents<T>) {
+    const stored = new Map(records.map(record => [record.value.id, record]))
+    const changes = new Map(sent.map(change => [change.id, change]))
+    const previous = this.tracks
+    const moved = new Set<string>()
+    this.tracks = new Map()
+    // Revisions given out after this save took its snapshot, such as a Pending Save's.
+    const since = (id: string) => {
+      const lineage = previous.get(id)?.lineage ?? []
+      const change = changes.get(id)
+      return lineage.slice(change ? lineage.indexOf(change.revision) + 1 : 1)
+    }
+    const track = (record: StoredRecord<T>) => {
+      const { id } = record.value
+      const later = since(id)
+      this.track(record, later, later.length ? previous.get(id)?.sent : undefined)
+    }
+    for (const item of [...live]) {
+      const { id } = item
+      const [holder, record, change] = [holders.get(id), stored.get(id), changes.get(id)]
+      const edited = snapshot.get(id) !== fingerprint(toRaw(item))
+      if (holder && holder !== id) {
+        const copy = stored.get(holder)!
+        this.kind.rekey(item, change!.value!, copy.value)
+        this.track(copy, since(id))
+        moved.add(id)
+        events.conflict(item, id)
+      } else if (edited && holder) {
+        track(record!)
+        this.kind.follow(item, change!.value!, record!.value)
+      } else if (edited) {
+        const known = previous.get(id)
+        if (known) this.tracks.set(id, known)
+      } else if (!record) {
+        live.splice(live.indexOf(item), 1)
+        events.removed(id)
+      } else {
+        const before = cuts(item)
+        track(record)
+        overwrite(item, record.value)
+        if (before !== cuts(item)) events.replaced(item)
+      }
+    }
+    for (const record of records) {
+      const { id } = record.value
+      if (this.tracks.has(id)) continue
+      if (snapshot.has(id) && !moved.has(id)) {
+        // Deleted here during the save. The next one deletes it, unless another tab changed it.
+        if (holders.get(id) === id) track(record)
+        else this.tracks.set(id, previous.get(id)!)
+        continue
+      }
+      const index = live.findIndex(item => (this.tracks.get(item.id)?.position ?? -Infinity) > record.position)
+      live.splice(index < 0 ? live.length : index, 0, plain(record.value))
+      this.track(record)
+    }
+  }
+}
+
+interface FollowEvents<T> {
+  conflict(item: T, from?: string): void
+  removed(id: string): void
+  replaced(item: T): void
+}
+
+// Keep the original database and object store so existing Breakdowns stay accessible.
+const objectStore = 'kv'
+
+export function browserLocalStore(events: LocalEvents) {
+  const transact = openKv(databaseName, objectStore)
+  const breakdowns = new Collection(breakdownKind)
+  const library = new Collection(libraryKind)
+  const ownKey = tabPrefix + newId()
+  /** The Pending Save this tab wrote and has not yet stored. */
+  let ownPending: { raw: string; revisions: string[] } | undefined
 
   function discardPendingSave(raw: string) {
     // Another tab may have replaced this copy in the meantime.
-    if (localStorage.getItem(pendingKey) === raw) localStorage.removeItem(pendingKey)
+    for (const key of pendingKeys()) if (localStorage.getItem(key) === raw) localStorage.removeItem(key)
   }
 
-  async function readSavedData() {
-    try {
-      return await getMany([plansKey, libraryKey], db())
-    } catch (error) {
-      const pending = localStorage.getItem(pendingKey)
-      if (pending !== null) throw new PendingSaveRecovery(pending, parsePendingSave(pending), { cause: error })
-      throw error
+  function changesIn(live: LocalData): Changes {
+    return { breakdowns: breakdowns.changes(live.breakdowns), library: library.changes(live.library) }
+  }
+
+  /** `before` has the revisions that were already stored once. */
+  function applyChanges(values: Map<string, unknown>, changes: Changes, before: Set<string>) {
+    const store = <T extends { id: string }>(kind: Kind<T>, list: Change<T>[]) => {
+      const records = new Records(kind, values)
+      // Checks every record before the first one is written.
+      records.all()
+      return new Map(list.map(change => [change.id, records.apply(change, before.has(change.revision))]))
     }
+    return { breakdowns: store(breakdownKind, changes.breakdowns), library: store(libraryKind, changes.library) }
+  }
+
+  /** Bring in old lists and Pending Saves. Returns the IDs of conflicting copies. */
+  function recover(values: Map<string, unknown>, saves: PendingSave[], seed: boolean) {
+    const copies = importOldLists(values, { pending: saves.find(save => !save.changes)?.data, seed })
+    for (const { key, changes } of saves) {
+      if (!changes) continue
+      // It can still be in localStorage after it was stored, and its tab can write the same edits again.
+      const before = storedFrom(values, key)
+      const isNew = <T>(change: Change<T>) => !before.has(change.revision)
+      const holders = applyChanges(values, { breakdowns: changes.breakdowns.filter(isNew), library: changes.library.filter(isNew) }, before)
+      noteStored(values, key, revisions(changes), pendingKeys)
+      for (const list of [holders.breakdowns, holders.library]) {
+        for (const [id, holder] of list) if (holder && holder !== id) copies.push(holder)
+      }
+    }
+    nameBreakdowns(values)
+    return copies
+  }
+
+  const contents = (values: Map<string, unknown>) => ({
+    breakdowns: new Records(breakdownKind, values).all(), library: new Records(libraryKind, values).all(),
+  })
+
+  type Outcome = ReturnType<typeof contents> & { holders: ReturnType<typeof applyChanges>; copies: string[] }
+  const data = (stored: ReturnType<typeof contents>): LocalData => ({
+    breakdowns: stored.breakdowns.map(record => record.value), library: stored.library.map(record => record.value),
+  })
+  const nothing = (): Changes => ({ breakdowns: [], library: [] })
+
+  function show(live: LocalData, outcome: Outcome, snapshots: { breakdowns: Map<string, string>; library: Map<string, string> }, sent: Changes) {
+    const replaced = new Set<string>()
+    events.applying(() => {
+      breakdowns.follow(live.breakdowns, outcome.breakdowns, snapshots.breakdowns, sent.breakdowns, outcome.holders.breakdowns, {
+        conflict: events.conflict, removed: events.removed, replaced: item => replaced.add(item.id),
+      })
+      library.follow(live.library, outcome.library, snapshots.library, sent.library, outcome.holders.library, {
+        conflict: events.entryConflict, removed: () => {}, replaced: () => {},
+      })
+      // Copies made from an earlier page's edits. There is nothing on screen to move.
+      for (const id of outcome.copies) {
+        const copy = live.breakdowns.find(item => item.id === id)
+        if (copy) events.conflict(copy)
+        const entry = live.library.find(item => item.id === id)
+        if (entry) events.entryConflict(entry)
+      }
+    })
+    if (replaced.size) events.cutsReplaced(replaced)
   }
 
   return {
-    async read() {
-      const [plans, library] = await readSavedData()
-      const pending = localStorage.getItem(pendingKey)
-      if (pending !== null) {
-        const data = parsePendingSave(pending)
-        if (!data) throw new PendingSaveRecovery(pending)
-        pendingSnapshot = pending
-        return { data, recovered: true }
-      }
-      if ((plans !== undefined && !validPlans(plans)) || (library !== undefined && !validLibrary(library))) {
-        throw Error('Invalid local data')
-      }
-      return { data: { breakdowns: plans, library }, recovered: false }
-    },
-    async write(data) {
-      const pending = pendingSnapshot
-      await setMany([[plansKey, data.breakdowns], [libraryKey, data.library]], db())
-      if (pending !== undefined && pending === pendingSnapshot) {
-        discardPendingSave(pending)
-        pendingSnapshot = undefined
-      }
-    },
-    writePendingSave(data) {
+    /**
+     * Fill `live` from storage. Migrates old data and recovers every Pending Save in
+     * the same transaction, so an interrupted load can simply run again.
+     */
+    async load(live: LocalData): Promise<boolean> {
+      const pending = pendingKeys().map(key => ({ key, raw: localStorage.getItem(key)! })).filter(item => item.raw !== null)
+      const parsed = pending.map(({ key, raw }) => {
+        const save = parsePendingSave(key, raw)
+        if (!save) throw new PendingSaveRecovery(raw)
+        return save
+      })
+      let saved
+      let readable: LocalData | undefined
       try {
-        const raw = JSON.stringify({ plans: data.breakdowns, library: data.library })
-        localStorage.setItem(pendingKey, raw)
-        pendingSnapshot = raw
-        return true
-      } catch {
-        // IndexedDB may still succeed when the synchronous fallback is full.
-        return false
+        saved = await transact(values => {
+          const copies = recover(values, parsed, true)
+          const stored = contents(values)
+          readable = data(stored)
+          return { ...stored, copies, holders: { breakdowns: new Map(), library: new Map() } }
+        })
+      } catch (error) {
+        // Everything was read, but the browser refused to store the result.
+        if (readable) throw new PendingSaveRecovery(parsed[0]?.raw, readable, { cause: error })
+        if (!parsed.length) throw error
+        // The same rules as in storage, so every tab's edits are in the backup.
+        const values = rebuildRecords(parsed)
+        recover(values, parsed, false)
+        throw new PendingSaveRecovery(parsed[0].raw, data(contents(values)), { cause: error })
+      }
+      show(live, saved.result, { breakdowns: new Map(), library: new Map() }, nothing())
+      // One that stays behind is recognized next time.
+      try { parsed.forEach(save => discardPendingSave(save.raw)) } catch { /* storage unavailable */ }
+      return saved.wrote
+    },
+
+    /**
+     * Store what changed in `live` and show what other tabs stored. Returns whether
+     * anything was written. `older` also takes edits from tabs running an older version.
+     */
+    async sync(live: LocalData, older = false): Promise<boolean> {
+      const pending = ownPending
+      const sent = changesIn(live)
+      const snapshots = { breakdowns: breakdowns.snapshot(live.breakdowns), library: library.snapshot(live.library) }
+      const { result, wrote } = await transact(values => {
+        if (!isMigrated(values)) return undefined
+        const copies = older ? importOldLists(values, { seed: false }) : []
+        const holders = applyChanges(values, sent, storedFrom(values, ownKey))
+        noteStored(values, ownKey, [...new Set([...revisions(sent), ...pending?.revisions ?? []])], pendingKeys)
+        if (sent.library.length) markSeeded(values)
+        return { ...contents(values), copies, holders }
+      })
+      if (!result) {
+        // Storage was emptied under this tab, by an older version's reset or by the browser.
+        // That says nothing about these items, so write them again.
+        breakdowns.forget()
+        library.forget()
+        await transact(values => importOldLists(values, { seed: false }))
+        return this.sync(live)
+      }
+      show(live, result, snapshots, sent)
+      if (pending) {
+        discardPendingSave(pending.raw)
+        if (ownPending === pending) ownPending = undefined
+      }
+      return wrote
+    },
+
+    /** Whether `live` is exactly what this tab last loaded or stored. */
+    unchanged: (live: LocalData) => breakdowns.unchanged(live.breakdowns) && library.unchanged(live.library),
+    isStored: (breakdown: Breakdown) => breakdowns.stored(breakdown),
+
+    /** Synchronous, for a page that may not live to finish a transaction. Storage can be full. */
+    writePendingSave(live: LocalData): void {
+      const changes = changesIn(live)
+      if (!changes.breakdowns.length && !changes.library.length) return
+      const changed = <T extends { id: string }>(items: T[], list: Change<T>[]) => items.filter(item => list.some(change => change.id === item.id))
+      const bare = <T>(list: Change<T>[]) => list.map(change => ({ ...change, value: undefined }))
+      const recorded = { breakdowns: bare(changes.breakdowns), library: bare(changes.library) }
+      const kept = { breakdowns: breakdowns.kept(changes.breakdowns), library: library.kept(changes.library) }
+      // Everything, so a backup can be made from it if IndexedDB fails. Only the edits if that doesn't fit.
+      const everything = { plans: live.breakdowns, library: live.library, changes: recorded, kept }
+      const edits = {
+        plans: changed(live.breakdowns, changes.breakdowns), library: changed(live.library, changes.library), changes: recorded,
+        kept: { breakdowns: {}, library: {} },
+      }
+      for (const contents of [everything, edits]) {
+        try {
+          const raw = JSON.stringify(contents)
+          localStorage.setItem(ownKey, raw)
+          ownPending = { raw, revisions: revisions(changes) }
+          return
+        } catch {
+          // IndexedDB may still succeed when the synchronous fallback is full.
+        }
       }
     },
     discardPendingSave,
-    async removeSaved(plan, stillCurrent) {
-      await update<Breakdown[]>(plansKey, plans => {
-        const index = plans?.findIndex(item => item.id === plan.id) ?? -1
-        if (!plans || index < 0 || JSON.stringify(plans[index]) !== JSON.stringify(plan)
-          || localStorage.getItem(pendingKey) !== null || !stillCurrent()) {
+
+    /** Store a new Breakdown that isn't on screen yet. Returns it with a URL no other uses. */
+    async add(breakdown: Breakdown): Promise<Breakdown> {
+      const { result } = await transact(values => {
+        if (!isMigrated(values)) importOldLists(values, { seed: false })
+        const records = new Records(breakdownKind, values)
+        records.add(breakdownKind.fit(plain(breakdown), records.others(breakdown.id), true)!)
+        return records.get(breakdown.id)!
+      })
+      breakdowns.track(result)
+      return plain(result.value)
+    },
+
+    /** Delete a Breakdown only if it is still exactly `saved`, here and in storage. */
+    async removeSaved(saved: Breakdown, stillCurrent: () => boolean): Promise<void> {
+      await transact(values => {
+        const records = new Records(breakdownKind, values)
+        const record = records.get(saved.id)
+        if (!record || fingerprint(record.value) !== fingerprint(saved) || pendingKeys().length || !stillCurrent()) {
           throw Error('Local revision changed')
         }
-        return plans.filter((_, i) => i !== index)
-      }, db())
+        records.delete(saved.id)
+      })
+      breakdowns.untrack(saved.id)
     },
-    async reset() {
-      await clear(db())
-      localStorage.removeItem(pendingKey)
+
+    async reset(): Promise<void> {
+      await transact(clearRecords)
+      // If the rest fails, everything on screen is new again and the next save restores it.
+      breakdowns.forget()
+      library.forget()
+      pendingKeys().forEach(key => localStorage.removeItem(key))
+      ownPending = undefined
       localStorage.removeItem(settingsKey)
     },
   }

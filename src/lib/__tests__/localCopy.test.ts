@@ -3,26 +3,18 @@ import { toRaw } from 'vue'
 import { FakeDrive } from './fakeDrive'
 import { makeBreakdown, makePattern } from '../seed'
 import { exportBackup, exportBreakdown, parseImport } from '../transfer'
-import type { Breakdown } from '../types'
 
-const db = vi.hoisted(() => new Map<string, unknown>())
-const setMany = vi.hoisted(() => vi.fn())
-const update = vi.hoisted(() => vi.fn())
-vi.mock('idb-keyval', () => ({
-  createStore: () => db,
-  getMany: async (keys: string[]) => keys.map(key => structuredClone(db.get(key))),
-  setMany,
-  update,
-}))
+vi.mock('../kv', () => import('./fakeKv'))
+const kv = await import('./fakeKv')
+const { commit, storedBreakdowns: stored } = kv
+let page: ReturnType<typeof kv.fakePage>
 beforeEach(() => {
   // An earlier test's autosave must not write into this one.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  db.clear()
-  setMany.mockReset().mockImplementation(async (pairs: [string, unknown][]) => pairs.forEach(([key, value]) => db.set(key, value)))
-  update.mockReset().mockImplementation(async (key: string, change: (value: unknown) => unknown) => { db.set(key, change(db.get(key))) })
-  vi.stubGlobal('window', new EventTarget())
-  vi.stubGlobal('document', Object.assign(new EventTarget(), { createElement: vi.fn() }))
-  vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
+  kv.resetKv()
+  vi.stubGlobal('BroadcastChannel', undefined)
+  kv.fakeStorage()
+  page = kv.fakePage()
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -31,6 +23,7 @@ afterEach(() => {
 
 async function setup() {
   vi.resetModules()
+  vi.doMock('../kv', () => kv)
   const store = await import('../../composables/store')
   const { saveLocally } = await import('../../composables/localCopy')
   const { getLocalVideo } = await import('../../composables/localVideos')
@@ -49,12 +42,11 @@ async function setup() {
     data: new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' }) }, signal)
   const before = structuredClone(drive.files)
   const read = () => readCopySource(drive, { id: 'doc' }, signal)
-  const stored = () => (db.get('plans') as Breakdown[])
-  return { ...store, saveLocally, getLocalVideo, drive, controller, signal, target, plan, clip, before, read, stored }
+  return { ...store, saveLocally, getLocalVideo, drive, controller, signal, target, plan, clip, before, read }
 }
 
 it('stores an editable copy that plays after the grant ends and still exports as before', async () => {
-  const { saveLocally, getLocalVideo, state, target, read, signal, controller, plan, drive, before, stored } = await setup()
+  const { saveLocally, getLocalVideo, state, target, read, signal, controller, plan, drive, before } = await setup()
   const first = await saveLocally(target, await read(), 'download', signal, vi.fn())
   const second = await saveLocally(target, await read(), 'download', signal, vi.fn())
   expect([first.slug, second.slug]).toEqual(['Feedback', 'Feedback_2'])
@@ -87,10 +79,11 @@ it('keeps nothing after a failed download, and goes without the video only when 
 })
 
 it('reports a failed browser write, leaves no copy and retries without a duplicate', async () => {
-  const { saveLocally, state, target, read, signal, stored } = await setup()
+  const { saveLocally, state, target, read, signal } = await setup()
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  setMany.mockRejectedValueOnce(new Error('Full'))
-  await expect(saveLocally(target, await read(), 'download', signal, vi.fn())).rejects.toThrow('could not store')
+  const source = await read()
+  commit.mockRejectedValueOnce(new Error('Full'))
+  await expect(saveLocally(target, source, 'download', signal, vi.fn())).rejects.toThrow('could not store')
   expect(state.breakdowns).toEqual([])
   await saveLocally(target, await read(), 'download', signal, vi.fn())
   expect(state.breakdowns).toHaveLength(1)
@@ -126,30 +119,29 @@ it('refuses a recording replaced between the confirmation and the download', asy
   expect(await getLocalVideo(copy.id)!.file.text()).toBe('different recording')
 })
 
+async function reload() {
+  kv.crash()
+  vi.resetModules()
+  vi.doMock('../kv', () => kv)
+  const store = await import('../../composables/store')
+  await store.loadStore()
+  return store.state.breakdowns.map(item => item.title).sort()
+}
+
 it('a failed copy stays gone after a reload, even when the page was hidden mid-write', async () => {
-  const items = new Map<string, string>()
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => { items.set(key, value) },
-    removeItem: (key: string) => { items.delete(key) },
-  })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const { saveLocally, createBreakdown, target, read, signal } = await setup()
   createBreakdown({ title: 'Unsaved work' })
   const source = await read()
   let fail!: (error: Error) => void
-  setMany.mockClear()
-  setMany.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject })).mockRejectedValue(new Error('Full'))
+  commit.mockClear()
+  commit.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject })).mockRejectedValue(new Error('Full'))
   const saving = expect(saveLocally(target, source, 'none', signal, vi.fn())).rejects.toThrow('could not store')
-  await vi.waitFor(() => expect(setMany).toHaveBeenCalled())
-  window.dispatchEvent(new Event('pagehide'))
+  await vi.waitFor(() => expect(commit).toHaveBeenCalled())
+  page.hide()
   fail(new Error('Full'))
   await saving
-  setMany.mockImplementation(async (pairs: [string, unknown][]) => pairs.forEach(([key, value]) => db.set(key, value)))
-  vi.resetModules()
-  const reloaded = await import('../../composables/store')
-  await reloaded.loadStore()
-  expect(reloaded.state.breakdowns.map(item => item.title)).toEqual(['Unsaved work'])
+  expect(await reload()).toEqual(['Unsaved work'])
 })
 
 it('asks again when only the revision shows that the recording changed', async () => {
@@ -162,95 +154,60 @@ it('asks again when only the revision shows that the recording changed', async (
   expect(state.breakdowns).toEqual([])
 })
 
-/** localStorage that survives a reload, and IndexedDB writes the test can hold back. */
+/** Hold the copy's write while other edits wait, and hide the page. */
 async function hideDuringSave(full = false) {
-  const items = new Map<string, string>()
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      if (full) throw new Error('Full')
-      items.set(key, value)
-    },
-    removeItem: (key: string) => { items.delete(key) },
-  })
   const context = await setup()
+  const { setItem } = localStorage
+  if (full) vi.mocked(setItem).mockImplementation(() => { throw new Error('Full') })
   const other = context.createBreakdown({ title: 'other' })
   const source = await context.read()
   const writes: { commit: () => void; fail: () => void }[] = []
-  setMany.mockClear()
-  setMany.mockImplementation((pairs: [string, unknown][]) => new Promise<void>((resolve, reject) => {
-    writes.push({
-      commit: () => { pairs.forEach(([key, value]) => db.set(key, value)); resolve() },
-      fail: () => reject(new Error('Full')),
-    })
+  commit.mockClear()
+  commit.mockImplementation(() => new Promise<void>((resolve, reject) => {
+    writes.push({ commit: resolve, fail: () => reject(new Error('Full')) })
   }))
   const saving = context.saveLocally(context.target, source, 'none', context.signal, vi.fn())
-  const next = (count: number) => vi.waitFor(() => expect(writes).toHaveLength(count))
-  await next(1)
+  await vi.waitFor(() => expect(writes).toHaveLength(1))
   other.title = 'other, edited'
-  window.dispatchEvent(new Event('pagehide'))
-  async function reload() {
-    setMany.mockImplementation(async (pairs: [string, unknown][]) => pairs.forEach(([key, value]) => db.set(key, value)))
-    vi.resetModules()
-    const store = await import('../../composables/store')
-    await store.loadStore()
-    return store.state.breakdowns.map(item => item.title)
-  }
-  return { saving, writes, next, reload }
+  // The edit is noticed before the page hides.
+  await new Promise(resolve => setImmediate(resolve))
+  page.hide()
+  return { saving, writes }
 }
 
-it('a reported local copy survives an immediate reload after the page was hidden mid-write', async () => {
-  const { saving, writes, reload } = await hideDuringSave()
-  let saved = false
-  void saving.then(() => { saved = true })
-  // Commit writes in call order and stop at the moment success is reported.
-  await vi.waitFor(() => {
-    writes.forEach(write => write.commit())
-    expect(saved).toBe(true)
-  })
-  expect(await reload()).toEqual(['Feedback', 'other, edited'])
+it.each([false, true])('a reported local copy survives an immediate reload after the page was hidden mid-write (Pending Save full: %s)', async full => {
+  const { saving, writes } = await hideDuringSave(full)
+  writes[0].commit()
+  expect((await saving).title).toBe('Feedback')
+  // The hidden page never finishes its own save. Only the Pending Save has those edits.
+  expect(await reload()).toEqual(full ? ['Feedback'] : ['Feedback', 'other, edited'])
 })
 
-it('a copy whose last write failed stays gone, and the hidden edits survive', async () => {
+it('a copy whose write failed stays gone, and the hidden edits survive', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  const { saving, writes, next, reload } = await hideDuringSave()
+  const { saving, writes } = await hideDuringSave()
   const failure = expect(saving).rejects.toThrow('could not store')
-  writes[0].commit()
-  await next(2)
-  writes[1].fail()
+  writes[0].fail()
   await failure
   expect(await reload()).toEqual(['other, edited'])
 })
 
-it('needs no second write when the hidden page could not store a Pending Save', async () => {
-  const { saving, writes } = await hideDuringSave(true)
-  writes[0].commit()
-  expect((await saving).title).toBe('Feedback')
-})
-
 it('a Breakdown being removed does not come back with a copy stored meanwhile', async () => {
-  const { saveLocally, target, read, signal, state, createBreakdown, removeSavedLocal, stored } = await setup()
+  const { saveLocally, target, read, signal, state, createBreakdown, removeSavedLocal } = await setup()
   const moved = createBreakdown({ title: 'moved to Drive' })
   await vi.waitFor(async () => {
     await vi.advanceTimersByTimeAsync(400)
     expect(stored()).toHaveLength(1)
   })
   const source = await read()
-  let commit = () => {}
-  update.mockImplementationOnce((key: string, change: (value: unknown) => unknown) => new Promise<void>(resolve => {
-    commit = () => { db.set(key, change(db.get(key))); resolve() }
-  }))
+  let release = () => {}
+  commit.mockClear()
+  commit.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve }))
   const removing = removeSavedLocal(moved, structuredClone(toRaw(moved)), () => true)
-  await vi.waitFor(() => expect(update).toHaveBeenCalled())
-  setMany.mockClear()
+  await vi.waitFor(() => expect(commit).toHaveBeenCalled())
   const saving = saveLocally(target, source, 'none', signal, vi.fn())
-  // Like IndexedDB, let a write issued during the removal land after it.
-  setMany.mockImplementation(async (pairs: [string, unknown][]) => {
-    await vi.waitFor(() => expect(stored()).toHaveLength(0))
-    pairs.forEach(([key, value]) => db.set(key, value))
-  })
   await new Promise(resolve => setImmediate(resolve))
-  commit()
+  release()
   expect(await removing).toBe(true)
   await saving
   expect(state.breakdowns.map(item => item.title)).toEqual(['Feedback'])
@@ -262,14 +219,12 @@ async function queueBehindAutosave(choice: 'download' | 'none') {
   const context = await setup()
   const source = await context.read()
   let release = () => {}
-  setMany.mockClear()
-  setMany.mockImplementationOnce((pairs: [string, unknown][]) => new Promise<void>(resolve => {
-    release = () => { pairs.forEach(([key, value]) => db.set(key, value)); resolve() }
-  }))
+  commit.mockClear()
+  commit.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve }))
   const other = context.createBreakdown({ title: 'other' })
   await vi.waitFor(async () => {
     await vi.advanceTimersByTimeAsync(400)
-    expect(setMany).toHaveBeenCalledTimes(1)
+    expect(commit).toHaveBeenCalledTimes(1)
   })
   const cancel = new AbortController()
   const disconnect = new AbortController()
@@ -277,7 +232,7 @@ async function queueBehindAutosave(choice: 'download' | 'none') {
   const settled = saving.then(copy => ({ copy, error: undefined }), error => ({ copy: undefined, error }))
   // Long enough for the download to finish and the copy to join the queue.
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve))
-  expect(setMany).toHaveBeenCalledTimes(1)
+  expect(commit).toHaveBeenCalledTimes(1)
   return { ...context, other, cancel, disconnect, settled, release: () => release() }
 }
 
@@ -290,22 +245,20 @@ it.each([
   const { error } = await context.settled
   expect(error?.name).toBe('AbortError')
   await vi.advanceTimersByTimeAsync(1000)
-  expect(context.stored().map(item => item.title)).toEqual(['other'])
+  expect(stored().map(item => item.title)).toEqual(['other'])
   expect(context.state.breakdowns.map(item => item.title)).toEqual(['other'])
 })
 
 it('a cancel after the copy’s own write began reports the stored copy', async () => {
   const context = await queueBehindAutosave('none')
-  let commit = () => {}
-  setMany.mockImplementationOnce((pairs: [string, unknown][]) => new Promise<void>(resolve => {
-    commit = () => { pairs.forEach(([key, value]) => db.set(key, value)); resolve() }
-  }))
+  let finish = () => {}
+  commit.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
   context.release()
-  await vi.waitFor(() => expect(setMany).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(commit).toHaveBeenCalledTimes(2))
   context.cancel.abort()
-  commit()
+  finish()
   expect((await context.settled).copy?.title).toBe('Feedback')
-  expect(context.stored().map(item => item.title)).toEqual(['Feedback', 'other'])
+  expect(stored().map(item => item.title)).toEqual(['Feedback', 'other'])
 })
 
 it('gives a waiting copy a URL that is still free when it is stored', async () => {

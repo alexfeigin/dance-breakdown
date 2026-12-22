@@ -12,7 +12,8 @@ import { faEye, faScissors, faFilm, faTrashCan, faCopy, faEllipsis } from '@fort
 import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
 import { exportBreakdown, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
-import { addLibraryEntry, copyPattern, deleteBreakdown, duplicateBreakdown, findBreakdown, nameSlug, patternFromLibrary, routeKey, state } from '../composables/store'
+import { objectKey } from '../lib/objectKey'
+import { addLibraryEntry, copyPattern, deleteBreakdown, duplicateBreakdown, findBreakdown, isStored, nameSlug, patternFromLibrary, routeKey, state } from '../composables/store'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 import { flash } from '../composables/flash'
 import { settings } from '../composables/settings'
@@ -29,11 +30,11 @@ const router = useRouter()
 const drive = useDriveView()
 const breakdown = computed(() => drive?.plan ?? findBreakdown(props.id))
 
-/* Bump updatedAt whenever content (anything except updatedAt) changes. */
+/* Bump updatedAt whenever content (anything except updatedAt) is edited here. A newer version from another tab is as stored. */
 watch(
   () => !drive && breakdown.value && JSON.stringify([breakdown.value.title, breakdown.value.description, breakdown.value.song, breakdown.value.bpm, breakdown.value.video, breakdown.value.patterns]),
   (now, before) => {
-    if (breakdown.value && before !== undefined && now !== before) breakdown.value.updatedAt = Date.now()
+    if (breakdown.value && before !== undefined && now !== before && !isStored(breakdown.value)) breakdown.value.updatedAt = Date.now()
   },
 )
 
@@ -434,7 +435,7 @@ if (!drive && router.currentRoute.value.query.new) {
         >
           <PatternCard
             v-for="(pattern, index) in breakdown.patterns"
-            :key="pattern.id"
+            :key="drive ? pattern.id : objectKey(pattern)"
             :ref="el => (el ? cardRefs.set(pattern.id, el as InstanceType<typeof PatternCard>) : cardRefs.delete(pattern.id))"
             :pattern="pattern"
             :index="index"
