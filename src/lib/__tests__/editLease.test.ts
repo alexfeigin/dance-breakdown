@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { leaseName, LeaseRefused, requestLease, tryLease, type EditLease, type Refusal } from '../editLease'
+import { leasedDrive, leaseName, LeaseRefused, requestLease, tryLease, type EditLease, type Refusal } from '../editLease'
+import { FakeDrive } from './fakeDrive'
 import { fakeLocks } from './fakeLocks'
 
 let tabs: ReturnType<typeof fakeLocks>
@@ -69,6 +70,11 @@ it('takes over from a silent tab, which finds out before it writes', async () =>
   // Still frozen, so the signal can't have reached it. Asking the browser does.
   expect(a.lease!.signal.aborted).toBe(false)
   await expect(a.lease!.check()).rejects.toThrow('Editing moved')
+  const drive = new FakeDrive('owner')
+  const file = drive.seedFolder('root', 'Lesson', true)
+  file.capabilities!.canTrash = true
+  await expect(leasedDrive(drive, a.lease!).update(file, { trashed: true }, never)).rejects.toThrow('Editing moved')
+  expect(file.trashed).toBeUndefined()
   tabs.wake('a')
   await pass()
   expect(a.lease!.signal.aborted).toBe(true)

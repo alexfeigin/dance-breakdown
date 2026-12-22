@@ -178,6 +178,24 @@ it('a tab that wakes up after losing the lease cannot write to its successor’s
   expect(upload.mock.calls.length).toBe(2)
 })
 
+it('a woken tab that adds nothing leaves no second draft behind', async () => {
+  const { open, saved } = await setup()
+  const lease = fakeLease()
+  const a = await open(lease)
+  await a.type('Shared')
+  lease.lose()
+  const b = await open()
+  await b.take(fakeLease())
+  // A timer or the network coming back saves before A hears that it lost the lease.
+  await a.save()
+  lease.end()
+  a.relinquish()
+  expect(drafts()).toEqual(['Shared'])
+  await b.save()
+  expect(await saved()).toBe('Shared')
+  expect(entries.size).toBe(0)
+})
+
 it('a save confirmed for a tab that lost the lease does not clear the successor’s draft', async () => {
   const { open, saved, lateUpload } = await setup()
   const lease = fakeLease()

@@ -160,12 +160,18 @@ export async function requestLease(name: string, asked: Asked, signal: AbortSign
   }
 }
 
-/** Drive as the editing tab may use it: uploads stop when it loses the lease, checked again right before the bytes leave. */
+/** Drive as the editing tab may use it: changes stop when it loses the lease, checked again right before they are sent. */
 export function leasedDrive(drive: Drive, lease: EditLease): Drive {
   return Object.create(drive, {
     upload: {
       value: (...[file, signal, progress]: Parameters<Drive['upload']>) =>
         drive.upload({ ...file, beforeSend: lease.check }, AbortSignal.any([signal, lease.signal]), progress),
+    },
+    update: {
+      async value(...[file, change, signal]: Parameters<Drive['update']>) {
+        await lease.check()
+        return drive.update(file, change, AbortSignal.any([signal, lease.signal]))
+      },
     },
   })
 }
