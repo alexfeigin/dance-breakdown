@@ -1,0 +1,171 @@
+import { nextTick, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
+import { openDocument } from '../lib/driveDocuments'
+import { hasDraft } from '../lib/driveDraft'
+import { AccessLost } from '../lib/driveResponse'
+import { leaseName, LeaseRefused, leasesSupported, requestLease, tryLease, type EditLease } from '../lib/editLease'
+import type { Workspace } from './drive'
+import type { useDriveSync } from './driveSync'
+
+type Sync = ReturnType<typeof useDriveSync>
+interface Page {
+  fileId: string
+  workspace: Ref<Workspace | undefined>
+  /** A change that can't be interrupted or repeated elsewhere, such as choosing a new video. */
+  busy: () => boolean
+  /** Nothing here needs the lease any more. */
+  idle: () => boolean
+  /** Editing stopped here. Leave Edit and Cut. */
+  stopped: () => void
+}
+
+/**
+ * Which tab may edit this Drive Breakdown. Plain viewing takes no lease. The one
+ * exception is a stored draft: opening the Breakdown takes a free lease to save it.
+ */
+export function useDriveEditing(sync: Sync, page: Page) {
+  const exclusive = leasesSupported()
+  const lease = shallowRef<EditLease>()
+  const moved = ref(false)
+  const waiting = ref(false)
+  /** Input stops while another tab waits for this one's last edits. */
+  const frozen = ref(false)
+  const notice = ref('')
+  /** The lease was just taken, and what it is for hasn't started yet. */
+  const starting = ref(false)
+  let attempt: AbortController | undefined
+  let handled = false
+
+  const nameFor = (target: Workspace) => leaseName(target.account.permissionId, page.fileId)
+
+  async function asked() {
+    if (page.busy()) return 'busy' as const
+    frozen.value = true
+    try {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      await nextTick()
+      await sync.settle(5000)
+      if (page.busy()) return 'busy' as const
+      if (sync.dirty.value && !sync.durable.value) {
+        notice.value = 'Another tab wants to edit this Breakdown. Your edits are only in this tab, so save or discard them first.'
+        return 'unsaved' as const
+      }
+    } finally {
+      frozen.value = false
+    }
+    // The lease ends right after this, and `lost` returns the tab to View.
+  }
+
+  function hold(next: EditLease) {
+    lease.value = next
+    handled = false
+    moved.value = false
+    notice.value = ''
+    next.signal.addEventListener('abort', () => lost(next))
+  }
+
+  function lost(old: EditLease) {
+    if (lease.value !== old) return
+    lease.value = undefined
+    frozen.value = false
+    sync.relinquish()
+    notice.value = ''
+    moved.value = true
+    page.stopped()
+  }
+
+  function release() {
+    const old = lease.value
+    lease.value = undefined
+    sync.relinquish()
+    old?.release()
+  }
+
+  /** Run `use` once this tab may edit and shows the current content. Otherwise say why not. */
+  async function claim<T>(use: () => T) {
+    if (!exclusive || lease.value) return use()
+    if (waiting.value || starting.value) return
+    waiting.value = starting.value = true
+    try {
+      if (await obtain()) return use()
+    } finally {
+      // `use` has begun, so the page knows by itself that it needs the lease.
+      waiting.value = starting.value = false
+    }
+  }
+
+  async function obtain(): Promise<boolean> {
+    const target = page.workspace.value
+    const file = sync.file.value
+    if (!target || !file) return false
+    attempt = new AbortController()
+    const signal = AbortSignal.any([target.signal, attempt.signal])
+    notice.value = ''
+    let got: EditLease | undefined
+    try {
+      got = await requestLease(nameFor(target), asked, signal)
+      // The tab before this one may have just saved. Offline, go on from what is on screen:
+      // every save checks the revision in Drive first.
+      const limit = AbortSignal.any([signal, got.signal, AbortSignal.timeout(10_000)])
+      const remote = await openDocument(target.drive, file, limit, sync.snapshot()).catch(cause => {
+        if (cause instanceof AccessLost) throw cause
+        return undefined
+      })
+      signal.throwIfAborted()
+      got.signal.throwIfAborted()
+      hold(got)
+      sync.claim(got, remote)
+      return sync.editable.value
+    } catch (cause) {
+      got?.release()
+      if (signal.aborted) return false
+      if (cause instanceof AccessLost) void sync.refresh()
+      else notice.value = cause instanceof LeaseRefused ? cause.message : 'Could not start editing. Try again.'
+      return false
+    }
+  }
+
+  /** The lease, if a stored draft waits for a tab and no other tab is editing. */
+  async function forDraft(target: Workspace, signal: AbortSignal) {
+    if (!exclusive || lease.value || !hasDraft(target.account.permissionId, page.fileId)) return lease.value
+    const got = await tryLease(nameFor(target), asked)
+    if (signal.aborted) got?.release()
+    signal.throwIfAborted()
+    if (got) hold(got)
+    return got
+  }
+
+  /** Pick up a draft that a tab left behind after this one was opened. */
+  async function recover() {
+    const target = page.workspace.value
+    if (!target || sync.dirty.value || !sync.file.value || starting.value) return
+    starting.value = true
+    try {
+      const got = await forDraft(target, target.signal)
+      if (got && !sync.dirty.value) sync.claim(got)
+    } catch { /* disconnected */ } finally {
+      starting.value = false
+    }
+  }
+
+  if (exclusive) {
+    watch(sync.dirty, dirty => {
+      if (dirty) handled = true
+      else notice.value = ''
+    }, { flush: 'sync' })
+    watch(() => !!lease.value && !starting.value && page.idle(), idle => {
+      if (!idle) return
+      // After one draft is settled, another may still be there. Go on with that one first.
+      const again = handled && hasDraft(sync.owner.value, page.fileId)
+      handled = false
+      if (again) sync.claim(lease.value!)
+      if (!sync.dirty.value) release()
+    })
+    watch(sync.rescued, recover)
+  }
+  onBeforeUnmount(() => {
+    attempt?.abort()
+    release()
+  })
+
+  return { exclusive, lease, moved, waiting, frozen, notice, claim, forDraft, release, cancel: () => attempt?.abort() }
+}

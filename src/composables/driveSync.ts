@@ -1,7 +1,8 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { DriveFile } from '../lib/drive'
 import { copyDraft } from '../lib/driveCopy'
-import { driveDraft } from '../lib/driveDraft'
+import { driveDraft, peekDraft, storeDraft, takeDraft, type DriveDraft } from '../lib/driveDraft'
+import { leasedDrive, type EditLease } from '../lib/editLease'
 import { AccessLost } from '../lib/driveResponse'
 import { EditingDenied, openDocument, RevisionChanged, saveEdits } from '../lib/driveDocuments'
 import { UserFacingError } from '../lib/userFacingError'
@@ -10,13 +11,17 @@ import type { Workspace } from './drive'
 
 type Snapshot = { file: DriveFile; plan: Breakdown }
 type Target = Pick<Workspace, 'drive' | 'account' | 'signal' | 'documents' | 'breakdowns'>
+type Session = { target: Target; signal: AbortSignal }
 
-export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdown) => void) {
+/** With `exclusive`, only a tab that was given a lease reads the stored draft, edits and saves. */
+export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdown) => void, exclusive = false) {
   const plan = ref<Breakdown>()
   const file = shallowRef<DriveFile>()
-  const draft = shallowRef<ReturnType<typeof driveDraft>>()
+  const draft = shallowRef<DriveDraft>()
   const unavailableDraft = ref(false)
-  const editable = computed(() => !!file.value?.capabilities?.canEdit && !!draft.value)
+  /** Whether this tab may edit now. Others show what is in Drive. */
+  const owned = ref(!exclusive)
+  const editable = computed(() => !!file.value?.capabilities?.canEdit && (!!draft.value || !owned.value))
   const owner = ref('')
   const dirty = ref(false)
   const conflict = ref(false)
@@ -31,7 +36,14 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   const warning = ref('')
   const failure = ref('')
   const refreshError = ref('')
-  let session: { target: Target; signal: AbortSignal } | undefined
+  /** Counts versions that were put back into draft storage. */
+  const rescued = ref(0)
+  /** An upload by the tab this draft came from, which can still land after a newer save. */
+  let late: string | undefined
+  let session: Session | undefined
+  /** The session as it is without a lease. */
+  let reader: Session | undefined
+  let held: EditLease | undefined
   let confirmed: Snapshot | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let reading: symbol | undefined
@@ -42,8 +54,9 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     unavailableDraft.value = false
     clearTimeout(timer)
     reading = undefined
-    session = undefined
+    session = reader = undefined
     retryRequested = false
+    late = undefined
     deciding.value = false
     file.value = undefined
     saving.value = keeping.value = false
@@ -73,13 +86,14 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
 
   function schedule() {
     clearTimeout(timer)
+    if (!owned.value) return
     timer = setTimeout(save, 700)
   }
 
   // Replacing the whole model is hydration. Only in-place changes are edits.
   const model = () => [plan.value, JSON.stringify({ ...plan.value, updatedAt: 0 })] as const
   watch(model, ([next, content], [before, previous]) => {
-    if (!next || next !== before || content === previous || !session || !editable.value) return
+    if (!next || next !== before || content === previous || !session || !owned.value || !editable.value) return
     next.updatedAt = Date.now()
     if (!dirty.value) {
       baseHash = file.value?.sha256Checksum
@@ -102,25 +116,95 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   function recognizeUpload(hash?: string) {
     if (!sentHash || hash !== sentHash) return false
     baseHash = sentHash
-    sentHash = undefined
+    sentHash = late = undefined
     failure.value = ''
     conflict.value = false
     durable.value = persist(plan.value)
     return true
   }
 
-  function start(target: Target, signal: AbortSignal, remote: Snapshot) {
+  function start(target: Target, signal: AbortSignal, remote: Snapshot, lease?: EditLease) {
     const account = target.account.permissionId
     if (dirty.value && (owner.value !== account || confirmed?.file.id !== remote.file.id)) return
-    session = { target, signal }
+    session = reader = { target, signal }
     owner.value = account
+    if (lease) own(lease)
+    reconcile(remote)
+  }
+
+  function own(lease: EditLease) {
+    if (!reader) return
+    const { target, signal } = reader
+    held = lease
+    owned.value = true
+    session = {
+      target: { ...target, account: target.account, documents: target.documents, breakdowns: target.breakdowns, drive: leasedDrive(target.drive, lease) },
+      signal: AbortSignal.any([signal, lease.signal]),
+    }
+  }
+
+  /** Start editing with a lease, from what Drive and this browser hold now. Without `remote`, Drive couldn't be read. */
+  function claim(lease: EditLease, remote?: Snapshot) {
+    if (!reader || !confirmed) return
+    invalidateRead()
+    own(lease)
+    const before = plan.value
+    reconcile(remote ?? confirmed)
+    if (before && plan.value && JSON.stringify(before) !== JSON.stringify(plan.value)) onRemoteChange(before, plan.value)
+  }
+
+  /**
+   * Stop editing. Another tab may do so from now on. Edits that are in browser storage
+   * are its business. Ones that aren't stay here, unsaved, until the user takes editing
+   * back or discards them.
+   */
+  function relinquish() {
+    if (!exclusive || !owned.value) return
+    clearTimeout(timer)
+    invalidateRead()
+    session = reader
+    held = undefined
+    owned.value = saving.value = keeping.value = deciding.value = retryRequested = false
+    if (dirty.value && !durable.value) {
+      durable.value = persist(plan.value)
+      if (!durable.value) {
+        warning.value = 'These edits are only in this tab, because the browser could not store them. Choose Edit here to save them.'
+        return
+      }
+    }
+    draft.value = undefined
+    failure.value = warning.value = ''
+    if (!dirty.value) return
+    conflict.value = dirty.value = false
+    const before = plan.value
+    plan.value = session && confirmed && structuredClone(confirmed.plan)
+    if (!session) owner.value = ''
+    if (before && plan.value) onRemoteChange(before, plan.value)
+  }
+
+  /** Finish the save that is running, or try one. Gives up after `limit`. */
+  async function settle(limit: number) {
+    clearTimeout(timer)
+    let expired: ReturnType<typeof setTimeout> | undefined
+    const finished = async () => {
+      if (saving.value) await new Promise<void>(resolve => {
+        const unwatch = watch(saving, busy => { if (!busy) { unwatch(); resolve() } })
+      })
+      await save()
+    }
+    await Promise.race([finished(), new Promise(resolve => { expired = setTimeout(resolve, limit) })])
+    clearTimeout(expired)
+  }
+
+  function reconcile(remote: Snapshot) {
+    const account = owner.value
     confirmed = remote
-    if (!dirty.value) {
+    if (!dirty.value && owned.value) {
       try {
-        draft.value = driveDraft(account, remote.file.id)
+        draft.value = held ? takeDraft(account, remote.file.id, held.id, remote.file.sha256Checksum) : driveDraft(account, remote.file.id)
         if (draft.value.plan) {
           baseHash = draft.value.baseHash
-          sentHash = draft.value.sentHash
+          sentHash = late = draft.value.sentHash
           plan.value = draft.value.plan
           dirty.value = durable.value = true
         }
@@ -130,6 +214,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       }
     }
     file.value = remote.file
+    if (late === remote.file.sha256Checksum) late = undefined
     if (!dirty.value || JSON.stringify(plan.value) === JSON.stringify(remote.plan)) {
       if (dirty.value) persist()
       conflict.value = dirty.value = false
@@ -163,7 +248,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   async function write(expectedHash?: string) {
     const active = session
     const ref = file.value
-    if (!active || active.signal.aborted || !ref || !editable.value || !dirty.value || saving.value || deciding.value) return
+    if (!active || active.signal.aborted || !ref || !editable.value || !owned.value || !dirty.value || saving.value || deciding.value) return
     clearTimeout(timer)
     reading = undefined
     let readBack = false
@@ -226,7 +311,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     const active = session
     const original = file.value
     const entry = draft.value
-    if (!active || active.signal.aborted || !original || !entry || !conflict.value || !dirty.value || saving.value || deciding.value) return
+    if (!active || active.signal.aborted || !original || !entry || !conflict.value || !owned.value || !dirty.value || saving.value || deciding.value) return
     const stopped = () => session !== active || active.signal.aborted
     clearTimeout(timer)
     invalidateRead()
@@ -275,10 +360,12 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
 
   // A failed open may still have a draft. Never display its content or
   // schedule it until a successful read under the same account.
-  function unavailable(account: string, id: string) {
+  function unavailable(account: string, id: string, lease?: EditLease) {
     if (dirty.value) return
+    unavailableDraft.value = false
     try {
-      const stored = driveDraft(account, id)
+      // Without a lease this only finds out whether there is one.
+      const stored = lease ? takeDraft(account, id, lease.id) : exclusive ? peekDraft(account, id) : driveDraft(account, id)
       if (stored.plan) {
         draft.value = stored
         unavailableDraft.value = true
@@ -330,6 +417,21 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     }
   }
 
+  /**
+   * The previous tab's upload landed after this tab's newer save and replaced it. Drive
+   * has no conditional write to prevent that. Bring the newer version back as a draft.
+   */
+  function overwritten(newer: Snapshot) {
+    if (!session) return
+    try {
+      storeDraft(owner.value, newer.file.id, newer.plan, newer.file.sha256Checksum)
+      rescued.value++
+      warning.value = 'A late save from another tab replaced your newer version in Drive. Yours is kept as a draft.'
+    } catch {
+      warning.value = 'A late save from another tab replaced your newer version in Drive, and the browser could not keep a copy.'
+    }
+  }
+
   function invalidateRead() {
     reading = undefined
   }
@@ -342,6 +444,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     try {
       const remote = await openDocument(active.target.drive, ref, active.signal, confirmed)
       if (reading !== request || active.signal.aborted) return
+      let lateSave: Snapshot | undefined
       const regained = !editable.value && remote.file.capabilities?.canEdit
       file.value = remote.file
       refreshError.value = ''
@@ -355,6 +458,10 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       if (dirty.value && recognizeUpload(remote.file.sha256Checksum)) {
         if (editable.value) schedule()
       } else if (dirty.value && baseHash && baseHash !== remote.file.sha256Checksum) conflict.value = true
+      if (!dirty.value && late && confirmed && remote.file.sha256Checksum === late && confirmed.file.sha256Checksum !== late) {
+        late = undefined
+        lateSave = confirmed
+      }
       if (remote.plan !== confirmed?.plan) {
         active.target.documents.remember(remote.file, remote.plan)
         if (!dirty.value && JSON.stringify(remote.plan) !== JSON.stringify(plan.value)) {
@@ -364,6 +471,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         }
       }
       confirmed = remote
+      if (lateSave) overwritten(lateSave)
       if (regained && dirty.value) schedule()
     } catch (cause) {
       if (reading !== request || active.signal.aborted) return
@@ -375,5 +483,5 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   }
 
   return { plan, file, editable, owner, dirty, durable, saving, failure, warning, refreshError,
-    start, stop, accept, save, refresh, reconnect, invalidateRead, conflict, deciding, resolveDraft, keepBoth, keeping, unavailable, unavailableDraft }
+    owned, rescued, start, claim, relinquish, settle, stop, accept, snapshot: () => confirmed, save, refresh, reconnect, invalidateRead, conflict, deciding, resolveDraft, keepBoth, keeping, unavailable, unavailableDraft }
 }

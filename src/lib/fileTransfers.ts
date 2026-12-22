@@ -7,6 +7,8 @@ export interface Upload extends DriveReference {
   // Only creates specify a parent. Edits keep the file's current name and location.
   create?: { parent: string; name: string }
   data: Blob
+  /** Called right before the content is sent. Throwing sends nothing. */
+  beforeSend?: () => Promise<void>
 }
 
 export interface Permission {
@@ -144,6 +146,7 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
       })
       const session = new URL(response.headers.get('Location') ?? '')
       if (session.origin !== origin) throw new DriveError('Unexpected upload location. Reconnect and retry.')
+      await file.beforeSend?.()
       const result = await put(session, data, AbortSignal.any([grant, signal]), progress)
       if (!result.ok) throw await responseError(result, false)
       const uploaded = await result.json()

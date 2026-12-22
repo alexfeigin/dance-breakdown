@@ -98,7 +98,8 @@ export class FakeDrive implements Drive {
     return data
   }
 
-  async upload({ id, data, create, resourceKey }: Upload, signal: AbortSignal, report?: Progress) {
+  async upload({ id, data, create, resourceKey, beforeSend }: Upload, signal: AbortSignal, report?: Progress) {
+    await beforeSend?.()
     signal.throwIfAborted()
     if (!this.writable) throw new DriveError('Quota exceeded')
     if (create && this.contents.has(id)) throw new DriveError('Already exists')
