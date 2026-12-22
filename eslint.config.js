@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint'
 
 // Correctness only: formatting and style stay with the author and review.
 export default tseslint.config(
-  { ignores: ['.*/', 'dist/', '.e2e-dist/', 'probe/', 'playwright-report/', 'test-results/', 'docs/mockup.html'] },
+  { ignores: ['.*/', 'dist/', '.e2e-dist/', 'playwright-report/', 'test-results/', 'docs/mockup.html'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...vue.configs['flat/essential'],
