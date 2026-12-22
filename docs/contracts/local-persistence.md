@@ -18,7 +18,7 @@ every saved Breakdown, so a change here is a migration.
     Library entry, `{ revision, history, position, value }`. Unknown fields and
     keys are kept.
   - `records`: marks the migration as done, what was taken from the old lists, and
-    the last Pending Save stored from each tab.
+    the revisions last stored for each tab (`stored`).
   - `plans` (the Breakdowns) and `library`: the lists older versions read and
     write. This version reads them and never changes them, except on reset.
 - localStorage `wcs-sequence-planner:pending:<tab>`: one tab's Pending Save,
@@ -41,9 +41,13 @@ every saved Breakdown, so a change here is a migration.
   starter Move Library. An empty array stays empty.
 - Every valid Pending Save is recovered on load, item by item, under the
   [rules for several tabs](#several-tabs). It is removed after IndexedDB accepts
-  the result. The same transaction notes that it was stored, whether by a later
-  load or by its own tab. So one that could not be removed changes nothing when it
-  is found again, even if its item was deleted since.
+  the result.
+- **An edit is stored once.** It keeps its revision each time it is sent, and the
+  transaction that stores it notes that revision for its tab. If the same edit
+  comes again, from a Pending Save that could not be removed or from its own tab
+  after another page recovered it, what is stored by then stands, even if the item
+  was deleted. Anything typed since is a new edit. A tab is remembered as long as
+  its Pending Save is still there, and otherwise among the last 500.
 - A failed read never leads to a write. When IndexedDB rejects, holds an
   invalid collection, or the Pending Save is damaged, the app stops before
   autosave or page-hide saving is registered. No view mounts, and reset is
@@ -53,7 +57,8 @@ every saved Breakdown, so a change here is a migration.
     enough space, downloads as an importable backup.
   - **Valid Pending Saves while IndexedDB fails** download the same way, combined
     under the same rules, so the backup has every tab's edits and both versions
-    where they compete. The copy says to reload first, because importing into a browser
+    where they compete. It also has both if tabs knew different saved versions and
+    nothing tells which is newer. The copy says to reload first, because importing into a browser
     that has recovered duplicates every Breakdown.
   - **A damaged Pending Save** downloads as raw text. It can be discarded after
     confirmation, and only if no other tab has replaced it meanwhile.
