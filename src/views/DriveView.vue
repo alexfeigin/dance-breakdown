@@ -9,7 +9,12 @@ import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '
 import { useDriveSync } from '../composables/driveSync'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faArrowLeft, faFloppyDisk } from '@fortawesome/free-solid-svg-icons'
+import {
+  faArrowLeft, faArrowUpRightFromSquare, faCheck, faCloud, faEye, faFilm, faFloppyDisk,
+  faFolderOpen, faKey, faLock, faRotateRight, faShareNodes,
+} from '@fortawesome/free-solid-svg-icons'
+import DriveShare from '../components/DriveShare.vue'
+import { driveUrl } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
 import { changeVideo, deleteDocument, offerVideoTrash, VideoCleanupError } from '../lib/driveLibrary'
 import type { Breakdown, DriveReference } from '../lib/types'
@@ -30,6 +35,11 @@ const mediaStatus = ref('')
 const mediaFailed = ref<'access' | 'playback' | 'size'>()
 const status = ref('')
 const choosing = ref(false)
+const sharing = ref<'share' | 'replacement'>()
+const documentRef = computed(() => {
+  const key = router.currentRoute.value.query.resourcekey
+  return { id: props.fileId, resourceKey: typeof key === 'string' && /^[\w-]+$/.test(key) ? key : undefined }
+})
 const videoRevision = ref(0)
 const opening = ref(false)
 const managing = ref(false)
@@ -47,8 +57,12 @@ const sync = useDriveSync((before, after) => {
 })
 const { conflict, deciding, unavailableDraft } = sync
 const { plan, file: documentFile, editable, dirty, owner, durable, saving, save, failure, warning, refreshError } = sync
+const recovery = computed(() => !documentFile.value && !opening.value && !dirty.value && !unavailableDraft.value)
 watch(documentFile, file => {
-  if (!file) release()
+  if (!file) {
+    sharing.value = undefined
+    release()
+  }
 })
 watch(editable, allowed => {
   if (!allowed) {
@@ -96,7 +110,7 @@ function warn(event: BeforeUnloadEvent) {
   if (dirty.value && !durable.value) event.preventDefault()
 }
 function refresh() {
-  if (!document.hidden && !managing.value && !choosing.value) void sync.refresh()
+  if (!document.hidden && !managing.value && !sharing.value && !choosing.value) void sync.refresh()
 }
 let foreground: AbortController | undefined
 async function resume() {
@@ -138,7 +152,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', warn)
 })
 
-async function loadVideo(persist = true) {
+async function loadVideo(persist = true, resourceKey?: string) {
   const target = workspace.value
   const ref = plan.value?.video
   if (!target || wrongAccount.value || ref?.kind !== 'drive') return
@@ -147,7 +161,7 @@ async function loadVideo(persist = true) {
   const signal = AbortSignal.any([target.signal, lifetime.signal, playback.signal])
   mediaStatus.value = 'Preparing video…'
   try {
-    const result = await downloadVideo(target, ref, signal, text => {
+    const result = await downloadVideo(target, { ...ref, resourceKey: resourceKey ?? ref.resourceKey }, signal, text => {
       if (!signal.aborted) mediaStatus.value = text
     }, persist)
     signal.throwIfAborted()
@@ -177,7 +191,8 @@ function playbackError(event: Event) {
   mediaFailed.value = 'playback'
 }
 
-async function open() {
+async function open(selection?: DriveReference) {
+  sharing.value = undefined
   choosing.value = false
   release()
   sync.stop()
@@ -188,8 +203,9 @@ async function open() {
   opening.value = true
   mediaStatus.value = ''
   mediaFailed.value = undefined
-  const recent = router.currentRoute.value.query.from === 'recent'
-  const cached = !recent && target.documents.preview(props.fileId)
+  const requireLive = !!selection || !!documentRef.value.resourceKey || target.shared.has(props.fileId)
+    || ['recent', 'shared'].includes(String(router.currentRoute.value.query.from))
+  const cached = !requireLive && target.documents.preview(props.fileId)
   const showCached = cached && !dirty.value
   if (showCached) plan.value = structuredClone(cached)
   status.value = showCached ? 'Checking for updates…' : 'Opening Breakdown…'
@@ -198,7 +214,9 @@ async function open() {
   mode.value = 'view'
   try {
     const source = target.known.get(props.fileId) ?? target.files.find(item => item.id === props.fileId)
-    const result = await target.documents.read(source ?? { id: props.fileId }, recent)
+    const result = await target.documents.read({
+      id: props.fileId, resourceKey: selection?.resourceKey ?? documentRef.value.resourceKey ?? source?.resourceKey,
+    }, requireLive)
     signal.throwIfAborted()
     sync.start(target, signal, result)
     target.opened(result.file)
@@ -212,7 +230,7 @@ async function open() {
     if (!signal.aborted) opening.value = false
   }
 }
-watch(workspace, open, { immediate: true })
+watch(workspace, () => open(), { immediate: true })
 
 function resolveDraft(action: 'discard' | 'overwrite') {
   const target = workspace.value
@@ -237,24 +255,27 @@ function fileSize(bytes: number) {
 }
 
 const linked = computed(() => plan.value?.video?.kind === 'drive' ? plan.value.video : undefined)
-const driveLink = computed(() => {
-  const ref = linked.value
-  if (!ref) return
-  const url = new URL('https://drive.google.com/open')
-  url.searchParams.set('id', ref.id)
-  if (ref.resourceKey) url.searchParams.set('resourcekey', ref.resourceKey)
-  return url.href
-})
+const driveLink = computed(() => linked.value && driveUrl(linked.value))
 
-async function authorizeVideo() {
+async function authorize(kind: 'video' | 'document', browse = false) {
   const target = workspace.value
-  const id = linked.value?.id
-  if (!target || !id || managing.value) return
+  const id = kind === 'video' ? linked.value?.id : props.fileId
+  if (!target || !id || managing.value || !/^[\w-]+$/.test(id)) return
   managing.value = true
+  sync.invalidateRead()
+  const signal = AbortSignal.any([target.signal, lifetime.signal])
   try {
-    if (await target.pick(lifetime.signal, id) && !target.signal.aborted) await loadVideo()
+    const selected = await target.pick(signal, browse ? undefined : id)
+    if (!selected || signal.aborted) return
+    if (selected.id !== id) throw new UserFacingError('Choose the linked file and retry.')
+    if (kind === 'document') await open(selected)
+    else if (linked.value?.id === id) await loadVideo(true, selected.resourceKey)
   } catch (cause) {
-    if (!target.signal.aborted) mediaStatus.value = cause instanceof UserFacingError ? cause.message : 'Picker failed. Retry video.'
+    if (!signal.aborted) {
+      const message = cause instanceof UserFacingError ? cause.message : 'Picker failed. Retry later.'
+      if (kind === 'document') status.value = message
+      else mediaStatus.value = message
+    }
   } finally {
     managing.value = false
   }
@@ -322,6 +343,8 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
           ? cause.message : 'Could not check all video references. Video kept.')
       }
     }
+    if (!deleting && linked.value && (old?.kind !== 'drive' || old.id !== linked.value.id)
+      && documentFile.value?.shared && !signal.aborted) sharing.value = 'replacement'
     if (!deleting && status.value === completed) {
       status.value = ''
       flash(completed)
@@ -345,42 +368,68 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
 </script>
 
 <template>
-  <div class="drive-bar">
+  <div class="drive-bar" :class="{ recovery }">
     <RouterLink to="/"><FontAwesomeIcon :icon="faArrowLeft" /> All Breakdowns</RouterLink>
+    <h2 v-if="recovery">
+      <FontAwesomeIcon :icon="workspace ? faLock : faCloud" /> Open Drive Breakdown
+    </h2>
     <template v-if="!workspace || wrongAccount">
       <span role="status">{{ error || info || (wrongAccount ? 'Reconnect the original account to recover edits.' : 'Connect to open this Drive Breakdown.') }}</span>
       <button v-if="connecting" @click="cancel">Cancel sign-in</button>
-      <button v-else @click="connect">Open from Google Drive</button>
+      <button v-else class="primary" @click="connect"><FontAwesomeIcon :icon="faCloud" /> Open from Google Drive</button>
     </template>
     <template v-else>
       <span role="status">{{ failure || refreshError || status }}</span>
       <span v-if="warning" role="alert">{{ warning }}</span>
-      <button v-if="!documentFile && !opening && !managing" @click="open">Retry</button>
-      <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" :disabled="connecting" @click="connect">Reconnect</button>
+      <template v-if="!documentFile && !opening && !managing">
+        <button class="primary" @click="authorize('document')"><FontAwesomeIcon :icon="faKey" /> Authorize Breakdown</button>
+        <span class="hint">New shares can take time to appear. Try again later or check access in Drive.</span>
+        <button class="quiet" @click="open()"><FontAwesomeIcon :icon="faRotateRight" /> Retry</button>
+        <button class="quiet" @click="authorize('document', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
+      </template>
+      <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" class="quiet" :disabled="connecting" @click="connect">Reconnect</button>
       <span v-if="error" role="alert">{{ error }}</span>
       <strong v-if="dirty || unavailableDraft">Unsaved edits</strong>
       <span v-if="conflict && documentFile" role="alert">Your draft may replace changes saved in Drive. Choose which copy to keep.</span>
       <button v-if="dirty || unavailableDraft" :disabled="saving || deciding || opening" @click="resolveDraft('discard')">Discard draft</button>
       <template v-if="documentFile">
-        <span v-if="!editable" class="muted">View only</span>
+        <span v-if="!editable" class="muted"><FontAwesomeIcon :icon="faEye" /> View only</span>
         <span v-if="saving" role="status">Saving…</span>
-        <span v-else-if="editable && !dirty && !refreshError && !managing" role="status">Synced</span>
+        <span v-else-if="editable && !dirty && !refreshError && !managing" role="status" class="synced"><FontAwesomeIcon :icon="faCheck" /> Synced</span>
         <button v-if="dirty && !editable" @click="refresh">Retry access</button>
         <button v-if="editable && conflict" :disabled="saving || deciding" @click="resolveDraft('overwrite')">Replace Drive copy</button>
         <button v-else-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="save">
           <FontAwesomeIcon :icon="faFloppyDisk" /> {{ failure ? 'Retry save' : 'Save changes' }}
         </button>
-        <span role="status">{{ mediaStatus }}</span>
-        <a v-if="linked && mediaStatus && mediaFailed !== 'access'" :href="driveLink" target="_blank" rel="noopener">Open video in Drive</a>
-        <template v-if="linked && mediaFailed && mediaFailed !== 'size'">
-          <a v-if="mediaFailed === 'access'" class="btn primary" :href="driveLink" target="_blank" rel="noopener">Request access in Drive</a>
-          <button :disabled="managing" @click="loadVideo()">Retry video</button>
-          <button v-if="mediaFailed === 'playback'" :disabled="managing" @click="loadVideo(false)">Retry without caching</button>
-          <button v-else-if="mediaFailed === 'access'" :disabled="managing" @click="authorizeVideo">Authorize linked video</button>
-        </template>
+        <button class="share" :disabled="dirty || saving || managing" @click="sync.invalidateRead(); sharing = 'share'">
+          <FontAwesomeIcon :icon="faShareNodes" /> Share
+        </button>
+        <div v-if="mediaStatus" class="recording" :class="{ unavailable: mediaFailed }">
+          <span role="status"><FontAwesomeIcon v-if="mediaFailed" :icon="faFilm" /> {{ mediaStatus }}</span>
+          <a v-if="linked && mediaFailed !== 'access'" :href="driveLink" target="_blank" rel="noopener">Open video in Drive</a>
+          <template v-if="linked && mediaFailed && mediaFailed !== 'size'">
+            <a v-if="mediaFailed === 'access'" class="btn primary" :href="driveLink" target="_blank" rel="noopener">
+              Request access <FontAwesomeIcon :icon="faArrowUpRightFromSquare" />
+            </a>
+            <button class="quiet" :disabled="managing" @click="loadVideo()"><FontAwesomeIcon :icon="faRotateRight" /> Retry video</button>
+            <button v-if="mediaFailed === 'playback'" class="quiet" :disabled="managing" @click="loadVideo(false)">Retry without caching</button>
+            <template v-if="mediaFailed === 'access'">
+              <button class="quiet" :disabled="managing" @click="authorize('video')"><FontAwesomeIcon :icon="faKey" /> Authorize video</button>
+              <button class="quiet" :disabled="managing" @click="authorize('video', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
+            </template>
+          </template>
+        </div>
       </template>
     </template>
+    <template v-if="!documentFile && (!workspace || !opening)">
+      <span v-if="!workspace" class="hint">For signed-out viewing, try Drive directly. This app requires sign-in.</span>
+      <a class="direct" :href="driveUrl(documentRef)" target="_blank" rel="noopener">
+        Open Breakdown in Drive <FontAwesomeIcon :icon="faArrowUpRightFromSquare" />
+      </a>
+    </template>
   </div>
+  <DriveShare v-if="sharing && workspace && documentFile && !wrongAccount" :workspace="workspace"
+    :document="documentFile" :video="linked" :replacement="sharing === 'replacement'" @close="sharing = undefined; refresh()" />
   <DriveVideoDialog v-if="choosing && workspace && editable && !dirty && !wrongAccount"
     :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
   <div :inert="managing" style="display: contents" @error.capture="playbackError">
@@ -390,11 +439,31 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
 
 <style scoped>
 .drive-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 24px; max-width: 1260px; margin: auto; font-size: 14px; }
-.drive-bar a:first-child { text-decoration: none; font-weight: 600; margin-right: auto; }
-.drive-bar a svg { margin-right: 5px; }
+.drive-bar > a:first-child { text-decoration: none; font-weight: 600; margin-right: auto; }
+.drive-bar > a:first-child svg { margin-right: 5px; }
+.share { color: var(--accent-dark); border: 0; background: var(--accent-soft); min-height: 38px; }
+.share:hover { background: #dceade; }
+.synced { color: var(--accent); font-size: 13px; }
+.quiet { background: transparent; color: var(--accent); border: 0; padding: 8px; min-height: 38px; }
+.quiet:hover { background: var(--accent-soft); }
+.recovery { max-width: 500px; justify-content: center; text-align: center; gap: 8px; }
+.recovery > a:first-child { flex-basis: 100%; text-align: left; }
+.recovery h2 { flex-basis: 100%; margin: 8vh 0 0; font-size: 22px; }
+.recovery h2 svg { display: block; margin: 0 auto 16px; color: var(--accent); font-size: 30px; }
+.recovery .primary { margin: 12px auto; min-height: 44px; }
+.recovery span, .recovery .direct { flex-basis: 100%; }
+.hint { color: var(--muted); }
+.direct svg { margin-left: 4px; font-size: 11px; }
+.recording { display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; }
+.unavailable { width: 100%; border-left: 3px solid var(--focus); padding: 6px 12px; }
+.unavailable span { flex-basis: 100%; }
+.unavailable span svg { color: var(--muted); margin-right: 5px; }
 .drive-bar span:empty { display: none; }
 @media (max-width: 600px) {
-  .drive-bar { padding: 8px 14px; }
+  .drive-bar { padding: 8px 14px; font-size: 13px; gap: 8px; }
+  .unavailable { padding: 4px 0 0 10px; gap: 4px; }
+  .unavailable .quiet { padding: 6px 4px; font-size: 12px; gap: 5px; }
+  .unavailable span { margin-bottom: 5px; }
   .drive-bar strong { order: 1; font-size: 12px; }
 }
 </style>

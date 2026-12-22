@@ -1,6 +1,6 @@
 import { DriveError, FolderUnavailable, folderType, type Drive, type DriveFile, type FileChange } from '../drive'
 
-import { MissingFile, type Upload, type Progress } from '../fileTransfers'
+import { MissingFile, type Permission, type PermissionChange, type Upload, type Progress } from '../fileTransfers'
 import type { DriveReference } from '../types'
 
 export class FakeDrive implements Drive {
@@ -54,6 +54,23 @@ export class FakeDrive implements Drive {
     return file
   }
 
+  grants = new Map<string, Permission[]>()
+  deniedShares = new Set<string>()
+
+  async permissions(ref: DriveReference) {
+    return structuredClone(this.grants.get(ref.id) ?? [])
+  }
+
+  async changePermission(ref: DriveReference, change: PermissionChange, signal: AbortSignal) {
+    signal.throwIfAborted()
+    if (this.deniedShares.has(ref.id)) throw new DriveError('Denied')
+    const grants = structuredClone(this.grants.get(ref.id) ?? [])
+    if ('create' in change) grants.push({ ...change.create, id: await this.reserve() })
+    else if (change.role) grants.find(p => p.id === change.id)!.role = change.role
+    else grants.splice(grants.findIndex(p => p.id === change.id), 1)
+    this.grants.set(ref.id, grants)
+  }
+
   async reserve() {
     return this.permissionId + '-' + this.nextId++
   }
@@ -86,7 +103,7 @@ export class FakeDrive implements Drive {
     if (create && this.contents.has(id)) throw new DriveError('Already exists')
     const file: DriveFile = create ? {
       id, name: create.name, parents: [create.parent], mimeType: data.type, shared: false, ownedByMe: true,
-      capabilities: { canDownload: true, canEdit: true, canTrash: true },
+      capabilities: { canDownload: true, canEdit: true, canShare: true, canTrash: true },
     } : await this.metadata({ id, resourceKey })
     if (!file.capabilities?.canEdit) throw new DriveError('Denied')
     const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())

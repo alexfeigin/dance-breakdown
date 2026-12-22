@@ -1,7 +1,7 @@
 import { clear, createStore, del, entries, set } from 'idb-keyval'
 import { driveCacheDatabase } from './storageKeys'
 import type { DriveFile } from './drive'
-import type { Breakdown } from './types'
+import type { Breakdown, DriveReference } from './types'
 
 /**
  * What a Drive view needs to look unchanged after a reload: the last root
@@ -25,6 +25,7 @@ let store: ReturnType<typeof createStore> | undefined
 const db = () => store ??= createStore(driveCacheDatabase, 'views')
 const listingKey = (account: string) => account + '/listing'
 const documentPrefix = (account: string) => account + '/document/'
+const sharedPrefix = (account: string) => account + '/shared/'
 const folderPrefix = (account: string) => account + '/folder/'
 
 // Writes and wipes run in order, so a Disconnect cannot be undone by a write
@@ -40,14 +41,16 @@ export async function loadDriveView(account: string) {
   try {
     const all = await entries<string, unknown>(db())
     const documents: CachedDocument[] = []
+    const shared: DriveReference[] = []
     const folders: CachedFolder[] = []
     let listing: CachedListing | undefined
     for (const [key, value] of all) {
       if (key === listingKey(account)) listing = value as CachedListing
       else if (key.startsWith(documentPrefix(account))) documents.push(value as CachedDocument)
+      else if (key.startsWith(sharedPrefix(account))) shared.push(value as DriveReference)
       else if (key.startsWith(folderPrefix(account))) folders.push(value as CachedFolder)
     }
-    return { listing, documents, folders }
+    return { listing, documents, folders, shared }
   } catch {
     return { documents: [], folders: [] }
   }
@@ -59,6 +62,8 @@ export function driveViewWriter(account: string, live: () => boolean) {
   // Plans can arrive as reactive proxies, which IndexedDB cannot clone. They are plain JSON.
   const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
   return {
+    shared: ({ id, resourceKey }: DriveReference) => write(() => set(sharedPrefix(account) + id, { id, resourceKey }, db())),
+    forgetShared: (id: string) => write(() => del(sharedPrefix(account) + id, db())),
     listing: (value: CachedListing) => write(() => set(listingKey(account), plain(value), db())),
     document: (value: CachedDocument) => write(() => set(documentPrefix(account) + value.file.id, plain(value), db())),
     drop: (id: string) => write(() => del(documentPrefix(account) + id, db())),

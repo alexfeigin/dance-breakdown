@@ -1,3 +1,4 @@
+import { inherited, restoreAccess } from './driveSharing'
 import { checkVideoSize } from './videoSize'
 import { children, DriveError, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
 import { forgetTrashedFile, openDocument, saveEdits, uploadVideo } from './driveDocuments'
@@ -31,21 +32,27 @@ export async function addFolder(drive: Drive, path: DriveFile[], name: string, s
 
 /**
  * Describes how a move changes inherited access, or returns nothing. Owners may
- * move shared items: this informs and never blocks. Keeping recipients' access is #20.
+ * move shared items: this informs and never blocks.
  */
-export function accessChange(source: readonly DriveFile[], destination: readonly DriveFile[]) {
+export function accessChange(source: readonly DriveFile[], destination: readonly DriveFile[], ownedByMe: boolean) {
   const shared = (path: readonly DriveFile[], other: readonly DriveFile[]) => path
     .filter(folder => folder.shared && !other.some(item => item.id === folder.id)).map(folder => '“' + folder.name + '”')
   const leaving = shared(source, destination)
   const joining = shared(destination, source)
   return [
-    leaving.length && 'People with access to ' + leaving.join(', ') + ' may lose access to this item.',
+    leaving.length && (ownedByMe
+      ? 'We’ll try to keep access for people who use this item through ' + leaving.join(', ') + '. We’ll flag any access we can’t confirm.'
+      : 'People with access to ' + leaving.join(', ') + ' may lose access to this item.'),
     joining.length && 'People with access to ' + joining.join(', ') + ' will gain access to it.',
   ].filter(Boolean).join(' ')
 }
 
-export async function moveItem(drive: Drive, source: DriveFile[], item: DriveFile, destination: DriveFile[], signal: AbortSignal) {
-  const from = (await checkPath(drive, source, signal)).at(-1)!
+export async function moveItem(
+  drive: Drive, source: DriveFile[], item: DriveFile, destination: DriveFile[], signal: AbortSignal,
+  report: (warning: string) => void = () => {},
+) {
+  const checked = await checkPath(drive, source, signal)
+  const from = checked.at(-1)!
   const to = (await checkPath(drive, destination, signal)).at(-1)!
   const current = await drive.metadata(item, signal)
   if (source[0].id !== destination[0].id || destination.some(folder => folder.id === item.id)
@@ -55,7 +62,17 @@ export async function moveItem(drive: Drive, source: DriveFile[], item: DriveFil
   // Shared folders are allowed. Drive itself refuses a move the user cannot make.
   if (!to.capabilities?.canAddChildren) throw new DriveError('Choose a writable destination.')
   signal.throwIfAborted()
-  return drive.update(current, { addParents: to.id, removeParents: from.id }, signal)
+  const leaving = checked.filter(folder => folder.shared && !destination.some(next => next.id === folder.id))
+  if (!current.ownedByMe || !leaving.length) return drive.update(current, { addParents: to.id, removeParents: from.id }, signal)
+  const previous = await inherited(drive, leaving, current, signal).catch(() => undefined)
+  signal.throwIfAborted()
+  const moved = await drive.update(current, { addParents: to.id, removeParents: from.id }, signal)
+  if (!previous) report('Moved. Could not check inherited access. Review permissions in Drive.')
+  else {
+    const failed = await restoreAccess(drive, moved, previous, signal)
+    if (failed.length) report('Moved. Could not confirm continued access. Check Drive for ' + failed.join(', ') + '.')
+  }
+  return moved
 }
 
 async function currentDocument(drive: Drive, file: DriveFile, signal: AbortSignal) {
