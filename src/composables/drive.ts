@@ -18,6 +18,8 @@ import { driveViewWriter, loadDriveView, wipeDriveViews, type CachedDocument, ty
 export type Workspace = ConnectedWorkspace & {
   documents: ReturnType<typeof createDocumentCache>
   pick(signal: AbortSignal, linkedId?: string): ReturnType<typeof pickFile>
+  readonly shared: ReadonlyMap<string, DriveReference>
+  forgetShared(id: string): Promise<void>
   readonly known: ReadonlyMap<string, DriveReference>
   readonly recent: readonly DriveFile[]
   readonly path: readonly DriveFile[]
@@ -51,7 +53,7 @@ type Discovered = Awaited<ReturnType<typeof discoverWorkspace>>
 
 function library(
   connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>,
-  cached: { documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
+  cached: { shared?: DriveReference[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
   store: ReturnType<typeof driveViewWriter>,
 ): Workspace {
   const documents = createDocumentCache(connected, cached.documents, store)
@@ -71,7 +73,9 @@ function library(
       }
     }
   }
+  const shared = new Map(cached.shared?.map(file => [file.id, file]))
   const state = Object.assign(connected, {
+    shared,
     ...extra,
     documents,
     known: new Map<string, DriveReference>(connected.files.filter(isDocument).map(file => [file.id, file])),
@@ -80,6 +84,7 @@ function library(
       ? cached.listing.path : [connected.breakdowns],
     listing: ref(0),
   })
+  for (const [id, file] of shared) state.known.set(id, file)
   function keepListing() {
     const { account, root, videos, breakdowns, files, path } = state
     void store.listing({ account, root, videos, breakdowns, files, path: [...path] })
@@ -124,7 +129,19 @@ function library(
     selected(file: DriveFile) {
       state.known.set(file.id, file)
     },
+    async forgetShared(id: string) {
+      shared.delete(id)
+      const removed = store.forgetShared(id)
+      state.known.delete(id)
+      state.recent = state.recent.filter(item => item.id !== id)
+      documents.forget(id)
+      await removed
+    },
     opened(file: DriveFile) {
+      if (file.ownedByMe === false) {
+        shared.set(file.id, { id: file.id, resourceKey: file.resourceKey })
+        void store.shared(file)
+      }
       state.known.set(file.id, file)
       state.recent = [file, ...state.recent.filter(item => item.id !== file.id)].slice(0, 6)
     },

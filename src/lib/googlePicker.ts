@@ -54,7 +54,8 @@ export async function pickFile(token: string, signal: AbortSignal, linkedId?: st
     }
     const builder = new api.PickerBuilder().setOAuthToken(token).setDeveloperKey(key).setAppId(project)
     if (linkedId) builder.addView(new api.DocsView().setFileIds(linkedId))
-    const picker = builder.addView(new api.DocsView().setIncludeFolders(true)).setCallback(data => {
+    else builder.addView(new api.DocsView().setIncludeFolders(true))
+    const picker = builder.setCallback(data => {
       if (signal.aborted || data.action === 'loaded') return
       close()
       if (data.action === 'cancel') return resolve(undefined)

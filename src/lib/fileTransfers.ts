@@ -9,7 +9,25 @@ export interface Upload extends DriveReference {
   data: Blob
 }
 
+export interface Permission {
+  id: string
+  type: string
+  role: string
+  emailAddress?: string
+  domain?: string
+  allowFileDiscovery?: boolean
+  expirationTime?: string
+  deleted?: boolean
+  permissionDetails?: { inherited: boolean; role: string }[]
+  pendingOwner?: boolean
+  view?: string
+}
+export type Grant = Pick<Permission, 'type' | 'role' | 'emailAddress' | 'domain' | 'allowFileDiscovery'>
+export type PermissionChange = { create: Grant } | { id: string; role?: string }
+
 export interface FileTransfers {
+  permissions(file: DriveReference, signal: AbortSignal): Promise<Permission[]>
+  changePermission(file: DriveReference, change: PermissionChange, signal: AbortSignal): Promise<void>
   update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile>
   reserve(signal: AbortSignal): Promise<string>
   metadata(file: DriveReference, signal: AbortSignal): Promise<DriveFile>
@@ -18,6 +36,7 @@ export interface FileTransfers {
   upload(file: Upload, signal: AbortSignal, progress?: Progress): Promise<DriveFile>
 }
 
+export class InvitationRejected extends DriveError {}
 export class MissingFile extends AccessLost {}
 
 const origin = 'https://www.googleapis.com'
@@ -31,12 +50,51 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
     const response = await fetch(origin + path, {
       ...init, headers, signal: AbortSignal.any([grant, signal]), cache: 'no-store',
     })
+    if (response.status === 400 && init?.method === 'POST' && path.endsWith('/permissions?sendNotificationEmail=false')) {
+      const body = await response.json().catch(() => null)
+      const message = body?.error?.message ?? body?.error?.errors?.[0]?.message ?? ''
+      if (/notify people|no google account|not .*google account|doesn.t .*google account/i.test(message)) {
+        throw new InvitationRejected('Drive rejected the invitation. This address needs an email invitation. Use a Google Account address or enable “Notify people” in Drive.')
+      }
+      throw new InvitationRejected('Drive rejected the invitation. Check the address and sharing settings in Drive.')
+    }
     if (response.status === 404) throw new MissingFile('File missing or inaccessible. Check Drive access and retry.')
     if (!response.ok) throw await responseError(response, false)
     return response
   }
 
   return {
+    async permissions(file, signal) {
+      const all: Permission[] = []
+      let pageToken: string | undefined
+      do {
+        const query = new URLSearchParams({
+          fields: 'nextPageToken,permissions(id,type,role,emailAddress,domain,allowFileDiscovery,expirationTime,deleted,pendingOwner,view,permissionDetails(inherited,role))',
+          ...(pageToken && { pageToken }),
+        })
+        const response = await request(files + '/' + encodeURIComponent(file.id) + '/permissions?' + query, signal, file)
+        const page = await response.json()
+        if (!Array.isArray(page.permissions) || page.permissions.some((p: Permission) => !p.id || !p.type || !p.role)) {
+          throw new DriveError('Incomplete permissions. Check access in Drive.')
+        }
+        all.push(...page.permissions)
+        pageToken = page.nextPageToken
+      } while (pageToken)
+      return all
+    },
+    async changePermission(file, change, signal) {
+      const path = files + '/' + encodeURIComponent(file.id) + '/permissions'
+      const headers = { 'Content-Type': 'application/json' }
+      if ('create' in change) {
+        await request(path + '?sendNotificationEmail=false', signal, file, {
+          method: 'POST', headers, body: JSON.stringify(change.create),
+        })
+      } else {
+        await request(path + '/' + encodeURIComponent(change.id), signal, file, change.role
+          ? { method: 'PATCH', headers, body: JSON.stringify({ role: change.role }) }
+          : { method: 'DELETE' })
+      }
+    },
     async update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile> {
       const trash = 'trashed' in change
       const query = new URLSearchParams({ fields, ...(trash ? {} : change) })
@@ -60,7 +118,7 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
       const response = await request(files + '/' + encodeURIComponent(file.id) + '?fields=' + fields + ',headRevisionId', signal, file)
       const result = await response.json()
       if (result.id !== file.id || result.trashed) throw new AccessLost('Check the file and trash in Drive, then retry.')
-      return result
+      return { ...result, resourceKey: result.resourceKey ?? file.resourceKey }
     },
     async media(file, signal) {
       const response = await request(files + '/' + encodeURIComponent(file.id) + '?alt=media', signal, file)
@@ -83,7 +141,8 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
       if (session.origin !== origin) throw new DriveError('Unexpected upload location. Reconnect and retry.')
       const result = await put(session, data, AbortSignal.any([grant, signal]), progress)
       if (!result.ok) throw await responseError(result, false)
-      return result.json()
+      const uploaded = await result.json()
+      return { ...uploaded, resourceKey: uploaded.resourceKey ?? file.resourceKey }
     },
   }
 }

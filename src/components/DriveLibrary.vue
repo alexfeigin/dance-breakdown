@@ -4,11 +4,12 @@ import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faFolder, faFile, faFilm, faFolderPlus, faRotateRight, faClockRotateLeft,
-  faFileLines, faChevronRight, faFolderOpen, faXmark,
+  faUserGroup, faLinkSlash, faCircleInfo, faFileLines, faChevronRight, faFolderOpen, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
 import { accessChange, addFolder, checkPath, isDocument, moveItem } from '../lib/driveLibrary'
+import { AccessLost } from '../lib/driveResponse'
 import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
 import DriveThumbnail from './DriveThumbnail.vue'
@@ -41,7 +42,7 @@ async function toggleCreate() {
   folderInput.value?.focus()
 }
 const recent = shallowRef<DriveFile[]>([])
-const moveNotice = computed(() => moving.value && accessChange(moving.value.from, path.value))
+const moveNotice = computed(() => moving.value && accessChange(moving.value.from, path.value, !!moving.value.item.ownedByMe))
 const canCreate = computed(() => folder.value.capabilities?.canAddChildren)
 
 async function run(action: () => Promise<void>) {
@@ -102,6 +103,7 @@ function navigate(next: DriveFile[]) {
 function reload() {
   void run(() => browse(path.value))
   void refreshRecent()
+  if (showShared.value) void refreshShared()
 }
 
 async function create() {
@@ -114,7 +116,9 @@ async function create() {
 
 async function move() {
   const choice = moving.value!
-  const moved = await moveItem(drive, choice.from, choice.item, path.value, signal)
+  const moved = await moveItem(drive, choice.from, choice.item, path.value, signal, warning => {
+    if (!signal.aborted) message.value = warning
+  })
   signal.throwIfAborted()
   target.moved(moved, choice.from.at(-1)!)
   files.value = [moved, ...files.value.filter(file => file.id !== moved.id)]
@@ -131,6 +135,40 @@ async function pick() {
   if (!file.capabilities?.canDownload) throw new DriveError('Download denied. Ask the owner for access.')
   target.selected(file)
   await router.push({ name: 'drive', params: { fileId: file.id } })
+}
+
+interface SharedCard { id: string; file?: DriveFile; problem?: string }
+const sharedCards = shallowRef<SharedCard[]>([])
+let sharedRequest = 0
+async function refreshShared() {
+  const request = ++sharedRequest
+  const queue = Array.from(target.shared.values()).values()
+  sharedCards.value = []
+  async function worker() {
+    for (const ref of queue) {
+      if (signal.aborted || request !== sharedRequest) return
+      const card: SharedCard = { id: ref.id }
+      try {
+        const result = await target.documents.read(ref, true)
+        card.file = result.file
+      } catch (error) {
+        card.problem = error instanceof AccessLost
+          ? 'This Breakdown may be missing or no longer shared with you.'
+          : 'Could not check this shared Breakdown. Refresh to retry.'
+      }
+      if (!signal.aborted && request === sharedRequest && target.shared.has(ref.id)) {
+        sharedCards.value = [...sharedCards.value, card]
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 3 }, worker))
+}
+async function forget(id: string) {
+  recentRequest++
+  await target.forgetShared(id)
+  if (signal.aborted) return
+  sharedCards.value = sharedCards.value.filter(card => card.id !== id)
+  recent.value = recent.value.filter(file => file.id !== id)
 }
 
 let recentRequest = 0
@@ -152,6 +190,14 @@ watch(target.listing, () => {
   }
 })
 const showRecent = ref(false)
+const showShared = computed(() => !props.selecting && !moving.value && !showRecent.value && documents.value && path.value.length === 1)
+watch(showShared, visible => {
+  if (visible) void refreshShared()
+  else {
+    sharedRequest++
+    sharedCards.value = []
+  }
+}, { immediate: true })
 const folders = computed(() => files.value.filter(file => file.mimeType === folderType))
 const items = computed(() => files.value.filter(file => file.mimeType !== folderType
   && (!props.selecting || file.mimeType.startsWith('video/'))))
@@ -192,7 +238,7 @@ function openLibrary(root: DriveFile) {
         <strong>Choose a folder for “{{ moving.item.name }}”</strong>
         <button class="primary" :disabled="busy || !canCreate || moving.from.at(-1)?.id === folder.id" @click="run(move)">Move here</button>
         <button :disabled="busy" @click="moving = undefined">Cancel move</button>
-        <p v-if="moveNotice" class="notice" role="status">{{ moveNotice }}</p>
+        <p v-if="moveNotice" class="notice" role="status"><FontAwesomeIcon :icon="faCircleInfo" /> {{ moveNotice }}</p>
       </div>
       <div class="tools">
         <button v-if="!selecting && !moving && documents" :disabled="busy" class="open" @click="run(pick)">
@@ -264,11 +310,36 @@ function openLibrary(root: DriveFile) {
           <template v-if="documents && path.length === 1">Create a local Breakdown, then choose Save to Google Drive in the editor.</template>
         </template>
       </p>
+      <section v-if="showShared && sharedCards.length" class="shared">
+        <h3><FontAwesomeIcon :icon="faUserGroup" /> Shared with you</h3>
+        <ul class="grid">
+          <template v-for="card in sharedCards" :key="card.id">
+            <BreakdownCard v-if="card.file" :to="{ name: 'drive', params: { fileId: card.id }, query: { from: 'shared' } }"
+              :file-name="card.file.name" :breakdown="target.documents.preview(card.id)">
+              <button @click="forget(card.id)">Forget</button>
+            </BreakdownCard>
+            <li v-else class="panel lost">
+              <p><FontAwesomeIcon :icon="faLinkSlash" /> {{ card.problem }}</p>
+              <RouterLink :to="{ name: 'drive', params: { fileId: card.id }, query: { from: 'shared' } }"><FontAwesomeIcon :icon="faRotateRight" /> Retry access</RouterLink>
+              <button @click="forget(card.id)">Forget</button>
+            </li>
+          </template>
+        </ul>
+      </section>
     </template>
   </div>
 </template>
 
 <style scoped>
+.shared h3 { display: flex; align-items: center; gap: 9px; margin: 24px 0 12px; font-size: 17px; }
+.shared h3 svg, .notice svg { color: var(--accent); }
+.shared button { color: var(--muted); background: transparent; border: 0; padding: 8px; font-size: 13px; }
+.shared button:hover { background: var(--accent-soft); color: var(--accent-dark); }
+.lost { padding: 16px 18px 10px; font-size: 14px; }
+.lost p { margin: 0 0 8px; }
+.lost p svg { color: var(--muted); margin-right: 4px; }
+.lost a { font-weight: 600; text-decoration: none; margin-right: 12px; }
+.lost a:hover { text-decoration: underline; }
 .library { min-width: 0; overflow-wrap: anywhere; }
 .tabs, .tools, nav, .icons, .move, form, .tile, .recents a { display: flex; align-items: center; }
 .tabs { gap: 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
