@@ -73,11 +73,11 @@ it('describes inherited access a move removes or adds, ignoring folders both pat
   const partner = folder('Partner', true)
   const studio = folder('Studio', true)
   const own = folder('Own', false)
-  expect(accessChange([root, own], [root])).toBe('')
-  expect(accessChange([root, partner], [root, own])).toBe('People with access to “Partner” may lose access to this item.')
-  expect(accessChange([root, own], [root, studio])).toBe('People with access to “Studio” will gain access to it.')
-  expect(accessChange([root, partner], [root, studio]))
-    .toBe('People with access to “Partner” may lose access to this item. People with access to “Studio” will gain access to it.')
+  expect(accessChange([root, own], [root], true)).toBe('')
+  expect(accessChange([root, partner], [root, own], false)).toBe('People with access to “Partner” may lose access to this item.')
+  expect(accessChange([root, own], [root, studio], true)).toBe('People with access to “Studio” will gain access to it.')
+  expect(accessChange([root, partner], [root, studio], true))
+    .toBe('We’ll try to keep access for people who use this item through “Partner”. We’ll flag any access we can’t confirm. People with access to “Studio” will gain access to it.')
 })
 
 it('checks live document and video permissions and retains the original on write failure', async () => {
