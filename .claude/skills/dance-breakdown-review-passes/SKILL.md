@@ -52,5 +52,15 @@ Lessons from the #15 review:
   notes left only in a PR comment "where good comments go to die". See
   [the bar](../../../docs/agents/bar.md) for where deferrals go.
 
+Lessons from the #27 review:
+
+- **A tested finding needs what was tried.** One finding gave the request,
+  response and UI text, but not the steps or the expected result. The owner
+  couldn't tell what had been tested or what should change, and expected the
+  implementer to have the same trouble. Owner's ask: for each tested finding,
+  say straight and short what you tried, what happened and what you expected.
+  Skip the prescribed fix. An implementer who sees the case will look for the
+  wider problem. Say which findings were traced in code rather than tested.
+
 One-call answers (head checkout, CI results, review comments):
 [`docs/agents/shortcuts.md`](../../../docs/agents/shortcuts.md).
