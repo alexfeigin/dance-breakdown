@@ -44,6 +44,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   /** The session as it is without a lease. */
   let reader: Session | undefined
   let held: EditLease | undefined
+  let unreadable = false
   let confirmed: Snapshot | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let reading: symbol | undefined
@@ -173,7 +174,9 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       }
     }
     draft.value = undefined
-    failure.value = warning.value = ''
+    failure.value = ''
+    // Without this, Edit would do nothing and not say why.
+    if (!unreadable) warning.value = ''
     if (!dirty.value) return
     conflict.value = dirty.value = false
     const before = plan.value
@@ -200,6 +203,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     const account = owner.value
     confirmed = remote
     if (!dirty.value && owned.value) {
+      unreadable = false
       try {
         draft.value = held ? takeDraft(account, remote.file.id, held.id, remote.file.sha256Checksum) : driveDraft(account, remote.file.id)
         if (draft.value.plan) {
@@ -210,6 +214,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         }
       } catch {
         draft.value = undefined
+        unreadable = true
         warning.value = 'Cannot read the browser draft. Check browser storage and reopen to edit.'
       }
     }

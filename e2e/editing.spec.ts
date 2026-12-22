@@ -55,6 +55,7 @@ async function setup(first: Page, context: BrowserContext) {
   }
   return { a, another, title: async () => readDocument(await drive.contents.get('lesson')!.text()).title, drive }
 }
+const storedDrafts = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter(item => item.includes('drive:draft:')))
 const offline = (page: Page) => page.route('https://www.googleapis.com/**', route => route.abort('internetdisconnected'))
 
 test('editing moves to the tab that asks and back, with the last edits', async ({ page, context }) => {
@@ -147,6 +148,21 @@ test('a tab that does not answer loses editing, and notices before it writes any
   await expect(a.getByRole('heading', { name: 'Successor' })).toBeVisible()
   expect(a.puts).toEqual([])
   expect(await title()).toBe('Successor')
+  // Its edits went to the other tab, so nothing is left to come up as a conflict later.
+  expect(await storedDrafts(a)).toEqual([])
+})
+
+test('a damaged draft is explained and kept, and does not leave Edit silently dead', async ({ page, context }) => {
+  const { a, another } = await setup(page, context)
+  await a.evaluate(() => localStorage.setItem('wcs-sequence-planner:drive:draft:["owner","lesson"]', '{"damaged'))
+  const b = await another()
+  const why = b.getByText('Cannot read the browser draft. Check browser storage and reopen to edit.')
+  await expect(why).toBeVisible()
+  await b.edit.click()
+  await expect(b.getByText('Starting to edit…')).toHaveCount(0)
+  await expect(why).toBeVisible()
+  await expect(b.heading).toHaveCount(0)
+  expect(await b.evaluate(() => localStorage.getItem('wcs-sequence-planner:drive:draft:["owner","lesson"]'))).toBe('{"damaged')
 })
 
 test('bytes of a save that was still preparing are never sent after editing moved', async ({ page, context }) => {
@@ -270,5 +286,5 @@ test('drafts left by several tabs come up one after the other, and none replaces
   await expect(b.getByRole('link', { name: 'Open “Older edit (conflicting copy)”' })).toBeVisible()
   await expect(b.getByRole('heading', { name: 'Continues Drive' })).toBeVisible()
   expect(await title()).toBe('Continues Drive')
-  expect(await b.evaluate(() => Object.keys(localStorage).filter(item => item.includes('drive:draft:')))).toEqual([])
+  expect(await storedDrafts(b)).toEqual([])
 })

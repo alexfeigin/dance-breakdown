@@ -81,6 +81,8 @@ export function takeDraft(account: string, id: string, owner: string, current?: 
 function openEntry(key: string, elsewhere?: () => string) {
   let previous = localStorage.getItem(key)
   const plan = previous === null ? undefined : readDocument(previous)
+  /** The Breakdown this entry last held, also after another tab took it over. */
+  let last = plan && JSON.stringify(plan)
 
   const { baseHash, sentHash, copy } = previous === null ? {} : JSON.parse(previous)
 
@@ -98,7 +100,7 @@ function openEntry(key: string, elsewhere?: () => string) {
       if (!current()) {
         if (!elsewhere) return false
         // Another tab took the draft over. It is theirs now, and edits made since start a new one.
-        if (!next) return true
+        if (!next || JSON.stringify(next) === last) return true
         key = elsewhere()
         previous = null
       }
@@ -106,6 +108,7 @@ function openEntry(key: string, elsewhere?: () => string) {
         const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash, copy: entry.copy })
         localStorage.setItem(key, text)
         previous = text
+        last = JSON.stringify(next)
       } else if (previous !== null) {
         localStorage.removeItem(key)
         previous = null
