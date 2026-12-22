@@ -1,6 +1,6 @@
 import { UserFacingError } from './userFacingError'
 
-export const fields = 'id,name,mimeType,trashed,ownedByMe,parents,shared,resourceKey,size,sha256Checksum,capabilities(canShare,canEdit,canDownload,canTrash,canAddChildren)'
+export const fields = 'id,name,mimeType,trashed,ownedByMe,parents,shared,resourceKey,size,sha256Checksum,capabilities(canShare,canCopy,canEdit,canDownload,canTrash,canAddChildren)'
 export const driveExpiredMessage = 'Drive access expired. Reconnect to continue.'
 export class DriveError extends UserFacingError {}
 export class AccessLost extends DriveError {}

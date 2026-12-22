@@ -55,11 +55,26 @@ every saved Breakdown, so a change here is a migration.
   revision in either tab or a failed transaction keeps the browser copy.
   A successful removal skips the redundant whole-store autosave.
 
+**Copies from Drive**
+- [Save locally](drive-documents.md#saving-a-copy) adds an ordinary Local Breakdown
+  with fresh IDs, a unique URL and the Video’s file name.
+- The recording is downloaded before anything is stored. Success is reported
+  only after IndexedDB accepts the write. A failed write removes the copy again,
+  so a retry leaves one.
+- The player reads the cached Drive bytes without copying them into memory. It
+  holds them independently of the Google grant, so Disconnect, expiry and
+  eviction leave it playing. Closing the video, deleting the copy or reset
+  frees them. Closing the tab frees them too, but bytes that outlived a
+  Disconnect stay on disk until the next cache cleanup.
+- The file also goes to the browser's downloads. After a reload the session URL
+  is gone, and the player asks for that file like any other local recording.
+
 **Reset**
 - Reset deletes Local Breakdowns, the Move Library, the Pending Save and
   preferences. It keeps Drive folder IDs and ends the Drive session, like
   Disconnect: the remembered connection, listings and previews are forgotten
-  before the page reloads.
+  before the page reloads. Local players release cached Drive recordings first,
+  so those are cleared as well.
 - If any part of reset fails, autosave resumes with the current in-memory
   data, so the half-cleared storage is written back.
 
