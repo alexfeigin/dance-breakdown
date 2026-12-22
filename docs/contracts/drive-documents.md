@@ -111,6 +111,44 @@ before editing. Video failure leaves annotations usable with a retry action.
 Playback uses a temporary object URL shared across View, editor and Cut mode.
 Leaving the page or losing the grant releases it. Opening performs no file save.
 
+## Reusing a Drive Video
+
+Playback and future [local copies](https://github.com/alexfeigin/dance-breakdown/issues/9)
+use [downloadVideo](../../src/lib/driveVideo.ts). Each caller supplies a signal
+and aborts it when finished with the Blob. Each request checks live metadata
+and download permission before joining any transfer or reading storage. The
+account permission ID, Video ID, SHA-256 and size must match. A rename or move
+does not invalidate the recording. Missing checksum or size means a fresh
+transfer. The last caller leaving cancels outstanding work. Returning to a
+visible tab rechecks loaded playback and releases it on failure or reloads
+changed content. Permission changes during uninterrupted playback can go
+unnoticed until the next check.
+
+[Video storage](../../src/lib/videoCache.ts) streams to the origin private
+file system (OPFS). Only closed, size-checked and checksum-verified bytes
+can be played from disk. Every disk read checks again, including after a
+restart. Interrupted, corrupt and evicted entries can be downloaded again.
+Web Locks serialize fills of the same revision and protect active files
+across tabs. Eviction targets 512 MiB, oldest writes first. Concurrent writes
+and active playback can temporarily exceed that target. **Drive account**
+→ **Clear video cache** and Disconnect attempt to clear unused recordings
+across accounts. Files in use or inaccessible can remain. Like other site
+data these bytes are available to code on this origin and users with access
+to the browser profile. An account switch alone leaves the cache on disk.
+
+Without writable OPFS or Web Locks, or above the size budget, the browser
+buffers a temporary Blob. **Retry without caching** also uses that path
+after a write failure. It can require substantial memory. **Open video in
+Drive** offers external preview during a download or playback failure.
+Drive handles access and playback there. The external player has no app
+Cut, loop or mirror controls. See the [measurements and device checks](../drive-video-checks.md).
+
+[Video tests](../../src/lib/__tests__/driveVideo.test.ts) cover concurrent
+readers, account boundaries, cancellation, changed or missing checksums and
+denial. [Browser tests](../../e2e/library.spec.ts) count requests across
+Breakdowns and reloads, damage and evict entries, interrupt transfers, inject
+quota errors, simulate foregrounding and check cleanup.
+
 ## Changing videos, deleting and retiming
 
 Save any dirty edits first. In the Drive editor, **Add video** or **Change video**
@@ -152,8 +190,8 @@ upload, retiming, detachment, deletion and explicit trash decisions.
 
 ## Limits and checks
 
-- One PUT per upload and full-file hashing and downloads. Large-file memory,
-  mobile devices and persistent playback caching belong to
+- One PUT per upload with full-buffer hashing. In-app playback waits for
+  the complete recording. Physical phone measurements remain open in
   [#7](https://github.com/alexfeigin/dance-breakdown/issues/7).
 - Reservations end on reload. Check Drive after uncertain completion before
   restarting. Two simultaneous independent saves can race.

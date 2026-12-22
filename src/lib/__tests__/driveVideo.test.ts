@@ -1,0 +1,67 @@
+import { expect, it, vi } from 'vitest'
+import { downloadVideo } from '../driveVideo'
+import { FakeDrive } from './fakeDrive'
+
+async function setup() {
+  const drive = new FakeDrive('owner')
+  const grant = new AbortController()
+  const target = { drive, account: await drive.account(), signal: grant.signal }
+  const ref = { id: 'movie' }
+  const file = await drive.upload({ ...ref, create: { name: 'First', parent: 'videos' }, data: new Blob(['clip']) }, grant.signal)
+  const media = vi.spyOn(drive, 'media')
+  function read(signal = grant.signal) {
+    return downloadVideo(target, ref, signal, vi.fn())
+  }
+  return { target, grant, read, media, file, drive, ref }
+}
+
+it('shares one transfer across consumers but checks each permission and revision', async () => {
+  const { read, file, drive, ref, grant, media, target } = await setup()
+  const playing = new AbortController()
+  const [first, second] = await Promise.all([read(playing.signal), read()])
+  expect(first.data).toBe(second.data)
+  playing.abort()
+  file.name = 'Moved'
+  expect((await read()).name).toBe('Moved')
+  file.capabilities!.canDownload = false
+  await expect(read()).rejects.toThrow('denied')
+  file.capabilities!.canDownload = true
+  drive.getErrors.set(file.id, new Error('expired'))
+  await expect(read()).rejects.toThrow('expired')
+  drive.getErrors.clear()
+  expect(media).toHaveBeenCalledTimes(1)
+  await downloadVideo({ ...target, account: { permissionId: 'another' } }, ref, grant.signal, vi.fn())
+  expect(media).toHaveBeenCalledTimes(2)
+  await drive.upload({ ...ref, data: new Blob(['next']) }, grant.signal)
+  expect(await (await read()).data.text()).toBe('next')
+  expect(media).toHaveBeenCalledTimes(3)
+  file.sha256Checksum = undefined
+  await read()
+  await read()
+  expect(media).toHaveBeenCalledTimes(5)
+  grant.abort()
+  await expect(read(new AbortController().signal)).rejects.toThrow()
+  expect(media).toHaveBeenCalledTimes(5)
+})
+
+it('rejects truncated and same-length wrong content and retries without stale bytes', async () => {
+  const { read, drive, ref, media } = await setup()
+  for (const text of ['cl', 'fake']) {
+    drive.contents.set(ref.id, new Blob([text]))
+    await expect(read()).rejects.toThrow('incomplete or changed')
+  }
+  drive.contents.set(ref.id, new Blob(['clip']))
+  expect(await (await read()).data.text()).toBe('clip')
+  expect(media).toHaveBeenCalledTimes(3)
+})
+
+it('ends an interrupted stream on grant loss and rejects late results', async () => {
+  const { read, grant, media } = await setup()
+  const cancel = vi.fn()
+  media.mockResolvedValueOnce(new ReadableStream({ cancel }))
+  const result = read(new AbortController().signal)
+  await vi.waitFor(() => expect(media).toHaveBeenCalled())
+  grant.abort()
+  await expect(result).rejects.toThrow()
+  expect(cancel).toHaveBeenCalledOnce()
+})

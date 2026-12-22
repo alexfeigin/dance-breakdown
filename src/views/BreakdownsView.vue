@@ -6,6 +6,7 @@ import { applyImport, createBreakdown, deleteBreakdown, duplicateBreakdown, rout
 import { exportBackup, exportBreakdown, parseImport } from '../lib/transfer'
 import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
+import { clearVideoCache } from '../lib/videoCache'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCloud, faLaptop, faPlus, faChevronDown, faRightFromBracket, faUserGroup } from '@fortawesome/free-solid-svg-icons'
@@ -86,6 +87,10 @@ async function importFile(event: Event) {
     alert(error instanceof SyntaxError ? 'That file isn’t valid JSON.' : (error as Error).message)
   }
 }
+
+async function clearVideos() {
+  flash(await clearVideoCache() ? 'Video cache cleared' : 'Some videos are in use or storage is unavailable. Close other tabs and retry.')
+}
 </script>
 
 <template>
@@ -129,6 +134,7 @@ async function importFile(event: Event) {
           </template>
           <div class="menu-label">Connected to Google Drive</div>
           <button @click="connect"><FontAwesomeIcon :icon="faUserGroup" /> Switch account</button>
+          <button @click="clearVideos">Clear video cache</button>
           <button @click="disconnect"><FontAwesomeIcon :icon="faRightFromBracket" /> Disconnect</button>
         </DropMenu>
       </div>
