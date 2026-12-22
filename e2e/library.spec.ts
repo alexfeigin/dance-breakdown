@@ -514,6 +514,8 @@ test('an oversized linked video leaves annotations and external playback availab
   await expect(page.getByText('Left', { exact: true })).toBeVisible()
   await expect(page.locator('video')).toHaveCount(0)
   await expect(page.getByText('Retry without caching')).toHaveCount(0)
+  await expect(page.getByText('Retry video', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/Choose a smaller video/)).toHaveCount(0)
   await page.getByText('Edit breakdown').click()
   await expect(page.getByLabel('Breakdown title')).toBeEditable()
   expect(downloads).toBe(0)
@@ -540,17 +542,42 @@ test('an oversized local replacement leaves the original video playing', async (
 
 test('adding an oversized Drive video leaves the editor ready to choose again', async ({ page }) => {
   const { video, doc, drive } = await connect(page)
+  const size = video.size
   video.size = '250000001'
   const original = drive.contents.get(doc.id)
   await page.locator('.drive .card-link').click()
   await page.getByText('Edit breakdown').click()
   await page.getByText('Add video').click()
   await page.getByText('Practice', { exact: true }).click()
-  await page.getByText('Dance.webm', { exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const choice = dialog.getByRole('button', { name: /Dance.webm/ })
+  await expect(choice).toBeDisabled()
+  await expect(choice).toContainText('Over 250 MB')
+  video.size = size
+  await dialog.getByRole('button', { name: 'Refresh' }).click()
+  await expect(choice).toBeEnabled()
+  await expect(choice).not.toContainText('Over 250 MB')
+  // A replacement in Drive can invalidate the listing before confirmation.
+  video.size = '250000001'
+  await choice.click()
   await page.getByRole('dialog').getByRole('button', { name: 'Save video' }).click()
   await expect(page.getByText(/250 MB/)).toBeVisible()
   await expect(page.getByText('Updating Breakdown…')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
   await expect(page.getByText('Add video')).toBeEnabled()
   expect(drive.contents.get(doc.id)).toBe(original)
+})
+
+test('a reader can open an oversized video in Drive without editor or retry prompts', async ({ page }) => {
+  const plan = sample()
+  plan.video = { kind: 'drive', id: 'movie' }
+  const { doc, video } = await connect(page, plan)
+  doc.capabilities!.canEdit = false
+  video.size = '250000001'
+  await page.locator('.drive .card-link').click()
+  await expect(page.getByText('View only')).toBeVisible()
+  await expect(page.getByText(/250 MB limit.*Open it in Drive/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open video in Drive' })).toHaveAttribute('href', /movie/)
+  await expect(page.getByRole('button', { name: /Retry video|Retry without caching|Authorize linked video/ })).toHaveCount(0)
+  await expect(page.getByText('Left', { exact: true })).toBeVisible()
 })

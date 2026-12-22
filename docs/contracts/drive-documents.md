@@ -116,12 +116,16 @@ Leaving the page or losing the grant releases it. Opening performs no file save.
 The [per-video limit](../../src/lib/videoSize.ts) is **250 MB** (250,000,000
 bytes inclusive). Local selection, reselection and replacement check the file
 before releasing the previous player. Drive uploads check before hashing or
-uploading. Selecting an existing Drive Video checks live metadata before
-saving the reference. Rejection preserves the previous Video and Cuts.
+uploading. The in-app Videos folder marks oversized files and disables
+selection. Refresh the listing after replacing a recording in Drive.
+The app rechecks live metadata before saving a selection from the folder
+or Google Picker, including when the listed size was missing or stale.
+Rejection preserves the previous Video and Cuts.
 
 Opening a Breakdown or returning to the tab checks the linked Video's size
 before playback. An oversized recording gets no media request or cache read.
-Annotations remain usable and **Open video in Drive** offers external playback.
+Annotations remain usable. Readers and editors see **Open video in Drive**
+without retry or authorization prompts for a size refusal.
 If the reported size is absent or stale, a transfer can start. The stream
 stops before passing more than 250 MB to disk or the temporary Blob.
 Streaming larger recordings is deferred to [#2](https://github.com/alexfeigin/dance-breakdown/issues/2).

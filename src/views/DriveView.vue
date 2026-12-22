@@ -160,8 +160,13 @@ async function loadVideo(persist = true) {
 
 function videoFailure(cause: unknown) {
   release()
+  if (cause instanceof VideoTooLarge) {
+    mediaStatus.value = cause.playbackMessage
+    mediaFailed.value = 'size'
+    return
+  }
   mediaStatus.value = cause instanceof UserFacingError ? cause.message : 'Video unavailable. Check your connection.'
-  mediaFailed.value = cause instanceof AccessLost ? 'access' : cause instanceof VideoTooLarge ? 'size' : 'playback'
+  mediaFailed.value = cause instanceof AccessLost ? 'access' : 'playback'
 }
 
 function playbackError(event: Event) {
@@ -367,7 +372,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
         </button>
         <span role="status">{{ mediaStatus }}</span>
         <a v-if="linked && mediaStatus && mediaFailed !== 'access'" :href="driveLink" target="_blank" rel="noopener">Open video in Drive</a>
-        <template v-if="linked && mediaFailed">
+        <template v-if="linked && mediaFailed && mediaFailed !== 'size'">
           <a v-if="mediaFailed === 'access'" class="btn primary" :href="driveLink" target="_blank" rel="noopener">Request access in Drive</a>
           <button :disabled="managing" @click="loadVideo()">Retry video</button>
           <button v-if="mediaFailed === 'playback'" :disabled="managing" @click="loadVideo(false)">Retry without caching</button>
