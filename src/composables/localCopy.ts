@@ -1,6 +1,6 @@
-import { confirmCopySource, CopySourceChanged, readCopySource, type CopySource, type VideoChoice } from '../lib/driveCopy'
+import { confirmCopySource, CopySourceChanged, isRecording, readCopySource, type CopySource, type VideoChoice } from '../lib/driveCopy'
 import { DriveError, type ConnectedWorkspace } from '../lib/drive'
-import { downloadVideo, recordingChanged } from '../lib/driveVideo'
+import { downloadVideo } from '../lib/driveVideo'
 import { copyContent } from '../lib/seed'
 import { setLocalVideo } from './localVideos'
 import { addLocalCopy } from './store'
@@ -28,7 +28,7 @@ export async function saveLocally(
     const result = await downloadVideo(target, { ...plan.video, resourceKey: video!.resourceKey },
       AbortSignal.any([signal, transfer.signal]), report, persist)
     // The download reads the file again. It must still be the recording the user confirmed.
-    if (recordingChanged(result.identity, video!)) {
+    if (!isRecording(video!, result.identity)) {
       throw new CopySourceChanged(await readCopySource(target.drive, document, signal))
     }
     release = await result.hold()

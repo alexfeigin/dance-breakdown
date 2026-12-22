@@ -46,6 +46,8 @@ every saved Breakdown, so a change here is a migration.
 - A tab removes the Pending Save only after a successful IndexedDB write, and
   only if the stored copy is the exact one this tab wrote or recovered. A
   copy from another tab stays.
+- IndexedDB writes run one at a time. Each takes its snapshot when it starts, so
+  an older snapshot never lands after a newer one from the same tab.
 
 **Confirmation and Drive saves**
 - Local deletion, reset and damaged Pending Save discard use an in-app
@@ -60,7 +62,9 @@ every saved Breakdown, so a change here is a migration.
   with fresh IDs, a unique URL and the Video’s file name.
 - The recording is downloaded before anything is stored. Success is reported
   only after IndexedDB accepts the write. Until then autosave and the Pending
-  Save never see the copy, so a failed one cannot return after a reload.
+  Save never see the copy, so a failed one cannot return after a reload. If the
+  page is hidden meanwhile, the Pending Save lacks the copy. The copy is then
+  written again to replace it before success is reported.
 - The player reads the cached Drive bytes without copying them into memory. It
   holds them independently of the Google grant, so Disconnect, expiry and
   eviction leave it playing. Closing the video, deleting the copy or reset

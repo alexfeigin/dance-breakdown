@@ -72,7 +72,7 @@ async function checksum(data: Blob) {
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function confirmed(file: DriveFile, id: string, hash: string) {
+export function confirmed(file: DriveFile, id: string, hash: string) {
   if (file.id !== id || file.trashed || file.sha256Checksum !== hash) {
     throw new DriveError('Could not confirm this revision. Check Drive before retrying.')
   }
@@ -104,7 +104,7 @@ export async function saveEdits(
   return confirmed(file, ref.id, hash)
 }
 
-async function checkFolder(drive: Drive, folder: DriveFile, signal: AbortSignal) {
+export async function checkFolder(drive: Drive, folder: DriveFile, signal: AbortSignal) {
   const current = await drive.metadata(folder, signal)
   if (current.mimeType !== folderType || !current.ownedByMe || current.shared !== false) {
     throw new DriveError('Choose a private, owned Drive workspace before saving. Check folder sharing in Drive.')
@@ -123,22 +123,20 @@ export function forgetTrashedFile(id: string) {
   }
 }
 
-/** Whether this page still counts on a file it created. Moving it to trash in the app ends that. */
-export function isReserved(id: string) {
-  return [...reservations.values()].some(reservation => reservation.id === id)
-}
-
 /** A created file was found shared. Its reservation ends, so an informed retry makes a new private file. */
 export class CreatedFileShared extends DriveError {}
 
+export function checkPrivate(file: DriveFile) {
+  if (file.shared === false) return file
+  throw new CreatedFileShared('“' + file.name + '” is in your Drive but is now shared. Check who can see it there, or save again for a new private file.')
+}
+
 async function createOnce(
   drive: Drive, key: string, hash: string, signal: AbortSignal, create: (id: string) => Promise<DriveFile>,
-  onReserved?: (id: string) => void,
 ) {
   function isPrivate(file: DriveFile) {
-    if (file.shared === false) return file
-    reservations.delete(key)
-    throw new CreatedFileShared('“' + file.name + '” is in your Drive but is now shared. Check who can see it there, or save again for a new private file.')
+    if (file.shared !== false) reservations.delete(key)
+    return checkPrivate(file)
   }
   let reserved = reservations.get(key)
   if (reserved) {
@@ -154,7 +152,6 @@ async function createOnce(
     reserved = { id: await drive.reserve(signal) }
     reservations.set(key, reserved)
   }
-  onReserved?.(reserved.id)
   const result = await create(reserved.id)
   confirmed(result, reserved.id, hash)
   reserved.resourceKey = result.resourceKey
@@ -163,7 +160,7 @@ async function createOnce(
 
 function createPrivate(
   workspace: ConnectedWorkspace, folder: DriveFile, name: string, data: Blob,
-  hash: string, signal: AbortSignal, report?: Report, onReserved?: (id: string) => void,
+  hash: string, signal: AbortSignal, report?: Report,
 ) {
   const { drive, account } = workspace
   const key = JSON.stringify([account.permissionId, folder.id, hash])
@@ -172,35 +169,18 @@ function createPrivate(
     signal.throwIfAborted()
     return drive.upload({ id, create: { name, parent: folder.id }, data }, signal,
       report && progress('Uploading video · ', data.size, report))
-  }, onReserved)
-}
-
-/**
- * Duplicate a recording inside Drive for one new document. Never matches an
- * existing file by checksum: that could hand back the source itself. Retries for
- * the same document continue with the same reserved file.
- */
-export function copyVideo(workspace: ConnectedWorkspace, source: DriveFile, documentId: string, signal: AbortSignal) {
-  const { drive, account, videos } = workspace
-  const hash = source.sha256Checksum
-  if (!hash) throw new DriveError('Drive cannot confirm this video yet. Try again later.')
-  const key = JSON.stringify([account.permissionId, videos.id, documentId, source.id, hash])
-  return createOnce(drive, key, hash, signal, async id => {
-    await checkFolder(drive, videos, signal)
-    signal.throwIfAborted()
-    return drive.copy(source, { id, name: source.name, parent: videos.id }, signal)
   })
 }
 
 /** Create a private document. The same Breakdown produces the same bytes, so a retry cannot create a second file. */
-export async function createDocument(
-  workspace: ConnectedWorkspace, plan: Breakdown, signal: AbortSignal, onReserved?: (id: string, hash: string) => void,
-) {
+async function createDocument(workspace: ConnectedWorkspace, plan: Breakdown, signal: AbortSignal) {
+  const { data, hash, name } = await documentFile(plan)
+  return { file: await createPrivate(workspace, workspace.breakdowns, name, data, hash, signal), plan }
+}
+
+export async function documentFile(plan: Breakdown) {
   const data = documentData(plan)
-  const hash = await checksum(data)
-  const name = (plan.title || 'Untitled') + '.breakdown'
-  return { file: await createPrivate(workspace, workspace.breakdowns, name, data, hash, signal, undefined,
-    id => onReserved?.(id, hash)), plan }
+  return { data, hash: await checksum(data), name: (plan.title || 'Untitled') + '.breakdown' }
 }
 
 /** Fail on unusable annotations or destination before creating or copying a video. */

@@ -140,7 +140,7 @@ function finish(result: NonNullable<typeof done.value>) {
 
 function fail(cause: unknown, stopped: boolean) {
   if (cause instanceof CopySourceChanged) review(cause.current)
-  if (cause instanceof EarlierCopyFound && !target.signal.aborted) target.added(cause.file)
+  if (cause instanceof EarlierCopyFound && cause.inLibrary && !target.signal.aborted) target.added(cause.file)
   if (cause instanceof BrowserStorageFull) persist.value = false
   const known = cause instanceof UserFacingError
   if (destination.value === 'drive') {

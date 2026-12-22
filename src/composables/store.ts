@@ -31,12 +31,24 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined
 let committedRemoval: string | undefined
 let pending = false
 let revision = 0
+/** Pending Saves written on page hide. */
+let hides = 0
+
+// One write at a time, each taking its snapshot when it starts. A snapshot taken
+// earlier could otherwise land after, and undo, a newer write.
+let writes: Promise<unknown> = Promise.resolve()
+function inTurn<T>(write: () => Promise<T>): Promise<T> {
+  const turn = writes.then(write)
+  writes = turn.catch(() => {})
+  return turn
+}
+
 async function flush(): Promise<void> {
   clearTimeout(saveTimer)
   const saving = revision
   if (wiped) return
   try {
-    await storage.write(clone(snapshot()))
+    await inTurn(async () => { if (!wiped) await storage.write(clone(snapshot())) })
     if (saving !== revision || wiped) return
     pending = false
     saveStatus.value = 'saved'
@@ -98,7 +110,7 @@ export function loadStore(): Promise<void> {
     watch(() => [state.breakdowns, state.library], scheduleSave, { deep: true })
     const onHide = () => {
       if (!pending) return
-      storage.writePendingSave(snapshot())
+      if (storage.writePendingSave(snapshot())) hides++
       void flush()
     }
     window.addEventListener('pagehide', onHide)
@@ -226,12 +238,21 @@ export async function addLocalCopy(copy: Breakdown): Promise<Breakdown> {
   if (readFailed.value || wiped) throw failed()
   nameSlug(copy)
   try {
-    await storage.write(clone({ ...snapshot(), breakdowns: [copy, ...state.breakdowns] }))
+    await inTurn(async () => {
+      let seen
+      do {
+        if (wiped) throw failed()
+        seen = hides
+        await storage.write(clone({ ...snapshot(), breakdowns: [copy, ...state.breakdowns] }))
+        // A Pending Save written meanwhile lacks the copy and wins on reload. Write again to replace it.
+      } while (seen !== hides)
+      // Before the next queued write takes its snapshot.
+      state.breakdowns.unshift(copy)
+    })
   } catch (error) {
     console.error('Saving a local copy failed', error)
     throw failed()
   }
-  state.breakdowns.unshift(copy)
   return state.breakdowns[0]
 }
 

@@ -317,3 +317,57 @@ it('keeps an unfinished copy when Drive cannot say what became of it', async () 
   expect((await copyToDrive(workspace, source, 'reuse', signal, report)).file.id).toBe(documents()[0].id)
   expect(documents()).toHaveLength(1)
 })
+
+it.each([true, false])('never repeats an identity after reconnecting to other workspace folders (document landed: %s)', async landed => {
+  const { drive, workspace, signal, read, documents } = await setup()
+  loseDocumentResponse(drive, landed)
+  await expect(copyToDrive(workspace, await read(), 'reuse', signal, report)).rejects.toThrow('Connection lost')
+  drive.files.find(file => file.id === workspace.breakdowns.id)!.name = 'Archive'
+  const found = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal)
+  const reconnected = { ...workspace, ...found }
+  expect(reconnected.breakdowns.id).not.toBe(workspace.breakdowns.id)
+  const uploads = vi.mocked(drive.upload).mock.calls.length
+  if (landed) {
+    const failure = await copyToDrive(reconnected, await read(), 'reuse', signal, report).catch(error => error)
+    expect(failure.message).toMatch(/earlier copy.*another folder/)
+    expect(failure.file.id).toBe(documents()[0].id)
+    expect(drive.upload).toHaveBeenCalledTimes(uploads)
+  }
+  const { file } = await copyToDrive(reconnected, await read(), 'reuse', signal, report)
+  expect(file.parents).toEqual([reconnected.breakdowns.id])
+  const all = [...documents(), file]
+  expect(new Set(await planIds(drive, all)).size).toBe(all.length)
+})
+
+it.each(['landed', 'missing', 'video response lost'] as const)('recovers when the copied video was edited (document %s)', async state => {
+  const { drive, workspace, signal, read, videos, documents } = await setup()
+  if (state === 'video response lost') {
+    const copy = drive.copy.bind(drive)
+    vi.spyOn(drive, 'copy').mockImplementationOnce(async (...args) => {
+      await copy(...args)
+      throw new Error('Connection lost')
+    })
+  } else loseDocumentResponse(drive, state === 'landed')
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow()
+  const [first] = videos()
+  await drive.upload({ id: first.id, data: new Blob(['trimmed'], { type: 'video/mp4' }) }, signal)
+  const failure = await copyToDrive(workspace, await read(), 'copy', signal, report).catch(error => error)
+  expect(failure.message).toMatch(/video.*changed/)
+  if (state === 'landed') expect(failure.file.id).toBe(documents()[0].id)
+  const { plan } = await copyToDrive(workspace, await read(), 'copy', signal, report)
+  expect(plan.video).not.toMatchObject({ id: first.id })
+  expect(await drive.contents.get(first.id)!.text()).toBe('trimmed')
+  expect(new Set(await planIds(drive, documents())).size).toBe(documents().length)
+})
+
+it.each([
+  ['one', 'two', true], ['one', undefined, true], ['one', 'one', false],
+] as const)('compares revision %s with %s when Drive gives no checksum', async (before, after, changed) => {
+  const { workspace, signal, read, clip } = await setup()
+  Object.assign(clip, { sha256Checksum: undefined, headRevisionId: before })
+  const source = await read()
+  clip.headRevisionId = after
+  const saving = copyToDrive(workspace, source, 'reuse', signal, report)
+  if (changed) await expect(saving).rejects.toBeInstanceOf(CopySourceChanged)
+  else await saving
+})

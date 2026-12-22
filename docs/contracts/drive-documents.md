@@ -208,17 +208,21 @@ another decision. The source document, Video and permissions are never written.
   confirmed. That covers failures, Cancel, closing the dialog and reconnecting.
   After confirmation, copying again makes a separate copy. A reload forgets an
   unfinished copy, so check Drive before starting over.
-- **An unfinished copy is settled before any new write.** If its document did
-  reach Drive but the source, recording or choice changed since, the document
-  was edited, or it or its Video was shared or lost, the save stops and names
-  it. If it never arrived, a changed request starts over. A file the user
-  trashed is replaced by a new one. If Drive cannot answer, nothing is written. Separate copies never share Breakdown or Segment IDs.
+- **An unfinished copy is settled before any new write.** A document that did
+  reach Drive counts as the finished copy only if it, its Video, the source, the
+  choice and the workspace folders are all as they were. Otherwise the save stops,
+  names the document and says what changed. A copied Video that was edited or
+  shared while its document is missing stops the save too. It is kept, and saving
+  again makes a new copy. Trashed files are replaced without asking. If Drive
+  cannot answer, nothing is written. Separate copies never share Breakdown or
+  Segment IDs.
 - **Private means checked.** A created file that turns out to be shared, on the
   first try or a retry, stops the save. Saving again makes a new private file.
   [Private saves](#saving) check their document the same way. They still reuse a
   matching video already in Videos, whoever can see it.
-- **Save locally** compares the downloaded recording with the one confirmed, and
-  asks again if Drive replaced it in between.
+- **The same recording** means the same file ID, size and checksum, or the same
+  Drive revision when there is no checksum. This is compared between the dialog
+  and the confirmation, and for **Save locally** again after the download.
 - An independent Video copy skips the checksum reuse that uploads have, because
   the match could be the original. If the document then fails, the message says
   the Video copy is in Videos. Changing the choice leaves that file there.

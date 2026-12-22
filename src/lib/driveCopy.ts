@@ -1,8 +1,11 @@
 import { DriveError, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
 import { AccessLost } from './driveResponse'
-import { checkDestination, copyVideo, createDocument, CreatedFileShared, isReserved, openDocument } from './driveDocuments'
+import {
+  checkDestination, checkFolder, checkPrivate, confirmed, CreatedFileShared, documentFile, openDocument,
+} from './driveDocuments'
 import { MissingFile, TrashedFile } from './fileTransfers'
 import { copyContent } from './seed'
+import type { PlayingVideo } from './driveVideo'
 import type { Breakdown, DriveReference } from './types'
 import { exceedsVideoLimit, videoLimitLabel } from './videoSize'
 
@@ -56,63 +59,104 @@ export class CopySourceChanged extends DriveError {
   }
 }
 
+/** Which recording a file holds. Without a checksum, Drive's revision is the best evidence. */
+function recording(video: DriveFile) {
+  return [video.id, video.size, video.sha256Checksum ?? video.headRevisionId]
+}
+
+/** Whether downloaded bytes are the recording in `video`. */
+export function isRecording(video: DriveFile, { size, checksum, revision }: PlayingVideo) {
+  return (!video.size || Number(video.size) === size) && (video.sha256Checksum ?? video.headRevisionId) === (checksum ?? revision)
+}
+
 /** Read both files again right before writing. The user confirmed a specific revision, size and set of rights. */
 export async function confirmCopySource(drive: Drive, source: CopySource, choice: VideoChoice, signal: AbortSignal) {
   const current = await readCopySource(drive, source.file, signal, source)
   const revision = ({ plan, video }: CopySource) =>
-    JSON.stringify([plan, choice !== 'none' && [video?.id, video?.sha256Checksum, video?.size, video?.ownedByMe]])
+    JSON.stringify([plan, choice !== 'none' && video && [recording(video), video.ownedByMe]])
   if (revision(source) !== revision(current)) throw new CopySourceChanged(current)
   const denied = current.plan.video?.kind === 'drive' && restriction(current, choice)
   if (denied) throw new DriveError(denied)
   return current
 }
 
+/** The unfinished copy's document is in Drive. The caller decides whether to make another. */
 export class EarlierCopyFound extends DriveError {
-  constructor(readonly file: DriveFile, videoShared: boolean) {
-    super('An earlier copy did reach your Drive as “' + file.name + '”.' + (file.shared === false ? '' : ' It is now shared.')
-      + (videoShared ? ' Its video is now shared.' : '')
-      + ' Open it from Breakdowns, or save again for another copy.')
+  constructor(readonly file: DriveFile, readonly inLibrary: boolean, video: string) {
+    super('An earlier copy did reach your Drive as “' + file.name + '”' + (inLibrary ? '.' : ', in another folder.')
+      + (file.shared === false ? '' : ' It is now shared.') + video
+      + (inLibrary ? ' Open it from Breakdowns' : ' Find it in Drive') + ', or save again for another copy.')
   }
 }
 
+type Created = { id: string; hash: string }
 interface Unfinished {
-  /** The source content, recording and choice this copy was started for. */
+  /** The source, recording, choice and destination folders this copy was started for. */
   revision: string
   copy: Breakdown
-  videoId?: string
-  document?: { id: string; hash: string }
+  /** Files this copy asked Drive to create. Their IDs are kept before each request is sent. */
+  video?: Created
+  document?: Created & { plan: Breakdown }
 }
 
-// One unfinished copy per account and source document. It keeps its identity across
-// failures, cancellation and reconnecting, so a retry continues it. Confirming it, or
-// telling the user what became of it, ends it: copying again is then deliberate.
+// One unfinished copy per account and source document. This record alone decides
+// what a retry reuses. It survives failures, cancellation and reconnecting.
+// Confirming the copy, or telling the user what became of it, ends it.
 const unfinished = new Map<string, Unfinished>()
 
+/** Compare a file with what this copy created. Expired or uncertain access is an error, and the record stays. */
+async function find(drive: Drive, created: Created | undefined, signal: AbortSignal) {
+  if (!created) return { state: 'none' } as const
+  try {
+    const file = await drive.metadata({ id: created.id }, signal)
+    const state = file.sha256Checksum !== created.hash ? 'changed' : file.shared !== false ? 'shared' : 'intact'
+    return { state, file: { ...file } } as const
+  } catch (cause) {
+    if (cause instanceof MissingFile) return { state: 'missing' } as const
+    if (cause instanceof TrashedFile) return { state: 'trashed' } as const
+    throw cause
+  }
+}
+
 /**
- * Settle an unfinished copy before any new write. Its document may have reached Drive
- * without a response. If so, and a retry could not simply confirm it as asked, name it
- * instead of quietly adding another.
+ * Settle an unfinished copy before any new write. Returns what a retry can build on,
+ * or nothing to start over. A document that reached Drive unnoticed is either exactly
+ * the requested copy, or it is named to the user. It is never quietly followed by another.
  */
-async function resume(drive: Drive, slot: string, revision: string, signal: AbortSignal) {
+async function resume(workspace: ConnectedWorkspace, slot: string, revision: string, signal: AbortSignal) {
+  const { drive, breakdowns } = workspace
   const entry = unfinished.get(slot)
   if (!entry) return
-  const find = (id: string) => drive.metadata({ id }, signal).catch(cause => {
-    if (cause instanceof MissingFile) return undefined
-    if (cause instanceof TrashedFile) return 'trashed' as const
-    // Expired or uncertain access says nothing about the copy. Keep it for the next retry.
-    throw cause
-  })
-  const { document, videoId } = entry
-  const landed = document && (isReserved(document.id) ? await find(document.id) : 'trashed')
-  if (landed && landed !== 'trashed') {
-    const video = videoId ? await find(videoId) : undefined
-    const intact = !videoId || (typeof video === 'object' && video.shared === false)
-    if (entry.revision === revision && landed.sha256Checksum === document.hash && landed.shared === false && intact) return entry
-    unfinished.delete(slot)
-    throw new EarlierCopyFound({ ...landed }, typeof video === 'object' && video.shared !== false)
+  const [document, video] = [await find(drive, entry.document, signal), await find(drive, entry.video, signal)]
+  const current = entry.revision === revision
+  const usable = video.state === 'none' || video.state === 'intact'
+  const inLibrary = !!document.file?.parents?.includes(breakdowns.id)
+  if (current && usable && inLibrary && document.state === 'intact') {
+    return { entry, video: video.file, document: document.file }
   }
-  if (entry.revision === revision && landed !== 'trashed') return entry
+  const altered = video.state === 'changed' || video.state === 'shared' ? video : undefined
+  if (document.file) {
+    unfinished.delete(slot)
+    throw new EarlierCopyFound(document.file, inLibrary, altered ? ' Its video ' + (altered.state === 'shared' ? 'is now shared.' : 'has changed.')
+      : usable ? '' : ' Its video is missing.')
+  }
+  // Without its document, a copied video that is still as Drive made it can be used.
+  // One that never arrived is asked for again, unless the document already pointed to it.
+  if (current && document.state !== 'trashed' && (usable || (video.state === 'missing' && !entry.document))) {
+    return { entry, video: video.file }
+  }
   unfinished.delete(slot)
+  if (current && altered) {
+    throw new DriveError('The video copy “' + altered.file.name + '” in your Drive ' + (altered.state === 'shared' ? 'is now shared.' : 'has changed.')
+      + ' It was kept. Save again to make a new copy.')
+  }
+}
+
+/** Create one file of a copy, under an ID that is recorded before Drive is asked. */
+async function create(drive: Drive, created: Created, folder: DriveFile, signal: AbortSignal, request: () => Promise<DriveFile>) {
+  await checkFolder(drive, folder, signal)
+  signal.throwIfAborted()
+  return checkPrivate(confirmed(await request(), created.id, created.hash))
 }
 
 export async function copyToDrive(
@@ -121,46 +165,54 @@ export async function copyToDrive(
 ) {
   signal = AbortSignal.any([workspace.signal, signal])
   signal.throwIfAborted()
-  const { drive, account } = workspace
+  const { drive, account, videos, breakdowns } = workspace
   report('Checking access…')
   const current = await confirmCopySource(drive, source, choice, signal)
   const denied = restriction(current, 'drive')
   if (denied) throw new DriveError(denied)
+  const original = current.video
   const slot = JSON.stringify([account.permissionId, source.file.id])
-  const { id, resourceKey, sha256Checksum, size } = current.video ?? {}
-  const revision = JSON.stringify([current.plan, choice,
-    choice === 'reuse' && [id, resourceKey], choice === 'copy' && [id, sha256Checksum, size]])
-  const entry: Unfinished = await resume(drive, slot, revision, signal)
+  const revision = JSON.stringify([current.plan, choice, breakdowns.id, videos.id,
+    choice === 'reuse' && [original?.id, original?.resourceKey], choice === 'copy' && original && recording(original)])
+  const earlier = await resume(workspace, slot, revision, signal)
+  const entry: Unfinished = earlier?.entry
     ?? { revision, copy: copyContent(current.plan, { title: (current.plan.title || 'Untitled') + ' (copy)' }) }
-  unfinished.set(slot, entry)
-  const { copy } = entry
-  await checkDestination(workspace, copy, signal)
-
-  let video = copy.video
-  if (video?.kind === 'drive') {
-    if (choice === 'copy') {
-      report('Copying video in Drive…')
-      const copied = await copyVideo(workspace, current.video!, copy.id, signal).catch(cause => {
-        if (cause instanceof CreatedFileShared) unfinished.delete(slot)
-        throw cause
-      })
-      entry.videoId = copied.id
-      video = { kind: 'drive', id: copied.id, resourceKey: copied.resourceKey }
-    } else if (choice === 'reuse') video = { ...video, resourceKey: current.video!.resourceKey }
-    else video = null
+  if (earlier?.document) {
+    unfinished.delete(slot)
+    return { file: earlier.document, plan: entry.document!.plan }
   }
+  unfinished.set(slot, entry)
+  await checkDestination(workspace, entry.copy, signal)
+
+  let copied = false
   try {
+    let video = entry.copy.video
+    if (video?.kind === 'drive') {
+      if (choice === 'copy') {
+        report('Copying video in Drive…')
+        // Never match an existing file by checksum, as uploads do: it could be the source itself.
+        const created = entry.video ??= { id: await drive.reserve(signal), hash: original!.sha256Checksum! }
+        const file = earlier?.video ?? await create(drive, created, videos, signal, () =>
+          drive.copy(original!, { id: created.id, name: original!.name, parent: videos.id }, signal))
+        copied = true
+        video = { kind: 'drive', id: file.id, resourceKey: file.resourceKey }
+      } else video = choice === 'reuse' ? { ...video, resourceKey: original!.resourceKey } : null
+    }
     signal.throwIfAborted()
     report('Saving Breakdown…')
-    const saved = await createDocument(workspace, { ...copy, video }, signal, (id, hash) => { entry.document = { id, hash } })
+    const plan = { ...entry.copy, video }
+    const { data, hash, name } = await documentFile(plan)
+    const created = entry.document = { id: entry.document?.id ?? await drive.reserve(signal), hash, plan }
+    const file = await create(drive, created, breakdowns, signal, () =>
+      drive.upload({ id: created.id, create: { name, parent: breakdowns.id }, data }, signal))
     unfinished.delete(slot)
-    return saved
+    return { file, plan }
   } catch (cause) {
     if (cause instanceof CreatedFileShared) {
       unfinished.delete(slot)
       throw cause
     }
-    if (choice !== 'copy' || video?.kind !== 'drive') throw cause
+    if (!copied) throw cause
     throw new DriveError((cause instanceof DriveError ? cause.message : 'Breakdown not confirmed.')
       + ' The video copy finished and is in your Videos folder. Retry to use it.')
   }
