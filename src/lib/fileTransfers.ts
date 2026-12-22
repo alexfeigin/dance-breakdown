@@ -34,6 +34,8 @@ export interface FileTransfers {
   media(file: DriveReference, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>
   download(file: DriveReference, signal: AbortSignal): Promise<Blob>
   upload(file: Upload, signal: AbortSignal, progress?: Progress): Promise<DriveFile>
+  /** Drive duplicates the bytes itself. The result uses the reserved ID and none of the source's permissions. */
+  copy(source: DriveReference, create: { id: string; parent: string; name: string }, signal: AbortSignal): Promise<DriveFile>
 }
 
 export class InvitationRejected extends DriveError {}
@@ -143,6 +145,14 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
       if (!result.ok) throw await responseError(result, false)
       const uploaded = await result.json()
       return { ...uploaded, resourceKey: uploaded.resourceKey ?? file.resourceKey }
+    },
+    async copy(source, create, signal) {
+      const path = files + '/' + encodeURIComponent(source.id) + '/copy?ignoreDefaultVisibility=true&fields=' + fields
+      const response = await request(path, signal, source, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: create.id, name: create.name, parents: [create.parent] }),
+      })
+      return response.json()
     },
   }
 }

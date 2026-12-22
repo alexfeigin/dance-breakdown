@@ -103,7 +103,7 @@ export class FakeDrive implements Drive {
     if (create && this.contents.has(id)) throw new DriveError('Already exists')
     const file: DriveFile = create ? {
       id, name: create.name, parents: [create.parent], mimeType: data.type, shared: false, ownedByMe: true,
-      capabilities: { canDownload: true, canEdit: true, canShare: true, canTrash: true },
+      capabilities: { canCopy: true, canDownload: true, canEdit: true, canShare: true, canTrash: true },
     } : await this.metadata({ id, resourceKey })
     if (!file.capabilities?.canEdit) throw new DriveError('Denied')
     const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())
@@ -113,6 +113,14 @@ export class FakeDrive implements Drive {
     this.contents.set(id, data)
     report?.(data.size)
     return file
+  }
+
+  async copy(source: DriveReference, { id, parent, name }: { id: string; parent: string; name: string }, signal: AbortSignal) {
+    signal.throwIfAborted()
+    const file = await this.metadata(source)
+    const data = this.contents.get(file.id)
+    if (!file.capabilities?.canCopy || !data) throw new DriveError('Denied')
+    return this.upload({ id, create: { parent, name }, data }, signal)
   }
 
   seedFolder(parent: string, name: string, ownedByMe: boolean): DriveFile {

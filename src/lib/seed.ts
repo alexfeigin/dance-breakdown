@@ -30,6 +30,16 @@ export function makeBreakdown(fields: Partial<Omit<Breakdown, 'id' | 'createdAt'
   }
 }
 
+/** The same content under new identities, so neither Breakdown can be mistaken for the other. */
+export function copyContent(source: Breakdown, changes: Partial<Pick<Breakdown, 'title' | 'video'>> = {}): Breakdown {
+  const { title, description, song, bpm, video, patterns } = source
+  return makeBreakdown({
+    title, description, song, bpm, video: video && { ...video },
+    patterns: patterns.map(segment => ({ ...segment, id: newId() })),
+    ...changes,
+  })
+}
+
 const libraryNames = [
   'Starter step',
   'Sugar push',

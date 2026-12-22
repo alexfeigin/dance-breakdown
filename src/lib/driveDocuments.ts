@@ -123,12 +123,9 @@ export function forgetTrashedFile(id: string) {
   }
 }
 
-async function createPrivate(
-  workspace: ConnectedWorkspace, folder: DriveFile, name: string, data: Blob,
-  hash: string, signal: AbortSignal, report?: Report,
+async function createOnce(
+  drive: Drive, key: string, hash: string, signal: AbortSignal, create: (id: string) => Promise<DriveFile>,
 ) {
-  const { drive, account } = workspace
-  const key = JSON.stringify([account.permissionId, folder.id, hash])
   let reserved = reservations.get(key)
   if (reserved) {
     try {
@@ -140,14 +137,55 @@ async function createPrivate(
     reserved = { id: await drive.reserve(signal) }
     reservations.set(key, reserved)
   }
-  const { id } = reserved
-  await checkFolder(drive, folder, signal)
-  signal.throwIfAborted()
-  const result = await drive.upload({ id, create: { name, parent: folder.id }, data }, signal,
-    report && progress('Uploading video · ', data.size, report))
-  confirmed(result, id, hash)
+  const result = await create(reserved.id)
+  confirmed(result, reserved.id, hash)
   reserved.resourceKey = result.resourceKey
   return result
+}
+
+function createPrivate(
+  workspace: ConnectedWorkspace, folder: DriveFile, name: string, data: Blob,
+  hash: string, signal: AbortSignal, report?: Report,
+) {
+  const { drive, account } = workspace
+  const key = JSON.stringify([account.permissionId, folder.id, hash])
+  return createOnce(drive, key, hash, signal, async id => {
+    await checkFolder(drive, folder, signal)
+    signal.throwIfAborted()
+    return drive.upload({ id, create: { name, parent: folder.id }, data }, signal,
+      report && progress('Uploading video · ', data.size, report))
+  })
+}
+
+/**
+ * Duplicate a recording inside Drive for one new document. Never matches an
+ * existing file by checksum: that could hand back the source itself. Retries for
+ * the same document continue with the same reserved file.
+ */
+export function copyVideo(workspace: ConnectedWorkspace, source: DriveFile, documentId: string, signal: AbortSignal) {
+  const { drive, account, videos } = workspace
+  const hash = source.sha256Checksum
+  if (!hash) throw new DriveError('Drive cannot confirm this video yet. Try again later.')
+  const key = JSON.stringify([account.permissionId, videos.id, documentId, source.id, hash])
+  return createOnce(drive, key, hash, signal, async id => {
+    await checkFolder(drive, videos, signal)
+    signal.throwIfAborted()
+    return drive.copy(source, { id, name: source.name, parent: videos.id }, signal)
+  })
+}
+
+/** Create a private document. The same Breakdown produces the same bytes, so a retry cannot create a second file. */
+export async function createDocument(workspace: ConnectedWorkspace, plan: Breakdown, signal: AbortSignal) {
+  const data = documentData(plan)
+  const hash = await checksum(data)
+  const name = (plan.title || 'Untitled') + '.breakdown'
+  return { file: await createPrivate(workspace, workspace.breakdowns, name, data, hash, signal), plan }
+}
+
+/** Fail on unusable annotations or destination before creating or copying a video. */
+export async function checkDestination(workspace: ConnectedWorkspace, plan: Breakdown, signal: AbortSignal) {
+  documentData({ ...plan, video: null })
+  await checkFolder(workspace.drive, workspace.breakdowns, signal)
 }
 
 export async function uploadVideo(workspace: ConnectedWorkspace, file: File, signal: AbortSignal, report: Report) {
@@ -174,16 +212,11 @@ export async function saveLocal(
   if (plan.video?.kind === 'local') {
     if (!file || file.name !== plan.video.fileName) throw new DriveError('Re-open your video before saving, or cancel.')
     // Check annotations and the document destination before uploading any bytes.
-    documentData({ ...plan, video: null })
-    await checkFolder(workspace.drive, workspace.breakdowns, signal)
+    await checkDestination(workspace, plan, signal)
     const video = await uploadVideo(workspace, file, signal, report)
     plan.video = { kind: 'drive', id: video.id, resourceKey: video.resourceKey }
   }
   signal.throwIfAborted()
   report('Saving Breakdown…')
-  // Identical revisions produce identical bytes, including on a retry.
-  const data = documentData(plan)
-  const hash = await checksum(data)
-  const saved = await createPrivate(workspace, workspace.breakdowns, (plan.title || 'Untitled') + '.breakdown', data, hash, signal)
-  return { file: saved, plan }
+  return createDocument(workspace, plan, signal)
 }

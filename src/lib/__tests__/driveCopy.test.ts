@@ -1,0 +1,209 @@
+import { expect, it, vi } from 'vitest'
+import { CopySourceChanged, copyToDrive, readCopySource, restriction } from '../driveCopy'
+import { discoverWorkspace, DriveError, type DriveFile } from '../drive'
+import { openDocument } from '../driveDocuments'
+import { MissingFile } from '../fileTransfers'
+import { makeBreakdown, makePattern } from '../seed'
+import { exportBreakdown } from '../transfer'
+import { FakeDrive } from './fakeDrive'
+
+const report = vi.fn()
+
+/** A student's own workspace that can also read the teacher's files. */
+async function setup(video: 'drive' | 'youtube' | 'none' = 'drive') {
+  const drive = new FakeDrive(crypto.randomUUID())
+  const controller = new AbortController()
+  const { signal } = controller
+  const workspace = { ...await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal), drive, signal }
+  const plan = makeBreakdown({
+    title: 'Feedback', description: 'Review', song: 'Song', bpm: 88, slug: 'feedback',
+    video: video === 'drive' ? { kind: 'drive', id: 'clip', resourceKey: 'video-key' }
+      : video === 'youtube' ? { kind: 'youtube', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ' } : null,
+    patterns: [
+      makePattern({ title: 'Turn', notes: 'Step', leaders: 'Left', followers: 'Right', timestamp: 0 }),
+      makePattern({ title: 'Untimed' }),
+    ],
+  })
+  async function teacher(id: string, name: string, data: Blob, resourceKey: string) {
+    const file = await drive.upload({ id, create: { parent: 'teacher', name }, data }, signal)
+    Object.assign(file, { ownedByMe: false, shared: true, resourceKey, capabilities: { canCopy: true, canDownload: true } })
+    drive.grants.set(id, [{ id: 'student', type: 'user', role: 'reader' }])
+    return file
+  }
+  const clip = await teacher('clip', 'Class.mp4', new Blob(['recording'], { type: 'video/mp4' }), 'video-key')
+  const doc = await teacher('doc', 'Feedback.breakdown',
+    new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' }), 'doc-key')
+  const before = structuredClone([doc, clip, [...drive.grants]])
+  const text = await drive.contents.get('doc')!.text()
+  const read = () => readCopySource(drive, { id: 'doc', resourceKey: 'doc-key' }, signal)
+  async function unchanged() {
+    expect([doc, clip, [...drive.grants]]).toEqual(before)
+    expect(await drive.contents.get('doc')!.text()).toBe(text)
+  }
+  const own = (folder: DriveFile) => drive.files.filter(file => file.parents?.includes(folder.id))
+  return { drive, workspace, controller, signal, plan, doc, clip, read, unchanged, videos: () => own(workspace.videos), documents: () => own(workspace.breakdowns) }
+}
+
+it('reuses a keyed recording by reference in an independent, private document', async () => {
+  const { drive, workspace, signal, plan, read, unchanged, videos } = await setup()
+  const copy = vi.spyOn(drive, 'copy')
+  const { file } = await copyToDrive(workspace, await read(), 'reuse', signal, report)
+  const saved = (await openDocument(drive, file, signal)).plan
+  expect(saved).toMatchObject({ title: 'Feedback (copy)', description: 'Review', song: 'Song', bpm: 88, video: plan.video, slug: null })
+  expect(saved.patterns.map(p => ({ ...p, id: '' }))).toEqual(plan.patterns.map(p => ({ ...p, id: '' })))
+  const ids = [plan, ...plan.patterns].map(item => item.id)
+  expect([saved, ...saved.patterns].some(item => ids.includes(item.id))).toBe(false)
+  expect(file).toMatchObject({ parents: [workspace.breakdowns.id], shared: false, ownedByMe: true })
+  expect(drive.grants.has(file.id)).toBe(false)
+  expect(copy).not.toHaveBeenCalled()
+  expect(videos()).toEqual([])
+  await unchanged()
+  saved.patterns[0].notes = 'Mine'
+  await drive.upload({ id: file.id, data: new Blob([JSON.stringify(exportBreakdown(saved))]) }, signal)
+  await unchanged()
+})
+
+it('duplicates the recording, even one this account already owns, and survives losing the source', async () => {
+  const { drive, workspace, signal, read, clip, videos } = await setup()
+  // Checksum reuse, as in an upload, would hand back the original here.
+  Object.assign(clip, { ownedByMe: true, parents: [workspace.videos.id] })
+  const { plan } = await copyToDrive(workspace, await read(), 'copy', signal, report)
+  const video = videos().find(file => file.id !== 'clip')!
+  expect(plan.video).toEqual({ kind: 'drive', id: video.id, resourceKey: undefined })
+  expect(video).toMatchObject({ name: 'Class.mp4', shared: false, ownedByMe: true })
+  drive.getErrors.set('clip', new MissingFile('Gone'))
+  expect(await (await drive.download(video, signal)).text()).toBe('recording')
+})
+
+it('keeps a YouTube link, needs no choice without a video, and can leave a Drive video out', async () => {
+  for (const [kind, video] of [['youtube', { kind: 'youtube' }], ['none', null], ['drive', null]] as const) {
+    const { workspace, signal, read, plan: original } = await setup(kind)
+    const { plan } = await copyToDrive(workspace, await read(), 'none', signal, report)
+    if (video) expect(plan.video).toMatchObject(video)
+    else expect(plan.video).toBeNull()
+    expect(plan.patterns.map(p => p.timestamp)).toEqual(original.patterns.map(p => p.timestamp))
+  }
+})
+
+it.each([
+  ['the video response', 'copy', 'video', 'after'],
+  ['the document response', 'copy', 'document', 'after'],
+  ['the document upload', 'copy', 'document', 'before'],
+  ['the document response while reusing', 'reuse', 'document', 'after'],
+] as const)('continues the same copy after losing %s', async (_, choice, step, when) => {
+  const { drive, workspace, signal, read, videos, documents, unchanged } = await setup()
+  const method = step === 'video' ? 'copy' : 'upload'
+  const real = (step === 'video' ? drive.copy : drive.upload).bind(drive) as (...args: unknown[]) => Promise<DriveFile>
+  let failed = false
+  vi.spyOn(drive, method).mockImplementation(async (...args: unknown[]) => {
+    const target = args[0] as { data?: Blob }
+    if (failed || (step === 'document' && target.data?.type !== 'application/json')) return real(...args)
+    failed = true
+    if (when === 'after') await real(...args)
+    throw new Error('Connection lost')
+  })
+  const attempt = async () => copyToDrive(workspace, await read(), choice, signal, report)
+  const failure = expect(attempt()).rejects
+  if (choice === 'copy' && step === 'document') await failure.toThrow('video copy finished')
+  else await failure.toThrow('Connection lost')
+  const { plan, file } = await attempt()
+  expect(videos()).toHaveLength(choice === 'copy' ? 1 : 0)
+  expect(documents().map(item => item.id)).toEqual([file.id])
+  if (choice === 'copy') expect(plan.video).toMatchObject({ id: videos()[0].id })
+  await unchanged()
+  // The first copy is confirmed, so asking again makes a separate one.
+  await attempt()
+  expect(documents()).toHaveLength(2)
+  expect(videos()).toHaveLength(choice === 'copy' ? 2 : 0)
+})
+
+it('continues a cancelled copy, including after reconnecting', async () => {
+  const { drive, workspace, signal, read, videos, documents } = await setup()
+  const cancel = new AbortController()
+  const copy = drive.copy.bind(drive)
+  const spy = vi.spyOn(drive, 'copy').mockImplementationOnce(async (...args) => {
+    const file = await copy(...args)
+    cancel.abort()
+    return file
+  })
+  await expect(copyToDrive(workspace, await read(), 'copy', cancel.signal, report)).rejects.toThrow('video copy finished')
+  expect(documents()).toEqual([])
+  const grant = new AbortController()
+  const { plan } = await copyToDrive({ ...workspace, signal: grant.signal }, await read(), 'copy', signal, report)
+  expect(spy).toHaveBeenCalledTimes(1)
+  expect(plan.video).toMatchObject({ id: videos()[0].id })
+  grant.abort()
+  await expect(copyToDrive({ ...workspace, signal: grant.signal }, await read(), 'copy', signal, report)).rejects.toThrow()
+  expect(documents()).toHaveLength(1)
+})
+
+it('never continues one account’s copy in another account', async () => {
+  const first = await setup()
+  const second = await setup()
+  const source = await first.read()
+  vi.spyOn(first.drive, 'upload').mockRejectedValueOnce(new Error('Lost'))
+  await expect(copyToDrive(first.workspace, source, 'reuse', first.signal, report)).rejects.toThrow('Lost')
+  const { plan } = await copyToDrive(second.workspace, await second.read(), 'reuse', second.signal, report)
+  const retried = await copyToDrive(first.workspace, source, 'reuse', first.signal, report)
+  expect(retried.plan.id).not.toBe(plan.id)
+  expect(first.documents()).toHaveLength(1)
+  expect(second.documents()).toHaveLength(1)
+})
+
+it('reports full storage and leaves no document behind', async () => {
+  const { drive, workspace, signal, read, documents, unchanged } = await setup()
+  vi.spyOn(drive, 'copy').mockRejectedValueOnce(new DriveError('Drive storage is full.'))
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('storage is full')
+  expect(documents()).toEqual([])
+  await unchanged()
+})
+
+it('reads the two sets of rights separately and never picks another choice', async () => {
+  const { workspace, signal, read, doc, clip, drive, documents } = await setup()
+  const allowed = async () => {
+    const source = await read()
+    return (['drive', 'reuse', 'copy', 'download', 'none'] as const).filter(action => !restriction(source, action))
+  }
+  expect(await allowed()).toEqual(['drive', 'reuse', 'copy', 'download', 'none'])
+  clip.capabilities = { canDownload: true }
+  expect(await allowed()).toEqual(['drive', 'reuse', 'download', 'none'])
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('copy this video')
+  clip.capabilities = {}
+  expect(await allowed()).toEqual(['drive', 'none'])
+  await expect(copyToDrive(workspace, await read(), 'reuse', signal, report)).rejects.toThrow('download this video')
+  clip.capabilities = { canCopy: true, canDownload: true }
+  doc.capabilities = { canDownload: true }
+  expect(await allowed()).toEqual(['reuse', 'copy', 'download', 'none'])
+  await expect(copyToDrive(workspace, await read(), 'reuse', signal, report)).rejects.toThrow('copy this Breakdown')
+  doc.capabilities = { canCopy: true, canDownload: true }
+  clip.size = '250000001'
+  expect(await allowed()).toEqual(['drive', 'reuse', 'none'])
+  drive.getErrors.set('clip', new MissingFile('Gone'))
+  expect(await allowed()).toEqual(['drive', 'none'])
+  drive.getErrors.set('clip', new DriveError('Busy'))
+  expect((await read()).problem).toMatch('Could not check')
+  expect(documents()).toEqual([])
+})
+
+it('asks again when either file changed since the choice, but ignores a video being left out', async () => {
+  const { drive, workspace, signal, read, clip, documents } = await setup()
+  let source = await read()
+  await drive.upload({ id: 'clip', resourceKey: 'video-key', data: new Blob(['a much longer recording']) }, signal).catch(() => {})
+  clip.size = '900'
+  const failure = await copyToDrive(workspace, source, 'copy', signal, report).catch(error => error)
+  expect(failure).toBeInstanceOf(CopySourceChanged)
+  expect(failure.current.video.size).toBe('900')
+  source = await read()
+  drive.getErrors.set('clip', new MissingFile('Gone'))
+  await expect(copyToDrive(workspace, source, 'reuse', signal, report)).rejects.toThrow('changed in Drive')
+  expect(documents()).toEqual([])
+  await copyToDrive(workspace, source, 'none', signal, report)
+  expect(documents()).toHaveLength(1)
+})
+
+it('refuses a shared destination before copying a recording', async () => {
+  const { drive, workspace, signal, read, videos } = await setup()
+  drive.files.find(file => file.id === workspace.breakdowns.id)!.shared = true
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('private, owned')
+  expect(videos()).toEqual([])
+})

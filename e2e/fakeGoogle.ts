@@ -74,6 +74,11 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
       if (path === 'about') {
         return route.fulfill({ json: { user: { permissionId: drive.permissionId, emailAddress: account.email } } })
       }
+      const copied = /^files\/([^/]+)\/copy$/.exec(path)
+      if (copied) {
+        const { id, name, parents } = request.postDataJSON()
+        return route.fulfill({ json: await drive.copy({ id: copied[1] }, { id, name, parent: parents[0] }, new AbortController().signal) })
+      }
       if (path === 'files' && request.method() === 'POST') {
         const { name, parents } = request.postDataJSON()
         return route.fulfill({ json: await drive.createFolder(parents[0], name) })

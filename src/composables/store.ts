@@ -2,7 +2,8 @@ import { reactive, ref, toRaw, watch } from 'vue'
 import { browserLocalStore, PendingSaveRecovery, type LocalData } from '../lib/localStore'
 import type { LibraryEntry, Pattern, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
-import { makePattern, makeBreakdown, seedLibrary } from '../lib/seed'
+import { UserFacingError } from '../lib/userFacingError'
+import { copyContent, makePattern, makeBreakdown, seedLibrary } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 
@@ -150,14 +151,7 @@ export function createBreakdown(fields: Parameters<typeof makeBreakdown>[0] = {}
 }
 
 export function duplicateBreakdown(breakdown: Breakdown): Breakdown {
-  const copy = makeBreakdown({
-    title: breakdown.title + ' (copy)',
-    description: breakdown.description,
-    song: breakdown.song,
-    bpm: breakdown.bpm,
-    video: breakdown.video ? { ...breakdown.video } : null,
-    patterns: breakdown.patterns.map(p => copyPattern(p)),
-  })
+  const copy = copyContent(breakdown, { title: breakdown.title + ' (copy)' })
   state.breakdowns.splice(state.breakdowns.indexOf(breakdown) + 1, 0, copy)
   nameSlug(copy)
   return copy
@@ -220,6 +214,25 @@ export function applyImport(result: ImportResult): { breakdowns: number; library
   const before = state.library.length
   result.library.forEach(e => addLibraryEntry(e.name))
   return { breakdowns: result.breakdowns.length, library: state.library.length - before }
+}
+
+/**
+ * Add a finished copy and wait for the browser to store it. A failed write
+ * removes it again, so a retry cannot leave two.
+ */
+export async function addLocalCopy(copy: Breakdown): Promise<Breakdown> {
+  const failed = () => new UserFacingError('This browser could not store the copy. Check browser storage and retry.')
+  if (readFailed.value || wiped) throw failed()
+  applyImport({ breakdowns: [copy], library: [] })
+  const added = state.breakdowns.find(item => item.id === copy.id)!
+  try {
+    await storage.write(clone(snapshot()))
+  } catch (error) {
+    console.error('Saving a local copy failed', error)
+    deleteBreakdown(added)
+    throw failed()
+  }
+  return added
 }
 
 export async function removeSavedLocal(original: Breakdown, saved: Breakdown, current: () => boolean) {

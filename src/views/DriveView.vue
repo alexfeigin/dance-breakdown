@@ -10,15 +10,16 @@ import { useDriveSync } from '../composables/driveSync'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faArrowLeft, faArrowUpRightFromSquare, faCheck, faCloud, faEye, faFilm, faFloppyDisk,
+  faArrowLeft, faArrowUpRightFromSquare, faCheck, faCloud, faCopy, faEye, faFilm, faFloppyDisk,
   faFolderOpen, faKey, faLock, faRotateRight, faShareNodes,
 } from '@fortawesome/free-solid-svg-icons'
+import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
 import { driveUrl } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
 import { changeVideo, deleteDocument, offerVideoTrash, VideoCleanupError } from '../lib/driveLibrary'
 import type { Breakdown, DriveReference } from '../lib/types'
-import { VideoTooLarge } from '../lib/videoSize'
+import { fileSize, VideoTooLarge } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
 import BreakdownWatchView from './BreakdownWatchView.vue'
 import BreakdownEditorView from './BreakdownEditorView.vue'
@@ -36,6 +37,9 @@ const mediaFailed = ref<'access' | 'playback' | 'size'>()
 const status = ref('')
 const choosing = ref(false)
 const sharing = ref<'share' | 'replacement'>()
+const copying = ref(false)
+// Save locally joins the transfer that playback uses, so it follows the same caching choice.
+const persisted = ref(true)
 const documentRef = computed(() => {
   const key = router.currentRoute.value.query.resourcekey
   return { id: props.fileId, resourceKey: typeof key === 'string' && /^[\w-]+$/.test(key) ? key : undefined }
@@ -61,6 +65,7 @@ const recovery = computed(() => !documentFile.value && !opening.value && !dirty.
 watch(documentFile, file => {
   if (!file) {
     sharing.value = undefined
+    copying.value = false
     release()
   }
 })
@@ -110,7 +115,7 @@ function warn(event: BeforeUnloadEvent) {
   if (dirty.value && !durable.value) event.preventDefault()
 }
 function refresh() {
-  if (!document.hidden && !managing.value && !sharing.value && !choosing.value) void sync.refresh()
+  if (!document.hidden && !managing.value && !sharing.value && !copying.value && !choosing.value) void sync.refresh()
 }
 let foreground: AbortController | undefined
 async function resume() {
@@ -158,6 +163,7 @@ async function loadVideo(persist = true, resourceKey?: string) {
   if (!target || wrongAccount.value || ref?.kind !== 'drive') return
   release()
   playback = new AbortController()
+  persisted.value = persist
   const signal = AbortSignal.any([target.signal, lifetime.signal, playback.signal])
   mediaStatus.value = 'Preparing video…'
   try {
@@ -192,6 +198,7 @@ function playbackError(event: Event) {
 }
 
 async function open(selection?: DriveReference) {
+  copying.value = false
   sharing.value = undefined
   choosing.value = false
   release()
@@ -245,13 +252,6 @@ function resolveDraft(action: 'discard' | 'overwrite') {
       : 'This removes your unsaved edits from this browser. The Drive copy stays unchanged.',
     action: label, destructive: true,
   }, signal))
-}
-
-function fileSize(bytes: number) {
-  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const
-  const step = Math.min(units.length - 1, Math.max(0, Math.floor(Math.log10(bytes) / 3)))
-  return new Intl.NumberFormat(undefined, { style: 'unit', unit: units[step], unitDisplay: step ? 'short' : 'long', maximumFractionDigits: step > 1 ? 1 : 0 })
-    .format(bytes / 1000 ** step)
 }
 
 const linked = computed(() => plan.value?.video?.kind === 'drive' ? plan.value.video : undefined)
@@ -404,6 +404,10 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
         <button class="share" :disabled="dirty || saving || managing" @click="sync.invalidateRead(); sharing = 'share'">
           <FontAwesomeIcon :icon="faShareNodes" /> Share
         </button>
+        <button class="share" :disabled="dirty || saving || managing" :title="dirty ? 'Save changes first' : undefined"
+          @click="sync.invalidateRead(); copying = true">
+          <FontAwesomeIcon :icon="faCopy" /> Save a copy
+        </button>
         <div v-if="mediaStatus" class="recording" :class="{ unavailable: mediaFailed }">
           <span role="status"><FontAwesomeIcon v-if="mediaFailed" :icon="faFilm" /> {{ mediaStatus }}</span>
           <a v-if="linked && mediaFailed !== 'access'" :href="driveLink" target="_blank" rel="noopener">Open video in Drive</a>
@@ -430,6 +434,8 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
   </div>
   <DriveShare v-if="sharing && workspace && documentFile && !wrongAccount" :workspace="workspace"
     :document="documentFile" :video="linked" :replacement="sharing === 'replacement'" @close="sharing = undefined; refresh()" />
+  <SaveCopy v-if="copying && workspace && documentFile && plan && !wrongAccount" :workspace="workspace"
+    :document="documentFile" :persist="persisted" @close="copying = false; refresh()" />
   <DriveVideoDialog v-if="choosing && workspace && editable && !dirty && !wrongAccount"
     :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
   <div :inert="managing" style="display: contents" @error.capture="playbackError">
