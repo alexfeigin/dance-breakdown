@@ -5,6 +5,7 @@ import { ask } from '../composables/confirmation'
 import { driveSession } from '../composables/drive'
 import { driveViewKey, type Mode } from '../composables/driveView'
 import { AccessLost } from '../lib/driveResponse'
+import { restriction } from '../lib/driveCopy'
 import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '../lib/driveVideo'
 import { useDriveSync } from '../composables/driveSync'
 import { flash } from '../composables/flash'
@@ -59,7 +60,7 @@ const sync = useDriveSync((before, after) => {
     void loadVideo()
   }
 })
-const { conflict, deciding, unavailableDraft } = sync
+const { conflict, deciding, keeping, unavailableDraft } = sync
 const { plan, file: documentFile, editable, dirty, owner, durable, saving, save, failure, warning, refreshError } = sync
 const recovery = computed(() => !documentFile.value && !opening.value && !dirty.value && !unavailableDraft.value)
 watch(documentFile, file => {
@@ -90,6 +91,7 @@ provide(driveViewKey, {
   navigate(next, time) {
     if (next !== 'view' && !editable.value) return
     position = time ?? 0
+    kept.value = undefined
     choosing.value = false
     mode.value = next
   },
@@ -197,10 +199,13 @@ function playbackError(event: Event) {
   mediaFailed.value = 'playback'
 }
 
+/** The draft after **Keep both** saved it as its own document. */
+const kept = ref<{ id: string; title: string }>()
 async function open(selection?: DriveReference) {
   copying.value = false
   sharing.value = undefined
   choosing.value = false
+  kept.value = undefined
   release()
   sync.stop()
   position = 0
@@ -248,10 +253,24 @@ function resolveDraft(action: 'discard' | 'overwrite') {
   return sync.resolveDraft(action, () => ask({
     title: label + '?',
     message: overwrite
-      ? 'This replaces the entire Drive Breakdown with your draft. Changes made elsewhere, including notes and video links, will be lost.'
+      ? 'This replaces the entire Drive Breakdown with your draft. Changes made elsewhere, including notes and video links, will be lost. Keep both saves them side by side.'
       : 'This removes your unsaved edits from this browser. The Drive copy stays unchanged.',
     action: label, destructive: true,
   }, signal))
+}
+
+const keepDenied = computed(() => documentFile.value && plan.value
+  && restriction({ file: documentFile.value, plan: plan.value }, 'drive'))
+let keepAttempt: AbortController | undefined
+async function keepBoth() {
+  const target = workspace.value
+  if (!target || wrongAccount.value || managing.value) return
+  keepAttempt = new AbortController()
+  const result = await sync.keepBoth(AbortSignal.any([keepAttempt.signal, lifetime.signal]))
+  if (!result || target.signal.aborted) return
+  if (result.file.parents?.includes(target.breakdowns.id)) target.added(result.file)
+  else target.selected(result.file)
+  kept.value = { id: result.file.id, title: result.plan.title }
 }
 
 const linked = computed(() => plan.value?.video?.kind === 'drive' ? plan.value.video : undefined)
@@ -390,7 +409,20 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" class="quiet" :disabled="connecting" @click="connect">Reconnect</button>
       <span v-if="error" role="alert">{{ error }}</span>
       <strong v-if="dirty || unavailableDraft">Unsaved edits</strong>
-      <span v-if="conflict && documentFile" role="alert">Your draft may replace changes saved in Drive. Choose which copy to keep.</span>
+      <span v-if="conflict && documentFile && !keeping" role="alert">
+        This Breakdown also changed in Drive. Both versions are safe: yours {{ durable ? 'in this browser' : 'in this tab' }}, the other in Drive.
+      </span>
+      <template v-if="conflict && documentFile">
+        <button v-if="keeping" @click="keepAttempt?.abort()">Cancel</button>
+        <button v-else class="primary" :disabled="!!keepDenied || saving || deciding" @click="keepBoth">
+          <FontAwesomeIcon :icon="faCopy" /> Keep both
+        </button>
+        <span v-if="keepDenied" class="hint">Keep both is unavailable. {{ keepDenied }}</span>
+      </template>
+      <span v-if="kept" role="status">
+        Both versions are saved. This is the one from Drive.
+        <RouterLink :to="{ name: 'drive', params: { fileId: kept.id } }">Open “{{ kept.title }}”</RouterLink>
+      </span>
       <button v-if="dirty || unavailableDraft" :disabled="saving || deciding || opening" @click="resolveDraft('discard')">Discard draft</button>
       <template v-if="documentFile">
         <span v-if="!editable" class="muted"><FontAwesomeIcon :icon="faEye" /> View only</span>
@@ -438,7 +470,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     :document="documentFile" :persist="persisted" @close="copying = false; refresh()" />
   <DriveVideoDialog v-if="choosing && workspace && editable && !dirty && !wrongAccount"
     :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
-  <div :inert="managing" style="display: contents" @error.capture="playbackError">
+  <div :inert="managing || keeping" style="display: contents" @error.capture="playbackError">
     <component :is="screens[mode]" :key="videoRevision" v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty)) && plan" :id="fileId" />
   </div>
 </template>

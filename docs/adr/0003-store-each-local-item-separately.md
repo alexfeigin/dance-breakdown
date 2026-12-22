@@ -1,0 +1,15 @@
+# Store each Local Breakdown and Move Library entry separately
+
+The app saved all Local Breakdowns as one list and the Move Library as another. Every save replaced both, so a tab that had been open for a while deleted what other tabs had created ([#30](https://github.com/alexfeigin/dance-breakdown/issues/30)). Each item is now its own record with a revision. A save writes only the items its tab changed, and compares revisions and writes in one IndexedDB transaction. When two tabs changed the same item, both versions are kept, because we don't merge content ([#33](https://github.com/alexfeigin/dance-breakdown/issues/33)).
+
+The records sit beside the old lists in the same database and object store: `breakdown:<id>`, `move:<id>` and a `records` marker. A database version upgrade would have been the usual way to add them, but a tab running the old version can block one for as long as it stays open.
+
+A record is `{ revision, history, position, value }`. The revision stays outside `value`, so exports, backups and Drive files keep their format. `history` holds the last 20 revisions, which lets a tab recognize its own edits when another page recovered them from its Pending Save. A deleted record takes its history with it, so the marker also names the revisions last stored for each tab. Fields a version doesn't know are written back unchanged, and keys it doesn't know are ignored. That leaves room for a folder path on a record and for records of empty folders ([#36](https://github.com/alexfeigin/dance-breakdown/issues/36)) without another migration.
+
+## Consequences
+
+The old `plans` and `library` lists stay in the database after the migration, as they were. Going back to an earlier release therefore shows the data from before the migration, plus whatever tabs with that release wrote since. The text is stored twice, and a Breakdown deleted later stays in the old list until **Reset local data**, although the app no longer shows it.
+
+A tab still running an old version keeps writing the old lists. The marker keeps a digest of every version of an item already taken from them, so new edits come in and deleted items don't return. An item missing from an old list is not treated as a deletion, because a stale list looks the same. Deleting a Breakdown in such a tab has no effect elsewhere.
+
+The database can't be read by eye as two lists any more, and every write path has to go through the comparison in [`localRecords.ts`](../../src/lib/localRecords.ts).

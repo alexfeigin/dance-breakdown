@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import type { DriveFile } from '../lib/drive'
+import { copyDraft } from '../lib/driveCopy'
 import { driveDraft } from '../lib/driveDraft'
 import { AccessLost } from '../lib/driveResponse'
 import { EditingDenied, openDocument, RevisionChanged, saveEdits } from '../lib/driveDocuments'
@@ -8,7 +9,7 @@ import type { Breakdown } from '../lib/types'
 import type { Workspace } from './drive'
 
 type Snapshot = { file: DriveFile; plan: Breakdown }
-type Target = Pick<Workspace, 'drive' | 'account' | 'signal' | 'documents'>
+type Target = Pick<Workspace, 'drive' | 'account' | 'signal' | 'documents' | 'breakdowns'>
 
 export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdown) => void) {
   const plan = ref<Breakdown>()
@@ -24,6 +25,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   let baseHash: string | undefined
   let sentHash: string | undefined
   const saving = ref(false)
+  /** The draft is being saved as a second document. */
+  const keeping = ref(false)
   const durable = ref(false)
   const warning = ref('')
   const failure = ref('')
@@ -43,7 +46,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     retryRequested = false
     deciding.value = false
     file.value = undefined
-    saving.value = false
+    saving.value = keeping.value = false
     failure.value = refreshError.value = ''
     if (!dirty.value) {
       conflict.value = false
@@ -81,6 +84,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     if (!dirty.value) {
       baseHash = file.value?.sha256Checksum
       sentHash = undefined
+      // This draft is a new one. An unconfirmed second document belonged to the last.
+      draft.value!.copy = undefined
     }
     revision++
     dirty.value = true
@@ -102,6 +107,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     sentHash = undefined
     failure.value = ''
     conflict.value = false
+    // An unconfirmed second document belonged to the conflict that this upload ended.
+    if (draft.value) draft.value.copy = undefined
     durable.value = persist(plan.value)
     return true
   }
@@ -187,6 +194,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       conflict.value = false
       baseHash = result.sha256Checksum
       sentHash = undefined
+      // An unconfirmed second document belonged to the conflict that this save ended.
+      draft.value.copy = undefined
       if (sent === revision) {
         dirty.value = false
         persist()
@@ -209,6 +218,61 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         if (dirty.value && (sent !== revision || retryRequested)) schedule()
         retryRequested = false
         if (readBack || conflict.value) await refresh()
+      }
+    }
+  }
+
+  /**
+   * Save the draft as a second, private document and return to the one in Drive.
+   * The draft stays until the new document is confirmed with everything typed.
+   */
+  async function keepBoth(cancel: AbortSignal) {
+    const active = session
+    const original = file.value
+    const entry = draft.value
+    if (!active || active.signal.aborted || !original || !entry || !conflict.value || !dirty.value || saving.value || deciding.value) return
+    const stopped = () => session !== active || active.signal.aborted
+    clearTimeout(timer)
+    invalidateRead()
+    saving.value = keeping.value = true
+    failure.value = ''
+    try {
+      let result, sent
+      do {
+        sent = revision
+        const snapshot: Breakdown = JSON.parse(JSON.stringify(plan.value))
+        result = await copyDraft(active.target, original, snapshot, entry.copy, AbortSignal.any([active.signal, cancel]), copy => {
+          if (stopped()) throw new Error('Save cancelled')
+          if (!entry.current()) throw new UserFacingError('Draft changed in another tab. Check that tab before retrying.')
+          const before = entry.copy
+          entry.copy = copy
+          durable.value = persist(plan.value)
+          if (durable.value || !copy) return
+          // Without a stored reservation, a reload would make a second document.
+          entry.copy = before
+          durable.value = persist(plan.value)
+          throw new UserFacingError('Browser storage is full, so this could not start safely. Free some space, then choose Keep both again.')
+        })
+        if (stopped()) return
+      } while (sent !== revision)
+      active.target.documents.remember(result.file, result.plan)
+      entry.copy = undefined
+      conflict.value = dirty.value = false
+      persist()
+      const before = plan.value
+      if (confirmed) {
+        plan.value = structuredClone(confirmed.plan)
+        if (before) onRemoteChange(before, confirmed.plan)
+      }
+      return result
+    } catch (cause) {
+      if (stopped()) return
+      failure.value = (cause instanceof UserFacingError ? cause.message : cancel.aborted ? 'Stopped.' : 'Your version is not confirmed in Drive.')
+        + ' Your draft is kept.' + (entry.copy && !(cause instanceof UserFacingError) ? ' Keep both again to finish the same copy.' : '')
+    } finally {
+      if (session === active) {
+        saving.value = keeping.value = false
+        void refresh()
       }
     }
   }
@@ -315,5 +379,5 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   }
 
   return { plan, file, editable, owner, dirty, durable, saving, failure, warning, refreshError,
-    start, stop, accept, save, refresh, reconnect, invalidateRead, conflict, deciding, resolveDraft, unavailable, unavailableDraft }
+    start, stop, accept, save, refresh, reconnect, invalidateRead, conflict, deciding, resolveDraft, keepBoth, keeping, unavailable, unavailableDraft }
 }
