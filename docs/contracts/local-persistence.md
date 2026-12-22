@@ -17,13 +17,14 @@ every saved Breakdown, so a change here is a migration.
   - `breakdown:<id>` and `move:<id>`: one record per Breakdown and per Move
     Library entry, `{ revision, history, position, value }`. Unknown fields and
     keys are kept.
-  - `records`: marks the migration as done, and what was taken from the old lists.
+  - `records`: marks the migration as done, what was taken from the old lists, and
+    the last Pending Save stored from each tab.
   - `plans` (the Breakdowns) and `library`: the lists older versions read and
     write. This version reads them and never changes them, except on reset.
 - localStorage `wcs-sequence-planner:pending:<tab>`: one tab's Pending Save,
-  JSON `{ plans, library, changes }`. `changes` names the edited items and the
-  revisions they were based on. If everything doesn't fit, `plans` and `library`
-  hold only the edited items.
+  JSON `{ plans, library, changes, kept }`. `changes` names the edited items and
+  the revisions they were based on, and `kept` the revisions of the others. If
+  everything doesn't fit, `plans` and `library` hold only the edited items.
 - localStorage `wcs-sequence-planner:pending`: a Pending Save from an older
   version, `{ plans, library }` with everything and no revisions.
 - localStorage `wcs-sequence-planner:settings` (preferences) and
@@ -40,7 +41,9 @@ every saved Breakdown, so a change here is a migration.
   starter Move Library. An empty array stays empty.
 - Every valid Pending Save is recovered on load, item by item, under the
   [rules for several tabs](#several-tabs). It is removed after IndexedDB accepts
-  the result. Recovering one twice changes nothing.
+  the result. The same transaction notes that it was stored, whether by a later
+  load or by its own tab. So one that could not be removed changes nothing when it
+  is found again, even if its item was deleted since.
 - A failed read never leads to a write. When IndexedDB rejects, holds an
   invalid collection, or the Pending Save is damaged, the app stops before
   autosave or page-hide saving is registered. No view mounts, and reset is
@@ -48,7 +51,9 @@ every saved Breakdown, so a change here is a migration.
 - From that stopped state the freshest copy stays reachable:
   - **Data that was read but could not be stored**, such as a migration without
     enough space, downloads as an importable backup.
-  - **A valid Pending Save while IndexedDB fails** downloads the same way. The copy says to reload first, because importing into a browser
+  - **Valid Pending Saves while IndexedDB fails** download the same way, combined
+    under the same rules, so the backup has every tab's edits and both versions
+    where they compete. The copy says to reload first, because importing into a browser
     that has recovered duplicates every Breakdown.
   - **A damaged Pending Save** downloads as raw text. It can be discarded after
     confirmation, and only if no other tab has replaced it meanwhile.
@@ -124,7 +129,8 @@ and to Breakdowns and Move Library entries one at a time.
 - If two tabs give different Breakdowns the same URL, the one stored later gets a
   number. The tab keeps showing the Breakdown it had open.
 - A changed Segment order or Cut from another tab ends an open Cut session,
-  because its undo history no longer fits.
+  because its undo history no longer fits. Other Breakdowns changed in the same
+  update make no difference.
 - If all storage was emptied under an open tab, the tab writes its data again.
 
 **Older versions.** The first load creates the records from `plans` and `library`
@@ -142,6 +148,8 @@ becomes a conflicting copy.
   nothing stops both from editing the same Local Breakdown.
 - After a conflict, a looping Segment keeps looping but its button shows it as
   stopped.
+- If one update brings several conflicts, only the last message is shown. All the
+  copies are kept.
 - If localStorage is full, the Pending Save is skipped silently. IndexedDB may
   still succeed.
 - Local video files last one session. Breakdowns and backups keep the file
