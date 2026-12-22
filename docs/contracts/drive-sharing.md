@@ -11,14 +11,15 @@ in Drive for other audiences and advanced permission settings.
 **Share** works on a saved revision. The dialog reads live capabilities and
 all pages of permissions. It checks the files again before writing. Share the
 Breakdown as Viewer or Editor and optionally include its video as Viewer.
-The button names the scope. When video sharing is unavailable the only
-invitation offered is explicitly for the Breakdown alone. New grants suppress
+**Include video** starts checked for the original shareable recording.
+Clearing it leaves video access unchanged. If Drive cannot share the linked
+video, a warning appears and the button reads **Share without video**. New grants suppress
 notification email. Send the copied link separately. If Drive rejects a silent
 invitation because the address has no Google Account, use a Google Account
 address or enable **Notify people** in Drive. The app never enables email
 automatically. A rejected invitation is distinct from a lost response.
 
-**Refresh access** reads the current saved Breakdown and its linked video.
+**Refresh** reads the current saved Breakdown and its linked video.
 A changed video starts unchecked. Refreshing permissions leaves any editor
 draft alone. Closing the dialog resumes the document refresh.
 

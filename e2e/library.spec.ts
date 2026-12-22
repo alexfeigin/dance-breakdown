@@ -580,6 +580,6 @@ test('a reader can open an oversized video in Drive without editor or retry prom
   await expect(page.getByText('View only')).toBeVisible()
   await expect(page.getByText(/250 MB limit.*Open it in Drive/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open video in Drive' })).toHaveAttribute('href', /movie/)
-  await expect(page.getByRole('button', { name: /Retry video|Retry without caching|Authorize linked video/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Retry video|Retry without caching|Authorize video/ })).toHaveCount(0)
   await expect(page.getByText('Left', { exact: true })).toBeVisible()
 })

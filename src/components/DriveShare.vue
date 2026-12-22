@@ -29,7 +29,7 @@ const busy = ref(false)
 const result = ref('')
 const warning = ref('')
 const includeVideo = ref(true)
-let displayedVideo = props.video?.id
+const displayedVideo = ref(props.video?.id)
 const canShareVideo = computed(() => recording.value?.file.capabilities?.canShare)
 const labels: Record<string, string> = { reader: 'Viewer', commenter: 'Commenter', writer: 'Editor', owner: 'Owner' }
 
@@ -42,8 +42,8 @@ async function load() {
   if (!file.sha256Checksum) throw new DriveError('Cannot verify the Breakdown revision. Check access in Drive.')
   doc.value = { file, permissions: await drive.permissions(file, signal) }
   const linked = plan.video?.kind === 'drive' ? plan.video : undefined
-  if (linked?.id !== displayedVideo) {
-    displayedVideo = linked?.id
+  if (linked?.id !== displayedVideo.value) {
+    displayedVideo.value = linked?.id
     includeVideo.value = false
     warning.value = 'The recording changed in Drive. Review it before sharing.'
   }
@@ -55,7 +55,7 @@ async function load() {
   } catch {
     signal.throwIfAborted()
   }
-  if (!canShareVideo.value) warning.value = 'Video sharing unavailable. You can share only the Breakdown. The recipient may need to request video access.'
+  if (!canShareVideo.value) warning.value = 'Video sharing unavailable. The recipient may need to request access.'
 }
 
 async function run(action?: () => Promise<string>) {
@@ -141,14 +141,14 @@ onBeforeUnmount(() => {
       <form v-if="doc.file.capabilities?.canShare" @submit.prevent="invite">
         <div class="fields">
           <label>
-            Recipient email
+            Email
             <span class="email">
               <FontAwesomeIcon :icon="faEnvelope" />
               <input v-model="email" type="email" placeholder="name@example.com" required :disabled="busy" />
             </span>
           </label>
           <label>
-            Breakdown role
+            Role
             <select v-model="role" :disabled="busy">
               <option value="reader">Viewer</option>
               <option value="writer">Editor</option>
@@ -158,20 +158,24 @@ onBeforeUnmount(() => {
         <div class="invite">
           <label v-if="canShareVideo">
             <input v-model="includeVideo" type="checkbox" :disabled="busy" />
-            <span>Include “{{ recording?.file.name }}” as Viewer</span>
+            <span>
+              Include video
+              <small v-if="!includeVideo">Video access stays unchanged.</small>
+              <small v-else-if="role === 'writer'">Grants Viewer access to the video.</small>
+            </span>
           </label>
           <button class="primary" :disabled="busy">
             <FontAwesomeIcon :icon="faUserPlus" />
-            {{ includeVideo && canShareVideo ? 'Share both files' : 'Share Breakdown only' }}
+            {{ displayedVideo && !canShareVideo && !busy ? 'Share without video' : 'Share' }}
           </button>
         </div>
       </form>
       <p v-else>You can copy the link. Ask the owner to change Breakdown access.</p>
       <div class="link">
         <input ref="link" readonly aria-label="App link" :value="appUrl(doc.file)" />
-        <button class="quiet" :disabled="busy" @click="copy"><FontAwesomeIcon :icon="faLink" /> Copy app link</button>
+        <button class="quiet" :disabled="busy" @click="copy"><FontAwesomeIcon :icon="faLink" /> Copy link</button>
       </div>
-      <p class="hint">Send this link after sharing. No email is sent. Recipients sign in with Google.</p>
+      <p class="hint">Send this link. No email is sent. Recipients sign in with Google.</p>
       <section v-for="entry in sections" :key="entry.file.id">
         <h3>
           <FontAwesomeIcon :icon="entry === doc ? faFileLines : faFilm" />
@@ -210,8 +214,8 @@ onBeforeUnmount(() => {
       </section>
     </template>
     <footer>
-      <a :href="driveUrl(document)" target="_blank" rel="noopener">Manage in Drive <FontAwesomeIcon :icon="faArrowUpRightFromSquare" /></a>
-      <button class="quiet" :disabled="busy" @click="run()"><FontAwesomeIcon :icon="faRotateRight" /> Refresh access</button>
+      <a :href="driveUrl(document)" target="_blank" rel="noopener" title="Manage in Drive">Manage <FontAwesomeIcon :icon="faArrowUpRightFromSquare" /></a>
+      <button class="quiet" :disabled="busy" @click="run()"><FontAwesomeIcon :icon="faRotateRight" /> Refresh</button>
     </footer>
   </dialog>
 </template>
@@ -261,6 +265,7 @@ h2 svg, h3 > svg { color: var(--accent); flex-shrink: 0; }
 .email input { padding: 0 10px 0 34px; }
 .invite { margin: 12px 0 16px; }
 .invite label { display: flex; gap: 8px; align-items: center; line-height: 1.35; min-height: 38px; cursor: pointer; }
+.invite small { display: block; }
 .invite input { width: 17px; height: 17px; margin: 0; flex-shrink: 0; accent-color: var(--accent); }
 .primary { margin-left: auto; min-height: 42px; }
 .link { background: var(--accent-soft); padding: 3px 5px 3px 12px; border-radius: 9px; }

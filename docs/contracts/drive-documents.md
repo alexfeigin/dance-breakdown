@@ -188,7 +188,7 @@ write. Existing videos stay in place. Failed changes retain the previous
 reference on screen. Check Drive after a lost acknowledgement or an upload
 followed by a failed document write. A private video may remain for reuse.
 An unavailable video retains its reference with retry, Picker authorization
-and **Request access in Drive** as the primary action. A video failure alone
+and **Request access** as the primary action. A video failure alone
 does not offer Reconnect.
 
 **More → Clear all Cuts** in either editor asks before clearing start times.
