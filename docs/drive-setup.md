@@ -3,8 +3,7 @@
 ## Start from a clean checkout
 
 The setup was added on `drive-key-setup`. Until it is merged into `master`, start
-from that branch. If the current checkout contains the local experiment, leave
-it intact and work in a separate clone or worktree.
+from that branch.
 
 ```sh
 git clone --branch drive-key-setup https://github.com/alexfeigin/dance-breakdown.git
@@ -24,7 +23,7 @@ Open the URL printed by Vite (normally <http://localhost:5173/>). Expect the
 Breakdown list. A fresh browser starts empty. Choose **Create locally**,
 edit the title, reload and export a backup. The build
 type-checks the app and produces `dist/`. None of these steps requires Google
-Cloud, an API key or a running probe.
+Cloud or an API key.
 
 ## Configure the Drive development origin
 
@@ -71,7 +70,7 @@ See the [document contract](contracts/drive-documents.md). Use **Open another Br
 For a linked video that needs separate authorization, select **Authorize video**.
 Keep Picker frame URLs out of logs and screenshots because they can contain credentials. The OAuth login
 inside the app is separate from the CLI login. If port 5174 is busy, check
-whether the local experiment is already running there. Switching to 5173
+whether this app is already running there. Switching to 5173
 or `127.0.0.1` changes the origin and the browser storage you see.
 
 ## Troubleshooting
@@ -93,7 +92,7 @@ to be verified. Confirm file creation and a working Google request separately.
   To enable workspace discovery on a static host, set `VITE_DRIVE_CLIENT`
   at build time and register the host's exact HTTPS origin (without a subpath)
   in the OAuth web client. Run `npm run build` and serve `dist/` at the desired
-  path. This step only needs the public client ID. Google Picker in the app and probe
+  path. This step only needs the public client ID. Google Picker
   also needs the project number and restricted key.
   A browser build that uses the key exposes it to its visitors. Keep the key restricted.
 - This development key allows `http://localhost:5174/*` and the Google Picker and
