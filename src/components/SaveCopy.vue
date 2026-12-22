@@ -39,7 +39,8 @@ const done = shallowRef<{ message: string; route: RouteLocationRaw; localId?: st
 
 const hasVideo = computed(() => source.value?.plan.video?.kind === 'drive')
 const driveDenied = computed(() => source.value && restriction(source.value, 'drive'))
-const size = computed(() => source.value?.video?.size ? fileSize(Number(source.value.video.size)) : 'unknown size')
+const size = computed(() => source.value?.video?.size ? fileSize(Number(source.value.video.size)) : '')
+const sized = (label: string) => size.value ? label + ' (' + size.value + ')' : label
 
 const choices = computed(() => {
   const current = source.value
@@ -48,10 +49,10 @@ const choices = computed(() => {
     { value: 'reuse', label: 'Use the original video', detail: 'Uses no extra storage. ' + (current.video?.ownedByMe
       ? 'Both Breakdowns depend on this one recording.'
       : 'It belongs to someone else. Your copy loses the video if they delete it or remove your access.') },
-    { value: 'copy', label: 'Copy the video too (' + size.value + ')',
+    { value: 'copy', label: sized('Copy the video too'),
       detail: 'Uses ' + size.value + ' of Drive storage in ' + account + '. Your copy won’t depend on the original.' },
   ] : [
-    { value: 'download', label: 'Download the video (' + size.value + ')',
+    { value: 'download', label: sized('Download the video'),
       detail: 'Plays here now and is saved to your downloads, so you can re-open it after a reload.' },
   ]
   options.push({ value: 'none', label: 'Save without the video', detail: 'Keeps the notes and Cuts.' })
