@@ -18,8 +18,8 @@ export async function saveLocally(
   signal.throwIfAborted()
   report('Checking access…')
   const { file: document, plan, video } = await confirmCopySource(target.drive, source, choice, signal)
-  if (plan.video?.kind !== 'drive') return addLocalCopy(copyContent(plan))
-  if (choice === 'none') return addLocalCopy(copyContent(plan, { video: null }))
+  if (plan.video?.kind !== 'drive') return addLocalCopy(copyContent(plan), signal)
+  if (choice === 'none') return addLocalCopy(copyContent(plan, { video: null }), signal)
   if (choice !== 'download') throw new DriveError('Choose what to do with the video.')
 
   const transfer = new AbortController()
@@ -35,7 +35,7 @@ export async function saveLocally(
     signal.throwIfAborted()
     const file = new File([result.data], result.name, { type: result.data.type })
     report('Saving in this browser…')
-    const copy = await addLocalCopy(copyContent(plan, { video: { kind: 'local', fileName: file.name } }))
+    const copy = await addLocalCopy(copyContent(plan, { video: { kind: 'local', fileName: file.name } }), signal)
     if (setLocalVideo(copy.id, file, release)) release = undefined
     return copy
   } finally {

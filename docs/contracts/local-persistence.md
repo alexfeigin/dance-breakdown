@@ -65,6 +65,9 @@ every saved Breakdown, so a change here is a migration.
   Save never see the copy, so a failed one cannot return after a reload. If the
   page is hidden meanwhile, the Pending Save lacks the copy. The copy is then
   written again to replace it before success is reported.
+- Cancel or Disconnect stores nothing if the copy's own write has not started,
+  even while it waits for another write. Once that write starts, the copy is
+  kept and reported as saved.
 - The player reads the cached Drive bytes without copying them into memory. It
   holds them independently of the Google grant, so Disconnect, expiry and
   eviction leave it playing. Closing the video, deleting the copy or reset

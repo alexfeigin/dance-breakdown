@@ -209,13 +209,16 @@ another decision. The source document, Video and permissions are never written.
   After confirmation, copying again makes a separate copy. A reload forgets an
   unfinished copy, so check Drive before starting over.
 - **An unfinished copy is settled before any new write.** A document that did
-  reach Drive counts as the finished copy only if it, its Video, the source, the
-  choice and the workspace folders are all as they were. Otherwise the save stops,
-  names the document and says what changed. A copied Video that was edited or
-  shared while its document is missing stops a retry of the same request too. It is kept, and saving
-  again makes a new copy. Trashed files are replaced without asking. If Drive
-  cannot answer, or has no checksum yet, nothing is written. Separate copies never share Breakdown or
-  Segment IDs.
+  reach Drive counts as the finished copy only if it is still in Breakdowns and
+  it, its Video, the source and the choice are unchanged. Otherwise the save
+  stops, names the document and says what changed. A copied Video that was
+  edited or shared while its document is missing stops a retry of the same
+  request too. It is kept, and saving again makes a new copy. Trashed files are
+  replaced without asking. If Drive cannot answer, or has no checksum yet,
+  nothing is written. Separate copies never share Breakdown or Segment IDs.
+- A copied Video that was moved, or whose Videos folder was replaced, is used
+  where it is. It is not moved back or duplicated, and the messages say it is in
+  another folder.
 - **Private means checked.** A created file that turns out to be shared, on the
   first try or a retry, stops the save. Saving again makes a new private file.
   [Private saves](#saving) check their document the same way. They still reuse a
@@ -225,7 +228,7 @@ another decision. The source document, Video and permissions are never written.
   and the confirmation, and for **Save locally** again after the download.
 - An independent Video copy skips the checksum reuse that uploads have, because
   the match could be the original. If the document then fails, the message says
-  the Video copy is in Videos. Changing the choice leaves that file there.
+  where the Video copy is. Changing the choice leaves that file there.
 - Cancel cannot stop a duplicate Drive has already started.
 
 [Copy tests](../../src/lib/__tests__/driveCopy.test.ts) cover both choices, lost
