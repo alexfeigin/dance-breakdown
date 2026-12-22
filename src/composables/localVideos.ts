@@ -5,14 +5,15 @@ import { flash } from './flash'
 /**
  * Object URLs for local video files, keyed by breakdown id. They only live for the
  * browser session; breakdowns remember the file name so we can ask to re-open it.
+ * A recording saved from Drive can play from cached bytes: `release` frees those.
  */
-const urls = reactive(new Map<string, { url: string; name: string; file: File }>())
+const urls = reactive(new Map<string, { url: string; name: string; file: File; release?: () => Promise<void> }>())
 
 export function getLocalVideo(breakdownId: string) {
   return urls.get(breakdownId) ?? null
 }
 
-export function setLocalVideo(breakdownId: string, file: File) {
+export function setLocalVideo(breakdownId: string, file: File, release?: () => Promise<void>) {
   try {
     checkVideoSize(file.size)
   } catch (error) {
@@ -21,7 +22,7 @@ export function setLocalVideo(breakdownId: string, file: File) {
     return false
   }
   releaseLocalVideo(breakdownId)
-  urls.set(breakdownId, { url: URL.createObjectURL(file), name: file.name, file })
+  urls.set(breakdownId, { url: URL.createObjectURL(file), name: file.name, file, release })
   return true
 }
 
@@ -29,6 +30,12 @@ export function releaseLocalVideo(breakdownId: string) {
   const current = urls.get(breakdownId)
   if (current) URL.revokeObjectURL(current.url)
   urls.delete(breakdownId)
+  return current?.release?.()
+}
+
+/** Resolves once cached bytes are free to be cleared. */
+export function releaseLocalVideos() {
+  return Promise.all([...urls.keys()].map(releaseLocalVideo))
 }
 
 window.addEventListener('pagehide', () => urls.forEach(v => URL.revokeObjectURL(v.url)))

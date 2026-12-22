@@ -14,7 +14,7 @@ import DriveLibrary from '../components/DriveLibrary.vue'
 import BreakdownCard from '../components/BreakdownCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import { ask, confirmDelete } from '../composables/confirmation'
-import { releaseLocalVideo } from '../composables/localVideos'
+import { releaseLocalVideo, releaseLocalVideos } from '../composables/localVideos'
 import { driveSession } from '../composables/drive'
 
 const { workspace, connecting, error, info, connect, cancel, disconnect } = driveSession
@@ -67,6 +67,8 @@ async function resetEverything() {
   if (!ok) return
   try {
     await wipeAllData()
+    // Local copies can hold cached Drive bytes. Free them so Disconnect clears those too.
+    await releaseLocalVideos()
     await disconnect()
     location.reload()
   } catch {

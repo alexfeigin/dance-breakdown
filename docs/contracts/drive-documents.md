@@ -29,7 +29,8 @@ remains separate and creates fresh IDs. It does not restore Drive links.
   The video and document each have their own generated ID and upload session.
 - Within the page, reservations are keyed by permission ID, folder ID and
   SHA-256. Retry checks the reserved ID, including after an interrupted PUT.
-  A 404 allows a create with that same generated ID only. No overwrite.
+  A 404 allows a create with that same generated ID only. No overwrite. A file
+  Drive reports as trashed is replaced by a new one.
   Failure to verify the returned ID and checksum keeps the local work.
 - [Local removal](local-persistence.md) additionally checks the active grant,
   selected File, current in-memory revision and stored revision. Edits during
@@ -137,8 +138,7 @@ check local replacement, external playback links and editable annotations.
 
 ## Reusing a Drive Video
 
-Playback and future [local copies](https://github.com/alexfeigin/dance-breakdown/issues/9)
-use [downloadVideo](../../src/lib/driveVideo.ts). Each caller supplies a signal
+Playback and [Save locally](#saving-a-copy) use [downloadVideo](../../src/lib/driveVideo.ts). Each caller supplies a signal
 and aborts it when finished with the Blob. Each request checks live metadata
 and download permission before joining any transfer or reading storage. The
 account permission ID, Video ID, SHA-256 and size must match. A rename or move
@@ -161,7 +161,8 @@ Web Locks serialize fills of the same revision and protect active files
 across tabs. Eviction targets 512 MiB, oldest writes first. Concurrent writes
 and active playback can temporarily exceed that target. **Drive account**
 → **Clear video cache** and Disconnect attempt to clear unused recordings
-across accounts. Files in use or inaccessible can remain. Like other site
+across accounts. Files in use, including by a Local Breakdown saved from Drive,
+or inaccessible can remain. Like other site
 data these bytes are available to code on this origin and users with access
 to the browser profile. An account switch alone leaves the cache on disk.
 
@@ -177,6 +178,62 @@ readers, account boundaries, cancellation, changed or missing checksums and
 denial. [Browser tests](../../e2e/library.spec.ts) count requests across
 Breakdowns and reloads, damage and evict entries, interrupt transfers, inject
 quota errors, simulate foregrounding and check cleanup.
+
+## Saving a copy
+
+**Save a copy** ([#9](https://github.com/alexfeigin/dance-breakdown/issues/9)) is
+open to readers and editors of a saved revision. Code:
+[`driveCopy.ts`](../../src/lib/driveCopy.ts) and
+[`localCopy.ts`](../../src/composables/localCopy.ts). The dialog reads the
+document and its Video separately when it opens, and again right before writing.
+A changed revision, size or owner stops the copy and shows the new state for
+another decision. The source document, Video and permissions are never written.
+
+| Choice | Needs from Drive | Result |
+| --- | --- | --- |
+| **Save a copy to my Drive** | copy and download on the document | A private document in Breakdowns, titled “… (copy)”. |
+| · **Use the original video** | download on the Video | The same Video Reference. The dialog warns that access can be lost. |
+| · **Copy the video too** | copy and download on the Video, a checksum and at most 250 MB | Drive duplicates the file into Videos. The dialog states the size and account first. |
+| **Save locally** | download on the document | A Local Breakdown ([details](local-persistence.md)). |
+| · **Download the video** | download on the Video, at most 250 MB | Plays in this session and goes to the browser's downloads. |
+| · **Save without the video** | nothing | Notes and Cuts only, for either destination. |
+
+- A copy has new Breakdown and Segment IDs. It carries no recipients. YouTube
+  links carry over, and a Breakdown without a Drive Video asks no Video question.
+- A restricted choice stays visible with its reason. **Save without the video** is
+  never preselected. A failure or a changed source never switches to another
+  choice. One that is no longer allowed is cleared for the user to decide.
+- **Retries continue one copy.** The page keeps one unfinished copy per account
+  and source document, with its IDs and reserved files, until the document is
+  confirmed. That covers failures, Cancel, closing the dialog and reconnecting.
+  After confirmation, copying again makes a separate copy. A reload forgets an
+  unfinished copy, so check Drive before starting over.
+- **An unfinished copy is settled before any new write.** A document that did
+  reach Drive counts as the finished copy only if it is still in Breakdowns and
+  it, its Video, the source and the choice are unchanged. Otherwise the save
+  stops, names the document and says what changed. A copied Video that was
+  edited or shared while its document is missing stops a retry of the same
+  request too. It is kept, and saving again makes a new copy. Trashed files are
+  replaced without asking. If Drive cannot answer, or has no checksum yet,
+  nothing is written. Separate copies never share Breakdown or Segment IDs.
+- A copied Video that was moved, or whose Videos folder was replaced, is used
+  where it is. It is not moved back or duplicated, and the messages say it is in
+  another folder.
+- **Private means checked.** A created file that turns out to be shared, on the
+  first try or a retry, stops the save. Saving again makes a new private file.
+  [Private saves](#saving) check their document the same way. They still reuse a
+  matching video already in Videos, whoever can see it.
+- **The same recording** means the same file ID, size and checksum, or the same
+  Drive revision when there is no checksum. This is compared between the dialog
+  and the confirmation, and for **Save locally** again after the download.
+- An independent Video copy skips the checksum reuse that uploads have, because
+  the match could be the original. If the document then fails, the message says
+  where the Video copy is. Changing the choice leaves that file there.
+- Cancel cannot stop a duplicate Drive has already started.
+
+[Copy tests](../../src/lib/__tests__/driveCopy.test.ts) cover both choices, lost
+responses, cancellation, accounts, rights and changed sources.
+[Browser tests](../../e2e/copies.spec.ts) cover the reader's journey.
 
 ## Changing videos, deleting and retiming
 

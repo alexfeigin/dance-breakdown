@@ -44,6 +44,17 @@ it('shares one transfer across consumers but checks each permission and revision
   expect(media).toHaveBeenCalledTimes(5)
 })
 
+it('keeps cached and uncached transfers apart but joins each kind', async () => {
+  const { target, ref, grant, media } = await setup()
+  const read = (persist: boolean) => downloadVideo(target, ref, grant.signal, vi.fn(), persist)
+  const uncached = await read(false)
+  const cached = await read(true)
+  expect(media).toHaveBeenCalledTimes(2)
+  expect((await read(false)).data).toBe(uncached.data)
+  expect((await read(true)).data).toBe(cached.data)
+  expect(media).toHaveBeenCalledTimes(2)
+})
+
 it('rejects truncated and same-length wrong content and retries without stale bytes', async () => {
   const { read, drive, ref, media } = await setup()
   for (const text of ['cl', 'fake']) {
