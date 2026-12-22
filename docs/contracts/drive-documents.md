@@ -43,7 +43,8 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 [#6](https://github.com/alexfeigin/dance-breakdown/issues/6) assumes one active
 editor. A detected conflict pauses autosave. The last successful save wins
 when an editor explicitly replaces the Drive copy or a concurrent update
-lands between the final check and upload. There is no merge.
+lands between the final check and upload. There is no merge. **Keep both**
+saves the two versions side by side.
 
 - An in-place edit, including a Cut, updates the timestamp and stores a draft
   in localStorage under the Drive permission ID and file ID. The draft contains
@@ -69,8 +70,9 @@ lands between the final check and upload. There is no merge.
   precaution. Reopen or retry after access is restored.
 - A poll advances the draft base only when it confirms a sent revision. Before upload, check
   that checksum against fresh metadata. A changed checksum or a recovered
-  draft without a verifiable base pauses automatic saves. Editors can confirm
-  **Replace Drive copy** to overwrite the entire document, including notes
+  draft without a verifiable base pauses automatic saves. The message says that
+  both versions are safe, and [**Keep both**](#keeping-both-versions) is the main
+  action. Editors can also confirm **Replace Drive copy** to overwrite the entire document, including notes
   and the video link. This does not merge edits. An external write between
   the last metadata check and upload can still race (unfiled).
 - **Discard draft** asks before dropping unsaved edits, restores the last
@@ -95,6 +97,30 @@ draft replacement, quota and changing access.
 same file ID with two accounts. They also cover cancellation and discard
 after a downgrade and subsequent reader updates. [Two-browser tests](../../e2e/documents.spec.ts)
 time a change reaching a second Chromium context and check player retention.
+
+### Keeping both versions
+
+**Keep both** ([#33](https://github.com/alexfeigin/dance-breakdown/issues/33)) saves
+the draft as a new private document in Breakdowns, titled “… (conflicting copy)”,
+and then shows the one from Drive with a link to the new one. Code: `copyDraft` in
+[`driveCopy.ts`](../../src/lib/driveCopy.ts) and `keepBoth` in
+[`driveSync.ts`](../../src/composables/driveSync.ts).
+
+- The new document holds the draft exactly, apart from its title and new Breakdown
+  and Segment IDs. The Video Reference stays, even if the recording is unavailable.
+  The original's content and permissions are never written.
+- It needs copy rights on the Breakdown, checked again right before writing.
+  Without them **Keep both** stays visible, disabled and with the reason. The
+  [folder and privacy checks](#saving-a-copy) are the same as for other copies.
+- The draft is cleared only after Drive confirms the new document with everything
+  that was typed. Failure, Cancel, Disconnect and a lost response keep it.
+- The reserved file ID, the new IDs and the checksums sent are stored with the
+  draft. A retry finishes or updates the same document, also after a reload. If
+  that document was changed or shared since, it is named and kept, and the next
+  try makes a new one. If it was trashed, a new one is made.
+
+[Conflict tests](../../src/lib/__tests__/keepBoth.test.ts) cover these cases, and
+[browser tests](../../e2e/conflicts.spec.ts) the journey.
 
 ## Opening
 
