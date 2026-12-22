@@ -4,7 +4,9 @@ The [local-first workspace](https://github.com/alexfeigin/dance-breakdown/issues
 supports local editing and optional Google Drive discovery.
 [#4](https://github.com/alexfeigin/dance-breakdown/issues/4) adds
 [saving and opening private documents](contracts/drive-documents.md). Check GitHub blockers before starting work.
-The experimental probe stays separate from the app.
+The experimental probe that produced the first observations below was retired in
+[#12](https://github.com/alexfeigin/dance-breakdown/issues/12). Its results stay
+here as history. Nothing in this document needs it.
 
 ## First session
 
@@ -20,15 +22,10 @@ The experimental probe stays separate from the app.
 ```sh
 gh api --paginate repos/alexfeigin/dance-breakdown/issues/1/sub_issues \
   --jq '.[] | select(.state == "open" and .issue_dependencies_summary.blocked_by == 0) | "#\(.number) \(.title)"'
-gh issue view 3 --json title,body,comments
 ```
 
-At handoff, #3 opens the way for #4, the first end-to-end milestone. Save a
-Local Breakdown with a recording, then play it with the same Cuts and remarks
-in another browser. After #4, the workspace (#5), save recovery (#6), mobile
-playback (#7) and sharing (#8) can proceed independently. Copies (#9) depend
-on #7. Whichever of #5 and #8 lands second should verify the prompt to share a
-replacement recording with existing recipients.
+The feature tickets #3 to #9 are closed. [Remaining verification](#remaining-verification)
+lists the live checks that are still open.
 
 ### Behaviour after #3
 
@@ -80,70 +77,76 @@ The direct Drive link worked on the first attempt after sharing. Picker discover
 
 Repeat with fresh files shared at the same time. Leave one unopened and preview the other. At fixed intervals record visibility in general, filtered and ID-specific views without selecting anything. Record API reads separately before and after selection. Until then, offer retry and a Drive link without requiring a preview or promising a wait time.
 
+The [#15 live run](https://github.com/alexfeigin/dance-breakdown/pull/15#issuecomment-7929175189)
+saw the same lag. A Breakdown shared seconds earlier stayed out of the recipient's Picker
+for about a minute, by browsing and by exact name, then appeared without any action by the
+recipient. A folder shared at the same moment appeared at once. The
+[sharing walkthrough](#sharing-walkthrough--2026-12-22) compares the Picker views.
+
 ## Implications for the app
 
 Treat document access and recording access as separate steps. Keep the text readable if only the recording fails. Offer Picker for each failed link and keep an unrestricted file-type view available. A link alone was insufficient for first-time access in the two-account run.
 
-The local experiment later added **Authorize linked document** and **Authorize linked video**. Both request a file-specific Picker view and verify the selection by ID. The live results above used the general Picker. The targeted controls still need validation.
+The live results above used the general Picker. The probe's own file-specific controls were never validated live. The app's version of them was, in the [sharing walkthrough](#sharing-walkthrough--2026-12-22): selecting the linked document restored the notes, and selecting the linked video restored playback.
 
 ## What Google documents
 
 - [Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) describe `drive.file` access to files created or opened with the app. A recipient's Drive access and their authorization for the app to open each file are separate questions. [Picker needs the numeric project number](https://developers.google.com/workspace/drive/picker/reference/picker.pickerbuilder.setappid) for this scope.
 - For a link that fails by ID, test a [Picker view filtered by file ID](https://developers.google.com/workspace/drive/picker/reference/picker.docsview.setfileids) as a follow-up. This can focus selection on the intended document or recording without depending on its current filename. Google excludes inaccessible files. Keep the general Picker available for browsing.
 - [External apps in Testing](https://support.google.com/cloud/answer/15549945?hl=en) allow up to 100 listed test users. Add both creator and recipient before either connects. Drive access falls outside the basic identity exception to the seven-day testing authorization expiry. Browser access tokens can expire sooner. Reload and reconnect after expiry.
-- [Capabilities](https://developers.google.com/workspace/drive/api/guides/manage-sharing) reflect the current user's rights on each file. [Resource keys](https://developers.google.com/workspace/drive/api/guides/resource-keys) may be needed for link access. The probe sends each file's own ID/key pair in the Google resource key header.
-- Google recommends [resumable upload sessions](https://developers.google.com/workspace/drive/api/guides/manage-uploads) for large videos. This probe sends one PUT per session and does not resume interrupted transfers. [Blob downloads](https://developers.google.com/workspace/drive/api/guides/manage-downloads) support byte ranges. A successful range request alone cannot establish smooth streaming.
+- [Capabilities](https://developers.google.com/workspace/drive/api/guides/manage-sharing) reflect the current user's rights on each file. [Resource keys](https://developers.google.com/workspace/drive/api/guides/resource-keys) may be needed for link access. The probe sent each file's own ID/key pair in the Google resource key header, and the app does the same.
+- Google recommends [resumable upload sessions](https://developers.google.com/workspace/drive/api/guides/manage-uploads) for large videos. The probe sent one PUT per session and did not resume interrupted transfers. [Blob downloads](https://developers.google.com/workspace/drive/api/guides/manage-downloads) support byte ranges. A successful range request alone cannot establish smooth streaming.
 
-## Optional local experiment
+## Two-account results
 
-**Local spike only.** The probe and its npm scripts were never committed.
-These steps require the original working directory with the local experiment. Check `npm run` for `drive:probe` and
-`drive:build` and confirm `probe/index.html` exists before using these commands.
-A branch named `spike/drive-issue-1` alone does not establish that the files
-are there. If absent, use the app for the checks below as features land.
+Desktop Chrome with two approved accounts. Results come from the probe, the app's
+[sharing walkthrough](#sharing-walkthrough--2026-12-22) or the PR named.
 
-1. Follow [Drive development setup](drive-setup.md). Run one server on the
-   registered origin. In a checkout with the probe, `npm run drive:probe`
-   serves <http://localhost:5174/probe/>. The root URL opens the ordinary app.
-2. Use separate browser profiles for owner A and recipient B and a private
-   window for signed-out checks. Use disposable content. The probe writes
-   real folders and files. Sharing changes are manual. Keep account details,
-   tokens, file IDs and resource keys out of reports.
-3. For phones, `npm run drive:build` writes to ignored `probe/build.local/`.
-   This output contains the browser key. Use an approved HTTPS test host and
-   a key and OAuth client configured for that origin. Keep the development
-   server private.
-4. Clear the probe cache and reload to release the in-memory token afterwards.
-   Restore temporary grants and record any test files left in Drive.
-
-## Two-account run
-
-Record browser, account role, HTTP results and displayed content for each row. Open test links with **Open by ID** before using Picker. Test links contain the document ID and optional key in the fragment. Copy a fresh link after changing link sharing.
-
-| Test | Steps | Live result |
+| Check | Live result | Still open |
 | --- | --- | --- |
-| Workspace | A connects and clicks **Find or create workspace** twice, then again in a second browser as A. Compare folder IDs and check My Drive. Repeat as B and check account separation. | Repeat lookup passed for A. B received distinct folders. Other browser pending. |
-| Save and reopen | Save without inputs for two sample Cuts. Repeat with a single app JSON export and a local video. An empty recording selection saves without video. Open in another browser as A. Verify ordered Cuts, names, remarks and playback. | Samples with and without video passed in Chrome. Export and other browser pending. |
-| Reuse | Choose the uploaded recording with **Select Drive video**. Save another document. Move and rename the recording in Drive, then check both documents and compare video IDs. | Pending |
-| Restricted access | Before sharing, open as B and signed out. Grant B document Viewer only. Retry by ID, then **Open with Picker**. Check whether notes remain visible when video fails. | Both reads returned 404 before sharing. Picker restored the document alone. |
-| Separate authorization | Give B video Viewer. Retry before picking the video. If denied, use **Authorize linked video** and retry **Load video**. | Separate Picker grant required in this run. |
-| Roles and partial failure | Give B document Editor and video Viewer. Compare both sets of capabilities. As B use Drive's Share dialog to check whether each file can be shared independently. Record any difference. Revoke video, retry **Load video** after a cache hit, then revoke document and retry **Open by ID**. | Mixed capabilities verified. Both grants removed. Actual failed sharing and post-revocation reads untested. |
-| Public link | On fresh disposable files grant anyone-with-link Viewer first for the document alone and then for both files. Use fresh private windows. Compare API-key reads with Drive's own links. When a resource key exists repeat with the key field cleared. Restore Restricted access. | Pending |
+| Workspace | Repeat lookup returned the same folders for the owner. The recipient received distinct folders. | A second browser on the same account |
+| Save and reopen | Samples with and without video passed. In [#14](https://github.com/alexfeigin/dance-breakdown/pull/14) the app saved and reopened a single-plan export linked to a synthetic MP4, with Cuts, role remarks and playback. | A second browser on the same account |
+| Reuse | In [#29](https://github.com/alexfeigin/dance-breakdown/pull/29) one copy referenced the original recording and another had its own. After the original's grant was removed, the independent copy played and the reusing copy kept its notes. | Renaming or moving a recording that two Breakdowns reference |
+| Restricted access | The recipient and a signed-out window both received 404 before sharing. After document sharing, Picker restored the document alone. | None |
+| Separate authorization | The recipient had to select the video in Picker separately, in the probe and in the app. | None |
+| Roles and partial failure | Capabilities differed per file as granted. The app reported a granted document and an unconfirmed video separately. After revocation, playback was blocked and the notes stayed. | A live denied permission write on the second file |
+| Public and key-required links | Not run | [#28](https://github.com/alexfeigin/dance-breakdown/issues/28) |
 
-The test copy uses the existing single-plan export envelope with an experimental Drive video reference. It never reads the app database. If metadata upload fails after a video upload, the uploaded reference stays selected for retry until reload. Check My Drive for orphan files after failed requests. There is no automated sharing or production link handler.
+The [#27 live review](https://github.com/alexfeigin/dance-breakdown/pull/27#issuecomment-7945623402) also recorded how Drive
+reports inherited access on My Drive files:
 
-## Mobile run
+- Permission reads include `permissionDetails` with an `inherited` flag.
+- Moving a document out of a shared folder dropped the inherited grant at once in that run,
+  and the app restored it as a direct grant. In the walkthrough below, a child's
+  permission list lagged behind its newly shared folder. Don't rely on either timing.
+- Moving it back absorbed the direct grant into the inherited one. Deleting that
+  permission on the document then returned 403.
+- A silent invitation to an address without a Google Account returned 400.
 
-Use the same roughly 200 MB recording on both devices. Clear the cache, open the document and press **Load video**. Record the download time and storage estimate. Play, seek near the end, check native looping, reload, reconnect and load again. Compare a cache hit with a repeat after **Clear probe cache**. Replace the file contents in Drive and check that the new version downloads. Record memory failures, quota errors and whether the browser evicts the file after backgrounding.
+## Remaining verification
 
-Compare **Test first MiB** (HTTP 206 and elapsed time) with time to first playback and seeking in Drive's own streaming preview under the same network conditions. The probe buffers the full file for playback. It does not implement an authenticated streaming player.
+- **Second browser on the same account, moved or renamed recordings, and a denied
+  second permission write:** requirements of [#1](https://github.com/alexfeigin/dance-breakdown/issues/1)
+  that tests cover with a fake Drive only.
+- **iPhone Safari and Android:** follow the [physical device protocol](drive-video-checks.md#physical-device-protocol).
+  The probe collected no phone measurements.
+- **Signed-out and key-required reads:** [#28](https://github.com/alexfeigin/dance-breakdown/issues/28).
+  The probe could read signed out. The app cannot, because every Drive request it makes
+  carries a sign-in token. To repeat such a read, send this from a page on the origin
+  the browser key allows, without an `Authorization` header:
 
-| Device and browser version | Network, download, first frame | Storage, replay, eviction | Seeking, looping, range and preview | UX changes needed |
-| --- | --- | --- | --- | --- |
-| iPhone Safari | Pending | Pending | Pending | Pending |
-| Android Chrome | Pending | Pending | Pending | Pending |
+  ```text
+  GET https://www.googleapis.com/drive/v3/files/FILE_ID?supportsAllDrives=true&fields=id,mimeType,size&key=BROWSER_KEY
+  X-Goog-Drive-Resource-Keys: FILE_ID/RESOURCE_KEY
+  ```
 
-Record follow-up evidence against the corresponding ticket. Include actual browser or device results, what remains untested and any change to the preliminary verdict. If another scope appears necessary, document the failed case before changing authorization.
+  Replace `fields` with `alt=media` to read the content. Omit the resource key header
+  for the comparison without a key. Each file needs its own ID and key.
+
+Use disposable content and restore temporary grants afterwards. Keep account details,
+tokens, API keys, file IDs and resource keys out of reports. Record evidence on the
+matching ticket. If another scope appears necessary, document the failed case before
+changing authorization.
 
 ## Sharing walkthrough · 2026-12-22
 
