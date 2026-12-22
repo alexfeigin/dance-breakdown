@@ -24,6 +24,16 @@ These skills are tracked in [`.claude/skills/`](.claude/skills/), and Codex find
 
 All three share [the bar for a PR](docs/agents/bar.md).
 
+### Where project knowledge lives
+
+Several agents work in this repo, Claude Code and Codex among them. Owner
+decisions and lessons that should shape later work go into tracked files:
+behaviour in [`docs/contracts/`](docs/contracts/), process in
+[`docs/agents/`](docs/agents/) and the repo skills, terms in `GLOSSARY.md`.
+Keep them out of any one agent's private memory, where other agents can't see
+them. Agent-facing docs add knowledge, pointers, risks and the bar. Leave
+method, order and output format to the agent reading them.
+
 ### Google Drive MVP
 
 For #1 and its sub-issues, start with the [implementation handoff](docs/drive-probe.md)

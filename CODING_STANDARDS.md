@@ -56,5 +56,5 @@ reverse gets an ADR.
 ## Scope
 
 A PR delivers its ticket. A related fix or copy change found along the way
-becomes its own ticket, or is noted as unfiled. Scope creep that also changes
+becomes its own ticket, as [the bar](docs/agents/bar.md) describes. Scope creep that also changes
 behaviour gets a test and a mention, like any other change.
