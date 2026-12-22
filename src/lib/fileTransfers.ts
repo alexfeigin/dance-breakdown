@@ -9,7 +9,24 @@ export interface Upload extends DriveReference {
   data: Blob
 }
 
+export interface Permission {
+  id: string
+  type: string
+  role: string
+  emailAddress?: string
+  domain?: string
+  allowFileDiscovery?: boolean
+  expirationTime?: string
+  deleted?: boolean
+  pendingOwner?: boolean
+  view?: string
+}
+export type Grant = Pick<Permission, 'type' | 'role' | 'emailAddress' | 'domain' | 'allowFileDiscovery'>
+export type PermissionChange = { create: Grant } | { id: string; role?: string }
+
 export interface FileTransfers {
+  permissions(file: DriveReference, signal: AbortSignal): Promise<Permission[]>
+  changePermission(file: DriveReference, change: PermissionChange, signal: AbortSignal): Promise<void>
   update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile>
   reserve(signal: AbortSignal): Promise<string>
   metadata(file: DriveReference, signal: AbortSignal): Promise<DriveFile>
@@ -37,6 +54,37 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
   }
 
   return {
+    async permissions(file, signal) {
+      const all: Permission[] = []
+      let pageToken: string | undefined
+      do {
+        const query = new URLSearchParams({
+          fields: 'nextPageToken,permissions(id,type,role,emailAddress,domain,allowFileDiscovery,expirationTime,deleted,pendingOwner,view)',
+          ...(pageToken && { pageToken }),
+        })
+        const response = await request(files + '/' + encodeURIComponent(file.id) + '/permissions?' + query, signal, file)
+        const page = await response.json()
+        if (!Array.isArray(page.permissions) || page.permissions.some((p: Permission) => !p.id || !p.type || !p.role)) {
+          throw new DriveError('Incomplete permissions. Check access in Drive.')
+        }
+        all.push(...page.permissions)
+        pageToken = page.nextPageToken
+      } while (pageToken)
+      return all
+    },
+    async changePermission(file, change, signal) {
+      const path = files + '/' + encodeURIComponent(file.id) + '/permissions'
+      const headers = { 'Content-Type': 'application/json' }
+      if ('create' in change) {
+        await request(path + '?sendNotificationEmail=false', signal, file, {
+          method: 'POST', headers, body: JSON.stringify(change.create),
+        })
+      } else {
+        await request(path + '/' + encodeURIComponent(change.id), signal, file, change.role
+          ? { method: 'PATCH', headers, body: JSON.stringify({ role: change.role }) }
+          : { method: 'DELETE' })
+      }
+    },
     async update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile> {
       const trash = 'trashed' in change
       const query = new URLSearchParams({ fields, ...(trash ? {} : change) })
@@ -60,7 +108,7 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
       const response = await request(files + '/' + encodeURIComponent(file.id) + '?fields=' + fields + ',headRevisionId', signal, file)
       const result = await response.json()
       if (result.id !== file.id || result.trashed) throw new AccessLost('Check the file and trash in Drive, then retry.')
-      return result
+      return { ...result, resourceKey: result.resourceKey ?? file.resourceKey }
     },
     async media(file, signal) {
       const response = await request(files + '/' + encodeURIComponent(file.id) + '?alt=media', signal, file)
@@ -83,7 +131,8 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
       if (session.origin !== origin) throw new DriveError('Unexpected upload location. Reconnect and retry.')
       const result = await put(session, data, AbortSignal.any([grant, signal]), progress)
       if (!result.ok) throw await responseError(result, false)
-      return result.json()
+      const uploaded = await result.json()
+      return { ...uploaded, resourceKey: uploaded.resourceKey ?? file.resourceKey }
     },
   }
 }

@@ -82,6 +82,16 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
         const parent = /'([^']+)' in parents/.exec(url.searchParams.get('q') ?? '')![1]
         return route.fulfill({ json: await drive.list(parent, url.searchParams.get('pageToken') ?? undefined) })
       }
+      const permissions = /^files\/([^/]+)\/permissions(?:\/([^/]+))?$/.exec(path)
+      if (permissions) {
+        const file = await drive.get(permissions[1])
+        if (request.method() === 'GET') return route.fulfill({ json: { permissions: await drive.permissions(file) } })
+        const change = permissions[2]
+          ? { id: permissions[2], role: request.method() === 'PATCH' ? request.postDataJSON().role : undefined }
+          : { create: request.postDataJSON() }
+        await drive.changePermission(file, change, new AbortController().signal)
+        return route.fulfill({ status: 204 })
+      }
       if (path.startsWith('files/') && request.method() === 'PATCH') {
         const file = await drive.get(path.slice(6))
         const change = request.postDataJSON().trashed ? { trashed: true as const } : {

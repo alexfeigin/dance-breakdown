@@ -14,7 +14,7 @@ export interface DriveFile {
   headRevisionId?: string
   size?: string
   thumbnailLink?: string
-  capabilities?: { canEdit?: boolean; canDownload?: boolean; canTrash?: boolean; canAddChildren?: boolean }
+  capabilities?: { canShare?: boolean; canEdit?: boolean; canDownload?: boolean; canTrash?: boolean; canAddChildren?: boolean }
   trashed?: boolean
   ownedByMe?: boolean
   parents?: string[]

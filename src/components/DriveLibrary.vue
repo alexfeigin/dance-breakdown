@@ -9,6 +9,7 @@ import {
 import type { Workspace } from '../composables/drive'
 import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
 import { accessChange, addFolder, checkPath, isDocument, moveItem } from '../lib/driveLibrary'
+import { AccessLost } from '../lib/driveResponse'
 import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
 import DriveThumbnail from './DriveThumbnail.vue'
@@ -102,6 +103,7 @@ function navigate(next: DriveFile[]) {
 function reload() {
   void run(() => browse(path.value))
   void refreshRecent()
+  if (showShared.value) void refreshShared()
 }
 
 async function create() {
@@ -114,7 +116,9 @@ async function create() {
 
 async function move() {
   const choice = moving.value!
-  const moved = await moveItem(drive, choice.from, choice.item, path.value, signal)
+  const moved = await moveItem(drive, choice.from, choice.item, path.value, signal, warning => {
+    if (!signal.aborted) message.value = warning
+  })
   signal.throwIfAborted()
   target.moved(moved, choice.from.at(-1)!)
   files.value = [moved, ...files.value.filter(file => file.id !== moved.id)]
@@ -131,6 +135,40 @@ async function pick() {
   if (!file.capabilities?.canDownload) throw new DriveError('Download denied. Ask the owner for access.')
   target.selected(file)
   await router.push({ name: 'drive', params: { fileId: file.id } })
+}
+
+interface SharedCard { id: string; file?: DriveFile; problem?: string }
+const sharedCards = shallowRef<SharedCard[]>([])
+let sharedRequest = 0
+async function refreshShared() {
+  const request = ++sharedRequest
+  const queue = Array.from(target.shared.values()).values()
+  sharedCards.value = []
+  async function worker() {
+    for (const ref of queue) {
+      if (signal.aborted || request !== sharedRequest) return
+      const card: SharedCard = { id: ref.id }
+      try {
+        const result = await target.documents.read(ref, true)
+        card.file = result.file
+      } catch (error) {
+        card.problem = error instanceof AccessLost
+          ? 'This Breakdown may be missing or no longer shared with you.'
+          : 'Could not check this shared Breakdown. Refresh to retry.'
+      }
+      if (!signal.aborted && request === sharedRequest && target.shared.has(ref.id)) {
+        sharedCards.value = [...sharedCards.value, card]
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 3 }, worker))
+}
+async function forget(id: string) {
+  recentRequest++
+  await target.forgetShared(id)
+  if (signal.aborted) return
+  sharedCards.value = sharedCards.value.filter(card => card.id !== id)
+  recent.value = recent.value.filter(file => file.id !== id)
 }
 
 let recentRequest = 0
@@ -152,6 +190,14 @@ watch(target.listing, () => {
   }
 })
 const showRecent = ref(false)
+const showShared = computed(() => !props.selecting && !moving.value && !showRecent.value && documents.value && path.value.length === 1)
+watch(showShared, visible => {
+  if (visible) void refreshShared()
+  else {
+    sharedRequest++
+    sharedCards.value = []
+  }
+}, { immediate: true })
 const folders = computed(() => files.value.filter(file => file.mimeType === folderType))
 const items = computed(() => files.value.filter(file => file.mimeType !== folderType
   && (!props.selecting || file.mimeType.startsWith('video/'))))
@@ -264,6 +310,23 @@ function openLibrary(root: DriveFile) {
           <template v-if="documents && path.length === 1">Create a local Breakdown, then choose Save to Google Drive in the editor.</template>
         </template>
       </p>
+      <section v-if="showShared && sharedCards.length">
+        <h3>Shared with you</h3>
+        <ul class="grid">
+          <template v-for="card in sharedCards" :key="card.id">
+            <BreakdownCard v-if="card.file" :to="{ name: 'drive', params: { fileId: card.id }, query: { from: 'shared' } }"
+              :file-name="card.file.name" :breakdown="target.documents.preview(card.id)">
+              <span>Shared</span>
+              <button @click="forget(card.id)">Forget</button>
+            </BreakdownCard>
+            <li v-else class="panel">
+              <p>{{ card.problem }}</p>
+              <RouterLink :to="{ name: 'drive', params: { fileId: card.id }, query: { from: 'shared' } }">Retry access</RouterLink>
+              <button @click="forget(card.id)">Forget</button>
+            </li>
+          </template>
+        </ul>
+      </section>
     </template>
   </div>
 </template>
