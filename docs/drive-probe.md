@@ -106,7 +106,7 @@ Desktop Chrome with two approved accounts. Results come from the probe, the app'
 | --- | --- | --- |
 | Workspace | Repeat lookup returned the same folders for the owner. The recipient received distinct folders. | A second browser on the same account |
 | Save and reopen | Samples with and without video passed. In [#14](https://github.com/alexfeigin/dance-breakdown/pull/14) the app saved and reopened a single-plan export linked to a synthetic MP4, with Cuts, role remarks and playback. | A second browser on the same account |
-| Reuse | In [#29](https://github.com/alexfeigin/dance-breakdown/pull/29) one copy referenced the original recording and another had its own. After the original's grant was removed, the independent copy played and the reusing copy kept its notes. | Renaming or moving a recording that two Breakdowns reference |
+| Reuse | In the [#15 live run](https://github.com/alexfeigin/dance-breakdown/pull/15#issuecomment-7929175189) a linked recording still played after its owner moved it into a shared folder. In [#29](https://github.com/alexfeigin/dance-breakdown/pull/29) one copy referenced the original recording and another had its own. After the original's grant was removed, the independent copy played and the reusing copy kept its notes. | Renaming or moving a recording that two Breakdowns reference |
 | Restricted access | The recipient and a signed-out window both received 404 before sharing. After document sharing, Picker restored the document alone. | None |
 | Separate authorization | The recipient had to select the video in Picker separately, in the probe and in the app. | None |
 | Roles and partial failure | Capabilities differed per file as granted. The app reported a granted document and an unconfirmed video separately. After revocation, playback was blocked and the notes stayed. | A live denied permission write on the second file |
@@ -125,8 +125,8 @@ reports inherited access on My Drive files:
 
 ## Remaining verification
 
-- **Second browser on the same account, moved or renamed recordings, and a denied
-  second permission write:** requirements of [#1](https://github.com/alexfeigin/dance-breakdown/issues/1)
+- **A second browser on the same account, renaming a recording, moving one that two
+  Breakdowns reference, and a denied second permission write:** requirements of [#1](https://github.com/alexfeigin/dance-breakdown/issues/1)
   that tests cover with a fake Drive only.
 - **iPhone Safari and Android:** follow the [physical device protocol](drive-video-checks.md#physical-device-protocol).
   The probe collected no phone measurements.
