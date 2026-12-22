@@ -3,8 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { Workspace } from '../composables/drive'
 import { DriveError, type DriveFile } from '../lib/drive'
 import type { DriveReference } from '../lib/types'
-import type { Permission } from '../lib/fileTransfers'
-import { access, appUrl, changeRole, driveUrl, grantAtLeast, manageable, recipient, share, type Access } from '../lib/driveSharing'
+import { InvitationRejected, type Permission } from '../lib/fileTransfers'
+import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access } from '../lib/driveSharing'
 import { UserFacingError } from '../lib/userFacingError'
 
 const props = defineProps<{ workspace: Workspace; document: DriveFile; video?: DriveReference; replacement: boolean }>()
@@ -23,20 +23,27 @@ const busy = ref(false)
 const result = ref('')
 const warning = ref('')
 const includeVideo = ref(true)
+let displayedVideo = props.video?.id
 const canShareVideo = computed(() => recording.value?.file.capabilities?.canShare)
 const labels: Record<string, string> = { reader: 'Viewer', commenter: 'Commenter', writer: 'Editor', owner: 'Owner' }
 
 async function load() {
   doc.value = recording.value = undefined
   warning.value = ''
-  const current = await access(drive, props.document, signal)
-  if (!props.document.sha256Checksum || current.file.sha256Checksum !== props.document.sha256Checksum) {
-    throw new DriveError('Breakdown changed. Close sharing and reopen the Breakdown.')
+  // Read the latest saved reference without replacing the editor's draft.
+  const { file, plan } = await props.workspace.documents.read(props.document, true)
+  signal.throwIfAborted()
+  if (!file.sha256Checksum) throw new DriveError('Cannot verify the Breakdown revision. Check access in Drive.')
+  doc.value = { file, permissions: await drive.permissions(file, signal) }
+  const linked = plan.video?.kind === 'drive' ? plan.video : undefined
+  if (linked?.id !== displayedVideo) {
+    displayedVideo = linked?.id
+    includeVideo.value = false
+    warning.value = 'The recording changed in Drive. Review it before sharing.'
   }
-  doc.value = current
-  if (!props.video) return
+  if (!linked) return
   try {
-    const video = await access(drive, props.video, signal)
+    const video = await access(drive, linked, signal)
     if (!video.file.mimeType.startsWith('video/')) throw new DriveError('Invalid video.')
     recording.value = video
   } catch {
@@ -52,7 +59,8 @@ async function run(action?: () => Promise<string>) {
   if (action) {
     try { result.value = await action() }
     catch (error) {
-      result.value = (error instanceof UserFacingError ? error.message + ' ' : '') + 'Change unconfirmed. Check access before retrying.'
+      result.value = error instanceof InvitationRejected ? error.message
+        : (error instanceof UserFacingError ? error.message + ' ' : '') + 'Change unconfirmed. Check access before retrying.'
     }
   }
   try { if (!signal.aborted) await load() }
@@ -78,11 +86,12 @@ function manage(file: DriveFile, permission: Permission, next?: 'reader' | 'writ
 function offerVideo(p: Permission) {
   const video = recording.value?.file
   const address = p.emailAddress
-  if (!video || !address) return
+  const document = doc.value?.file
+  if (!document || !video || !address) return
   void run(async () => {
-    const live = await access(drive, props.document, signal)
-    if (live.file.sha256Checksum !== props.document.sha256Checksum ||
-      !live.permissions.some(item => item.id === p.id && item.emailAddress === address && manageable(item))) {
+    const live = await access(drive, document, signal)
+    if (live.file.sha256Checksum !== document.sha256Checksum ||
+      !live.permissions.some(item => item.id === p.id && item.emailAddress === address && transferable(item))) {
       throw new DriveError('Recipient or Breakdown changed.')
     }
     return 'Video: ' + await grantAtLeast(drive, video, address, 'reader', signal) + '.'
@@ -133,16 +142,17 @@ onBeforeUnmount(() => {
           </select>
         </div>
         <label v-if="canShareVideo"><input v-model="includeVideo" type="checkbox" :disabled="busy" /> Include “{{ recording?.file.name }}” as Viewer</label>
-        <button class="primary" :disabled="busy">{{ video && includeVideo && canShareVideo ? 'Share both files' : 'Share Breakdown only' }}</button>
+        <button class="primary" :disabled="busy">{{ includeVideo && canShareVideo ? 'Share both files' : 'Share Breakdown only' }}</button>
       </form>
       <p v-else>You can copy the link. Ask the owner to change Breakdown access.</p>
       <section v-for="entry in sections" :key="entry.file.id">
         <strong>{{ entry === doc ? 'Breakdown' : 'Video' }} · <a :href="driveUrl(entry.file)" target="_blank" rel="noopener">{{ entry.file.name }}</a></strong>
         <div v-for="p in entry.permissions" :key="p.id" class="grant">
           <span>{{ recipient(p) }} · {{ labels[p.role] || p.role }}</span>
-          <div v-if="manageable(p)" class="row">
-            <template v-if="entry.file.ownedByMe && entry.file.capabilities?.canShare">
-              <button v-if="p.type === 'user'" :disabled="busy" @click="manage(entry.file, p, p.role === 'writer' ? 'reader' : 'writer')">
+          <small v-if="inheritedOnly(p)">Inherited · Manage in Drive</small>
+          <div v-if="transferable(p)" class="row">
+            <template v-if="manageable(p) && entry.file.ownedByMe && entry.file.capabilities?.canShare">
+              <button v-if="p.type === 'user' && (entry === doc || p.role === 'writer')" :disabled="busy" @click="manage(entry.file, p, p.role === 'writer' ? 'reader' : 'writer')">
                 Make {{ p.role === 'writer' ? 'Viewer' : 'Editor' }}
               </button>
               <button :disabled="busy" @click="manage(entry.file, p)">Remove access</button>

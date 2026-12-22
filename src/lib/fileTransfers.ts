@@ -18,6 +18,7 @@ export interface Permission {
   allowFileDiscovery?: boolean
   expirationTime?: string
   deleted?: boolean
+  permissionDetails?: { inherited: boolean; role: string }[]
   pendingOwner?: boolean
   view?: string
 }
@@ -35,6 +36,7 @@ export interface FileTransfers {
   upload(file: Upload, signal: AbortSignal, progress?: Progress): Promise<DriveFile>
 }
 
+export class InvitationRejected extends DriveError {}
 export class MissingFile extends AccessLost {}
 
 const origin = 'https://www.googleapis.com'
@@ -48,6 +50,14 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
     const response = await fetch(origin + path, {
       ...init, headers, signal: AbortSignal.any([grant, signal]), cache: 'no-store',
     })
+    if (response.status === 400 && init?.method === 'POST' && path.endsWith('/permissions?sendNotificationEmail=false')) {
+      const body = await response.json().catch(() => null)
+      const message = body?.error?.message ?? body?.error?.errors?.[0]?.message ?? ''
+      if (/notify people|no google account|not .*google account|doesn.t .*google account/i.test(message)) {
+        throw new InvitationRejected('Drive rejected the invitation. This address needs an email invitation. Use a Google Account address or enable “Notify people” in Drive.')
+      }
+      throw new InvitationRejected('Drive rejected the invitation. Check the address and sharing settings in Drive.')
+    }
     if (response.status === 404) throw new MissingFile('File missing or inaccessible. Check Drive access and retry.')
     if (!response.ok) throw await responseError(response, false)
     return response
@@ -59,7 +69,7 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
       let pageToken: string | undefined
       do {
         const query = new URLSearchParams({
-          fields: 'nextPageToken,permissions(id,type,role,emailAddress,domain,allowFileDiscovery,expirationTime,deleted,pendingOwner,view)',
+          fields: 'nextPageToken,permissions(id,type,role,emailAddress,domain,allowFileDiscovery,expirationTime,deleted,pendingOwner,view,permissionDetails(inherited,role))',
           ...(pageToken && { pageToken }),
         })
         const response = await request(files + '/' + encodeURIComponent(file.id) + '/permissions?' + query, signal, file)

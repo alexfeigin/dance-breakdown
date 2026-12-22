@@ -152,3 +152,76 @@ test('a late shared file can be authorized after cancellation and a wrong genera
   await expect(page.getByRole('heading', { name: 'Feedback' })).toBeVisible()
   await expect(page.getByText(/Choose the linked file/)).toHaveCount(0)
 })
+
+test('remembered shared entries never follow a switch or late response to another account', async ({ page }) => {
+  const { teacher, doc } = await example()
+  doc.ownedByMe = false
+  doc.capabilities = { canDownload: true }
+  const other = account('other', 'other@example.test')
+  const unexpected: string[] = []
+  page.on('request', request => {
+    if (request.headers().authorization === 'Bearer other' && request.url().includes('/files/feedback')) {
+      unexpected.push(request.url())
+    }
+  })
+  await fakeDriveApi(page, { teacher, other })
+  await page.goto('/#/drive/feedback')
+  await page.getByText('Open from Google Drive').click()
+  await answerSignIn(page, grant)
+  await expect(page.getByText('View only')).toBeVisible()
+  await page.getByText('All Breakdowns').click()
+  const card = page.getByRole('heading', { name: 'Feedback' })
+  await expect(card).toBeVisible()
+
+  const release = hold(teacher)
+  const pending = page.waitForRequest(request => request.url().includes('/files/feedback'))
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await pending
+  async function switchAccount(token: string) {
+    await page.getByLabel('Drive account').click()
+    await page.getByRole('button', { name: 'Switch account' }).click()
+    await answerSignIn(page, { token, expiresIn: 3600 })
+    await expect(page.getByLabel('Drive account')).toContainText(token + '@example.test')
+  }
+  try { await switchAccount('other') } finally { release() }
+  await expect(card).toHaveCount(0)
+  await expect(page.getByText('Shared with you')).toHaveCount(0)
+  const discovery = page.waitForResponse(response => response.url().includes('/drive/v3/files?q='))
+  await page.reload()
+  await discovery
+  await expect(page.getByLabel('Drive account')).toContainText(other.email)
+  await expect(page.getByText('Shared with you')).toHaveCount(0)
+  await expect(card).toHaveCount(0)
+  await switchAccount('teacher')
+  await expect(card).toBeVisible()
+  expect(unexpected).toEqual([])
+})
+
+test('refreshing Share follows a changed recording and keeps owner controls available', async ({ page }) => {
+  const { teacher, drive, doc, video } = await example()
+  const signal = new AbortController().signal
+  const editor = { id: 'editor', type: 'user', role: 'writer', emailAddress: 'editor@example.test' }
+  drive.grants.set(doc.id, [editor])
+  drive.grants.set(video.id, [{ ...editor, role: 'reader' }])
+  await fakeDriveApi(page, { teacher })
+  await page.goto('/#/drive/feedback')
+  await page.getByText('Open from Google Drive').click()
+  await answerSignIn(page, grant)
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Remove access')).toHaveCount(2)
+  await expect(dialog.getByText('Make Editor')).toHaveCount(0)
+  const replacement = await drive.upload({ id: 'replacement', create: { parent: 'outside', name: 'New.mp4' },
+    data: new Blob(['new'], { type: 'video/mp4' }) }, signal)
+  const plan = makeBreakdown({ title: 'Changed', video: { kind: 'drive', id: replacement.id } })
+  await drive.upload({ id: doc.id, data: new Blob([JSON.stringify(exportBreakdown(plan))]) }, signal)
+  await dialog.getByText('Refresh access').click()
+  await expect(dialog.getByLabel(/Include “New.mp4”/)).toBeVisible()
+  await expect(dialog.getByLabel(/Include “New.mp4”/)).not.toBeChecked()
+  await expect(dialog.getByText('Class.mp4')).toHaveCount(0)
+  await dialog.getByText('Remove access').click()
+  await expect(dialog.getByText(/Grant removed/)).toBeVisible()
+  expect(await drive.permissions(doc)).toEqual([])
+  expect(await drive.permissions(video)).toMatchObject([{ role: 'reader' }])
+  expect(await drive.permissions(replacement)).toEqual([])
+})

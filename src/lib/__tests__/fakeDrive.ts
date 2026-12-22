@@ -64,7 +64,7 @@ export class FakeDrive implements Drive {
   async changePermission(ref: DriveReference, change: PermissionChange, signal: AbortSignal) {
     signal.throwIfAborted()
     if (this.deniedShares.has(ref.id)) throw new DriveError('Denied')
-    const grants = await this.permissions(ref)
+    const grants = structuredClone(this.grants.get(ref.id) ?? [])
     if ('create' in change) grants.push({ ...change.create, id: await this.reserve() })
     else if (change.role) grants.find(p => p.id === change.id)!.role = change.role
     else grants.splice(grants.findIndex(p => p.id === change.id), 1)
