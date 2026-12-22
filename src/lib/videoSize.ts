@@ -15,6 +15,13 @@ export class VideoTooLarge extends UserFacingError {
   }
 }
 
+export function fileSize(bytes: number) {
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const
+  const step = Math.min(units.length - 1, Math.max(0, Math.floor(Math.log10(bytes) / 3)))
+  return new Intl.NumberFormat(undefined, { style: 'unit', unit: units[step], unitDisplay: step ? 'short' : 'long', maximumFractionDigits: step > 1 ? 1 : 0 })
+    .format(bytes / 1000 ** step)
+}
+
 export function checkVideoSize(bytes: number) {
   if (exceedsVideoLimit(bytes)) throw new VideoTooLarge()
 }

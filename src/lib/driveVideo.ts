@@ -2,7 +2,7 @@ import { checkVideoSize } from './videoSize'
 import { AccessLost } from './driveResponse'
 import type { ConnectedWorkspace, DriveFile } from './drive'
 import type { DriveReference } from './types'
-import { videoBytes } from './videoCache'
+import { holdVideo, videoBytes } from './videoCache'
 
 type Target = Pick<ConnectedWorkspace, 'drive' | 'signal' | 'account'>
 type Report = (message: string) => void
@@ -41,8 +41,10 @@ export function recordingChanged(playing: PlayingVideo, file: DriveFile) {
   return !!playing.revision && !!file.headRevisionId && playing.revision !== file.headRevisionId
 }
 
-// Playback and Save locally (#9) each supply a lifetime that ends when they
-// release the Blob. Even an active transfer is joined only after a live check.
+// Playback and Save locally each supply a lifetime that ends when they release
+// the Blob. `hold` keeps it readable beyond that. Even an active transfer is
+// joined only after a live check. Cached and uncached transfers stay separate:
+// one must reach the disk and the other must avoid it.
 export async function downloadVideo(
   target: Target, ref: DriveReference, lifetime: AbortSignal, report: Report, persist = true,
 ) {
@@ -50,10 +52,11 @@ export async function downloadVideo(
   const file = await checkVideo(target, ref, signal)
   const { drive } = target
   const key = await cacheKey(target.account.permissionId, file)
+  const jobKey = key && (persist ? '' : 'uncached:') + key
   signal.throwIfAborted()
   const jobs = active.get(drive) ?? new Map<string, Job>()
   active.set(drive, jobs)
-  let job = key && jobs.get(key)
+  let job = jobKey && jobs.get(jobKey)
   if (!job) {
     const controller = new AbortController()
     const consumers = new Set<Report>()
@@ -75,7 +78,7 @@ export async function downloadVideo(
     }
     const data = videoBytes(persist ? key : undefined, file, controller.signal, transfer, notify)
     job = { controller, consumers, data }
-    if (key) jobs.set(key, job)
+    if (jobKey) jobs.set(jobKey, job)
   }
   const current = job
   const listener = (text: string) => report(text)
@@ -85,7 +88,7 @@ export async function downloadVideo(
     if (!current.consumers.delete(listener)) return
     if (!current.consumers.size) {
       current.controller.abort()
-      if (key) jobs.delete(key)
+      if (jobKey) jobs.delete(jobKey)
     }
   }
   signal.addEventListener('abort', release, { once: true })
@@ -97,7 +100,7 @@ export async function downloadVideo(
     })
     signal.throwIfAborted()
     const identity: PlayingVideo = { size: data.size, checksum: file.sha256Checksum, revision: file.headRevisionId }
-    return { name: file.name, identity, data }
+    return { name: file.name, identity, data, hold: () => holdVideo(persist ? key : undefined) }
   } catch (error) {
     release()
     throw error

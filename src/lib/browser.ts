@@ -1,13 +1,18 @@
 /** Trigger a download of text content. */
 export function downloadText(filename: string, text: string, type = 'text/plain'): void {
   const url = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' }))
+  downloadUrl(filename, url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** Trigger a download of an object URL. The caller keeps it alive while the browser reads it. */
+export function downloadUrl(filename: string, url: string): void {
   const a = document.createElement('a')
   a.href = url
   a.download = filename
   document.body.append(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 /** Copy text; returns false if neither the async API nor execCommand worked. */

@@ -2,7 +2,8 @@ import { reactive, ref, toRaw, watch } from 'vue'
 import { browserLocalStore, PendingSaveRecovery, type LocalData } from '../lib/localStore'
 import type { LibraryEntry, Pattern, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
-import { makePattern, makeBreakdown, seedLibrary } from '../lib/seed'
+import { UserFacingError } from '../lib/userFacingError'
+import { copyContent, makePattern, makeBreakdown, seedLibrary } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 
@@ -30,12 +31,24 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined
 let committedRemoval: string | undefined
 let pending = false
 let revision = 0
+/** Pending Saves written on page hide. */
+let hides = 0
+
+// One write at a time, each taking its snapshot when it starts. A snapshot taken
+// earlier could otherwise land after, and undo, a newer write.
+let writes: Promise<unknown> = Promise.resolve()
+function inTurn<T>(write: () => Promise<T>): Promise<T> {
+  const turn = writes.then(write)
+  writes = turn.catch(() => {})
+  return turn
+}
+
 async function flush(): Promise<void> {
   clearTimeout(saveTimer)
   const saving = revision
   if (wiped) return
   try {
-    await storage.write(clone(snapshot()))
+    await inTurn(async () => { if (!wiped) await storage.write(clone(snapshot())) })
     if (saving !== revision || wiped) return
     pending = false
     saveStatus.value = 'saved'
@@ -97,7 +110,7 @@ export function loadStore(): Promise<void> {
     watch(() => [state.breakdowns, state.library], scheduleSave, { deep: true })
     const onHide = () => {
       if (!pending) return
-      storage.writePendingSave(snapshot())
+      if (storage.writePendingSave(snapshot())) hides++
       void flush()
     }
     window.addEventListener('pagehide', onHide)
@@ -150,14 +163,7 @@ export function createBreakdown(fields: Parameters<typeof makeBreakdown>[0] = {}
 }
 
 export function duplicateBreakdown(breakdown: Breakdown): Breakdown {
-  const copy = makeBreakdown({
-    title: breakdown.title + ' (copy)',
-    description: breakdown.description,
-    song: breakdown.song,
-    bpm: breakdown.bpm,
-    video: breakdown.video ? { ...breakdown.video } : null,
-    patterns: breakdown.patterns.map(p => copyPattern(p)),
-  })
+  const copy = copyContent(breakdown, { title: breakdown.title + ' (copy)' })
   state.breakdowns.splice(state.breakdowns.indexOf(breakdown) + 1, 0, copy)
   nameSlug(copy)
   return copy
@@ -222,20 +228,56 @@ export function applyImport(result: ImportResult): { breakdowns: number; library
   return { breakdowns: result.breakdowns.length, library: state.library.length - before }
 }
 
+/**
+ * Store a finished copy, then show it. Until the write succeeds it stays out of
+ * the state that autosave and the Pending Save read, so a failed copy cannot
+ * come back later and a retry cannot leave two. `signal` can stop it until its
+ * own write starts, including while it waits for other writes.
+ */
+export async function addLocalCopy(copy: Breakdown, signal: AbortSignal): Promise<Breakdown> {
+  const failed = () => new UserFacingError('This browser could not store the copy. Check browser storage and retry.')
+  if (readFailed.value || wiped) throw failed()
+  let started = false
+  try {
+    return await inTurn(async () => {
+      signal.throwIfAborted()
+      started = true
+      nameSlug(copy)
+      let seen
+      do {
+        if (wiped) throw failed()
+        seen = hides
+        await storage.write(clone({ ...snapshot(), breakdowns: [copy, ...state.breakdowns] }))
+        // A Pending Save written meanwhile lacks the copy and wins on reload. Write again to replace it.
+      } while (seen !== hides)
+      // Before the next queued write takes its snapshot.
+      state.breakdowns.unshift(copy)
+      return state.breakdowns[0]
+    })
+  } catch (error) {
+    if (!started) throw error
+    console.error('Saving a local copy failed', error)
+    throw failed()
+  }
+}
+
 export async function removeSavedLocal(original: Breakdown, saved: Breakdown, current: () => boolean) {
   const matches = () => !wiped && !pending && !readFailed.value && current()
     && state.breakdowns.includes(original) && JSON.stringify(original) === JSON.stringify(saved)
   if (!matches()) return false
-  try {
-    await storage.removeSaved(saved, matches)
-  } catch {
-    return false
-  }
-  if (!matches()) {
-    if (!wiped && state.breakdowns.includes(original)) scheduleSave()
-    return false
-  }
-  deleteBreakdown(original)
-  committedRemoval = JSON.stringify(snapshot())
-  return true
+  return inTurn(async () => {
+    try {
+      await storage.removeSaved(saved, matches)
+    } catch {
+      return false
+    }
+    if (!matches()) {
+      if (!wiped && state.breakdowns.includes(original)) scheduleSave()
+      return false
+    }
+    // Before the next queued write takes its snapshot.
+    deleteBreakdown(original)
+    committedRemoval = JSON.stringify(snapshot())
+    return true
+  })
 }

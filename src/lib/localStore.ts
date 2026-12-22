@@ -10,7 +10,8 @@ export interface LocalData {
 export interface LocalStore {
   read(): Promise<{ data: Partial<LocalData>; recovered: boolean }>
   write(data: LocalData): Promise<void>
-  writePendingSave(data: LocalData): void
+  /** Whether the copy was written. Storage can be full. */
+  writePendingSave(data: LocalData): boolean
   discardPendingSave(raw: string): void
   removeSaved(plan: Breakdown, stillCurrent: () => boolean): Promise<void>
   reset(): Promise<void>
@@ -105,8 +106,10 @@ export function browserLocalStore(): LocalStore {
         const raw = JSON.stringify({ plans: data.breakdowns, library: data.library })
         localStorage.setItem(pendingKey, raw)
         pendingSnapshot = raw
+        return true
       } catch {
         // IndexedDB may still succeed when the synchronous fallback is full.
+        return false
       }
     },
     discardPendingSave,

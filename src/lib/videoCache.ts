@@ -1,5 +1,7 @@
 import { DriveError, type DriveFile } from './drive'
 
+export class BrowserStorageFull extends DriveError {}
+
 const directory = 'drive-videos'
 const budget = 512 * 1024 * 1024
 
@@ -33,6 +35,26 @@ async function trim(dir: FileSystemDirectoryHandle, limit: number) {
 export async function clearVideoCache() {
   try { return await trim(await folder(), 0) }
   catch { return false }
+}
+
+/**
+ * Keep cached bytes on disk for a reader that outlives its grant, such as a
+ * Local Breakdown. Call it while the download's own lifetime is still active.
+ */
+export function holdVideo(key: string | undefined) {
+  if (!key || !navigator.locks) return Promise.resolve(async () => {})
+  return new Promise<() => Promise<void>>((resolve, reject) => {
+    let release: () => void
+    const released = new Promise<void>(done => { release = done })
+    const lock: Promise<void> = navigator.locks.request('video:' + key, { mode: 'shared' }, () => {
+      resolve(() => {
+        release()
+        return lock
+      })
+      return released
+    })
+    lock.catch(reject)
+  })
 }
 
 async function checksum(data: Blob, signal: AbortSignal) {
@@ -116,7 +138,7 @@ export async function videoBytes(
       await sink.abort().catch(() => {})
       await dir.removeEntry(name).catch(() => {})
       if (error instanceof DOMException && error.name === 'QuotaExceededError') {
-        throw new DriveError('Browser storage full. Retry without caching or open the video in Drive.')
+        throw new BrowserStorageFull('Browser storage full. Retry without caching or open the video in Drive.')
       }
       throw error
     }
