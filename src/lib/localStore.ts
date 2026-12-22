@@ -27,9 +27,9 @@ export interface LocalEvents {
   removed(id: string): void
 }
 
-// A valid pending save can still be exported if IndexedDB is unavailable.
+/** What can still be saved to a file when loading failed: all data that could be read, or a damaged Pending Save as text. */
 export class PendingSaveRecovery extends Error {
-  constructor(readonly raw: string, readonly data?: LocalData, options?: ErrorOptions) {
+  constructor(readonly raw: string | undefined, readonly data?: LocalData, options?: ErrorOptions) {
     super(data ? 'Unable to read local data' : 'Invalid pending save', options)
   }
 }
@@ -307,6 +307,7 @@ export function browserLocalStore(events: LocalEvents) {
         return save
       })
       let saved
+      let readable: LocalData | undefined
       try {
         saved = await transact(values => {
           const copies = importOldLists(values, { pending: parsed.find(save => !save.changes)?.data, seed: true })
@@ -318,9 +319,13 @@ export function browserLocalStore(events: LocalEvents) {
             }
           }
           nameBreakdowns(values)
-          return { ...contents(values), copies, holders: { breakdowns: new Map(), library: new Map() } }
+          const stored = contents(values)
+          readable = { breakdowns: stored.breakdowns.map(record => record.value), library: stored.library.map(record => record.value) }
+          return { ...stored, copies, holders: { breakdowns: new Map(), library: new Map() } }
         })
       } catch (error) {
+        // Everything was read, but the browser refused to store the result.
+        if (readable) throw new PendingSaveRecovery(parsed[0]?.raw, readable, { cause: error })
         if (!parsed.length) throw error
         const merged = <T extends { id: string }>(lists: T[][]) => [...new Map(lists.flat().map(item => [item.id, item])).values()]
         throw new PendingSaveRecovery(parsed[0].raw, {

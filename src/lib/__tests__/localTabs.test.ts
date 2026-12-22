@@ -242,6 +242,42 @@ it('combines a URL set in one tab with edits in another, and never gives two Bre
   expect(second.slug).toMatch(/_2$/)
 })
 
+it('typing while a URL change is combined with another tab’s edits never overwrites those edits', async () => {
+  const { a, b, plan } = await pair()
+  a.find(plan.id)!.patterns[0].notes = 'From A'
+  await settle()
+  const inB = b.find(plan.id)!
+  b.setSlug(inB, 'lesson')
+  let release = () => {}
+  commit.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve }))
+  await settle()
+  inB.patterns[1].notes = 'From B'
+  await vi.advanceTimersByTimeAsync(1)
+  release()
+  await settle()
+  expect(storedBreakdowns().map(item => item.patterns.map(segment => segment.notes))).toEqual(
+    expect.arrayContaining([['From A', ''], ['', 'From B']]))
+  expect(titles()).toEqual(['Other', 'Turn', 'Turn (conflicting copy)'])
+})
+
+it('a recovered URL change does not let its tab overwrite what it was combined with', async () => {
+  const { a, b, plan } = await pair()
+  a.find(plan.id)!.patterns[0].notes = 'From A'
+  await settle()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  b.setSlug(b.find(plan.id)!, 'lesson')
+  await nextTick()
+  commit.mockRejectedValueOnce(Error('Full'))
+  b.page.hide()
+  await vi.advanceTimersByTimeAsync(1)
+  await open()
+  b.page.show()
+  await settle()
+  expect(b.find(plan.id)).toMatchObject({ slug: 'lesson', patterns: [{ notes: 'From A' }, {}] })
+  expect(titles()).toEqual(['Other', 'Turn'])
+  expect(storedBreakdowns().find(item => item.id === plan.id)!.patterns[0].notes).toBe('From A')
+})
+
 it('tells the user about a conflict once the page is visible again', async () => {
   const { a, b, plan } = await pair()
   a.find(plan.id)!.title = 'A'
@@ -402,6 +438,35 @@ it('takes edits from a tab running the old version without restoring what was de
   // A list from before those edits brings nothing back.
   db.set('plans', [oldOther])
   expect((await open()).titles()).toHaveLength(3)
+})
+
+it('a URL that the old version filled in on load is not an edit', async () => {
+  const [deleted, edited, last] = ['Deleted', 'Edited', 'Last'].map(title => ({ ...makeBreakdown({ title }), slug: null }))
+  db.set('plans', [deleted, edited, last])
+  db.set('library', [])
+  const tab = await open()
+  tab.deleteBreakdown(tab.find(deleted.id)!)
+  tab.find(edited.id)!.title = 'Edited here'
+  await settle()
+  db.set('plans', [{ ...deleted, slug: 'Deleted' }, { ...edited, slug: 'Edited' }, { ...last, slug: 'Last', title: 'Last, old tab', updatedAt: last.updatedAt + 1 }])
+  await tab.look()
+  expect(tab.titles()).toEqual(['Edited here', 'Last, old tab'])
+})
+
+it('offers everything as a backup when the migration cannot be stored', async () => {
+  const plan = makeBreakdown({ title: 'Old' })
+  db.set('plans', [plan])
+  db.set('library', [{ id: 'l', name: 'Drill' }])
+  storage.items.set(pendingKey, JSON.stringify({ plans: [{ ...plan, title: 'Old, unsaved' }], library: [{ id: 'l', name: 'Drill' }] }))
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  commit.mockRejectedValue(Error('Quota'))
+  for (const title of ['Old, unsaved', 'Old']) {
+    const tab = await open()
+    expect(tab.readFailed.value).toBe(true)
+    expect(tab.pendingSaveRecovery.value!.data).toMatchObject({ breakdowns: [{ title }], library: [{ name: 'Drill' }] })
+    storage.items.delete(pendingKey)
+  }
+  expect([...db.keys()]).toEqual(['plans', 'library'])
 })
 
 it('recovers an old Pending Save, but not over newer work', async () => {

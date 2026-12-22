@@ -35,7 +35,7 @@ export const readFailed = ref(false)
 export const pendingSaveRecovery = ref<PendingSaveRecovery>()
 export function discardDamagedPendingSave() {
   const pending = pendingSaveRecovery.value
-  if (pending && !pending.data) storage.discardPendingSave(pending.raw)
+  if (pending?.raw !== undefined && !pending.data) storage.discardPendingSave(pending.raw)
 }
 
 /** A message about data must be seen, so one from a hidden page waits until it is visible. */

@@ -124,10 +124,10 @@ test('with IndexedDB failing, a valid pending save stays intact and its backup i
   await page.goto('')
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Couldn’t read your local data')
-  await expect(page.getByRole('button', { name: 'Download pending backup' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download backup' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Discard/ })).toHaveCount(0)
   const backup = await readDownload(await downloadFrom(page, () =>
-    page.getByRole('button', { name: 'Download pending backup' }).click()))
+    page.getByRole('button', { name: 'Download backup' }).click()))
   expect(await storedItem(page, pendingKey)).toBe(newerPending)
 
   const elsewhere = await browser.newContext({ baseURL })

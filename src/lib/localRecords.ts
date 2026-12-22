@@ -207,8 +207,13 @@ export class Records<T extends Item> {
     }
     const combined = this.kind.combine(change.base, value, stored.value)
     if (combined) {
-      this.put(this.kind.fit(combined, this.others(id), false) ?? combined, stored.position, revision, lineage)
-      return same({ ...combined, slug: null }, { ...value, slug: null }) ? id : undefined
+      if (same(stored.value, combined)) return undefined
+      const fitted = this.kind.fit(combined, this.others(id), false) ?? combined
+      const ours = same({ ...combined, slug: null }, { ...value, slug: null })
+      // This tab hasn't seen content it didn't write. A revision of its own would say it had.
+      if (ours) this.put(fitted, stored.position, revision, lineage)
+      else this.put(fitted, stored.position, newId(), [...lineage, revision])
+      return ours ? id : undefined
     }
     return this.conflict(change, stored.position)
   }
@@ -272,7 +277,8 @@ function importList<T extends Item>(records: Records<T>, list: T[], imported: Im
   const copies: string[] = []
   const normalized = list.map(kind.normalize)
   const prepared = kind.prepare(normalized, records.all().map(record => record.value))
-  const items = normalized.map((value, i) => ({ value: prepared[i], hash: digest(value) }))
+  // Older versions fill in a missing URL when they load, without the user editing anything.
+  const items = normalized.map((value, i) => ({ value: prepared[i], hash: digest({ ...value, slug: null }) }))
   if (kind.newestFirst) items.reverse()
   for (const { value: original, hash } of items) {
     const { id } = original
