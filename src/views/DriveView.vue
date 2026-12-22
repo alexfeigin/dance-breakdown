@@ -5,14 +5,18 @@ import { ask } from '../composables/confirmation'
 import { driveSession } from '../composables/drive'
 import { driveViewKey, type Mode } from '../composables/driveView'
 import { AccessLost } from '../lib/driveResponse'
+import { openDocument } from '../lib/driveDocuments'
 import { restriction } from '../lib/driveCopy'
 import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '../lib/driveVideo'
+import { useDriveEditing } from '../composables/driveEditing'
 import { useDriveSync } from '../composables/driveSync'
+import { hasDraft } from '../lib/driveDraft'
+import { leasedDrive, leasesSupported } from '../lib/editLease'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowLeft, faArrowUpRightFromSquare, faCheck, faCloud, faCopy, faEye, faFilm, faFloppyDisk,
-  faFolderOpen, faKey, faLock, faRotateRight, faShareNodes,
+  faFolderOpen, faKey, faLock, faPen, faRotateRight, faShareNodes,
 } from '@fortawesome/free-solid-svg-icons'
 import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
@@ -48,6 +52,7 @@ const documentRef = computed(() => {
 const videoRevision = ref(0)
 const opening = ref(false)
 const managing = ref(false)
+const resolving = ref(false)
 const cuts = (item: Breakdown) => JSON.stringify(item.patterns.map(segment => [segment.id, segment.timestamp]))
 const sync = useDriveSync((before, after) => {
   const videoChanged = JSON.stringify(before.video) !== JSON.stringify(after.video)
@@ -59,7 +64,7 @@ const sync = useDriveSync((before, after) => {
     videoRevision.value++
     void loadVideo()
   }
-})
+}, leasesSupported())
 const { conflict, deciding, keeping, unavailableDraft } = sync
 const { plan, file: documentFile, editable, dirty, owner, durable, saving, save, failure, warning, refreshError } = sync
 const recovery = computed(() => !documentFile.value && !opening.value && !dirty.value && !unavailableDraft.value)
@@ -79,6 +84,32 @@ watch(editable, allowed => {
 const wrongAccount = computed(() => dirty.value && owner.value !== workspace.value?.account.permissionId)
 const lifetime = new AbortController()
 let position = 0
+const editing = useDriveEditing(sync, {
+  fileId: props.fileId,
+  workspace,
+  busy: () => managing.value,
+  idle: () => mode.value === 'view' && !dirty.value && !saving.value && !managing.value && !opening.value && !resolving.value,
+  stopped() {
+    choosing.value = false
+    mode.value = 'view'
+    if (!documentFile.value && workspace.value && !opening.value) void open()
+  },
+})
+const { lease, moved, waiting, frozen, notice } = editing
+/** For work that needs the lease. Ends when another tab takes it over. */
+const leased = (signal: AbortSignal) => lease.value ? AbortSignal.any([signal, lease.value.signal]) : signal
+
+function edit(next: Mode, time?: number | null) {
+  if (!editable.value) return
+  void editing.claim(() => {
+    if (!editable.value) return
+    position = time ?? 0
+    kept.value = undefined
+    choosing.value = false
+    mode.value = next
+  })
+}
+
 provide(driveViewKey, {
   get plan() { return plan.value! },
   get editable() { return editable.value },
@@ -89,7 +120,7 @@ provide(driveViewKey, {
   get position() { return position },
   video,
   navigate(next, time) {
-    if (next !== 'view' && !editable.value) return
+    if (next !== 'view') return edit(next, time)
     position = time ?? 0
     kept.value = undefined
     choosing.value = false
@@ -208,6 +239,8 @@ async function open(selection?: DriveReference) {
   kept.value = undefined
   release()
   sync.stop()
+  editing.cancel()
+  if (!dirty.value) editing.release()
   position = 0
   const target = workspace.value
   if (!target || wrongAccount.value) return
@@ -226,11 +259,16 @@ async function open(selection?: DriveReference) {
   mode.value = 'view'
   try {
     const source = target.known.get(props.fileId) ?? target.files.find(item => item.id === props.fileId)
-    const result = await target.documents.read({
+    let result = await target.documents.read({
       id: props.fileId, resourceKey: selection?.resourceKey ?? documentRef.value.resourceKey ?? source?.resourceKey,
     }, requireLive)
     signal.throwIfAborted()
-    sync.start(target, signal, result)
+    const before = lease.value
+    const current = await editing.forDraft(target, signal)
+    // The tab that left the draft may have saved since the read.
+    if (current && current !== before) result = await openDocument(target.drive, result.file, signal, result)
+    signal.throwIfAborted()
+    sync.start(target, signal, result, lease.value)
     target.opened(result.file)
     status.value = ''
     void loadVideo()
@@ -244,12 +282,33 @@ async function open(selection?: DriveReference) {
 }
 watch(workspace, () => open(), { immediate: true })
 
-function resolveDraft(action: 'discard' | 'overwrite') {
+async function resolveDraft(action: 'discard' | 'overwrite') {
   const target = workspace.value
-  if (!target || wrongAccount.value) return
+  if (!target || wrongAccount.value || resolving.value) return
+  resolving.value = true
+  try {
+    if (unavailableDraft.value && editing.exclusive) {
+      const current = await editing.forDraft(target, target.signal)
+      if (!current) {
+        notice.value = 'Another tab is editing this Breakdown. Discard the draft there.'
+        return
+      }
+      sync.unavailable(target.account.permissionId, props.fileId, current)
+    }
+    await askToResolve(target, action)
+    if (!documentFile.value && !dirty.value && hasDraft(target.account.permissionId, props.fileId)) {
+      sync.unavailable(target.account.permissionId, props.fileId)
+    }
+  } catch (cause) {
+    if (!target.signal.aborted) throw cause
+  } finally {
+    resolving.value = false
+  }
+}
+function askToResolve(target: NonNullable<typeof workspace.value>, action: 'discard' | 'overwrite') {
   const overwrite = action === 'overwrite'
   const label = overwrite ? 'Replace Drive copy' : 'Discard draft'
-  const signal = AbortSignal.any([target.signal, lifetime.signal])
+  const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
   return sync.resolveDraft(action, () => ask({
     title: label + '?',
     message: overwrite
@@ -262,7 +321,8 @@ function resolveDraft(action: 'discard' | 'overwrite') {
 const keepDenied = computed(() => documentFile.value && plan.value
   && restriction({ file: documentFile.value, plan: plan.value }, 'drive'))
 let keepAttempt: AbortController | undefined
-async function keepBoth() {
+const keepBoth = () => editing.claim(saveBoth)
+async function saveBoth() {
   const target = workspace.value
   if (!target || wrongAccount.value || managing.value) return
   keepAttempt = new AbortController()
@@ -300,11 +360,14 @@ async function authorize(kind: 'video' | 'document', browse = false) {
   }
 }
 
-async function manage(action: DriveReference | File | 'picker' | 'delete' | null) {
-  const target = workspace.value
+type Management = DriveReference | File | 'picker' | 'delete' | null
+const manage = (action: Management) => editing.claim(() => change(action))
+async function change(action: Management) {
   const file = documentFile.value
+  const target: typeof workspace.value = workspace.value && lease.value
+    ? Object.create(workspace.value, { drive: { value: leasedDrive(workspace.value.drive, lease.value) } }) : workspace.value
   if (!target || !file || !editable.value || dirty.value || saving.value || managing.value || wrongAccount.value) return
-  const signal = AbortSignal.any([target.signal, lifetime.signal])
+  const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
   sync.invalidateRead()
   const original: Breakdown = JSON.parse(JSON.stringify(plan.value))
   const old = original.video
@@ -382,6 +445,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     status.value = cause instanceof UserFacingError ? cause.message : 'Change unconfirmed. Check Drive before retrying.'
   } finally {
     managing.value = false
+    if (signal.aborted) status.value = ''
   }
 }
 </script>
@@ -400,6 +464,15 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     <template v-else>
       <span role="status">{{ failure || refreshError || status }}</span>
       <span v-if="warning" role="alert">{{ warning }}</span>
+      <span v-if="notice" role="alert">{{ notice }}</span>
+      <template v-if="waiting">
+        <span role="status">Starting to edit…</span>
+        <button class="quiet" @click="editing.cancel()">Cancel</button>
+      </template>
+      <template v-else-if="moved && documentFile">
+        <span role="status">Editing moved to another tab.</span>
+        <button v-if="editable" @click="edit('edit', position)"><FontAwesomeIcon :icon="faPen" /> Edit here</button>
+      </template>
       <template v-if="!documentFile && !opening && !managing">
         <button class="primary" @click="authorize('document')"><FontAwesomeIcon :icon="faKey" /> Authorize Breakdown</button>
         <span class="hint">New shares can take time to appear. Try again later or check access in Drive.</span>
@@ -430,7 +503,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
         <span v-else-if="editable && !dirty && !refreshError && !managing" role="status" class="synced"><FontAwesomeIcon :icon="faCheck" /> Synced</span>
         <button v-if="dirty && !editable" @click="refresh">Retry access</button>
         <button v-if="editable && conflict" :disabled="saving || deciding" @click="resolveDraft('overwrite')">Replace Drive copy</button>
-        <button v-else-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="save">
+        <button v-else-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="editing.claim(save)">
           <FontAwesomeIcon :icon="faFloppyDisk" /> {{ failure ? 'Retry save' : 'Save changes' }}
         </button>
         <button class="share" :disabled="dirty || saving || managing" @click="sync.invalidateRead(); sharing = 'share'">
@@ -470,7 +543,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     :document="documentFile" :persist="persisted" @close="copying = false; refresh()" />
   <DriveVideoDialog v-if="choosing && workspace && editable && !dirty && !wrongAccount"
     :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
-  <div :inert="managing || keeping" style="display: contents" @error.capture="playbackError">
+  <div :inert="managing || keeping || frozen" style="display: contents" @error.capture="playbackError">
     <component :is="screens[mode]" :key="videoRevision" v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty)) && plan" :id="fileId" />
   </div>
 </template>

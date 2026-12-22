@@ -40,8 +40,8 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 
 ## Autosave and recovery
 
-[#6](https://github.com/alexfeigin/dance-breakdown/issues/6) assumes one active
-editor. A detected conflict pauses autosave. The last successful save wins
+In one browser, [one tab at a time edits](#one-editing-tab) a Drive Breakdown.
+Other browsers and devices aren't coordinated. A detected conflict pauses autosave. The last successful save wins
 when an editor explicitly replaces the Drive copy or a concurrent update
 lands between the final check and upload. There is no merge. **Keep both**
 saves the two versions side by side.
@@ -78,17 +78,15 @@ saves the two versions side by side.
 - **Discard draft** asks before dropping unsaved edits, restores the last
   confirmed copy and refreshes it. Viewers can discard too. After a failed
   open, the matching account can discard without revealing the draft.
-  If another tab replaced the stored draft, keep that replacement and show
-  the Drive copy read-only until reopen. A storage error retains unsaved edits.
+  After a failed open it needs the lease, so a draft that another tab is editing
+  can't be discarded from here. A storage error retains unsaved edits.
 - Visible documents check Drive every three seconds and on return to the tab.
   Replace only clean models. Refreshes never count as edits. A changed video
   restarts playback preparation. A changed recording, Segment order or Cut
   timeline ends an active Cut session because the undo history may be invalid.
 - Unreadable drafts block editing. A storage write failure warns to keep the
   tab open and still allows an online save. Browser data clearing or eviction
-  can lose unsynced work. A changed draft in another tab blocks replacement
-  or removal, but storage comparisons are not atomic across tabs. Simultaneous
-  editors and manual repair of damaged drafts are unsupported (unfiled).
+  can lose unsynced work. Manual repair of damaged drafts is unsupported (unfiled).
 
 [Sync tests](../../src/lib/__tests__/driveSync.test.ts) cover delayed saves,
 stale reads, lost responses, changes on another device, guarded discard,
@@ -122,6 +120,51 @@ and then shows the one from Drive with a link to the new one. Code: `copyDraft` 
 
 [Conflict tests](../../src/lib/__tests__/keepBoth.test.ts) cover these cases, and
 [browser tests](../../e2e/conflicts.spec.ts) the journey.
+
+### One editing tab
+
+Only the tab that holds the lease for an account and Drive file edits, saves or
+reads its stored draft ([#33](https://github.com/alexfeigin/dance-breakdown/issues/33)).
+Code: [`editLease.ts`](../../src/lib/editLease.ts) (the lock and the messages
+between tabs), [`driveEditing.ts`](../../src/composables/driveEditing.ts) (when a tab
+takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
+[`driveSync.ts`](../../src/composables/driveSync.ts).
+
+- **Taking it.** Edit, Cut, changing the video and deleting take the lease, a Web
+  Lock named by permission ID and file ID. Before input is enabled, the tab rereads
+  Drive and the stored draft. If Drive can't be reached, it goes on from the last
+  confirmed copy, and the check before each upload still applies.
+- **View takes no lease** and follows Drive, with one exception: a tab that opens a
+  Breakdown with a stored draft takes the lease if it is free, never by asking, to
+  save the draft or show its conflict. Other tabs show what is in Drive.
+- **Keeping it.** The lease ends when the tab is in View with nothing unsaved, and
+  when the tab closes.
+- **Handing over.** Asked by another tab, the editing tab stops input and has five
+  seconds to finish its save or try once. Then it returns to View and offers
+  **Edit here**. Edits that weren't saved are in the stored draft, with their base,
+  and the next tab continues them.
+- **Refusing.** If the edits are neither saved nor stored, or a video change or
+  deletion is running, the tab keeps editing and both tabs say so.
+- **No answer.** After 1.5 seconds of silence the lock is taken. A tab that answered
+  is never overruled, however long it takes. Cancel or closing that tab ends the wait.
+- **Waking up.** Right before any content is sent, the tab asks the browser whether it
+  still holds the lock. Each lease writes its own draft entry, so a tab that lost its
+  lease can't change or delete its successor's draft. What it still had is kept as a
+  separate draft. Edits that browser storage refused stay in that tab, unsaved.
+- **Several drafts** come up one at a time in View. One that doesn't continue the
+  revision in Drive is a conflict and is never uploaded unasked.
+- Without Web Locks, every tab can edit and they share one draft entry. An entry that
+  another tab changed is not replaced, but that comparison is not atomic.
+
+**Known limit.** A request that has already left can't be recalled, and Drive has no
+conditional write. If the previous tab's upload lands after the next tab's newer save,
+it replaces it. The next tab recognizes that upload while it stays open, and brings the
+newer version back as a draft in conflict.
+
+[Lease tests](../../src/lib/__tests__/editLease.test.ts) cover handover, refusal, silence,
+closing and cancelling. [Draft tests](../../src/lib/__tests__/exclusiveSync.test.ts) cover
+late saves and tabs that wake up. [Browser tests](../../e2e/editing.spec.ts) repeat the
+main cases with two real tabs and real locks.
 
 ## Opening
 
