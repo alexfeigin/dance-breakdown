@@ -91,7 +91,7 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
   signal for UI updates and video playback. The shared
   [JSON cache](drive-workspace.md#drive-cards) belongs to the grant. Replacing
   the grant aborts both discovery and transfers and clears the cache.
-- The grant also holds the library's known documents, recent files and last
+- The grant also holds the library's shared Breakdowns, known documents, recent files and last
   folder path, written only by `Workspace` methods. Google Picker receives the
   access token. It is dismissed when the grant ends, which
   [`googlePicker.test.ts`](../../src/lib/__tests__/googlePicker.test.ts) covers.

@@ -59,7 +59,7 @@ Both Picker paths check the selected ID.
 Breakdown can't be read before its own approval. The link therefore also
 carries the Video's ID and optional resource key (`video`, `videokey`), and
 the targeted Picker offers both files. The user has to select both. A plain click selects
-one, so a hint explains how. Any part of the selection counts:
+one, so a hint explains how. Google shows only the files the recipient can open. Any part of the selection counts:
 
 - Only the Breakdown: it opens, and the Video keeps its own **Authorize video** step.
 - Only the Video: the screen says so and still asks for the Breakdown.
@@ -99,6 +99,9 @@ on any browser.
   browser's copy, and reconnecting lists the files again.
 - **Video cleanup** reads the complete list from Drive itself before it offers
   to trash a video, and again after the user agrees. If that fails, the video is kept.
+  Drive can leave out an approved Breakdown without calling the list incomplete.
+  If this browser hasn't opened it either, cleanup can't count it. The question
+  warns that others may still use the video, and the trash can be undone.
 
 Known limits:
 - Tiles disappear when the connection expires, like the rest of the
