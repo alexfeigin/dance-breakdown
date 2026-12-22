@@ -40,6 +40,8 @@ export interface FileTransfers {
 
 export class InvitationRejected extends DriveError {}
 export class MissingFile extends AccessLost {}
+/** Drive confirmed the file is in the trash. Unlike a 404, this is not lost access. */
+export class TrashedFile extends AccessLost {}
 
 const origin = 'https://www.googleapis.com'
 const files = '/drive/v3/files'
@@ -119,7 +121,8 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
     async metadata(file, signal) {
       const response = await request(files + '/' + encodeURIComponent(file.id) + '?fields=' + fields + ',headRevisionId', signal, file)
       const result = await response.json()
-      if (result.id !== file.id || result.trashed) throw new AccessLost('Check the file and trash in Drive, then retry.')
+      if (result.trashed) throw new TrashedFile('Check the file and trash in Drive, then retry.')
+      if (result.id !== file.id) throw new AccessLost('Check the file and trash in Drive, then retry.')
       return { ...result, resourceKey: result.resourceKey ?? file.resourceKey }
     },
     async media(file, signal) {

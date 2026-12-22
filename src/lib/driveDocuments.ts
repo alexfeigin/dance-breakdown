@@ -1,7 +1,7 @@
 import { checkVideoSize } from './videoSize'
 import { children, DriveError, folderType, type DriveFile, type Drive, type ConnectedWorkspace } from './drive'
 import { AccessLost } from './driveResponse'
-import { MissingFile } from './fileTransfers'
+import { MissingFile, TrashedFile } from './fileTransfers'
 import { exportBreakdown, normalizeBpm, SCHEMA_VERSION } from './transfer'
 import type { Breakdown, DriveReference, VideoRef } from './types'
 import { canonicalYouTubeUrl, parseYouTube } from './youtube'
@@ -145,9 +145,12 @@ async function createOnce(
     try {
       return isPrivate(confirmed(await drive.metadata(reserved, signal), reserved.id, hash))
     } catch (error) {
-      if (!(error instanceof MissingFile)) throw error
+      // A retry after the user trashed the file asks for a new one.
+      if (error instanceof TrashedFile) reserved = undefined
+      else if (!(error instanceof MissingFile)) throw error
     }
-  } else {
+  }
+  if (!reserved) {
     reserved = { id: await drive.reserve(signal) }
     reservations.set(key, reserved)
   }

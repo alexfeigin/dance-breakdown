@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { CopySourceChanged, copyToDrive, readCopySource, restriction } from '../driveCopy'
 import { discoverWorkspace, DriveError, type DriveFile } from '../drive'
 import { openDocument } from '../driveDocuments'
+import { AccessLost } from '../driveResponse'
 import { MissingFile } from '../fileTransfers'
 import { makeBreakdown, makePattern } from '../seed'
 import { exportBreakdown } from '../transfer'
@@ -269,13 +270,50 @@ it('flags a document that became shared before its retry, then allows a new priv
 })
 
 it.each([true, false])('flags a video copy that became shared before the retry (document landed: %s)', async landed => {
-  const { drive, workspace, signal, read, videos } = await setup()
+  const { drive, workspace, signal, read, videos, documents } = await setup()
   loseDocumentResponse(drive, landed)
   await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('video copy finished')
   const [first] = videos()
   first.shared = true
-  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('shared')
+  const failure = await copyToDrive(workspace, await read(), 'copy', signal, report).catch(error => error)
+  expect(failure.message).toMatch('shared')
+  // The document that landed is named too. Otherwise the next save adds a second one unnoticed.
+  if (landed) expect(failure.file.id).toBe(documents()[0].id)
   const { plan } = await copyToDrive(workspace, await read(), 'copy', signal, report)
   expect(plan.video).not.toMatchObject({ id: first.id })
   expect(videos().find(file => plan.video?.kind === 'drive' && file.id === plan.video.id)?.shared).toBe(false)
+})
+
+it.each([['document', 'copy'], ['document', 'reuse'], ['video', 'copy']] as const)(
+  'makes a fresh copy after the %s of an unfinished one was trashed in Drive (retrying with %s)', async (trashed, next) => {
+    const { drive, workspace, signal, read, videos, documents } = await setup()
+    loseDocumentResponse(drive, trashed === 'document')
+    await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('video copy finished')
+    const [gone] = trashed === 'document' ? documents() : videos()
+    gone.trashed = true
+    const { file, plan } = await copyToDrive(workspace, await read(), next, signal, report)
+    expect(documents().filter(item => !item.trashed).map(item => item.id)).toEqual([file.id])
+    if (trashed === 'document') expect(new Set(await planIds(drive, documents())).size).toBe(2)
+    else expect(plan.video).not.toMatchObject({ id: gone.id })
+  })
+
+it('names a landed copy whose own video was trashed', async () => {
+  const { drive, workspace, signal, read, videos, documents } = await setup()
+  loseDocumentResponse(drive)
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('video copy finished')
+  videos()[0].trashed = true
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('earlier copy')
+  expect(documents()).toHaveLength(1)
+})
+
+it('keeps an unfinished copy when Drive cannot say what became of it', async () => {
+  const { drive, workspace, signal, read, documents } = await setup()
+  loseDocumentResponse(drive)
+  const source = await read()
+  await expect(copyToDrive(workspace, source, 'reuse', signal, report)).rejects.toThrow('Connection lost')
+  drive.getErrors.set(documents()[0].id, new AccessLost('Expired'))
+  await expect(copyToDrive(workspace, source, 'reuse', signal, report)).rejects.toThrow('Expired')
+  drive.getErrors.clear()
+  expect((await copyToDrive(workspace, source, 'reuse', signal, report)).file.id).toBe(documents()[0].id)
+  expect(documents()).toHaveLength(1)
 })
