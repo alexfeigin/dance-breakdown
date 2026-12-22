@@ -46,8 +46,9 @@ every saved Breakdown, so a change here is a migration.
   autosave or page-hide saving is registered. No view mounts, and reset is
   refused.
 - From that stopped state the freshest copy stays reachable:
-  - **A valid Pending Save while IndexedDB fails** downloads as an importable
-    backup. The copy says to reload first, because importing into a browser
+  - **Data that was read but could not be stored**, such as a migration without
+    enough space, downloads as an importable backup.
+  - **A valid Pending Save while IndexedDB fails** downloads the same way. The copy says to reload first, because importing into a browser
     that has recovered duplicates every Breakdown.
   - **A damaged Pending Save** downloads as raw text. It can be discarded after
     confirmation, and only if no other tab has replaced it meanwhile.
