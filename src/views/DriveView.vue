@@ -9,7 +9,10 @@ import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '
 import { useDriveSync } from '../composables/driveSync'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faArrowLeft, faFloppyDisk } from '@fortawesome/free-solid-svg-icons'
+import {
+  faArrowLeft, faArrowUpRightFromSquare, faCheck, faCloud, faEye, faFilm, faFloppyDisk,
+  faFolderOpen, faKey, faLock, faRotateRight, faShareNodes,
+} from '@fortawesome/free-solid-svg-icons'
 import DriveShare from '../components/DriveShare.vue'
 import { driveUrl } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
@@ -54,6 +57,7 @@ const sync = useDriveSync((before, after) => {
 })
 const { conflict, deciding, unavailableDraft } = sync
 const { plan, file: documentFile, editable, dirty, owner, durable, saving, save, failure, warning, refreshError } = sync
+const recovery = computed(() => !documentFile.value && !opening.value && !dirty.value && !unavailableDraft.value)
 watch(documentFile, file => {
   if (!file) {
     sharing.value = undefined
@@ -364,51 +368,64 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
 </script>
 
 <template>
-  <div class="drive-bar">
+  <div class="drive-bar" :class="{ recovery }">
     <RouterLink to="/"><FontAwesomeIcon :icon="faArrowLeft" /> All Breakdowns</RouterLink>
+    <h2 v-if="recovery">
+      <FontAwesomeIcon :icon="workspace ? faLock : faCloud" /> Open Drive Breakdown
+    </h2>
     <template v-if="!workspace || wrongAccount">
       <span role="status">{{ error || info || (wrongAccount ? 'Reconnect the original account to recover edits.' : 'Connect to open this Drive Breakdown.') }}</span>
       <button v-if="connecting" @click="cancel">Cancel sign-in</button>
-      <button v-else @click="connect">Open from Google Drive</button>
+      <button v-else class="primary" @click="connect"><FontAwesomeIcon :icon="faCloud" /> Open from Google Drive</button>
     </template>
     <template v-else>
       <span role="status">{{ failure || refreshError || status }}</span>
       <span v-if="warning" role="alert">{{ warning }}</span>
-      <button v-if="!documentFile && !opening && !managing" @click="open()">Retry</button>
       <template v-if="!documentFile && !opening && !managing">
-        <button @click="authorize('document')">Authorize linked Breakdown</button>
-        <button @click="authorize('document', true)">Browse Drive</button>
-        <span>New shares can take time to appear. Try again later or check access in Drive.</span>
+        <button class="primary" @click="authorize('document')"><FontAwesomeIcon :icon="faKey" /> Authorize linked Breakdown</button>
+        <span class="hint">New shares can take time to appear. Try again later or check access in Drive.</span>
+        <button class="quiet" @click="open()"><FontAwesomeIcon :icon="faRotateRight" /> Retry</button>
+        <button class="quiet" @click="authorize('document', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
       </template>
-      <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" :disabled="connecting" @click="connect">Reconnect</button>
+      <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" class="quiet" :disabled="connecting" @click="connect">Reconnect</button>
       <span v-if="error" role="alert">{{ error }}</span>
       <strong v-if="dirty || unavailableDraft">Unsaved edits</strong>
       <span v-if="conflict && documentFile" role="alert">Your draft may replace changes saved in Drive. Choose which copy to keep.</span>
       <button v-if="dirty || unavailableDraft" :disabled="saving || deciding || opening" @click="resolveDraft('discard')">Discard draft</button>
       <template v-if="documentFile">
-        <button :disabled="dirty || saving || managing" @click="sync.invalidateRead(); sharing = 'share'">Share</button>
-        <span v-if="!editable" class="muted">View only</span>
+        <span v-if="!editable" class="muted"><FontAwesomeIcon :icon="faEye" /> View only</span>
         <span v-if="saving" role="status">Saving…</span>
-        <span v-else-if="editable && !dirty && !refreshError && !managing" role="status">Synced</span>
+        <span v-else-if="editable && !dirty && !refreshError && !managing" role="status" class="synced"><FontAwesomeIcon :icon="faCheck" /> Synced</span>
         <button v-if="dirty && !editable" @click="refresh">Retry access</button>
         <button v-if="editable && conflict" :disabled="saving || deciding" @click="resolveDraft('overwrite')">Replace Drive copy</button>
         <button v-else-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="save">
           <FontAwesomeIcon :icon="faFloppyDisk" /> {{ failure ? 'Retry save' : 'Save changes' }}
         </button>
-        <span role="status">{{ mediaStatus }}</span>
-        <a v-if="linked && mediaStatus && mediaFailed !== 'access'" :href="driveLink" target="_blank" rel="noopener">Open video in Drive</a>
-        <template v-if="linked && mediaFailed && mediaFailed !== 'size'">
-          <a v-if="mediaFailed === 'access'" class="btn primary" :href="driveLink" target="_blank" rel="noopener">Request access in Drive</a>
-          <button :disabled="managing" @click="loadVideo()">Retry video</button>
-          <button v-if="mediaFailed === 'playback'" :disabled="managing" @click="loadVideo(false)">Retry without caching</button>
-          <button v-else-if="mediaFailed === 'access'" :disabled="managing" @click="authorize('video')">Authorize linked video</button>
-          <button v-if="mediaFailed === 'access'" :disabled="managing" @click="authorize('video', true)">Browse Drive for video</button>
-        </template>
+        <button class="share" :disabled="dirty || saving || managing" @click="sync.invalidateRead(); sharing = 'share'">
+          <FontAwesomeIcon :icon="faShareNodes" /> Share
+        </button>
+        <div v-if="mediaStatus" class="recording" :class="{ unavailable: mediaFailed }">
+          <span role="status"><FontAwesomeIcon v-if="mediaFailed" :icon="faFilm" /> {{ mediaStatus }}</span>
+          <a v-if="linked && mediaFailed !== 'access'" :href="driveLink" target="_blank" rel="noopener">Open video in Drive</a>
+          <template v-if="linked && mediaFailed && mediaFailed !== 'size'">
+            <a v-if="mediaFailed === 'access'" class="btn primary" :href="driveLink" target="_blank" rel="noopener">
+              Request access in Drive <FontAwesomeIcon :icon="faArrowUpRightFromSquare" />
+            </a>
+            <button class="quiet" :disabled="managing" @click="loadVideo()"><FontAwesomeIcon :icon="faRotateRight" /> Retry video</button>
+            <button v-if="mediaFailed === 'playback'" class="quiet" :disabled="managing" @click="loadVideo(false)">Retry without caching</button>
+            <template v-if="mediaFailed === 'access'">
+              <button class="quiet" :disabled="managing" @click="authorize('video')"><FontAwesomeIcon :icon="faKey" /> Authorize linked video</button>
+              <button class="quiet" :disabled="managing" @click="authorize('video', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive for video</button>
+            </template>
+          </template>
+        </div>
       </template>
     </template>
     <template v-if="!documentFile && (!workspace || !opening)">
-      <span v-if="!workspace">For signed-out viewing, try Drive directly. This app requires sign-in.</span>
-      <a :href="driveUrl(documentRef)" target="_blank" rel="noopener">Open Breakdown in Drive</a>
+      <span v-if="!workspace" class="hint">For signed-out viewing, try Drive directly. This app requires sign-in.</span>
+      <a class="direct" :href="driveUrl(documentRef)" target="_blank" rel="noopener">
+        Open Breakdown in Drive <FontAwesomeIcon :icon="faArrowUpRightFromSquare" />
+      </a>
     </template>
   </div>
   <DriveShare v-if="sharing && workspace && documentFile && !wrongAccount" :workspace="workspace"
@@ -422,11 +439,31 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
 
 <style scoped>
 .drive-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 24px; max-width: 1260px; margin: auto; font-size: 14px; }
-.drive-bar a:first-child { text-decoration: none; font-weight: 600; margin-right: auto; }
-.drive-bar a svg { margin-right: 5px; }
+.drive-bar > a:first-child { text-decoration: none; font-weight: 600; margin-right: auto; }
+.drive-bar > a:first-child svg { margin-right: 5px; }
+.share { color: var(--accent-dark); border: 0; background: var(--accent-soft); min-height: 38px; }
+.share:hover { background: #dceade; }
+.synced { color: var(--accent); font-size: 13px; }
+.quiet { background: transparent; color: var(--accent); border: 0; padding: 8px; min-height: 38px; }
+.quiet:hover { background: var(--accent-soft); }
+.recovery { max-width: 500px; justify-content: center; text-align: center; gap: 8px; }
+.recovery > a:first-child { flex-basis: 100%; text-align: left; }
+.recovery h2 { flex-basis: 100%; margin: 8vh 0 0; font-size: 22px; }
+.recovery h2 svg { display: block; margin: 0 auto 16px; color: var(--accent); font-size: 30px; }
+.recovery .primary { margin: 12px auto; min-height: 44px; }
+.recovery span, .recovery .direct { flex-basis: 100%; }
+.hint { color: var(--muted); }
+.direct svg { margin-left: 4px; font-size: 11px; }
+.recording { display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; }
+.unavailable { width: 100%; border-left: 3px solid var(--focus); padding: 6px 12px; }
+.unavailable span { flex-basis: 100%; }
+.unavailable span svg { color: var(--muted); margin-right: 5px; }
 .drive-bar span:empty { display: none; }
 @media (max-width: 600px) {
-  .drive-bar { padding: 8px 14px; }
+  .drive-bar { padding: 8px 14px; font-size: 13px; gap: 8px; }
+  .unavailable { padding: 4px 0 0 10px; gap: 4px; }
+  .unavailable .quiet { padding: 6px 4px; font-size: 12px; gap: 5px; }
+  .unavailable span { margin-bottom: 5px; }
   .drive-bar strong { order: 1; font-size: 12px; }
 }
 </style>
