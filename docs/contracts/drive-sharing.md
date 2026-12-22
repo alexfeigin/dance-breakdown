@@ -32,6 +32,8 @@ hidden addresses and indirect group membership may be indistinguishable.
 Use the primary address and check Drive for indirect access. A concurrent
 change between the final read and write remains possible.
 
+Owners select a recipient’s role on the relevant file to see its actions.
+Only one row expands at a time. Refreshing access closes the controls.
 Owners can change a document role or remove a grant on either file. The app
 can reduce video Editor to Viewer but never offers to promote a video Viewer.
 Grants identified as inherited only are managed in Drive. Inherited access

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faFolder, faFile, faFilm, faFolderPlus, faRotateRight, faClockRotateLeft,
-  faFileLines, faChevronRight, faFolderOpen, faXmark,
+  faUserGroup, faLinkSlash, faCircleInfo, faFileLines, faChevronRight, faFolderOpen, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
@@ -238,7 +238,7 @@ function openLibrary(root: DriveFile) {
         <strong>Choose a folder for “{{ moving.item.name }}”</strong>
         <button class="primary" :disabled="busy || !canCreate || moving.from.at(-1)?.id === folder.id" @click="run(move)">Move here</button>
         <button :disabled="busy" @click="moving = undefined">Cancel move</button>
-        <p v-if="moveNotice" class="notice" role="status">{{ moveNotice }}</p>
+        <p v-if="moveNotice" class="notice" role="status"><FontAwesomeIcon :icon="faCircleInfo" /> {{ moveNotice }}</p>
       </div>
       <div class="tools">
         <button v-if="!selecting && !moving && documents" :disabled="busy" class="open" @click="run(pick)">
@@ -310,18 +310,17 @@ function openLibrary(root: DriveFile) {
           <template v-if="documents && path.length === 1">Create a local Breakdown, then choose Save to Google Drive in the editor.</template>
         </template>
       </p>
-      <section v-if="showShared && sharedCards.length">
-        <h3>Shared with you</h3>
+      <section v-if="showShared && sharedCards.length" class="shared">
+        <h3><FontAwesomeIcon :icon="faUserGroup" /> Shared with you</h3>
         <ul class="grid">
           <template v-for="card in sharedCards" :key="card.id">
             <BreakdownCard v-if="card.file" :to="{ name: 'drive', params: { fileId: card.id }, query: { from: 'shared' } }"
               :file-name="card.file.name" :breakdown="target.documents.preview(card.id)">
-              <span>Shared</span>
               <button @click="forget(card.id)">Forget</button>
             </BreakdownCard>
-            <li v-else class="panel">
-              <p>{{ card.problem }}</p>
-              <RouterLink :to="{ name: 'drive', params: { fileId: card.id }, query: { from: 'shared' } }">Retry access</RouterLink>
+            <li v-else class="panel lost">
+              <p><FontAwesomeIcon :icon="faLinkSlash" /> {{ card.problem }}</p>
+              <RouterLink :to="{ name: 'drive', params: { fileId: card.id }, query: { from: 'shared' } }"><FontAwesomeIcon :icon="faRotateRight" /> Retry access</RouterLink>
               <button @click="forget(card.id)">Forget</button>
             </li>
           </template>
@@ -332,6 +331,15 @@ function openLibrary(root: DriveFile) {
 </template>
 
 <style scoped>
+.shared h3 { display: flex; align-items: center; gap: 9px; margin: 24px 0 12px; font-size: 17px; }
+.shared h3 svg, .notice svg { color: var(--accent); }
+.shared button { color: var(--muted); background: transparent; border: 0; padding: 8px; font-size: 13px; }
+.shared button:hover { background: var(--accent-soft); color: var(--accent-dark); }
+.lost { padding: 16px 18px 10px; font-size: 14px; }
+.lost p { margin: 0 0 8px; }
+.lost p svg { color: var(--muted); margin-right: 4px; }
+.lost a { font-weight: 600; text-decoration: none; margin-right: 12px; }
+.lost a:hover { text-decoration: underline; }
 .library { min-width: 0; overflow-wrap: anywhere; }
 .tabs, .tools, nav, .icons, .move, form, .tile, .recents a { display: flex; align-items: center; }
 .tabs { gap: 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
