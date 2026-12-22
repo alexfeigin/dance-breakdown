@@ -173,10 +173,27 @@ test('a stopped video copy and a changed size are reported, and retrying makes o
   const save = dialog.getByRole('button', { name: 'Save a copy to my Drive' })
   await save.click()
   await expect(dialog.getByRole('alert')).toContainText('changed in Drive')
-  await expect(dialog.getByLabel(/Copy the video too \(48 MB\)/)).toBeVisible()
+  // A review never moves the user to another choice.
+  await expect(dialog.getByLabel(/Copy the video too \(48 MB\)/)).toBeChecked()
   clip.size = size
-  await dialog.getByRole('button', { name: 'Check again' }).click()
-  await dialog.getByLabel(/Copy the video too \(7 kB\)/).check()
+  const checkAgain = dialog.getByRole('button', { name: 'Check again' })
+  await checkAgain.click()
+  await expect(dialog.getByLabel(/Copy the video too \(7 kB\)/)).toBeChecked()
+
+  // A choice Drive stops allowing is cleared, not replaced.
+  clip.capabilities = { canDownload: true }
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('doesn’t allow you to copy this video')
+  await checkAgain.click()
+  await expect(dialog.getByLabel(/Copy the video too/)).toBeDisabled()
+  await expect(dialog.getByLabel(/Use the original video/)).not.toBeChecked()
+  await expect(save).toBeDisabled()
+  clip.capabilities = { canCopy: true, canDownload: true }
+
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: 'Save a copy' }).click()
+  await dialog.getByLabel(/Copy the video too/).check()
 
   // Drive finishes the copy, but its answer never arrives before the user stops.
   let arrived!: () => void

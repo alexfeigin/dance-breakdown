@@ -66,9 +66,13 @@ function choose(to: 'drive' | 'local') {
 }
 const ready = computed(() => !!source.value && !(destination.value === 'drive' && driveDenied.value) && (!hasVideo.value || !!choice.value))
 
+let reviewed = false
+/** Suggest choices once. After that, only the user changes them: one that is no longer allowed is cleared. */
 function review(next: CopySource) {
   source.value = next
-  choose(destination.value === 'drive' && driveDenied.value ? 'local' : destination.value)
+  if (!reviewed) choose(driveDenied.value ? 'local' : 'drive')
+  else if (choices.value.find(option => option.value === choice.value)?.denied) choice.value = undefined
+  reviewed = true
 }
 
 async function load() {
@@ -123,6 +127,7 @@ async function save() {
   } catch (cause) {
     fail(cause, signal.aborted)
   } finally {
+    attempt = undefined
     busy.value = false
     status.value = ''
   }
@@ -155,7 +160,7 @@ function openCopy() {
 
 /** Leaving a running copy first stops it, so its outcome stays readable here. */
 function dismiss() {
-  if (attempt && busy.value) attempt.abort()
+  if (attempt) attempt.abort()
   else emit('close')
 }
 

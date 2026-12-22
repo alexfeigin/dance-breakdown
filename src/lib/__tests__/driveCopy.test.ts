@@ -5,17 +5,18 @@ import { openDocument } from '../driveDocuments'
 import { MissingFile } from '../fileTransfers'
 import { makeBreakdown, makePattern } from '../seed'
 import { exportBreakdown } from '../transfer'
+import type { Breakdown } from '../types'
 import { FakeDrive } from './fakeDrive'
 
 const report = vi.fn()
 
 /** A student's own workspace that can also read the teacher's files. */
-async function setup(video: 'drive' | 'youtube' | 'none' = 'drive') {
+async function setup(video: 'drive' | 'youtube' | 'none' = 'drive', shared?: Breakdown) {
   const drive = new FakeDrive(crypto.randomUUID())
   const controller = new AbortController()
   const { signal } = controller
   const workspace = { ...await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal), drive, signal }
-  const plan = makeBreakdown({
+  const plan = shared ?? makeBreakdown({
     title: 'Feedback', description: 'Review', song: 'Song', bpm: 88, slug: 'feedback',
     video: video === 'drive' ? { kind: 'drive', id: 'clip', resourceKey: 'video-key' }
       : video === 'youtube' ? { kind: 'youtube', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ' } : null,
@@ -139,13 +140,16 @@ it('continues a cancelled copy, including after reconnecting', async () => {
 
 it('never continues one account’s copy in another account', async () => {
   const first = await setup()
-  const second = await setup()
+  // Both accounts open the same document.
+  const second = await setup('drive', first.plan)
   const source = await first.read()
-  vi.spyOn(first.drive, 'upload').mockRejectedValueOnce(new Error('Lost'))
+  const upload = vi.spyOn(first.drive, 'upload').mockRejectedValueOnce(new Error('Lost'))
   await expect(copyToDrive(first.workspace, source, 'reuse', first.signal, report)).rejects.toThrow('Lost')
+  const attempted = JSON.parse(await upload.mock.calls[0][0].data.text()).plans[0].id
   const { plan } = await copyToDrive(second.workspace, await second.read(), 'reuse', second.signal, report)
   const retried = await copyToDrive(first.workspace, source, 'reuse', first.signal, report)
-  expect(retried.plan.id).not.toBe(plan.id)
+  expect(plan.id).not.toBe(attempted)
+  expect(retried.plan.id).toBe(attempted)
   expect(first.documents()).toHaveLength(1)
   expect(second.documents()).toHaveLength(1)
 })
