@@ -119,6 +119,8 @@ and then shows the one from Drive with a link to the new one. Code: `copyDraft` 
   A retry finishes or updates the same document, also after a reload. If that
   document was changed or shared since, also right before the upload, it is named
   and kept, and the next try makes a new one. If it was trashed, a new one is made.
+- The attempt belongs to that draft. Once the draft is saved, discarded or found in
+  Drive, edits start a new draft, and its conflict never touches the earlier document.
 
 [Conflict tests](../../src/lib/__tests__/keepBoth.test.ts) cover these cases, and
 [browser tests](../../e2e/conflicts.spec.ts) the journey.

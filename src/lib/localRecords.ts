@@ -259,6 +259,8 @@ interface Marker {
   /** False until the Move Library has had its first-run contents. */
   seeded: boolean
   imported: { breakdowns: ImportedItems; library: ImportedItems }
+  /** The last Pending Save stored from each key, newest last. One can stay behind in localStorage. */
+  recovered?: Record<string, string>
 }
 export const markerKey = 'records'
 // Keep the names older versions use, so their data stays readable to them too.
@@ -370,6 +372,15 @@ export function clearRecords(values: Map<string, unknown>) {
   const marker = readMarker(values)!
   values.clear()
   values.set(markerKey, { ...marker, seeded: false })
+}
+
+/** Note that a Pending Save is stored by this transaction. Returns false if it already was. */
+export function claimPendingSave(values: Map<string, unknown>, key: string, id: string): boolean {
+  const marker = readMarker(values)!
+  const { [key]: last, ...others } = marker.recovered ?? {}
+  if (last === id) return false
+  values.set(markerKey, { ...marker, recovered: Object.fromEntries([...Object.entries(others), [key, id]].slice(-100)) })
+  return true
 }
 
 /** A tab stored its own Move Library, so it needs no first-run contents. */

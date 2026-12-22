@@ -92,7 +92,7 @@ function finish(message?: string) {
 
 // Another tab changed the Segments or Cuts. Undo here refers to the earlier ones.
 watch(cutsReplaced, changed => {
-  if (drive || !changed || changed.id !== breakdown.value?.id) return
+  if (drive || !breakdown.value || !changed.has(breakdown.value.id)) return
   flash('Cuts changed in another tab')
   back()
 })

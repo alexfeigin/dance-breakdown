@@ -84,6 +84,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     if (!dirty.value) {
       baseHash = file.value?.sha256Checksum
       sentHash = undefined
+      // This draft is a new one. An unconfirmed second document belonged to the last.
+      draft.value!.copy = undefined
     }
     revision++
     dirty.value = true
