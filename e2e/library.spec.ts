@@ -454,3 +454,47 @@ test('returning to a visible tab rechecks video access and releases revoked play
   await expect(page.getByText('Left', { exact: true })).toBeVisible()
   expect(await page.evaluate(url => fetch(url!).then(() => true, () => false), url)).toBe(false)
 })
+
+test('foreground checks preserve checksumless playback until the recording changes', async ({ page }) => {
+  const plan = sample()
+  plan.video = { kind: 'drive', id: 'movie' }
+  const { video, drive } = await connect(page, plan)
+  video.sha256Checksum = undefined
+  let transfers = 0
+  page.on('request', request => {
+    if (request.url().includes('/files/movie?alt=media')) transfers++
+  })
+  async function resume() {
+    const metadata = page.waitForResponse(response => response.url().includes('/files/movie?fields='))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await (await metadata).finished()
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  }
+  await page.locator('.drive .card-link').click()
+  const player = page.locator('video')
+  await expect.poll(() => player.evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThan(0)
+  await player.evaluate(v => { (v as HTMLVideoElement).currentTime = 1.5 })
+  const src = await player.getAttribute('src')
+  for (let i = 0; i < 3; i++) await resume()
+  expect(transfers).toBe(1)
+  await expect(player).toHaveAttribute('src', src!)
+  await expect(player).toHaveJSProperty('currentTime', 1.5)
+
+  const replacement = new Blob([drive.contents.get(video.id)!, ' '], { type: video.mimeType })
+  drive.contents.set(video.id, replacement)
+  video.size = String(replacement.size)
+  video.headRevisionId = 'first'
+  await resume()
+  await expect.poll(() => transfers).toBe(2)
+  await expect(player).toBeVisible()
+  await expect(player).not.toHaveAttribute('src', src!)
+
+  const second = await player.getAttribute('src')
+  await resume()
+  await expect(player).toHaveAttribute('src', second!)
+  video.headRevisionId = 'second'
+  await resume()
+  await expect.poll(() => transfers).toBe(3)
+  await expect(player).toBeVisible()
+  await expect(player).not.toHaveAttribute('src', second!)
+})

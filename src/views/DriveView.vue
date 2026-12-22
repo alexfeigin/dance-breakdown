@@ -5,7 +5,7 @@ import { ask } from '../composables/confirmation'
 import { driveSession } from '../composables/drive'
 import { driveViewKey, type Mode } from '../composables/driveView'
 import { AccessLost } from '../lib/driveResponse'
-import { checkVideo, downloadVideo } from '../lib/driveVideo'
+import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '../lib/driveVideo'
 import { useDriveSync } from '../composables/driveSync'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -24,7 +24,7 @@ const { workspace, prepare, connect, connecting, error, info, cancel } = driveSe
 prepare()
 const screens = { view: BreakdownWatchView, edit: BreakdownEditorView, cut: BreakdownCutView }
 const mode = ref<Mode>('view')
-const video = shallowRef<{ url: string; name: string; checksum?: string }>()
+const video = shallowRef<{ url: string; name: string; identity: PlayingVideo }>()
 const mediaStatus = ref('')
 const mediaFailed = ref<'access' | 'playback'>()
 const status = ref('')
@@ -109,7 +109,7 @@ async function resume() {
   const signal = AbortSignal.any([target.signal, playback.signal, foreground.signal])
   try {
     const file = await checkVideo(target, ref, signal)
-    if (!signal.aborted && (!file.sha256Checksum || file.sha256Checksum !== video.value?.checksum)) {
+    if (!signal.aborted && recordingChanged(video.value.identity, file)) {
       void loadVideo()
     }
   } catch (cause) {
@@ -150,7 +150,7 @@ async function loadVideo(persist = true) {
       if (!signal.aborted) mediaStatus.value = text
     }, persist)
     signal.throwIfAborted()
-    video.value = { url: URL.createObjectURL(result.data), name: result.name, checksum: result.checksum }
+    video.value = { url: URL.createObjectURL(result.data), name: result.name, identity: result.identity }
     mediaStatus.value = ''
   } catch (cause) {
     if (!signal.aborted) videoFailure(cause)

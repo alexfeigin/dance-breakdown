@@ -57,7 +57,7 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
       return id
     },
     async metadata(file, signal) {
-      const response = await request(files + '/' + encodeURIComponent(file.id) + '?fields=' + fields, signal, file)
+      const response = await request(files + '/' + encodeURIComponent(file.id) + '?fields=' + fields + ',headRevisionId', signal, file)
       const result = await response.json()
       if (result.id !== file.id || result.trashed) throw new AccessLost('Check the file and trash in Drive, then retry.')
       return result

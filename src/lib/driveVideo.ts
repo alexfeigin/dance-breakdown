@@ -24,6 +24,21 @@ export async function checkVideo(target: Target, ref: DriveReference, signal: Ab
   return file
 }
 
+export interface PlayingVideo {
+  size: number
+  checksum?: string
+  revision?: string
+}
+
+// A foreground check concerns the bytes already playing. Missing metadata
+// alone is not evidence of a replacement. A new open still requires a hash
+// to reuse bytes from storage or another consumer.
+export function recordingChanged(playing: PlayingVideo, file: DriveFile) {
+  if (file.size && Number(file.size) !== playing.size) return true
+  if (playing.checksum && file.sha256Checksum) return playing.checksum !== file.sha256Checksum
+  return !!playing.revision && !!file.headRevisionId && playing.revision !== file.headRevisionId
+}
+
 // Playback and Save locally (#9) each supply a lifetime that ends when they
 // release the Blob. Even an active transfer is joined only after a live check.
 export async function downloadVideo(
@@ -77,7 +92,8 @@ export async function downloadVideo(
       current.data.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
     })
     signal.throwIfAborted()
-    return { name: file.name, checksum: file.sha256Checksum, data }
+    const identity: PlayingVideo = { size: data.size, checksum: file.sha256Checksum, revision: file.headRevisionId }
+    return { name: file.name, identity, data }
   } catch (error) {
     release()
     throw error

@@ -120,6 +120,7 @@ it('uses each resource key for both metadata and media', async () => {
   try {
     await downloadVideo({ drive, signal, account: { permissionId: 'owner' } }, ref, signal, vi.fn())
     expect(fetch).toHaveBeenCalledTimes(2)
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.get('fields')).toContain('headRevisionId')
     for (const [, init] of fetch.mock.calls) expect(init.headers.get('X-Goog-Drive-Resource-Keys')).toBe('movie/key')
   } finally { vi.unstubAllGlobals() }
 })
