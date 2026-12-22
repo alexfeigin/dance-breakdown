@@ -53,19 +53,61 @@ app reads and key-required links await [#28](https://github.com/alexfeigin/dance
 
 A 404 can mean missing app authorization, missing access or a missing file.
 Offer a targeted Picker, general browsing, retry and a direct Drive link.
-Both Picker paths check the selected ID. Authorization is separate per file.
+Both Picker paths check the selected ID.
+
+**One window for both files.** Google asks for approval per file, and the
+Breakdown can't be read before its own approval. The link therefore also
+carries the Video's ID and optional resource key (`video`, `videokey`), and
+the targeted Picker offers both files. The user has to select both. A plain click selects
+one, so a hint explains how. Any part of the selection counts:
+
+- Only the Breakdown: it opens, and the Video keeps its own **Authorize video** step.
+- Only the Video: the screen says so and still asks for the Breakdown.
+- A Video that isn't shared with the recipient is missing from the window. The
+  Breakdown can still be approved.
+
+The link is only a hint. Once the Breakdown opens, its own Video Reference
+decides, so a Video replaced after the link was sent gets the separate step.
+Links without `video` keep working and ask for the Breakdown alone.
+
 Open in View mode and retain annotations and Cuts if the video fails.
 [Video cache checks](drive-documents.md) still apply on every open.
 
 ## Shared library and moves
 
-For [#17](https://github.com/alexfeigin/dance-breakdown/issues/17) the
-Workspace remembers the ID and optional key of successfully opened unowned
-Breakdowns in this account's IndexedDB view. Disconnect clears that cache.
-The Breakdowns root checks these references with up to three parallel reads
-before showing their cards. Opening checks again. Refresh retries missing
-cards. Forget removes the browser reference, Recent entry and preview.
-Known shared references participate in video cleanup until forgotten.
+Google Drive is the source of **Shared with you** ([#17](https://github.com/alexfeigin/dance-breakdown/issues/17)).
+The Workspace's `refreshShared` lists every document this account can open but
+doesn't own, using `not 'me' in owners`. `sharedWithMe` leaves out files shared
+only through a folder. A file appears in the list after its first approval,
+on any browser.
+
+- **When.** The Breakdowns root shows the tiles remembered in this browser at
+  once, then refreshes. **Refresh** does the same.
+- **The list lags.** An opened Breakdown joins the tiles at once. After each
+  complete listing, every listed or shown document is checked by ID, three at a
+  time, and that answer decides. A Breakdown the list leaves out stays while it
+  opens by ID, also after a reload. One the list still holds after
+  access was removed isn't shown.
+- **Lost access** means Drive answers 404 or trash for that file. The tile,
+  its preview, its Recent entry and its video cleanup reference go. Nothing
+  needs forgetting by hand.
+- **Anything else is not lost access.** A failed or incomplete list keeps every
+  tile and says it could not be checked. A denied, limited or failed check of one
+  file keeps its tile.
+- **Accounts.** The remembered list is stored per account. A late answer after
+  a switch, expiry or Disconnect changes nothing. Disconnect clears the
+  browser's copy, and reconnecting lists the files again.
+- **Video cleanup** reads the complete list from Drive itself before it offers
+  to trash a video, and again after the user agrees. If that fails, the video is kept.
+
+Known limits:
+- Tiles disappear when the connection expires, like the rest of the
+  workspace. Keeping them with **Reconnect** is part of
+  [#37](https://github.com/alexfeigin/dance-breakdown/issues/37). The remembered list survives expiry for it.
+- How soon another browser shows a new approval depends on Drive's list. It
+  usually took seconds to minutes, and one file stayed out for the whole test. Opening
+  its link there needs no second approval and adds the tile. See the
+  [live timings](../drive-probe.md#shared-list-and-one-approval--2026-12-22).
 
 For [#20](https://github.com/alexfeigin/dance-breakdown/issues/20) the
 owner can still move an item if the permission lookup fails. Report that
@@ -84,7 +126,8 @@ permission writes are separate operations. Review Drive if interrupted.
 [Unit checks](../../src/lib/__tests__/driveSharing.test.ts) cover pagination,
 role preservation, independent revocation, partial success, uncertain responses,
 rejected invitations, aborts and moves with delayed permission reads. [Picker checks](../../src/lib/__tests__/googlePicker.test.ts)
-cover cancellation and stale callbacks. [Browser checks](../../e2e/sharing.spec.ts)
-exercise links, delayed discovery, replacement, dialog refresh after a remote
+cover cancellation, stale callbacks and selecting several files. [Shared list checks](../../src/lib/__tests__/sharedBreakdowns.test.ts)
+cover list lag, lost access, failed lists and links. [Browser checks](../../e2e/sharing.spec.ts)
+exercise links, one approval for both files, the shared list across browsers, delayed discovery, replacement, dialog refresh after a remote
 edit, retry, revoked cards and account switches with delayed shared reads.
 See the [live walkthrough](../drive-probe.md#sharing-walkthrough--2026-12-22).

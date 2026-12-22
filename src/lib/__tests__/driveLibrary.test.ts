@@ -197,3 +197,27 @@ it('refuses oversized uploads and Drive selections before hashing or changing a 
   expect(upload).not.toHaveBeenCalled()
   expect((await openDocument(drive, file, signal)).plan).toEqual(plan)
 })
+
+it('keeps a video that only a Breakdown shared with me uses, even before this browser listed it', async () => {
+  const { target, drive, signal, file, plan, video } = await setup()
+  const { file: other } = await saveLocal(target, { ...plan, title: 'Teacher' }, undefined, signal, vi.fn())
+  other.ownedByMe = false
+  other.parents = undefined
+  await deleteDocument(drive, file, signal)
+  const ask = vi.fn(async () => true)
+  const check = () => offerVideoTrash(target, new Map(), video, signal, ask)
+  await check()
+  // Without the whole list, no one can say the video is unused.
+  drive.sharedListError = new DriveError('Try again')
+  await expect(check()).rejects.toThrow('Try again')
+  drive.sharedListError = undefined
+  drive.sharedListIncomplete = true
+  await expect(check()).rejects.toThrow('incomplete')
+  drive.sharedListIncomplete = false
+  expect(ask).not.toHaveBeenCalled()
+  // It can also appear while the question is on screen.
+  drive.unlisted.add(other.id)
+  ask.mockImplementationOnce(async () => { drive.unlisted.clear(); return true })
+  await expect(check()).rejects.toThrow('changed')
+  expect(video.trashed).toBeFalsy()
+})
