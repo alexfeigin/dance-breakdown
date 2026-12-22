@@ -46,7 +46,7 @@ every saved Breakdown, so a change here is a migration.
 - A tab removes the Pending Save only after a successful IndexedDB write, and
   only if the stored copy is the exact one this tab wrote or recovered. A
   copy from another tab stays.
-- IndexedDB writes run one at a time. Each takes its snapshot when it starts, so
+- IndexedDB saves and removals run one at a time. Each save takes its snapshot when it starts, so
   an older snapshot never lands after a newer one from the same tab.
 
 **Confirmation and Drive saves**

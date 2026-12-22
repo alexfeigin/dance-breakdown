@@ -260,16 +260,19 @@ export async function removeSavedLocal(original: Breakdown, saved: Breakdown, cu
   const matches = () => !wiped && !pending && !readFailed.value && current()
     && state.breakdowns.includes(original) && JSON.stringify(original) === JSON.stringify(saved)
   if (!matches()) return false
-  try {
-    await storage.removeSaved(saved, matches)
-  } catch {
-    return false
-  }
-  if (!matches()) {
-    if (!wiped && state.breakdowns.includes(original)) scheduleSave()
-    return false
-  }
-  deleteBreakdown(original)
-  committedRemoval = JSON.stringify(snapshot())
-  return true
+  return inTurn(async () => {
+    try {
+      await storage.removeSaved(saved, matches)
+    } catch {
+      return false
+    }
+    if (!matches()) {
+      if (!wiped && state.breakdowns.includes(original)) scheduleSave()
+      return false
+    }
+    // Before the next queued write takes its snapshot.
+    deleteBreakdown(original)
+    committedRemoval = JSON.stringify(snapshot())
+    return true
+  })
 }

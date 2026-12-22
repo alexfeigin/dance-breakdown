@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { toRaw } from 'vue'
 import { FakeDrive } from './fakeDrive'
 import { makeBreakdown, makePattern } from '../seed'
 import { exportBackup, exportBreakdown, parseImport } from '../transfer'
@@ -6,16 +7,19 @@ import type { Breakdown } from '../types'
 
 const db = vi.hoisted(() => new Map<string, unknown>())
 const setMany = vi.hoisted(() => vi.fn())
+const update = vi.hoisted(() => vi.fn())
 vi.mock('idb-keyval', () => ({
   createStore: () => db,
   getMany: async (keys: string[]) => keys.map(key => structuredClone(db.get(key))),
   setMany,
+  update,
 }))
 beforeEach(() => {
   // An earlier test's autosave must not write into this one.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   db.clear()
   setMany.mockReset().mockImplementation(async (pairs: [string, unknown][]) => pairs.forEach(([key, value]) => db.set(key, value)))
+  update.mockReset().mockImplementation(async (key: string, change: (value: unknown) => unknown) => { db.set(key, change(db.get(key))) })
   vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('document', Object.assign(new EventTarget(), { createElement: vi.fn() }))
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
@@ -222,4 +226,33 @@ it('needs no second write when the hidden page could not store a Pending Save', 
   const { saving, writes } = await hideDuringSave(true)
   writes[0].commit()
   expect((await saving).title).toBe('Feedback')
+})
+
+it('a Breakdown being removed does not come back with a copy stored meanwhile', async () => {
+  const { saveLocally, target, read, signal, state, createBreakdown, removeSavedLocal, stored } = await setup()
+  const moved = createBreakdown({ title: 'moved to Drive' })
+  await vi.waitFor(async () => {
+    await vi.advanceTimersByTimeAsync(400)
+    expect(stored()).toHaveLength(1)
+  })
+  const source = await read()
+  let commit = () => {}
+  update.mockImplementationOnce((key: string, change: (value: unknown) => unknown) => new Promise<void>(resolve => {
+    commit = () => { db.set(key, change(db.get(key))); resolve() }
+  }))
+  const removing = removeSavedLocal(moved, structuredClone(toRaw(moved)), () => true)
+  await vi.waitFor(() => expect(update).toHaveBeenCalled())
+  setMany.mockClear()
+  const saving = saveLocally(target, source, 'none', signal, vi.fn())
+  // Like IndexedDB, let a write issued during the removal land after it.
+  setMany.mockImplementation(async (pairs: [string, unknown][]) => {
+    await vi.waitFor(() => expect(stored()).toHaveLength(0))
+    pairs.forEach(([key, value]) => db.set(key, value))
+  })
+  await new Promise(resolve => setImmediate(resolve))
+  commit()
+  expect(await removing).toBe(true)
+  await saving
+  expect(state.breakdowns.map(item => item.title)).toEqual(['Feedback'])
+  expect(stored().map(item => item.title)).toEqual(['Feedback'])
 })
