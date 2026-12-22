@@ -29,7 +29,8 @@ remains separate and creates fresh IDs. It does not restore Drive links.
   The video and document each have their own generated ID and upload session.
 - Within the page, reservations are keyed by permission ID, folder ID and
   SHA-256. Retry checks the reserved ID, including after an interrupted PUT.
-  A 404 allows a create with that same generated ID only. No overwrite.
+  A 404 allows a create with that same generated ID only. No overwrite. A file
+  Drive reports as trashed is replaced by a new one.
   Failure to verify the returned ID and checksum keeps the local work.
 - [Local removal](local-persistence.md) additionally checks the active grant,
   selected File, current in-memory revision and stored revision. Edits during
@@ -208,9 +209,10 @@ another decision. The source document, Video and permissions are never written.
   After confirmation, copying again makes a separate copy. A reload forgets an
   unfinished copy, so check Drive before starting over.
 - **An unfinished copy is settled before any new write.** If its document did
-  reach Drive but the source, recording or choice changed since, or the document
-  was edited, the save stops and names it. If it never arrived, a changed
-  request starts over. Separate copies never share Breakdown or Segment IDs.
+  reach Drive but the source, recording or choice changed since, the document
+  was edited, or it or its Video was shared or lost, the save stops and names
+  it. If it never arrived, a changed request starts over. A file the user
+  trashed is replaced by a new one. If Drive cannot answer, nothing is written. Separate copies never share Breakdown or Segment IDs.
 - **Private means checked.** A created file that turns out to be shared, on the
   first try or a retry, stops the save. Saving again makes a new private file.
   [Private saves](#saving) check their document the same way. They still reuse a

@@ -1,6 +1,6 @@
 import { DriveError, FolderUnavailable, folderType, type Drive, type DriveFile, type FileChange } from '../drive'
 
-import { MissingFile, type Permission, type PermissionChange, type Upload, type Progress } from '../fileTransfers'
+import { MissingFile, TrashedFile, type Permission, type PermissionChange, type Upload, type Progress } from '../fileTransfers'
 import type { DriveReference } from '../types'
 
 export class FakeDrive implements Drive {
@@ -80,7 +80,8 @@ export class FakeDrive implements Drive {
       if (error instanceof FolderUnavailable) throw new MissingFile('Missing')
       throw error
     })
-    if (file.trashed || file.resourceKey !== ref.resourceKey) throw new DriveError('Unavailable')
+    if (file.trashed) throw new TrashedFile('Trashed')
+    if (file.resourceKey !== ref.resourceKey) throw new DriveError('Unavailable')
     return file
   }
 

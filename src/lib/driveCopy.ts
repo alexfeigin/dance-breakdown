@@ -1,7 +1,7 @@
 import { DriveError, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
 import { AccessLost } from './driveResponse'
 import { checkDestination, copyVideo, createDocument, CreatedFileShared, isReserved, openDocument } from './driveDocuments'
-import { MissingFile } from './fileTransfers'
+import { MissingFile, TrashedFile } from './fileTransfers'
 import { copyContent } from './seed'
 import type { Breakdown, DriveReference } from './types'
 import { exceedsVideoLimit, videoLimitLabel } from './videoSize'
@@ -68,8 +68,9 @@ export async function confirmCopySource(drive: Drive, source: CopySource, choice
 }
 
 export class EarlierCopyFound extends DriveError {
-  constructor(readonly file: DriveFile) {
+  constructor(readonly file: DriveFile, videoShared: boolean) {
     super('An earlier copy did reach your Drive as “' + file.name + '”.' + (file.shared === false ? '' : ' It is now shared.')
+      + (videoShared ? ' Its video is now shared.' : '')
       + ' Open it from Breakdowns, or save again for another copy.')
   }
 }
@@ -89,24 +90,28 @@ const unfinished = new Map<string, Unfinished>()
 
 /**
  * Settle an unfinished copy before any new write. Its document may have reached Drive
- * without a response. If so, and it is no longer exactly what a retry would confirm,
- * say so instead of quietly adding another.
+ * without a response. If so, and a retry could not simply confirm it as asked, name it
+ * instead of quietly adding another.
  */
 async function resume(drive: Drive, slot: string, revision: string, signal: AbortSignal) {
   const entry = unfinished.get(slot)
   if (!entry) return
+  const find = (id: string) => drive.metadata({ id }, signal).catch(cause => {
+    if (cause instanceof MissingFile) return undefined
+    if (cause instanceof TrashedFile) return 'trashed' as const
+    // Expired or uncertain access says nothing about the copy. Keep it for the next retry.
+    throw cause
+  })
   const { document, videoId } = entry
-  if ([document?.id, videoId].every(id => !id || isReserved(id))) {
-    const landed = document && await drive.metadata({ id: document.id }, signal).catch(cause => {
-      if (cause instanceof MissingFile) return undefined
-      throw cause
-    })
-    if (landed && (entry.revision !== revision || landed.sha256Checksum !== document?.hash)) {
-      unfinished.delete(slot)
-      throw new EarlierCopyFound({ ...landed })
-    }
-    if (entry.revision === revision) return entry
+  const landed = document && (isReserved(document.id) ? await find(document.id) : 'trashed')
+  if (landed && landed !== 'trashed') {
+    const video = videoId ? await find(videoId) : undefined
+    const intact = !videoId || (typeof video === 'object' && video.shared === false)
+    if (entry.revision === revision && landed.sha256Checksum === document.hash && landed.shared === false && intact) return entry
+    unfinished.delete(slot)
+    throw new EarlierCopyFound({ ...landed }, typeof video === 'object' && video.shared !== false)
   }
+  if (entry.revision === revision && landed !== 'trashed') return entry
   unfinished.delete(slot)
 }
 
