@@ -211,3 +211,30 @@ shared as Viewer. Checks for [#17](https://github.com/alexfeigin/dance-breakdown
 
 A second browser signed in to the same account was not available. Reconnecting after
 Disconnect is the closest live check. All grants were removed and the files moved to trash.
+
+## Recent and last-viewed times · 2026-12-23
+
+Desktop Chrome with two approved accounts and one disposable Breakdown. Checks for
+[#34](https://github.com/alexfeigin/dance-breakdown/issues/34).
+
+| Check | Result |
+| --- | --- |
+| Create a file, then download it through the API | Neither set `viewedByMeTime` |
+| Owner sets `viewedByMeTime` | Checksum, revision and `modifiedTime` unchanged. The file's `version` went from 2 to 3 |
+| Viewer sets it by opening the Breakdown | One request, answered 200, while the page kept checking for updates. Checksum, `modifiedTime` and the owner's own viewed time unchanged |
+| Time from the write to the ordered list | About 1 s, against about 40 s in an earlier run |
+| `orderBy=viewedByMeTime desc` with a file never viewed | It came last. One short list, so only one sample |
+| First load with this version | Both accounts got a list from Drive that this version had never stored |
+| Access removed while Recent was on screen | Opening it said it is no longer available. It left the list, also after a reload |
+| Moved to trash | Left the list on the next check |
+| Sign-in expired on the page | The list stayed with **Reconnect**. One click reconnected without the account chooser |
+| Two reloads after expiry | The list was gone at first: the stored session had lost its account ID. With the record restored by hand, the list survived both reloads |
+
+`modifiedTime` did change once, when the file was shared, before the Viewer opened it.
+
+The lost account ID fits another open tab that still ran the previous version, which keeps only
+the email when a sign-in expires. That tab was not identified. Two tabs of this version expiring
+together keep the list in a browser test.
+
+Not run live: Disconnect and reconnect, and a second browser on one account. Access was removed
+and the file moved to trash.

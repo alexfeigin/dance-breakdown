@@ -180,3 +180,26 @@ test('after expiry Recent stays with Reconnect, through refreshes, until Disconn
   await expect(page.getByRole('button', { name: 'Open from Google Drive' })).toBeEnabled()
   await expect(recentItems(page)).toHaveCount(0)
 })
+
+test('two tabs that expire together both keep Recent through a refresh', async ({ page, context }) => {
+  const me = await dancer()
+  const second = await context.newPage()
+  await installFakeSignIn(second)
+  for (const tab of [page, second]) {
+    await tab.clock.install()
+    await fakeDriveApi(tab, { dancer: me })
+  }
+  await page.goto('')
+  await connect(page, 'dancer', 120)
+  await open(page, 'Routine')
+  await expect(recentTab(page)).toBeVisible()
+  await second.goto('')
+  await expect(recentTab(second)).toBeVisible()
+  for (const tab of [page, second]) await tab.clock.fastForward('02:01')
+  for (const tab of [page, second]) {
+    await expect(recentItems(tab)).toHaveText([/Routine/])
+    await tab.reload()
+    await expect(recentItems(tab)).toHaveText([/Routine/])
+    await expect(tab.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
+  }
+})
