@@ -141,13 +141,14 @@ The Workspace's `viewed` and `refreshRecent` are the only writers of the list.
 - **Opening from an outdated screen** waits for Drive. A 404 for a Breakdown this account
   already had here says "This Breakdown is no longer available to you." A link that was
   never opened keeps the usual message, because it can still need approval.
-- **Remembered** per account, one entry per file, so tabs don't erase each other's. A tab
-  with an older answer never replaces a newer view.
+- **Remembered** per account, one entry per file, so tabs don't erase each other's. A view
+  counts by its own time, whichever tab stores it: an older answer never replaces it, and
+  a full list makes room by what every tab stored. A refresh reads other tabs' items too.
   Disconnect wipes it, and reconnecting reads the list from Drive again.
 - **Without a connection**, after expiry, a refresh after that or a failed reconnect, the
   account's list stays with its email, **Reconnect** and **Disconnect**. That is the account
-  this tab showed last, whatever other tabs use. A newly loaded page takes the account the
-  browser remembers. It is
+  this tab showed last or, before it shows one, the one the browser remembered when the page
+  loaded. An account another tab connects later is never shown here. It is
   replaced when a workspace opens, whichever account that is. Opening an item asks to
   connect first. Keeping the other tiles is [#37](https://github.com/alexfeigin/dance-breakdown/issues/37).
 

@@ -39,6 +39,7 @@ const documentPrefix = (account: string) => account + '/document/'
 const sharedPrefix = (account: string) => account + '/shared/'
 // One entry per file here too, so tabs don't erase what another just opened.
 const recentPrefix = (account: string) => account + '/recent/'
+const recentRange = (account: string) => IDBKeyRange.bound(recentPrefix(account), recentPrefix(account) + '\uffff')
 const folderPrefix = (account: string) => account + '/folder/'
 
 // Writes and wipes run in order, so a Disconnect cannot be undone by a write
@@ -54,6 +55,16 @@ export async function readShared(account: string) {
   await queue
   return (await entries<string, unknown>(db()))
     .filter(([key]) => key.startsWith(sharedPrefix(account))).map(([, value]) => value as CachedShared)
+}
+
+/** The Recent items every tab has remembered by now. None when they can't be read: Drive has the list itself. */
+export async function readRecent(account: string) {
+  await queue
+  try {
+    return await db()('readonly', views => promisifyRequest<CachedRecent[]>(views.getAll(recentRange(account))))
+  } catch {
+    return []
+  }
 }
 
 export async function loadDriveView(account: string) {
@@ -96,13 +107,24 @@ export function driveViewWriter(account: string, live: () => boolean) {
   return {
     shared: (value: DriveFile) => keep(sharedPrefix(account) + value.id, value),
     dropShared: (id: string, since: number) => dropBefore(sharedPrefix(account) + id, since),
-    /** Never replaces a newer view that another tab stored, in one transaction. */
-    recent: (value: DriveFile) => write(() => db()('readwrite', views => {
-      const key = recentPrefix(account) + value.id
-      const request = views.get(key)
+    /**
+     * Remembers these, then keeps the `limit` newest of everything stored. One transaction, so what another tab
+     * viewed counts by its own time: an older answer never replaces it, and a tab that missed it never evicts it.
+     */
+    recent: (files: readonly DriveFile[], limit: number) => write(() => db()('readwrite', views => {
+      const request = views.getAll(recentRange(account))
       request.onsuccess = () => {
-        const { viewedByMeTime } = newestFirst([value, ...(request.result ? [request.result as CachedRecent] : [])])[0]
-        views.put({ ...plain(value), viewedByMeTime, storedAt: Date.now() }, key)
+        const all = new Map((request.result as CachedRecent[]).map(file => [file.id, file]))
+        for (const file of files) {
+          const stored = all.get(file.id)
+          const { viewedByMeTime } = newestFirst(stored ? [file, stored] : [file])[0]
+          all.set(file.id, { ...plain(file), viewedByMeTime, storedAt: Date.now() })
+        }
+        const changed = new Set(files.map(file => file.id))
+        newestFirst(all.values()).forEach((file, i) => {
+          if (i >= limit) views.delete(recentPrefix(account) + file.id)
+          else if (changed.has(file.id)) views.put(file, recentPrefix(account) + file.id)
+        })
       }
       return promisifyRequest(views.transaction)
     })),
