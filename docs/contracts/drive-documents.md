@@ -129,9 +129,11 @@ and then shows the one from Drive with a link to the new one. Code: `copyDraft` 
 
 The workspace opens a file in View mode at `#/drive/<fileId>`. The document
 and video each require their own metadata and download access. A
-[cached preview](drive-workspace.md#drive-cards) from this grant is immediately
-readable during the access check. Save to Google Drive seeds this preview
-with the confirmed document, including the uploaded video’s Drive reference. This means a revoked document can briefly
+[cached preview](drive-workspace.md#drive-cards) of the user's own document is immediately
+readable during the access check. The preview of a document someone else owns stays hidden
+until Drive confirms access. That depends on the owner in the preview itself, so it holds
+even if the shared list doesn't name the document. Save to Google Drive seeds this preview
+with the confirmed document, including the uploaded video’s Drive reference. This means a document trashed elsewhere can briefly
 remain visible until Drive replies. Failed checks hide the snapshot. Editing
 and video download wait for confirmation. Matching SHA-256 skips the second
 JSON download. Changed or unknown checksums require a fresh read. The editor

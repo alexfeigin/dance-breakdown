@@ -2,7 +2,11 @@ import type { Page, Route } from '@playwright/test'
 import { DriveError, FolderUnavailable } from '../src/lib/drive'
 import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 
-interface Account { drive: FakeDrive; email: string; gate?: Promise<void>; answered: number }
+interface Account {
+  drive: FakeDrive; email: string; gate?: Promise<void>; answered: number
+  /** Files that answer 404 unless the request carries this resource key. Drive's answers never include it. */
+  requiredKeys?: Record<string, string>
+}
 
 /**
  * Google Identity Services, replaced before the app loads. Each sign-in request
@@ -65,6 +69,9 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
     const url = new URL(request.url())
     const path = url.pathname.replace('/drive/v3/', '')
     const { drive } = account
+    const id = path.split('/')[1]
+    const required = account.requiredKeys?.[id]
+    if (required && request.headers()['x-goog-drive-resource-keys'] !== id + '/' + required) return route.fulfill({ status: 404, json: {} })
     try {
       if (path === 'files/generateIds') return route.fulfill({ json: { ids: [await drive.reserve()] } })
       if (url.searchParams.get('alt') === 'media') {
@@ -84,7 +91,9 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
         return route.fulfill({ json: await drive.createFolder(parents[0], name) })
       }
       if (path === 'files') {
-        const parent = /'([^']+)' in parents/.exec(url.searchParams.get('q') ?? '')![1]
+        const q = url.searchParams.get('q') ?? ''
+        if (q.includes("not 'me' in owners")) return route.fulfill({ json: await drive.listShared(url.searchParams.get('pageToken') ?? undefined) })
+        const parent = /'([^']+)' in parents/.exec(q)![1]
         return route.fulfill({ json: await drive.list(parent, url.searchParams.get('pageToken') ?? undefined) })
       }
       const permissions = /^files\/([^/]+)\/permissions(?:\/([^/]+))?$/.exec(path)
@@ -125,6 +134,45 @@ export function account(permissionId: string, email: string, documents: string[]
     for (const name of documents) drive.files.push({ id: permissionId + '-' + name, name, mimeType: 'application/json', parents: [breakdowns.id] })
   }
   return { drive, email, answered: 0 }
+}
+
+/** Google Picker, replaced after the page loads. Each window records its files and selects the next answer. */
+export async function installFakePicker(page: Page, answers: Array<string[] | 'cancel'>, keys: Record<string, string> = {}) {
+  await page.evaluate(({ answers, keys }) => {
+    const windows: Array<{ ids: string[]; multiple: boolean }> = []
+    class DocsView {
+      ids = ''
+      setFileIds(ids: string) { this.ids = ids; return this }
+      setIncludeFolders() { return this }
+    }
+    class PickerBuilder {
+      view!: DocsView
+      multiple = false
+      callback!: (answer: object) => void
+      setOAuthToken() { return this }
+      setDeveloperKey() { return this }
+      setAppId() { return this }
+      enableFeature() { this.multiple = true; return this }
+      addView(view: DocsView) { this.view = view; return this }
+      setCallback(fn: (answer: object) => void) { this.callback = fn; return this }
+      build() {
+        return {
+          dispose() {},
+          setVisible: () => {
+            windows.push({ ids: this.view.ids.split(',').filter(Boolean), multiple: this.multiple })
+            const answer = answers.shift() ?? 'cancel'
+            this.callback(answer === 'cancel' ? { action: 'cancel' } : { action: 'picked', docs: answer.map(id => ({ id, resourceKey: keys[id] })) })
+          },
+        }
+      }
+    }
+    const target = window as unknown as { google: object; __pickerWindows: typeof windows }
+    target.__pickerWindows = windows
+    Object.assign(target.google, { picker: { PickerBuilder, DocsView, Feature: { MULTISELECT_ENABLED: 'multiple' } } })
+  }, { answers, keys })
+}
+export function pickerWindows(page: Page) {
+  return page.evaluate(() => (window as unknown as { __pickerWindows: Array<{ ids: string[]; multiple: boolean }> }).__pickerWindows)
 }
 
 /** Delay an account's Drive responses until the returned function is called. */

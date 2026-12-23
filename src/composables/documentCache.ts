@@ -32,6 +32,12 @@ export function createDocumentCache(
     return entry && entry.plan
   }
 
+  /** The preview is of someone else's document, which they can stop sharing at any time. */
+  function borrowed(id: string) {
+    const entry = entries.get(id)
+    return !!entry && !entry.file.ownedByMe
+  }
+
   function remember(file: DriveFile, plan: Breakdown) {
     if (signal.aborted) return
     // An older background read must never replace a confirmed save.
@@ -102,5 +108,5 @@ export function createDocumentCache(
     entries.delete(id)
     void store?.drop(id)
   }
-  return { preview, read, remember, show, follow, forget }
+  return { preview, borrowed, read, remember, show, follow, forget }
 }

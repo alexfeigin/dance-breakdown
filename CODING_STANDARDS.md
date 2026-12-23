@@ -23,8 +23,8 @@ Each kind of write has one owner:
 - Drive Workspace folders and their cached IDs: `discoverWorkspace`
 - folders created or moved inside a library: `driveLibrary`
 - the Google grant: the Drive session
-- the grant's library state (known documents, recent files, last path and
-  root listing): the `Workspace` methods in `composables/drive.ts`
+- the grant's library state (shared Breakdowns, known documents, recent files,
+  last path and root listing): the `Workspace` methods in `composables/drive.ts`
 - the remembered Drive connection: `rememberedGrant`
 - remembered Drive listings and previews: `driveViewCache`, written only
   through the document cache and the `Workspace` methods

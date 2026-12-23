@@ -77,8 +77,8 @@ and reset never touch it.
   Discovery then confirms the folders and listing in place, and the first sweep
   checks each preview's access and checksum. Unchanged documents cost a
   metadata request only. If Drive rejects the token, the grant ends and the
-  view is hidden, so a revoked file can show briefly, as with an
-  [opening snapshot](drive-documents.md#opening).
+  view is hidden, so the tile of a revoked file can show briefly. Opening
+  someone else's document [waits for Drive](drive-documents.md#opening).
 - **Folder listings.** Every visited folder's listing is remembered too, along
   with the folder last shown, so a reload returns to it. Switching tabs or
   opening a visited folder shows the remembered listing at once and refreshes
@@ -88,13 +88,16 @@ and reset never touch it.
   Drive, and a folder never visited loads before it shows. Moves and trash
   update the remembered source listing. Every write re-checks Drive itself, so
   nothing acts on a remembered copy.
+- **Shared Breakdowns** are remembered with the view, per account, and checked
+  as the [sharing contract](drive-sharing.md#shared-library-and-moves) describes.
 - **Any new connection** starts its cache from that account's remembered
   previews, so reconnecting after expiry or switching back shows them at once.
 - **Writes** happen only while their grant is active. Writes and wipes run in
   order, so nothing written late can bring data back after Disconnect.
 - **Disconnect** wipes every account's remembered view. Switching accounts keeps
   each account's data but shows only the connected account's. Expiry keeps it.
-- Storage that is unavailable only means nothing is remembered.
+- Storage that is unavailable means nothing is remembered. Video cleanup then
+  [keeps the video](drive-sharing.md#shared-library-and-moves), because it can't tell what other tabs opened.
 
 [Opening a card](drive-documents.md) shows its snapshot immediately while
 checking the latest access and revision. A confirmed save updates the
@@ -110,8 +113,8 @@ discard that state. The account menu opens from the account name. The Recent tab
 fresh authorization before showing a document. Google Picker opens accessible
 files in place. Its selection supplies an ID and optional resource key.
 Drive checks permission separately for the document and video. The
-[shared library](drive-sharing.md) remembers opened, unowned documents
-across reloads independently of Recent.
+[shared library](drive-sharing.md#shared-library-and-moves) comes from Drive's own list,
+independently of Recent.
 
 Browse and Refresh check the breadcrumb IDs and read every page. A visited
 folder shows its remembered listing while that check runs (see below). If a folder
