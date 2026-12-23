@@ -77,8 +77,8 @@ and reset never touch it.
   Discovery then confirms the folders and listing in place, and the first sweep
   checks each preview's access and checksum. Unchanged documents cost a
   metadata request only. If Drive rejects the token, the grant ends and the
-  view is hidden, so a revoked file can show briefly, as with an
-  [opening snapshot](drive-documents.md#opening).
+  view is hidden, so the tile of a revoked file can show briefly. Opening
+  someone else's document [waits for Drive](drive-documents.md#opening).
 - **Folder listings.** Every visited folder's listing is remembered too, along
   with the folder last shown, so a reload returns to it. Switching tabs or
   opening a visited folder shows the remembered listing at once and refreshes

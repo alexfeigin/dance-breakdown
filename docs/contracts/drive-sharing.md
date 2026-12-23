@@ -99,7 +99,8 @@ on any browser.
 - **Anything else is not lost access.** A failed or incomplete list keeps every
   tile and says it could not be checked. A denied, limited or failed check of one
   file keeps its tile.
-- **Accounts.** The remembered list is stored per account. A late answer after
+- **Accounts.** The remembered list is stored per account, one entry per file, so
+  tabs don't erase each other's. A late answer after
   a switch, expiry or Disconnect changes nothing. Disconnect clears the
   browser's copy, and reconnecting lists the files again.
 - **Opened before #17.** Older versions remembered only the ID and key of each
@@ -108,10 +109,16 @@ on any browser.
 - **Video cleanup** reads the complete list from Drive itself before it offers
   to trash a video, and again after the user agrees. If that fails, the video is kept.
   Drive can leave out an approved Breakdown without calling the list incomplete.
-  If this browser hasn't opened it either, cleanup can't count it. The question
+  Breakdowns opened in this browser, in any tab, count anyway. If this browser
+  hasn't opened it either, cleanup can't count it. The question
   warns that others may still use the video, and the trash can be undone.
 
 Known limits:
+- A remembered tile shows its name and preview until Drive answers. The opened
+  page doesn't: [its notes wait](drive-documents.md#opening).
+- A Video key from Google Picker or a link lasts while the page is open. A
+  Breakdown reopened from its tile can ask to authorize a Video that needs a key
+  again, unless the Breakdown names the key. Which live files need one is [#28](https://github.com/alexfeigin/dance-breakdown/issues/28).
 - Tiles disappear when the connection expires, like the rest of the
   workspace. Keeping them with **Reconnect** is part of
   [#37](https://github.com/alexfeigin/dance-breakdown/issues/37). The remembered list survives expiry for it.
@@ -138,7 +145,7 @@ permission writes are separate operations. Review Drive if interrupted.
 role preservation, independent revocation, partial success, uncertain responses,
 rejected invitations, aborts and moves with delayed permission reads. [Picker checks](../../src/lib/__tests__/googlePicker.test.ts)
 cover cancellation, stale callbacks and selecting several files. [Shared list checks](../../src/lib/__tests__/sharedBreakdowns.test.ts)
-cover list lag, lost access, failed lists, entries from before #17 and links. [Browser checks](../../e2e/sharing.spec.ts)
+cover list lag, lost access, failed lists, entries from before #17, several tabs and links. [Browser checks](../../e2e/sharing.spec.ts)
 exercise links, hidden notes until access is confirmed, Video resource keys, one approval for both files, the shared list across browsers, delayed discovery, replacement, dialog refresh after a remote
 edit, retry, revoked cards and account switches with delayed shared reads.
 See the [live walkthrough](../drive-probe.md#sharing-walkthrough--2026-12-22).

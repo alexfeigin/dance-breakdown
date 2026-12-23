@@ -25,6 +25,8 @@ export type Workspace = ConnectedWorkspace & {
   /** Brings `shared` up to date with Drive. Rejects, changing nothing, when Drive's list can't be read in full. */
   refreshShared(attempt: AbortSignal): Promise<void>
   readonly known: ReadonlyMap<string, DriveReference>
+  /** `known`, with shared Breakdowns that other tabs opened since this one connected. */
+  references(): Promise<ReadonlyMap<string, DriveReference>>
   readonly recent: readonly DriveFile[]
   readonly path: readonly DriveFile[]
   /**
@@ -57,7 +59,7 @@ type Discovered = Awaited<ReturnType<typeof discoverWorkspace>>
 
 function library(
   connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>,
-  cached: { shared: DriveFile[]; openedBefore: DriveReference[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
+  cached: { shared: Array<DriveFile | DriveReference>; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
   store: ReturnType<typeof driveViewWriter>,
 ): Workspace {
   const documents = createDocumentCache(connected, cached.documents, store)
@@ -77,21 +79,22 @@ function library(
       }
     }
   }
-  const shared = shallowRef<readonly DriveFile[]>(cached.shared)
+  const shared = shallowRef<readonly DriveFile[]>(cached.shared.filter(file => 'name' in file))
   const findShared = (id: string) => shared.value.find(file => file.id === id)
   // Opened here before #17 and not checked since. Only their IDs and keys are known, so they have no tile yet.
-  const openedBefore = new Map(cached.openedBefore.map(file => [file.id, file]))
-  /** `settled` is the document whose check changed the list. */
-  function setShared(files: readonly DriveFile[], settled: string) {
-    shared.value = files
-    void store.shared(files, openedBefore.delete(settled) ? settled : undefined)
+  const openedBefore = new Map(cached.shared.filter(file => !('name' in file)).map(file => [file.id, file]))
+  function dropShared(id: string) {
+    if (!openedBefore.delete(id) && !findShared(id)) return
+    shared.value = shared.value.filter(item => item.id !== id)
+    void store.dropShared(id)
   }
   function keepShared(file: DriveFile) {
     state.known.set(file.id, file)
-    const others = shared.value.filter(item => item.id !== file.id)
     // A Breakdown whose ownership moved to this account is no longer shared with it.
-    if (file.ownedByMe === false) setShared([...others, file], file.id)
-    else if (others.length !== shared.value.length || openedBefore.has(file.id)) setShared(others, file.id)
+    if (file.ownedByMe !== false) return dropShared(file.id)
+    openedBefore.delete(file.id)
+    shared.value = [...shared.value.filter(item => item.id !== file.id), file]
+    void store.shared(file)
   }
   const state = Object.assign(connected, {
     shared,
@@ -103,7 +106,7 @@ function library(
       ? cached.listing.path : [connected.breakdowns],
     listing: ref(0),
   })
-  for (const file of [...openedBefore.values(), ...shared.value]) state.known.set(file.id, file)
+  for (const file of cached.shared) state.known.set(file.id, file)
   function keepListing() {
     const { account, root, videos, breakdowns, files, path } = state
     void store.listing({ account, root, videos, breakdowns, files, path: [...path] })
@@ -118,7 +121,7 @@ function library(
   function lost(id: string) {
     state.known.delete(id)
     state.recent = state.recent.filter(item => item.id !== id)
-    if (findShared(id) || openedBefore.has(id)) setShared(shared.value.filter(item => item.id !== id), id)
+    dropShared(id)
     documents.forget(id)
   }
   return Object.assign(state, {
@@ -151,6 +154,12 @@ function library(
       state.files = result.files
       keepListing()
       state.listing.value++
+    },
+    async references() {
+      for (const file of (await loadDriveView(state.account.permissionId)).shared) {
+        if (!state.known.has(file.id)) state.known.set(file.id, file)
+      }
+      return state.known
     },
     selected(file: DriveFile) {
       state.known.set(file.id, file)

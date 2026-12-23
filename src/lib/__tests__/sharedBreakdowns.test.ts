@@ -193,11 +193,11 @@ it('counts a Breakdown opened before #17 as a use of its Video, although Drive l
   openedBefore(drive, file)
   const { workspace, ids, refresh } = await connect(drive)
   const ask = vi.fn(async () => true)
-  // Before any refresh of the shared list, and after it moved to the new storage.
+  // Before any refresh of the shared list, and after the check that gives it a tile.
   await offerVideoTrash(workspace, workspace.known, video, signal, ask)
   await refresh()
   expect(ids()).toEqual(['teacher'])
-  await vi.waitFor(() => expect(views.has('reader/shared/teacher')).toBe(false))
+  await vi.waitFor(() => expect(views.get('reader/shared/teacher')).toHaveProperty('name'))
   const later = await connect(drive)
   expect(later.ids()).toEqual(['teacher'])
   expect(later.workspace.known.get('teacher')).toMatchObject({ resourceKey: 'key' })
@@ -224,4 +224,27 @@ it('keeps a Breakdown opened before #17 through a failed check, and drops it on 
   await later.refresh()
   expect(later.workspace.known.has(file.id)).toBe(false)
   await vi.waitFor(() => expect(views.has('reader/shared/teacher')).toBe(false))
+})
+
+it('counts a Breakdown opened in another tab as a use of its Video, in that tab, this one and later', async () => {
+  const drive = new FakeDrive('reader')
+  const video = await drive.upload({ id: 'clip', create: { parent: 'elsewhere', name: 'clip.mp4' },
+    data: new Blob(['clip'], { type: 'video/mp4' }) }, signal)
+  const file = await share(drive, 'teacher', {}, { kind: 'drive', id: video.id })
+  await share(drive, 'listed')
+  drive.unlisted.add(file.id)
+  const opening = await connect(drive)
+  const other = await connect(drive)
+  opening.workspace.opened(file)
+  await vi.waitFor(() => expect(views.size).toBeGreaterThan(0))
+  // The other tab never saw it. Its refresh must not erase what this one remembered.
+  await other.refresh()
+  const later = await connect(drive)
+  const ask = vi.fn(async () => true)
+  for (const { workspace } of [opening, other, later]) {
+    await offerVideoTrash(workspace, await workspace.references(), video, signal, ask)
+  }
+  expect(later.ids()).toEqual(['listed', 'teacher'])
+  expect(ask).not.toHaveBeenCalled()
+  expect(video.trashed).toBeFalsy()
 })
