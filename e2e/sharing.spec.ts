@@ -218,6 +218,91 @@ test('a failed shared list keeps the tiles and says so', async ({ page }) => {
   await expect(sharedTile(page)).toBeVisible()
 })
 
+/** What this browser remembers of Drive, by key. `change` edits it first. */
+function rememberedViews(page: Page, change: { put?: Record<string, unknown>; remove?: string[] } = {}) {
+  return page.evaluate(({ put = {}, remove = [] }) => new Promise<string[]>((resolve, reject) => {
+    const request = indexedDB.open('dance-breakdown-drive')
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const transaction = request.result.transaction('views', 'readwrite')
+      const views = transaction.objectStore('views')
+      for (const [key, value] of Object.entries(put)) views.put(value, key)
+      for (const key of remove) views.delete(key)
+      const keys = views.getAllKeys()
+      transaction.oncomplete = () => { request.result.close(); resolve(keys.result.map(String)) }
+    }
+  }), change)
+}
+
+for (const cause of ['an interrupted refresh', 'the storage used before #17']) {
+  test('notes of a shared Breakdown stay hidden until Drive confirms access, after ' + cause, async ({ page }) => {
+    const { reader, doc, revoke } = await received()
+    await fakeDriveApi(page, { teacher: reader })
+    let answer!: () => void
+    const answered = new Promise<void>(resolve => { answer = resolve })
+    if (cause === 'an interrupted refresh') {
+      await page.route(/files\/feedback\?alt=media/, async route => { await answered; await route.fallback() })
+    }
+    await page.goto('')
+    const download = page.waitForRequest(/files\/feedback\?alt=media/)
+    await connect(page)
+    await download
+    if (cause === 'an interrupted refresh') {
+      const videos = page.getByRole('button', { name: 'Videos', exact: true })
+      await videos.click()
+      await expect(videos).toHaveAttribute('aria-pressed', 'true')
+      answer()
+      await expect.poll(() => rememberedViews(page)).toContain('teacher/document/feedback')
+      expect(await rememberedViews(page)).not.toContain('teacher/shared-files')
+    } else {
+      await expect(sharedTile(page)).toBeVisible()
+      await expect.poll(() => rememberedViews(page)).toContain('teacher/shared-files')
+      await rememberedViews(page, { put: { 'teacher/shared/feedback': { id: 'feedback' } }, remove: ['teacher/shared-files'] })
+    }
+
+    revoke(doc)
+    const release = hold(reader)
+    await page.evaluate(() => { history.replaceState(null, '', '#/drive/feedback?video=clip') })
+    await page.reload()
+    await expect(page.getByText('Opening Breakdown…')).toBeVisible()
+    await expect(page.getByText('Turn')).toHaveCount(0)
+    await expect(page.getByText('Step')).toHaveCount(0)
+    release()
+    await expect(page.getByRole('button', { name: 'Authorize Breakdown and video' })).toBeVisible()
+  })
+}
+
+for (const source of ['link', 'Picker']) {
+  test('the Video key from the ' + source + ' serves every later check, Share and Save a copy', async ({ page }) => {
+    const { reader, doc, video } = await received()
+    doc.capabilities!.canCopy = true
+    reader.requiredKeys = { [video.id]: 'needed' }
+    await fakeDriveApi(page, { teacher: reader })
+    await page.goto('/#/drive/feedback' + (source === 'link' ? '?video=clip&videokey=needed' : ''))
+    await installFakePicker(page, [['clip']], { clip: 'needed' })
+    await connect(page)
+    if (source === 'Picker') await page.getByRole('button', { name: 'Authorize video' }).click()
+    await expect(page.locator('video')).toHaveCount(1)
+
+    const checked = page.waitForResponse(/files\/clip\?fields/)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    expect((await checked).status()).toBe(200)
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('video')).toHaveCount(1)
+    await expect(page.getByText('Authorize video')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Share', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('button', { name: 'Refresh' })).toBeEnabled()
+    await expect(dialog.getByLabel('App link')).toHaveValue(/\?video=clip&videokey=needed$/)
+    await expect(dialog.getByText('Class.mp4')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+
+    await page.getByRole('button', { name: 'Save a copy' }).click()
+    await expect(dialog.getByLabel(/Use the original video/)).toBeEnabled()
+  })
+}
+
 test('an unavailable video requires explicit document-only sharing and a replacement waits for consent', async ({ page }) => {
   const { teacher, drive, doc, video } = await example()
   video.capabilities!.canShare = false

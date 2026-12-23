@@ -8,9 +8,9 @@ export function isDocument(file: DriveFile) {
   return file.mimeType !== folderType && (file.name.endsWith('.breakdown') || file.mimeType === 'application/json')
 }
 
-/** Drive can leave the resource key out. Keep the one the file was opened with. */
-export function withKey(file: DriveFile, known?: DriveReference): DriveFile {
-  return { ...file, resourceKey: file.resourceKey ?? known?.resourceKey }
+/** Drive can leave the resource key out. Take it from the first other reference to the same file that has one. */
+export function withKey<T extends DriveReference>(file: T, ...known: Array<DriveReference | undefined>): T {
+  return { ...file, resourceKey: file.resourceKey ?? known.find(item => item?.id === file.id && item.resourceKey)?.resourceKey }
 }
 
 /** Breakdowns shared with this account, from Google Drive's own list. */

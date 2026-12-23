@@ -70,6 +70,11 @@ The link is only a hint. Once the Breakdown opens, its own Video Reference
 decides, so a Video replaced after the link was sent gets the separate step.
 Links without `video` keep working and ask for the Breakdown alone.
 
+**The Video's resource key** comes from Google Picker, then the saved Breakdown,
+then a link that names the same Video. While the page is open, every request for
+the Video uses it: playback, the check on returning to the tab, retries, **Share**
+and **Save a copy**. The key isn't written into the Breakdown.
+
 Open in View mode and retain annotations and Cuts if the video fails.
 [Video cache checks](drive-documents.md) still apply on every open.
 
@@ -97,6 +102,9 @@ on any browser.
 - **Accounts.** The remembered list is stored per account. A late answer after
   a switch, expiry or Disconnect changes nothing. Disconnect clears the
   browser's copy, and reconnecting lists the files again.
+- **Opened before #17.** Older versions remembered only the ID and key of each
+  opened Breakdown. Those still count for video cleanup and are checked with
+  the list. Drive's answer turns each into a tile or drops it. A failed check keeps it for next time.
 - **Video cleanup** reads the complete list from Drive itself before it offers
   to trash a video, and again after the user agrees. If that fails, the video is kept.
   Drive can leave out an approved Breakdown without calling the list incomplete.
@@ -130,7 +138,7 @@ permission writes are separate operations. Review Drive if interrupted.
 role preservation, independent revocation, partial success, uncertain responses,
 rejected invitations, aborts and moves with delayed permission reads. [Picker checks](../../src/lib/__tests__/googlePicker.test.ts)
 cover cancellation, stale callbacks and selecting several files. [Shared list checks](../../src/lib/__tests__/sharedBreakdowns.test.ts)
-cover list lag, lost access, failed lists and links. [Browser checks](../../e2e/sharing.spec.ts)
-exercise links, one approval for both files, the shared list across browsers, delayed discovery, replacement, dialog refresh after a remote
+cover list lag, lost access, failed lists, entries from before #17 and links. [Browser checks](../../e2e/sharing.spec.ts)
+exercise links, hidden notes until access is confirmed, Video resource keys, one approval for both files, the shared list across browsers, delayed discovery, replacement, dialog refresh after a remote
 edit, retry, revoked cards and account switches with delayed shared reads.
 See the [live walkthrough](../drive-probe.md#sharing-walkthrough--2026-12-22).

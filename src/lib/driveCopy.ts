@@ -4,6 +4,7 @@ import {
   checkDestination, checkFolder, checkPrivate, confirmed, CreatedFileShared, documentFile, openDocument, saveEdits,
 } from './driveDocuments'
 import type { DraftCopy } from './driveDraft'
+import { withKey } from './driveLibrary'
 import { MissingFile, TrashedFile } from './fileTransfers'
 import { newId } from './ids'
 import { conflictTitle } from './localRecords'
@@ -24,14 +25,15 @@ export interface CopySource {
   problem?: string
 }
 
+/** `known` can supply the Video's resource key when the Breakdown doesn't name one. */
 export async function readCopySource(
-  drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: { file: DriveFile; plan: Breakdown },
+  drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: { file: DriveFile; plan: Breakdown }, known?: DriveReference,
 ): Promise<CopySource> {
   const { file, plan } = await openDocument(drive, ref, signal, cached)
   const source = { file: { ...file }, plan }
   if (plan.video?.kind !== 'drive') return source
   try {
-    return { ...source, video: { ...await drive.metadata(plan.video, signal) } }
+    return { ...source, video: { ...await drive.metadata(withKey(plan.video, known), signal) } }
   } catch (cause) {
     signal.throwIfAborted()
     return { ...source, problem: cause instanceof AccessLost
@@ -74,7 +76,7 @@ export function isRecording(video: DriveFile, { size, checksum, revision }: Play
 
 /** Read both files again right before writing. The user confirmed a specific revision, size and set of rights. */
 export async function confirmCopySource(drive: Drive, source: CopySource, choice: VideoChoice, signal: AbortSignal) {
-  const current = await readCopySource(drive, source.file, signal, source)
+  const current = await readCopySource(drive, source.file, signal, source, source.video)
   const revision = ({ plan, video }: CopySource) =>
     JSON.stringify([plan, choice !== 'none' && video && [recording(video), video.ownedByMe]])
   if (revision(source) !== revision(current)) throw new CopySourceChanged(current)

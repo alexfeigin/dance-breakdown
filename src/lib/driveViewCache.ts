@@ -1,7 +1,7 @@
 import { clear, createStore, del, entries, set } from 'idb-keyval'
 import { driveCacheDatabase } from './storageKeys'
 import type { DriveFile } from './drive'
-import type { Breakdown } from './types'
+import type { Breakdown, DriveReference } from './types'
 
 /**
  * What a Drive view needs to look unchanged after a reload: the last root
@@ -26,7 +26,8 @@ const db = () => store ??= createStore(driveCacheDatabase, 'views')
 const listingKey = (account: string) => account + '/listing'
 const documentPrefix = (account: string) => account + '/document/'
 const sharedKey = (account: string) => account + '/shared-files'
-// Before #17 each opened shared document had its own entry. Drive lists those files now.
+// Before #17 each opened shared document had its own entry, with only its ID and key.
+// Drive's list can leave such a file out, so an entry stays until Drive has answered about it.
 const oldSharedPrefix = (account: string) => account + '/shared/'
 const folderPrefix = (account: string) => account + '/folder/'
 
@@ -44,18 +45,19 @@ export async function loadDriveView(account: string) {
     const all = await entries<string, unknown>(db())
     const documents: CachedDocument[] = []
     let shared: DriveFile[] = []
+    const openedBefore: DriveReference[] = []
     const folders: CachedFolder[] = []
     let listing: CachedListing | undefined
     for (const [key, value] of all) {
       if (key === listingKey(account)) listing = value as CachedListing
       else if (key.startsWith(documentPrefix(account))) documents.push(value as CachedDocument)
       else if (key === sharedKey(account)) shared = value as DriveFile[]
-      else if (key.startsWith(oldSharedPrefix(account))) void enqueue(() => del(key, db()))
+      else if (key.startsWith(oldSharedPrefix(account))) openedBefore.push(value as DriveReference)
       else if (key.startsWith(folderPrefix(account))) folders.push(value as CachedFolder)
     }
-    return { listing, documents, folders, shared }
+    return { listing, documents, folders, shared, openedBefore }
   } catch {
-    return { documents: [], folders: [], shared: [] }
+    return { documents: [], folders: [], shared: [], openedBefore: [] }
   }
 }
 
@@ -65,7 +67,11 @@ export function driveViewWriter(account: string, live: () => boolean) {
   // Plans can arrive as reactive proxies, which IndexedDB cannot clone. They are plain JSON.
   const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
   return {
-    shared: (value: readonly DriveFile[]) => write(() => set(sharedKey(account), plain(value), db())),
+    /** `settled` is a file whose entry from before #17 this list replaces. */
+    shared: (value: readonly DriveFile[], settled?: string) => write(async () => {
+      await set(sharedKey(account), plain(value), db())
+      if (settled) await del(oldSharedPrefix(account) + settled, db())
+    }),
     listing: (value: CachedListing) => write(() => set(listingKey(account), plain(value), db())),
     document: (value: CachedDocument) => write(() => set(documentPrefix(account) + value.file.id, plain(value), db())),
     drop: (id: string) => write(() => del(documentPrefix(account) + id, db())),

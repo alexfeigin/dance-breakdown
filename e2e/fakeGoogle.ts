@@ -2,7 +2,11 @@ import type { Page, Route } from '@playwright/test'
 import { DriveError, FolderUnavailable } from '../src/lib/drive'
 import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 
-interface Account { drive: FakeDrive; email: string; gate?: Promise<void>; answered: number }
+interface Account {
+  drive: FakeDrive; email: string; gate?: Promise<void>; answered: number
+  /** Files that answer 404 unless the request carries this resource key. Drive's answers never include it. */
+  requiredKeys?: Record<string, string>
+}
 
 /**
  * Google Identity Services, replaced before the app loads. Each sign-in request
@@ -65,6 +69,9 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
     const url = new URL(request.url())
     const path = url.pathname.replace('/drive/v3/', '')
     const { drive } = account
+    const id = path.split('/')[1]
+    const required = account.requiredKeys?.[id]
+    if (required && request.headers()['x-goog-drive-resource-keys'] !== id + '/' + required) return route.fulfill({ status: 404, json: {} })
     try {
       if (path === 'files/generateIds') return route.fulfill({ json: { ids: [await drive.reserve()] } })
       if (url.searchParams.get('alt') === 'media') {
@@ -130,8 +137,8 @@ export function account(permissionId: string, email: string, documents: string[]
 }
 
 /** Google Picker, replaced after the page loads. Each window records its files and selects the next answer. */
-export async function installFakePicker(page: Page, answers: Array<string[] | 'cancel'>) {
-  await page.evaluate(answers => {
+export async function installFakePicker(page: Page, answers: Array<string[] | 'cancel'>, keys: Record<string, string> = {}) {
+  await page.evaluate(({ answers, keys }) => {
     const windows: Array<{ ids: string[]; multiple: boolean }> = []
     class DocsView {
       ids = ''
@@ -154,7 +161,7 @@ export async function installFakePicker(page: Page, answers: Array<string[] | 'c
           setVisible: () => {
             windows.push({ ids: this.view.ids.split(',').filter(Boolean), multiple: this.multiple })
             const answer = answers.shift() ?? 'cancel'
-            this.callback(answer === 'cancel' ? { action: 'cancel' } : { action: 'picked', docs: answer.map(id => ({ id })) })
+            this.callback(answer === 'cancel' ? { action: 'cancel' } : { action: 'picked', docs: answer.map(id => ({ id, resourceKey: keys[id] })) })
           },
         }
       }
@@ -162,7 +169,7 @@ export async function installFakePicker(page: Page, answers: Array<string[] | 'c
     const target = window as unknown as { google: object; __pickerWindows: typeof windows }
     target.__pickerWindows = windows
     Object.assign(target.google, { picker: { PickerBuilder, DocsView, Feature: { MULTISELECT_ENABLED: 'multiple' } } })
-  }, answers)
+  }, { answers, keys })
 }
 export function pickerWindows(page: Page) {
   return page.evaluate(() => (window as unknown as { __pickerWindows: Array<{ ids: string[]; multiple: boolean }> }).__pickerWindows)
