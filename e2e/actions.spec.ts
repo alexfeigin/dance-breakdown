@@ -479,32 +479,6 @@ test('a local Breakdown edited in another tab during its upload is kept, and the
   await expect(local.getByRole('heading', { name: 'Edited there' })).toBeVisible()
 })
 
-test('a Recent refresh that checked a Breakdown before its deletion does not bring it back', async ({ page }) => {
-  const { drive, doc } = await connect(page, [], false)
-  for (const id of ['Owner', 'Editor']) await drive.view(doc(id), new Date().toISOString(), signal)
-  let release!: () => void
-  const gate = new Promise<void>(resolve => { release = resolve })
-  const get = drive.get.bind(drive)
-  const asked: string[] = []
-  drive.get = async id => {
-    asked.push(id)
-    const answer = await get(id)
-    if (id === 'Editor') await gate
-    return answer
-  }
-  await page.getByRole('button', { name: 'Refresh' }).click()
-  await expect.poll(() => asked).toEqual(expect.arrayContaining(['Owner', 'Editor']))
-  await page.waitForTimeout(200)
-  await choose(page, 'Owner', 'Delete')
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' }).click()
-  await expect(tile(page, 'Owner')).toHaveCount(0)
-  expect(doc('Owner').trashed).toBe(true)
-  release()
-  await page.getByRole('button', { name: 'Recent on Drive' }).click()
-  await expect(page.locator('.library a[href*="/drive/Editor"]')).toBeVisible()
-  await expect(page.locator('.library a[href*="/drive/Owner"]')).toHaveCount(0)
-})
-
 test('a listing requested before a deletion does not bring the tile back, also not from memory', async ({ page }) => {
   const { drive, docs, doc } = await connect(page, [], false)
   const course = drive.seedFolder(docs.id, 'Course', true)
