@@ -40,7 +40,7 @@ async function connect(page: Page, local: Breakdown[] = [], video = true) {
   await answerSignIn(page, { token: 'me', expiresIn: 3600 })
   await expect(page.locator('.drive .card-link h2')).toHaveText(['Owner', 'Editor', 'Viewer'])
   const doc = (id: string) => drive.files.find(item => item.id === id)!
-  return { drive, docs, doc, plan: async (id: string) => readDocument(await drive.contents.get(id)!.text()),
+  return { me, drive, docs, doc, plan: async (id: string) => readDocument(await drive.contents.get(id)!.text()),
     inBreakdowns: () => drive.files.filter(item => item.parents?.includes(docs.id) && item.name.endsWith('.breakdown') && !item.trashed) }
 }
 
@@ -419,9 +419,11 @@ test('deleting a local Breakdown ends its pending save, and one being saved cann
 })
 
 test('a local Breakdown deleted in another tab is not saved, and one deleted during the upload is not said to be kept', async ({ page, context }) => {
-  const { drive } = await connect(page, [lesson('First'), lesson('Second')], false)
+  const { me, drive } = await connect(page, [lesson('First'), lesson('Second')], false)
   const other = await context.newPage()
   await installFakeSignIn(other)
+  // It reconnects from the sign-in this browser remembers.
+  await fakeDriveApi(other, { me })
   await other.goto('')
   const removeThere = async (title: string) => {
     await choose(other, title, 'Delete')
