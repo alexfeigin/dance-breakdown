@@ -126,13 +126,14 @@ and then shows the one from Drive with a link to the new one. Code: `copyDraft` 
 ### One editing tab
 
 Only the tab that holds the lease for an account and Drive file edits, saves or
-reads its stored draft ([#33](https://github.com/alexfeigin/dance-breakdown/issues/33)).
+reads its stored draft ([#43](https://github.com/alexfeigin/dance-breakdown/issues/43)).
 Code: [`editLease.ts`](../../src/lib/editLease.ts) (the lock and the messages
 between tabs), [`driveEditing.ts`](../../src/composables/driveEditing.ts) (when a tab
 takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
 [`driveSync.ts`](../../src/composables/driveSync.ts).
 
-- **Taking it.** Edit, Cut, changing the video and deleting take the lease, a Web
+- **Taking it.** Edit, Cut, changing the video and deleting, also from
+  [a tile's menu](drive-workspace.md#tile-actions), take the lease, a Web
   Lock named by permission ID and file ID. Before input is enabled, the tab rereads
   Drive and the stored draft. If Drive can't be reached, it goes on from the last
   confirmed copy, and the check before each upload still applies.
@@ -140,7 +141,7 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
   Breakdown with a stored draft takes the lease if it is free, never by asking, to
   save the draft or show its conflict. Other tabs show what is in Drive.
 - **Keeping it.** The lease ends when the tab is in View with nothing unsaved, and
-  when the tab closes.
+  when the tab closes. The [handout](#handout) keeps it for the editor underneath.
 - **Handing over.** Asked by another tab, the editing tab stops input and has five
   seconds to finish its save or try once. Then it returns to View and offers
   **Edit here**. Edits that weren't saved are in the stored draft, with their base,
@@ -153,6 +154,8 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
   still holds the lock. Each lease has its own draft entry, with a new key for every
   version, so tabs can't change or delete each other's drafts, even during a takeover.
   What a tab typed after it lost the lease is kept as a separate draft.
+- **Keep both** that wasn't confirmed moves with its draft, so the next tab finishes the
+  same document. A separate draft never writes to it.
 - **Full storage.** Edits that browser storage refused stay in their tab, unsaved, and
   are stored again when it takes editing back. Storing a version or taking a draft over
   briefly needs room for a second copy. Without it, the earlier entry stays as it was.

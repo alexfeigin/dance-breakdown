@@ -111,6 +111,8 @@ function openEntry(key: string, elsewhere?: () => string) {
         if (!elsewhere) return false
         // Another tab took the draft over. It is theirs now, and edits made since start a new one.
         if (content === undefined || content === last) return true
+        // So is its unconfirmed second document.
+        entry.copy = undefined
       }
       const old = mine && previous !== null ? key : undefined
       if (next) {
