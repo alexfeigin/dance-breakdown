@@ -32,6 +32,11 @@ export function createDocumentCache(
     return entry && entry.plan
   }
 
+  /** The checksum of the revision that the preview shows. */
+  function revision(id: string) {
+    return entries.get(id)?.file.sha256Checksum
+  }
+
   /** The preview is of someone else's document, which they can stop sharing at any time. */
   function borrowed(id: string) {
     const entry = entries.get(id)
@@ -106,7 +111,9 @@ export function createDocumentCache(
   function forget(id: string) {
     pending.delete(id)
     entries.delete(id)
+    // If it comes back, such as from Drive trash, it needs a new preview.
+    checked.delete(id)
     void store?.drop(id)
   }
-  return { preview, borrowed, read, remember, show, follow, forget }
+  return { preview, revision, borrowed, read, remember, show, follow, forget }
 }

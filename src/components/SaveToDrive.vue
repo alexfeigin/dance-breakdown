@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ask } from '../composables/confirmation'
 import { driveSession } from '../composables/drive'
 import { getLocalVideo, releaseLocalVideo } from '../composables/localVideos'
-import { removeSavedLocal, saveStatus } from '../composables/store'
+import { flash } from '../composables/flash'
+import { removeSavedLocal, saveStatus, state } from '../composables/store'
 import type { DriveFile } from '../lib/drive'
 import { saveLocal } from '../lib/driveDocuments'
 import type { Breakdown } from '../lib/types'
@@ -25,9 +26,13 @@ let attempt: AbortController | undefined
 onMounted(driveSession.prepare)
 onBeforeUnmount(() => attempt?.abort())
 
+/** It can be deleted from its tile, or in another tab, at any point of a save. */
+const stored = (breakdown: Breakdown) => state.breakdowns.includes(breakdown)
+watch(() => props.breakdown && !stored(props.breakdown), gone => { if (gone && !busy.value) dismiss() })
+
 /** Without a connection this opens Google's window, so call it directly from the click. */
 async function save(original = props.breakdown) {
-  if (!original || busy.value) return
+  if (!original || busy.value || !stored(original)) return
   const target = workspace.value
   if (!target) {
     message.value = ''
@@ -55,6 +60,7 @@ async function save(original = props.breakdown) {
     message: 'Save “' + snapshot.title + '” to ' + account + '? The browser copy will be removed only after the save succeeds. Your source video stays on this device.',
     action: 'Save to Drive',
   }, target.signal) || target.signal.aborted) return
+  if (!stored(original)) return flash('This Breakdown was deleted, so it was not saved to Drive.', 8000)
   attempt = new AbortController()
   const signal = AbortSignal.any([attempt.signal, target.signal])
   busy.value = true
@@ -66,7 +72,8 @@ async function save(original = props.breakdown) {
     target.added(result.file)
     const removed = await removeSavedLocal(original, snapshot, () =>
       !signal.aborted && target === workspace.value && file === getLocalVideo(original.id)?.file)
-    if (!removed) {
+    // A copy deleted elsewhere during the upload needs no removal.
+    if (!removed && stored(original)) {
       message.value = 'Saved to Drive. The browser copy was kept because it changed or storage could not be verified. '
         + 'Saving changes from this browser copy creates a new Drive document.'
       return
@@ -76,7 +83,7 @@ async function save(original = props.breakdown) {
     await saved(result.file)
   } catch (cause) {
     message.value = (cause instanceof UserFacingError ? cause.message : 'Save interrupted. Check Drive and retry.')
-      + ' Browser copy kept.'
+      + (stored(original) ? ' Browser copy kept.' : '')
   } finally {
     busy.value = false
   }

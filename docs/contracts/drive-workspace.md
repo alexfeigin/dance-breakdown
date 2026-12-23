@@ -87,7 +87,8 @@ and reset never touch it.
   still shown. Otherwise it only updates the remembered copy. A failed refresh
   shows its error over the remembered listing. **Refresh** always waits for
   Drive, and a folder never visited loads before it shows. Moves and trash
-  update the remembered source listing. Every write re-checks Drive itself, so
+  update the remembered source listing. An answer requested before one of them, including
+  discovery's, can't put the item back: the Workspace's `asking` takes it out. Every write re-checks Drive itself, so
   nothing acts on a remembered copy.
 - **Shared Breakdowns** are remembered with the view, per account, and checked
   as the [sharing contract](drive-sharing.md#shared-library-and-moves) describes.
@@ -125,11 +126,14 @@ Local and Drive Breakdowns offer the same actions, names and order
   the Breakdown for this account, Duplicate, Export, Share and Delete stop and say so. They would
   leave the edits out, or orphan them. Delete checks again after its confirmation. Draft storage
   that can't be read counts as a draft.
-- **Delete** moves the file to Drive trash under the
+- **Delete** goes ahead only if Drive still has the revision that the tile shows. Otherwise it
+  updates the tile and asks the user to check it first. It moves the file to Drive trash under the
   [same checks as the editor](drive-documents.md#changing-videos-deleting-and-retiming), then
   offers to clean up an unused video.
 - **Save to Google Drive** follows the [private save](drive-documents.md#saving). It shows its
   progress above the local tiles. A local video that must be re-opened is re-opened in the editor.
+  Deleting the Breakdown, here or in another tab, ends a save that hasn't started uploading. Its
+  tile can't delete it during the upload.
 
 ### Search
 

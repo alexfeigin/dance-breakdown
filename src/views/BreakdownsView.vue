@@ -56,6 +56,12 @@ function exportOne(breakdown: Breakdown) {
 const saver = ref<InstanceType<typeof SaveToDrive>>()
 const saveRow = ref<HTMLElement>()
 const saving = shallowRef<Breakdown>()
+function unavailable(breakdown: Breakdown) {
+  if (!saver.value?.busy) return
+  return breakdown === saving.value
+    ? { save: 'It is being saved to Google Drive.', delete: 'It is being saved to Google Drive.' }
+    : { save: 'Another save is running.' }
+}
 function saveToDrive(breakdown: Breakdown) {
   saving.value = breakdown
   void saver.value?.save(breakdown)
@@ -192,7 +198,7 @@ async function clearVideos() {
       <BreakdownCard v-for="breakdown in breakdowns" :key="breakdown.id" :breakdown="breakdown"
         :to="{ name: 'view', params: { id: routeKey(breakdown) } }">
         <BreakdownMenu place="browser" :name="breakdown.title || 'Untitled breakdown'"
-          :unavailable="saver?.busy ? { save: 'Another save is running.' } : undefined" @choose="act($event, breakdown)" />
+          :unavailable="unavailable(breakdown)" @choose="act($event, breakdown)" />
       </BreakdownCard>
     </ul>
   </div>

@@ -75,8 +75,9 @@ let latest = 0
 async function browse(next: DriveFile[]) {
   creating.value = false
   const request = ++latest
+  const settle = target.asking()
   const checked = await checkPath(drive, next, signal)
-  const items = await children(drive, checked.at(-1)!.id, signal)
+  const items = settle(checked.at(-1)!, await children(drive, checked.at(-1)!.id, signal))
   signal.throwIfAborted()
   // A folder that was left still gets its fresh listing remembered for next time.
   if (request !== latest) return target.listed(checked, items)
@@ -206,7 +207,7 @@ const found = (file: DriveFile) => matchesSearch(props.search ?? '', isDocument(
 const shownItems = computed(() => items.value.filter(found))
 const shownShared = computed(() => sharedFiles.value.filter(found))
 const shownRecent = computed(() => recent.value.filter(found))
-watch(() => showRecent.value ? recent.value.length : items.value.length + (showShared.value ? sharedFiles.value.length : 0),
+watch(() => showRecent.value ? recent.value.length : items.value.filter(isDocument).length + (showShared.value ? sharedFiles.value.length : 0),
   count => emit('tiles', count), { immediate: true })
 
 /* ---------- actions on a Breakdown's tile. Each asks Drive for the current file and rights first. ---------- */
@@ -241,6 +242,8 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
   if (action === 'view') return visit()
   if (action === 'print') return visit('print')
   if (action === 'move') return startMove(listed)
+  // What the tile shows, before the fresh read below replaces it.
+  const seen = target.documents.revision(file.id) ?? file.sha256Checksum
   await run(async () => {
     checkDraft(file)
     if (action === 'duplicate') {
@@ -252,7 +255,12 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
     if (action === 'export') {
       downloadText(fileSlug(current.plan.title) + '.json', JSON.stringify(exportBreakdown(current.plan), null, 2), 'application/json')
     } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.plan, videoKeys) }
-    else if (action === 'delete') await remove(current.file, current.plan.video)
+    else if (action === 'delete') {
+      if (!seen || seen !== current.file.sha256Checksum) {
+        throw new UserFacingError('“' + file.name + '” changed in Drive since this page loaded it, so it was not deleted. Its tile is up to date now. Check it, then delete it again.')
+      }
+      await remove(current.file, current.plan.video)
+    }
   }, action === 'delete' ? 'Change unconfirmed. Check Drive before retrying.' : undefined)
   await nextTick()
   if (message.value) alert.value?.scrollIntoView({ block: 'nearest' })
