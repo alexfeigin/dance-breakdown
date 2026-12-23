@@ -96,6 +96,8 @@ function onPanelClick(event: MouseEvent) {
   close()
 }
 onMounted(() => {
+  // Not @click.capture: Vue can skip a button's handler when an earlier Vue handler saw the same event.
+  root.value?.addEventListener('click', beforeChoice, true)
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onKeydown)
   window.addEventListener('resize', onViewportChange)
@@ -123,7 +125,7 @@ onBeforeUnmount(() => {
         transform: shiftX ? `translateX(${shiftX}px)` : undefined,
         maxHeight: maxHeight ? `${maxHeight}px` : undefined,
       }"
-      @click.capture="beforeChoice" @click="onPanelClick"
+      @click="onPanelClick"
     >
       <slot v-if="open" :close="close" />
     </div>
