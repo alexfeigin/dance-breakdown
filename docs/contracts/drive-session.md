@@ -40,6 +40,8 @@ superseded attempt changes nothing.
   grant survives, unless it belongs to the cancelled attempt. An expiry that
   already happened stays visible.
 - **Disconnect** ends both lifetimes and all messages.
+- **Without a workspace**, the remembered account's [Recent list](drive-workspace.md#recent)
+  stays on screen (`lapsed`), if it has items. A new workspace or Disconnect removes it.
 - **The active grant expires**:
   - while its own discovery runs: the attempt is cancelled;
   - while another attempt is choosing: the workspace disappears and the attempt
@@ -63,10 +65,10 @@ calls it.
   **Switch account** or **Cancel** during it behave as above. A token past
   that point is forgotten and the expiry message shows.
 - **The grant ends** (expiry, a newer grant, a failed or cancelled discovery,
-  a rejected restore): the token is forgotten and the account's email is
-  kept as a hint. **Open from Google Drive** then asks Google for that account
+  a rejected restore): the token is forgotten. The account's ID is kept to find its
+  remembered Recent list, and its email as a hint. **Open from Google Drive** then asks Google for that account
   without the chooser. **Switch account** always shows the chooser.
-- **Disconnect** forgets the token and the hint. It also attempts to remove
+- **Disconnect** forgets the token, the account and the hint. It also attempts to remove
   [unused cached videos](drive-documents.md#reusing-a-drive-video).
 - Storage that cannot be read or written only means the session is not
   remembered. Sign-in still works.
@@ -91,7 +93,7 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
   signal for UI updates and video playback. The shared
   [JSON cache](drive-workspace.md#drive-cards) belongs to the grant. Replacing
   the grant aborts both discovery and transfers and clears the cache.
-- The grant also holds the library's shared Breakdowns, known documents, recent files and last
+- The grant also holds the library's shared Breakdowns, known documents, Recent list and last
   folder path, written only by `Workspace` methods. Google Picker receives the
   access token. It is dismissed when the grant ends, which
   [`googlePicker.test.ts`](../../src/lib/__tests__/googlePicker.test.ts) covers.

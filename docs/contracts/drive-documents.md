@@ -141,7 +141,10 @@ uses a separate copy so refreshes never replace unsaved edits. Requests
 include the corresponding resource key when present. Invalid documents fail
 before editing. Video failure leaves annotations usable with a retry action.
 Playback uses a temporary object URL shared across View, editor and Cut mode.
-Leaving the page or losing the grant releases it. Opening performs no file save.
+Leaving the page or losing the grant releases it. Opening never saves the document. After
+a confirmed open the app sets this account's last-viewed time in Drive, for
+[Recent](drive-workspace.md#recent). That changes neither the content, its checksum nor
+the modified time, and a failure is ignored.
 
 ## Video size limit
 
