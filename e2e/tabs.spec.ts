@@ -50,7 +50,10 @@ test('two tabs keep each other’s new Breakdowns and follow each other’s edit
     await expect(cards(tab)).toHaveText(['Second tab', 'First tab'])
   }
   // Both editors show the same Breakdown. Following must not count as editing and bounce back.
-  for (const tab of [page, other]) await tab.locator('.card-link').first().click()
+  for (const tab of [page, other]) {
+    await tab.locator('.card-link').first().click()
+    await tab.getByRole('button', { name: 'Edit breakdown' }).click()
+  }
   await other.getByLabel('Breakdown title').fill('Renamed')
   await expect(page.getByLabel('Breakdown title')).toHaveValue('Renamed')
   await expect(status(page)).toHaveText('Saved on this browser')
@@ -73,6 +76,7 @@ test('competing edits leave both versions, and the typing tab keeps its focus an
   await seedStorage(page, { plans: [plan], library: [] })
   await page.goto('')
   await page.locator('.card-link').click()
+  await page.getByRole('button', { name: 'Edit breakdown' }).click()
   await page.getByLabel('Re-open video').setInputFiles({ name: 'practice.webm', mimeType: 'video/webm', buffer: await readFile('e2e/practice.webm') })
   await expect(status(page)).toHaveText('Saved on this browser')
   const other = await second(page)
@@ -128,6 +132,7 @@ test('an edit made right before the tab closes is there when the app opens again
   await seedStorage(page, { plans: [makeBreakdown({ title: 'Practice' })], library: [] })
   await page.goto('')
   await page.locator('.card-link').click()
+  await page.getByRole('button', { name: 'Edit breakdown' }).click()
   // IndexedDB never answers this tab again, so only its Pending Save can carry the edit.
   await page.evaluate(() => { IDBObjectStore.prototype.getAll = () => new EventTarget() as never })
   await page.getByLabel('Breakdown title').fill('Last words')

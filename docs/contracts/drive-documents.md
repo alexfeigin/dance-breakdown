@@ -146,6 +146,18 @@ a confirmed open the app sets this account's last-viewed time in Drive, for
 [Recent](drive-workspace.md#recent). That changes neither the content, its checksum nor
 the modified time, and a failure is ignored.
 
+## Handout
+
+**Printable handout** in a tile's menu or the editor opens `#/drive/<fileId>/print`. It is a
+screen of the same page as View mode and the editor, so it has the same access checks, account
+rules, reconnect and refresh, and it returns after a reload.
+
+- It shows what is on screen, including unsaved edits, which keep saving. Going there and back
+  asks nothing about leaving.
+- Nothing shows until Drive confirms access, not even a remembered preview.
+- It doesn't download the recording. That starts on the way back.
+- Each image is made from one version. A later change makes new images on the next click.
+
 ## Video size limit
 
 The [per-video limit](../../src/lib/videoSize.ts) is **250 MB** (250,000,000
@@ -215,7 +227,7 @@ quota errors, simulate foregrounding and check cleanup.
 
 ## Saving a copy
 
-**Save a copy** ([#9](https://github.com/alexfeigin/dance-breakdown/issues/9)) is
+**Save a copy**, or **Duplicate** in a menu, ([#9](https://github.com/alexfeigin/dance-breakdown/issues/9)) is
 open to readers and editors of a saved revision. Code:
 [`driveCopy.ts`](../../src/lib/driveCopy.ts) and
 [`localCopy.ts`](../../src/composables/localCopy.ts). The dialog reads the
@@ -272,7 +284,7 @@ responses, cancellation, accounts, rights and changed sources.
 ## Changing videos, deleting and retiming
 
 Save any dirty edits first. In the Drive editor, **Add video** or **Change video**
-opens a dialog with **Upload video**, **Browse Drive** (Google Picker) and the Videos folder. **Detach video** leaves all Cuts
+opens a dialog with **Upload video**, **Browse Drive** (Google Picker), a YouTube link and the Videos folder. **Detach video** leaves all Cuts
 and annotations intact. Confirming saves this document immediately. Check edit
 rights and the current revision before uploading and again before the document
 write. Existing videos stay in place. Failed changes retain the previous
@@ -286,7 +298,7 @@ does not offer Reconnect.
 Cut mode retimes the existing Segments in order, including undo and skip.
 Drive autosaves the new times. Local persistence works as before.
 
-**More → Delete Breakdown** moves only that document to trash after confirmation,
+**More → Delete Breakdown**, or **Delete** in the tile's menu, moves only that document to trash after confirmation,
 a revision check and live edit and trash checks. After a confirmed deletion,
 replacement or detachment, check the old video's ownership, trash capability,
 video type, size and checksum. Read every visible workspace folder and known

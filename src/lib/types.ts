@@ -1,8 +1,10 @@
 export interface DriveReference { id: string; resourceKey?: string }
 
+export interface YouTubeVideo { kind: 'youtube'; url: string; videoId: string }
+
 export type VideoRef =
   | ({ kind: 'drive' } & DriveReference)
-  | { kind: 'youtube'; url: string; videoId: string }
+  | YouTubeVideo
   | { kind: 'local'; fileName: string }
 
 export interface Pattern {

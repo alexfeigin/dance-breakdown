@@ -8,7 +8,7 @@ import type { Pattern } from '../lib/types'
 import { makePattern } from '../lib/seed'
 import { fileSlug, formatBreakdown } from '../lib/markdown'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faEye, faScissors, faFilm, faTrashCan, faCopy, faEllipsis } from '@fortawesome/free-solid-svg-icons'
+import { faEye, faScissors, faFilm, faTrashCan, faEllipsis } from '@fortawesome/free-solid-svg-icons'
 import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
 import { exportBreakdown, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
@@ -242,7 +242,12 @@ function toggleAutoCapitalize() {
   settings.autoCapitalize = !settings.autoCapitalize
   flash(settings.autoCapitalize ? 'Auto-capitalize on' : 'Auto-capitalize off')
 }
+function openHandout() {
+  if (drive) return drive.print()
+  router.push({ name: 'print', params: { id: routeKey(breakdown.value!) } })
+}
 function duplicateThisBreakdown() {
+  if (drive) return drive.duplicate()
   const copy = duplicateBreakdown(breakdown.value!)
   router.push({ name: 'breakdown', params: { id: routeKey(copy) } })
   flash('Breakdown duplicated')
@@ -320,7 +325,7 @@ if (!drive && router.currentRoute.value.query.new) {
           <button v-else type="button" class="add-description" @click="revealDescription">+ Add description</button>
         </div>
         <div class="actions" :class="{ 'drive-actions': drive }">
-          <SaveToDrive v-if="!drive" :breakdown="breakdown" />
+          <SaveToDrive v-if="!drive" :breakdown="breakdown" :saved="file => router.replace({ name: 'drive', params: { fileId: file.id } })" />
           <DropMenu v-if="!drive" ref="videoMenu" :label="videoLabel" align="right">
             <div class="menu-label">Local file</div>
             <label class="btn file-option">
@@ -361,13 +366,12 @@ if (!drive && router.currentRoute.value.query.new) {
             <FontAwesomeIcon :icon="faEye" /> View
           </button>
 
-          <button v-if="!drive" type="button" class="primary" @click="copyBreakdown">Copy Breakdown</button>
+          <button type="button" class="primary" @click="copyBreakdown">Copy Breakdown</button>
 
           <DropMenu label="More" align="right" :compact="!!drive" :title="drive ? 'More' : undefined">
             <template v-if="drive" #label><FontAwesomeIcon :icon="faEllipsis" /><span class="visually-hidden">More</span></template>
-            <button v-if="drive" @click="copyBreakdown"><FontAwesomeIcon :icon="faCopy" /> Copy Breakdown</button>
             <button type="button" @click="downloadMarkdown">Download Markdown (.md)</button>
-            <button v-if="!drive" type="button" @click="router.push({ name: 'print', params: { id: routeKey(breakdown) } })">Printable handout</button>
+            <button type="button" @click="openHandout">Printable handout</button>
             <button type="button" @click="downloadJson">Export Breakdown file (.json)</button>
             <button v-if="!drive" type="button" @click="slugDialog?.show()">Edit URL…</button>
             <div class="menu-divider" />
@@ -382,7 +386,7 @@ if (!drive && router.currentRoute.value.query.new) {
             </button>
             <div class="menu-divider" />
             <button type="button" :disabled="!breakdown.patterns.some(p => p.timestamp != null)" @click="clearCuts"><FontAwesomeIcon :icon="faScissors" /> Clear all Cuts</button>
-            <button v-if="!drive" type="button" @click="duplicateThisBreakdown">Duplicate Breakdown</button>
+            <button type="button" :disabled="drive?.needsSave" :title="drive?.needsSave ? 'Save changes first' : undefined" @click="duplicateThisBreakdown">Duplicate Breakdown</button>
             <button v-if="!drive" type="button" class="danger" @click="deleteThisBreakdown">Delete Breakdown</button>
             <button v-if="drive?.canDelete" class="danger" :disabled="drive.needsSave" :title="drive.needsSave ? 'Save changes first' : undefined" @click="drive.deleteDocument()">
               <FontAwesomeIcon :icon="faTrashCan" /> Delete Breakdown

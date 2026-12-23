@@ -114,7 +114,7 @@ function edit() {
     <header class="watch-head">
       <div class="heading">
         <h1>{{ breakdown.title || 'Untitled breakdown' }}</h1>
-        <p v-if="drive && breakdown.description">{{ breakdown.description }}</p>
+        <p v-if="breakdown.description">{{ breakdown.description }}</p>
         <p v-if="songLine(breakdown)" class="muted song">{{ songLine(breakdown) }}</p>
       </div>
       <button v-if="!drive || drive.editable" type="button" class="small" @click="edit"><FontAwesomeIcon :icon="faPen" /> Edit breakdown</button>
