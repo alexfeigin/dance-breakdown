@@ -113,9 +113,11 @@ on any browser.
   to trash a video, and again after the user agrees. If that fails, the video is kept.
   Drive can leave out an approved Breakdown without calling the list incomplete.
   Breakdowns this browser has remembered, from any tab, count anyway.
-  They are read again for each check, also after the user agrees. If they can't be read, the video is kept. If this browser
-  hasn't opened it either, cleanup can't count it. The question
-  warns that others may still use the video, and the trash can be undone.
+  They are read again for each check, also after the user agrees. If they can't be
+  read, the video is kept. A shared Breakdown this browser hasn't remembered, or
+  forgot on Disconnect, can't be counted if the list misses it. The question warns
+  that others may still use the video, and the trash can be undone. The account's
+  own Breakdowns outside the workspace folders are [#47](https://github.com/alexfeigin/dance-breakdown/issues/47).
 
 Known limits:
 - A remembered tile shows its name and preview until Drive answers. The opened
