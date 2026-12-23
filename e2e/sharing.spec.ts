@@ -218,16 +218,15 @@ test('a failed shared list keeps the tiles and says so', async ({ page }) => {
   await expect(sharedTile(page)).toBeVisible()
 })
 
-/** What this browser remembers of Drive, by key. `change` edits it first. */
-function rememberedViews(page: Page, change: { put?: Record<string, unknown>; remove?: string[] } = {}) {
-  return page.evaluate(({ put = {}, remove = [] }) => new Promise<string[]>((resolve, reject) => {
+/** What this browser remembers of Drive, by key. `change` replaces entries first. */
+function rememberedViews(page: Page, change: Record<string, unknown> = {}) {
+  return page.evaluate(change => new Promise<string[]>((resolve, reject) => {
     const request = indexedDB.open('dance-breakdown-drive')
     request.onerror = () => reject(request.error)
     request.onsuccess = () => {
       const transaction = request.result.transaction('views', 'readwrite')
       const views = transaction.objectStore('views')
-      for (const [key, value] of Object.entries(put)) views.put(value, key)
-      for (const key of remove) views.delete(key)
+      for (const [key, value] of Object.entries(change)) views.put(value, key)
       const keys = views.getAllKeys()
       transaction.oncomplete = () => { request.result.close(); resolve(keys.result.map(String)) }
     }
@@ -253,11 +252,11 @@ for (const cause of ['an interrupted refresh', 'the storage used before #17']) {
       await expect(videos).toHaveAttribute('aria-pressed', 'true')
       answer()
       await expect.poll(() => rememberedViews(page)).toContain('teacher/document/feedback')
-      expect(await rememberedViews(page)).not.toContain('teacher/shared-files')
+      expect(await rememberedViews(page)).not.toContain('teacher/shared/feedback')
     } else {
       await expect(sharedTile(page)).toBeVisible()
-      await expect.poll(() => rememberedViews(page)).toContain('teacher/shared-files')
-      await rememberedViews(page, { put: { 'teacher/shared/feedback': { id: 'feedback' } }, remove: ['teacher/shared-files'] })
+      await expect.poll(() => rememberedViews(page)).toContain('teacher/shared/feedback')
+      await rememberedViews(page, { 'teacher/shared/feedback': { id: 'feedback' } })
     }
 
     revoke(doc)

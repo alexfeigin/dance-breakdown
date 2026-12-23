@@ -362,7 +362,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     if (old?.kind === 'drive' && linked.value?.id !== old.id) {
       status.value = completed + ' Checking other references…'
       try {
-        await offerVideoTrash(target, target.known, old, signal, video => ask({
+        await offerVideoTrash(target, await target.references(), old, signal, video => ask({
           title: 'Keep the previous video?',
           message: '“' + video.name + '” (' + fileSize(Number(video.size)) + '). No other use found in visible files. '
             + 'Others may still rely on this video outside the visible workspace, including exported Breakdown files. '
