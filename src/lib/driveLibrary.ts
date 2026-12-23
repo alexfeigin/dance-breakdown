@@ -166,17 +166,17 @@ async function unusedVideo(
   }
   for (const file of await sharedDocuments(drive, signal)) candidates.set(file.id, withKey(file, known.get(file.id)))
   const checked = new Set<string>()
-  while (candidates.size) {
+  do {
     for (const candidate of candidates.values()) {
       signal.throwIfAborted()
       const { plan } = await openDocument(drive, candidate, signal)
       if (plan.video?.kind === 'drive' && plan.video.id === ref.id) return
       checked.add(candidate.id)
     }
-    // Another tab can open a Breakdown during these reads.
+    // Another tab can open a Breakdown while Drive answers.
     candidates.clear()
     for (const [id, file] of await references()) if (!checked.has(id)) candidates.set(id, file)
-  }
+  } while (candidates.size)
   return { ...video }
 }
 
