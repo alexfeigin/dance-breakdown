@@ -62,5 +62,5 @@ Lessons from the #27 review:
   Skip the prescribed fix. An implementer who sees the case will look for the
   wider problem. Say which findings were traced in code rather than tested.
 
-One-call answers (head checkout, CI results, review comments):
+One-call answers (head checkout, running the checks, review comments):
 [`docs/agents/shortcuts.md`](../../../docs/agents/shortcuts.md).

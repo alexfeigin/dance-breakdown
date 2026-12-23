@@ -66,7 +66,7 @@ Vitest for unit tests, Playwright for browser regressions.
 npm install
 npm run dev           # http://localhost:5173
 npm test              # unit tests
-npm run verify        # lint, types, unit tests, build and docs checks (what CI runs)
+npm run verify        # lint, types, unit tests, build and docs checks
 npm run test:browser  # Playwright regressions at phone and desktop widths
 npm run preview       # serve the production build
 ```
