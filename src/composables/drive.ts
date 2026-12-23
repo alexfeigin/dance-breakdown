@@ -43,6 +43,11 @@ export type Workspace = ConnectedWorkspace & {
   browsed(path: DriveFile[], items: DriveFile[], confirmed?: boolean): void
   /** Remembers a checked listing without showing it, as in the video chooser. */
   listed(path: DriveFile[], items: DriveFile[]): void
+  /**
+   * Call before asking Drive for a listing, and pass the answer through the result. It takes out what
+   * was moved or trashed here in between, which a late answer still contains.
+   */
+  asking(): (folder: DriveFile, files: DriveFile[]) => DriveFile[]
   /** The remembered children of this exact path, if it was visited. */
   remembered(path: readonly DriveFile[]): DriveFile[] | undefined
   /** A document selected outside the library, such as in Google Picker. */
@@ -86,8 +91,18 @@ function library(
     folders.set(path.at(-1)!.id, folder)
     void store.folder(folder)
   }
+  // The last time each item left a folder, or with no `from` all of them.
+  const left = new Map<string, { from?: string; at: number }>()
+  let departures = 0
+  function withoutLeft(folder: string, files: DriveFile[], since: number) {
+    return files.filter(({ id }) => {
+      const item = left.get(id)
+      return !item || item.at <= since || (item.from !== undefined && item.from !== folder)
+    })
+  }
   // Keep remembered listings in step with a change the library made itself.
   function withoutItem(id: string, from?: string) {
+    left.set(id, { from, at: ++departures })
     for (const folder of folders.values()) {
       if ((from === undefined || folder.path.at(-1)!.id === from) && folder.files.some(file => file.id === id)) {
         keepFolder(folder.path, folder.files.filter(file => file.id !== id))
@@ -172,18 +187,24 @@ function library(
     listed(next: DriveFile[], items: DriveFile[]) {
       keepFolder(next, items)
     },
+    asking() {
+      const since = departures
+      return (folder: DriveFile, files: DriveFile[]) => withoutLeft(folder.id, files, since)
+    },
     remembered(path: readonly DriveFile[]) {
       if (samePath(path, [state.breakdowns])) return state.files
       const folder = folders.get(path.at(-1)?.id ?? '')
       return folder && samePath(folder.path, path) ? folder.files : undefined
     },
     discovered(result: Pick<Discovered, 'root' | 'videos' | 'breakdowns' | 'files'>) {
+      // Discovery started together with this view, so everything that left did so after it asked.
+      const files = withoutLeft(result.breakdowns.id, result.files, 0)
       const sweeping = state.path.length === 1 && state.path[0].id === state.breakdowns.id
       Object.assign(state, { root: result.root, videos: result.videos, breakdowns: result.breakdowns })
       if (![state.breakdowns.id, state.videos.id].includes(state.path[0].id)) state.path = [state.breakdowns]
-      for (const item of result.files.filter(isDocument)) state.known.set(item.id, item)
-      if (sweeping) documents.show(result.files)
-      state.files = result.files
+      for (const item of files.filter(isDocument)) state.known.set(item.id, item)
+      if (sweeping) documents.show(files)
+      state.files = files
       keepListing()
       state.listing.value++
     },

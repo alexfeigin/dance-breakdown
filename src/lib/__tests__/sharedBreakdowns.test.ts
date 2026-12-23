@@ -380,3 +380,21 @@ it('offers cleanup again once another tab found that a Breakdown it opened is go
   expect(ask).toHaveBeenCalledOnce()
   expect(video.trashed).toBeFalsy()
 })
+
+it('a listing asked for before something left keeps it out, and one asked for afterwards decides again', async () => {
+  const drive = new FakeDrive('owner')
+  const { workspace } = await connect(drive)
+  const { breakdowns: root } = workspace
+  const course = drive.seedFolder(root.id, 'Course', true)
+  const [trashed, moved] = await Promise.all(['trashed', 'moved'].map(id => share(drive, id, { ownedByMe: true })))
+  const settle = workspace.asking()
+  workspace.removed('trashed')
+  workspace.moved(moved, course)
+  expect(settle(course, [trashed, moved])).toEqual([])
+  // It left Course only, so the folder it went to keeps it.
+  expect(settle(root, [trashed, moved])).toEqual([moved])
+  expect(workspace.asking()(course, [trashed, moved])).toEqual([trashed, moved])
+  // Discovery can answer after a tile from the remembered view was deleted.
+  workspace.discovered({ ...workspace, files: [trashed, moved] })
+  expect(workspace.files).toEqual([moved])
+})

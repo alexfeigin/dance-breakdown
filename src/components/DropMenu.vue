@@ -81,10 +81,15 @@ function onKeydown(event: KeyboardEvent) {
     root.value.querySelector('summary')?.focus()
   }
 }
+// Read before the button's own handler runs: an action that makes the page busy disables it at once.
+let enabled = false
+function beforeChoice(event: MouseEvent) {
+  enabled = !(event.target as HTMLElement).closest('button')?.disabled
+}
 /** Close after any enabled menu button is chosen. */
 function onPanelClick(event: MouseEvent) {
   const button = (event.target as HTMLElement).closest('button')
-  if (!button || button.disabled || button.dataset.keepOpen) return
+  if (!button || !enabled || button.dataset.keepOpen) return
   // The chosen button disappears. Without this, keyboard users would start over at the top of the page.
   // A mouse or touch (detail > 0) leaves focus where the browser puts it.
   if (event.detail === 0) root.value?.querySelector('summary')?.focus({ preventScroll: true })
@@ -118,7 +123,7 @@ onBeforeUnmount(() => {
         transform: shiftX ? `translateX(${shiftX}px)` : undefined,
         maxHeight: maxHeight ? `${maxHeight}px` : undefined,
       }"
-      @click="onPanelClick"
+      @click.capture="beforeChoice" @click="onPanelClick"
     >
       <slot v-if="open" :close="close" />
     </div>
