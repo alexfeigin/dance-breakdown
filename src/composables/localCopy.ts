@@ -29,7 +29,7 @@ export async function saveLocally(
       AbortSignal.any([signal, transfer.signal]), report, persist)
     // The download reads the file again. It must still be the recording the user confirmed.
     if (!isRecording(video!, result.identity)) {
-      throw new CopySourceChanged(await readCopySource(target.drive, document, signal))
+      throw new CopySourceChanged(await readCopySource(target.drive, document, signal, undefined, video))
     }
     release = await result.hold()
     signal.throwIfAborted()

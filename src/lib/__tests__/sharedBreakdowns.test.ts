@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDriveSession } from '../../composables/drive'
 import { DriveError, driveExpiredMessage, type DriveFile } from '../drive'
+import { offerVideoTrash } from '../driveLibrary'
 import { AccessLost } from '../driveResponse'
 import { appUrl, linkedFiles } from '../driveSharing'
 import { makeBreakdown } from '../seed'
 import { exportBreakdown } from '../transfer'
+import type { Breakdown } from '../types'
 import { FakeDrive } from './fakeDrive'
+
+const views = vi.hoisted(() => new Map<string, unknown>())
+vi.mock('idb-keyval', () => ({
+  createStore: () => undefined,
+  entries: async () => [...views],
+  set: async (key: string, value: unknown) => { views.set(key, value) },
+  del: async (key: string) => { views.delete(key) },
+  clear: async () => { views.clear() },
+}))
 
 const signal = new AbortController().signal
 let sessions: ReturnType<typeof createDriveSession>[] = []
@@ -24,8 +35,8 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-async function share(drive: FakeDrive, id: string, change: Partial<DriveFile> = {}) {
-  const data = new Blob([JSON.stringify(exportBreakdown(makeBreakdown({ title: id })))], { type: 'application/json' })
+async function share(drive: FakeDrive, id: string, change: Partial<DriveFile> = {}, video: Breakdown['video'] = null) {
+  const data = new Blob([JSON.stringify(exportBreakdown(makeBreakdown({ title: id, video })))], { type: 'application/json' })
   const file = await drive.upload({ id, create: { parent: 'elsewhere', name: id + '.breakdown' }, data }, signal)
   return Object.assign(file, { ownedByMe: false, parents: undefined, capabilities: { canDownload: true } }, change)
 }
@@ -166,4 +177,51 @@ it('names the Video and both resource keys in an app link, and reads links witho
   expect(parse(appUrl({ id: 'doc' })).video).toBeUndefined()
   expect(linkedFiles('doc', { video: 'a,b', videokey: 'c' }).video).toBeUndefined()
   expect(linkedFiles('doc', { video: ['a', 'b'] }).video).toBeUndefined()
+})
+
+/** What a browser holds that opened `file` before #17. */
+function openedBefore(drive: FakeDrive, file: DriveFile) {
+  views.set(drive.permissionId + '/shared/' + file.id, { id: file.id, resourceKey: file.resourceKey })
+}
+
+it('counts a Breakdown opened before #17 as a use of its Video, although Drive leaves it out of the list', async () => {
+  const drive = new FakeDrive('reader')
+  const video = await drive.upload({ id: 'clip', create: { parent: 'elsewhere', name: 'clip.mp4' },
+    data: new Blob(['clip'], { type: 'video/mp4' }) }, signal)
+  const file = await share(drive, 'teacher', { resourceKey: 'key' }, { kind: 'drive', id: video.id })
+  drive.unlisted.add(file.id)
+  openedBefore(drive, file)
+  const { workspace, ids, refresh } = await connect(drive)
+  const ask = vi.fn(async () => true)
+  // Before any refresh of the shared list, and after it moved to the new storage.
+  await offerVideoTrash(workspace, workspace.known, video, signal, ask)
+  await refresh()
+  expect(ids()).toEqual(['teacher'])
+  await vi.waitFor(() => expect(views.has('reader/shared/teacher')).toBe(false))
+  const later = await connect(drive)
+  expect(later.ids()).toEqual(['teacher'])
+  expect(later.workspace.known.get('teacher')).toMatchObject({ resourceKey: 'key' })
+  await offerVideoTrash(later.workspace, later.workspace.known, video, signal, ask)
+  expect(ask).not.toHaveBeenCalled()
+  expect(video.trashed).toBeFalsy()
+})
+
+it('keeps a Breakdown opened before #17 through a failed check, and drops it on a 404', async () => {
+  const drive = new FakeDrive('reader')
+  const file = await share(drive, 'teacher')
+  drive.unlisted.add(file.id)
+  openedBefore(drive, file)
+  drive.getErrors.set(file.id, new DriveError('Rate limited'))
+  const { workspace, ids, refresh } = await connect(drive)
+  await refresh()
+  // Only its ID is known, so there is no tile to show yet.
+  expect(ids()).toEqual([])
+  expect(workspace.known.has(file.id)).toBe(true)
+  const later = await connect(drive)
+  expect(later.workspace.known.has(file.id)).toBe(true)
+  drive.getErrors.clear()
+  drive.files = drive.files.filter(item => item.id !== file.id)
+  await later.refresh()
+  expect(later.workspace.known.has(file.id)).toBe(false)
+  await vi.waitFor(() => expect(views.has('reader/shared/teacher')).toBe(false))
 })

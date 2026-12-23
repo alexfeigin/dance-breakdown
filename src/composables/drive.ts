@@ -57,7 +57,7 @@ type Discovered = Awaited<ReturnType<typeof discoverWorkspace>>
 
 function library(
   connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>,
-  cached: { shared: DriveFile[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
+  cached: { shared: DriveFile[]; openedBefore: DriveReference[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
   store: ReturnType<typeof driveViewWriter>,
 ): Workspace {
   const documents = createDocumentCache(connected, cached.documents, store)
@@ -79,16 +79,19 @@ function library(
   }
   const shared = shallowRef<readonly DriveFile[]>(cached.shared)
   const findShared = (id: string) => shared.value.find(file => file.id === id)
-  function setShared(files: readonly DriveFile[]) {
+  // Opened here before #17 and not checked since. Only their IDs and keys are known, so they have no tile yet.
+  const openedBefore = new Map(cached.openedBefore.map(file => [file.id, file]))
+  /** `settled` is the document whose check changed the list. */
+  function setShared(files: readonly DriveFile[], settled: string) {
     shared.value = files
-    void store.shared(files)
+    void store.shared(files, openedBefore.delete(settled) ? settled : undefined)
   }
   function keepShared(file: DriveFile) {
     state.known.set(file.id, file)
     const others = shared.value.filter(item => item.id !== file.id)
     // A Breakdown whose ownership moved to this account is no longer shared with it.
-    if (file.ownedByMe === false) setShared([...others, file])
-    else if (others.length !== shared.value.length) setShared(others)
+    if (file.ownedByMe === false) setShared([...others, file], file.id)
+    else if (others.length !== shared.value.length || openedBefore.has(file.id)) setShared(others, file.id)
   }
   const state = Object.assign(connected, {
     shared,
@@ -100,7 +103,7 @@ function library(
       ? cached.listing.path : [connected.breakdowns],
     listing: ref(0),
   })
-  for (const file of shared.value) state.known.set(file.id, file)
+  for (const file of [...openedBefore.values(), ...shared.value]) state.known.set(file.id, file)
   function keepListing() {
     const { account, root, videos, breakdowns, files, path } = state
     void store.listing({ account, root, videos, breakdowns, files, path: [...path] })
@@ -115,7 +118,7 @@ function library(
   function lost(id: string) {
     state.known.delete(id)
     state.recent = state.recent.filter(item => item.id !== id)
-    if (findShared(id)) setShared(shared.value.filter(item => item.id !== id))
+    if (findShared(id) || openedBefore.has(id)) setShared(shared.value.filter(item => item.id !== id), id)
     documents.forget(id)
   }
   return Object.assign(state, {
@@ -158,14 +161,16 @@ function library(
       signal.throwIfAborted()
       // Drive's list lags behind approvals and removals by a minute or more. The
       // file itself answers at once, so it decides about every listed or shown document.
-      const queue = new Map([...shared.value, ...listed].map(file => [file.id, file])).values()
+      const files = new Map([...shared.value, ...listed].map(file => [file.id, file]))
+      const queue = new Map<string, DriveReference>([...openedBefore, ...files]).values()
       async function worker() {
         for (const file of queue) {
           if (signal.aborted) return
           const shown = findShared(file.id)
-          let current = withKey(file, shown)
+          const ref = withKey(file, shown, openedBefore.get(file.id))
+          let current = files.get(file.id) && withKey(files.get(file.id)!, ref)
           try {
-            current = (await documents.read(current, true)).file
+            current = (await documents.read(ref, true)).file
           } catch (error) {
             if (signal.aborted) return
             // Only a confirmed 404 or trash is lost access. Opening it again meanwhile replaces `shown`.
@@ -175,7 +180,7 @@ function library(
             }
           }
           if (signal.aborted) return
-          keepShared(current)
+          if (current) keepShared(current)
         }
       }
       await Promise.all(Array.from({ length: 3 }, worker))
