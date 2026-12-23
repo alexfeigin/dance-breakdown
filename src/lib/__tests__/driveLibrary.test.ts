@@ -107,7 +107,7 @@ for (const action of ['detach', 'replace', 'delete']) {
     else await changeVideo(target, file, plan, action === 'detach' ? null : replacement, signal, vi.fn())
     const known = new Map([[other.id, other]])
     const ask = vi.fn(async () => true)
-    const check = () => offerVideoTrash(target, known, video, signal, ask)
+    const check = () => offerVideoTrash(target, async () => known, video, signal, ask)
     known.clear()
     await check()
     other.parents = ['outside']
@@ -146,7 +146,7 @@ it.each(['unowned', 'denied', 'incomplete', 'missing folder', 'damaged', 'not vi
   if (fault === 'damaged') drive.files.push({ id: 'bad', parents: [target.breakdowns.id], name: 'bad.breakdown', mimeType: 'application/json' })
   if (fault === 'not video') video.mimeType = 'application/pdf'
   const ask = vi.fn(async () => true)
-  const result = offerVideoTrash(target, new Map(), video, signal, ask)
+  const result = offerVideoTrash(target, async () => new Map(), video, signal, ask)
   if (['incomplete', 'missing folder', 'damaged'].includes(fault)) await expect(result).rejects.toThrow()
   else await result
   expect(ask).not.toHaveBeenCalled()
@@ -172,7 +172,7 @@ it.each(['rename', 'revoke', 'abort'])('does not trash after a %s while confirma
   await deleteDocument(drive, file, signal)
   const attempt = new AbortController()
   const update = vi.spyOn(drive, 'update')
-  await expect(offerVideoTrash(target, new Map(), video, attempt.signal, async () => {
+  await expect(offerVideoTrash(target, async () => new Map(), video, attempt.signal, async () => {
     if (change === 'rename') video.name = 'Different'
     if (change === 'revoke') video.capabilities!.canTrash = false
     if (change === 'abort') attempt.abort()
@@ -205,7 +205,7 @@ it('keeps a video that only a Breakdown shared with me uses, even before this br
   other.parents = undefined
   await deleteDocument(drive, file, signal)
   const ask = vi.fn(async () => true)
-  const check = () => offerVideoTrash(target, new Map(), video, signal, ask)
+  const check = () => offerVideoTrash(target, async () => new Map(), video, signal, ask)
   await check()
   // Without the whole list, no one can say the video is unused.
   drive.sharedListError = new DriveError('Try again')

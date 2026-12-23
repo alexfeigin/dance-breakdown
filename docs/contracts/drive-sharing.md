@@ -72,8 +72,9 @@ Links without `video` keep working and ask for the Breakdown alone.
 
 **The Video's resource key** comes from Google Picker, then the saved Breakdown,
 then a link that names the same Video. While the page is open, every request for
-the Video uses it: playback, the check on returning to the tab, retries, **Share**
-and **Save a copy**. The key isn't written into the Breakdown.
+the Video follows that order with the latest saved Breakdown: playback, the check on
+returning to the tab, retries, **Share** and **Save a copy**. A key from Picker
+stays with the account that chose it. Opening or sharing never writes a key into the Breakdown.
 
 Open in View mode and retain annotations and Cuts if the video fails.
 [Video cache checks](drive-documents.md) still apply on every open.
@@ -100,7 +101,9 @@ on any browser.
   tile and says it could not be checked. A denied, limited or failed check of one
   file keeps its tile.
 - **Accounts.** The remembered list is stored per account, one entry per file, so
-  tabs don't erase each other's. A late answer after
+  tabs don't erase each other's. A 404 removes an entry only if no tab stored it
+  since that check began. A Breakdown whose ownership moves to this account
+  loses its tile but keeps its entry, because it can still use a video. A late answer after
   a switch, expiry or Disconnect changes nothing. Disconnect clears the
   browser's copy, and reconnecting lists the files again.
 - **Opened before #17.** Older versions remembered only the ID and key of each
@@ -109,13 +112,16 @@ on any browser.
 - **Video cleanup** reads the complete list from Drive itself before it offers
   to trash a video, and again after the user agrees. If that fails, the video is kept.
   Drive can leave out an approved Breakdown without calling the list incomplete.
-  Breakdowns opened in this browser, in any tab, count anyway. If this browser
+  Breakdowns this browser has remembered, from any tab, count anyway.
+  They are read again for each check, also after the user agrees. If they can't be read, the video is kept. If this browser
   hasn't opened it either, cleanup can't count it. The question
   warns that others may still use the video, and the trash can be undone.
 
 Known limits:
 - A remembered tile shows its name and preview until Drive answers. The opened
   page doesn't: [its notes wait](drive-documents.md#opening).
+- A Breakdown another tab opens between the last check and the trash request
+  can't be counted. Neither can one that tab couldn't store. Trash can be undone.
 - A Video key from Google Picker or a link lasts while the page is open. A
   Breakdown reopened from its tile can ask to authorize a Video that needs a key
   again, unless the Breakdown names the key. Which live files need one is [#28](https://github.com/alexfeigin/dance-breakdown/issues/28).

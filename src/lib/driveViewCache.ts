@@ -1,4 +1,4 @@
-import { clear, createStore, del, entries, set } from 'idb-keyval'
+import { clear, createStore, del, entries, promisifyRequest, set } from 'idb-keyval'
 import { driveCacheDatabase } from './storageKeys'
 import type { DriveFile } from './drive'
 import type { Breakdown, DriveReference } from './types'
@@ -20,6 +20,8 @@ export interface CachedListing {
 export interface CachedDocument { file: DriveFile; plan: Breakdown }
 /** A visited folder: its checked path from the library root and its children. */
 export interface CachedFolder { path: DriveFile[]; files: DriveFile[] }
+/** A shared document opened or listed here. Before #17 only its ID and key were stored. */
+export type CachedShared = DriveReference & Partial<DriveFile> & { storedAt?: number }
 
 let store: ReturnType<typeof createStore> | undefined
 const db = () => store ??= createStore(driveCacheDatabase, 'views')
@@ -39,18 +41,25 @@ function enqueue(task: () => Promise<unknown>) {
   return queue
 }
 
+/** The shared documents every tab has remembered by now. Rejects when they can't be read, which isn't the same as none. */
+export async function readShared(account: string) {
+  await queue
+  return (await entries<string, unknown>(db()))
+    .filter(([key]) => key.startsWith(sharedPrefix(account))).map(([, value]) => value as CachedShared)
+}
+
 export async function loadDriveView(account: string) {
   await queue
   try {
     const all = await entries<string, unknown>(db())
     const documents: CachedDocument[] = []
-    const shared: Array<DriveFile | DriveReference> = []
+    const shared: CachedShared[] = []
     const folders: CachedFolder[] = []
     let listing: CachedListing | undefined
     for (const [key, value] of all) {
       if (key === listingKey(account)) listing = value as CachedListing
       else if (key.startsWith(documentPrefix(account))) documents.push(value as CachedDocument)
-      else if (key.startsWith(sharedPrefix(account))) shared.push(value as DriveFile | DriveReference)
+      else if (key.startsWith(sharedPrefix(account))) shared.push(value as CachedShared)
       else if (key.startsWith(folderPrefix(account))) folders.push(value as CachedFolder)
     }
     return { listing, documents, folders, shared }
@@ -65,8 +74,17 @@ export function driveViewWriter(account: string, live: () => boolean) {
   // Plans can arrive as reactive proxies, which IndexedDB cannot clone. They are plain JSON.
   const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
   return {
-    shared: (value: DriveFile) => write(() => set(sharedPrefix(account) + value.id, plain(value), db())),
-    dropShared: (id: string) => write(() => del(sharedPrefix(account) + id, db())),
+    shared: (value: DriveFile) => write(() => set(sharedPrefix(account) + value.id, { ...plain(value), storedAt: Date.now() }, db())),
+    /** Removes an entry, unless a tab stored it again at or after `since`. One transaction, so no tab can write in between. */
+    dropShared: (id: string, since: number) => write(() => db()('readwrite', views => {
+      const key = sharedPrefix(account) + id
+      const request = views.get(key)
+      request.onsuccess = () => {
+        const stored = request.result as CachedShared | undefined
+        if ((stored?.storedAt ?? -Infinity) < since) views.delete(key)
+      }
+      return promisifyRequest(views.transaction)
+    })),
     listing: (value: CachedListing) => write(() => set(listingKey(account), plain(value), db())),
     document: (value: CachedDocument) => write(() => set(documentPrefix(account) + value.file.id, plain(value), db())),
     drop: (id: string) => write(() => del(documentPrefix(account) + id, db())),
