@@ -229,7 +229,8 @@ function library(
     },
     viewed(file: DriveFile) {
       const time = new Date().toISOString()
-      setRecent([{ ...file, viewedByMeTime: time }, ...recent.value.filter(item => item.id !== file.id)])
+      // The item that makes room may be newer in another tab. Loading the list trims what is stored.
+      setRecent([{ ...file, viewedByMeTime: time }, ...recent.value.filter(item => item.id !== file.id)], 0)
       connected.drive.view(file, time, connected.signal).catch(() => {})
     },
     openFailed(id: string, cause: unknown) {

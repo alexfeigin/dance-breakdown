@@ -231,6 +231,28 @@ it('one tab does not erase what another tab just opened', async () => {
   expect(later.ids()).toEqual(['new', 'old'])
 })
 
+it('making room for a new item does not erase one another tab just viewed again', async () => {
+  const drive = new FakeDrive('me')
+  for (let n = 1; n <= 6; n++) await add(drive, 'doc' + n, day(n))
+  const file = await add(drive, 'new')
+  drive.viewError = new DriveError('Denied')
+  const a = await connected(drive)
+  const b = await connected(drive)
+  await a.refresh()
+  await b.refresh()
+  a.workspace.viewed(drive.files.find(item => item.id === 'doc1')!)
+  await settle()
+  // This tab still has the older time, so doc1 is the one to go.
+  b.workspace.viewed(file)
+  expect(b.ids()).not.toContain('doc1')
+  await settle()
+  const later = page(drive)
+  await later.load()
+  expect(later.ids()).toEqual(['new', 'doc1', 'doc6', 'doc5', 'doc4', 'doc3'])
+  await settle()
+  expect([...views.keys()].filter(key => key.includes('/recent/'))).toHaveLength(6)
+})
+
 it('keeps the list after expiry and two reloads until the account reconnects', async () => {
   const drive = new FakeDrive('me')
   await add(drive, 'doc', day(1))
