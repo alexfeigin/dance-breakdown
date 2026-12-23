@@ -160,10 +160,9 @@ function library(
       state.listing.value++
     },
     async references() {
-      for (const file of await readShared(state.account.permissionId)) {
-        if (!state.known.has(file.id)) state.known.set(file.id, file)
-      }
-      return state.known
+      // A copy: this tab doesn't check other tabs' entries, so it must not hold on to them.
+      const remembered = await readShared(state.account.permissionId)
+      return new Map<string, DriveReference>([...remembered.map(file => [file.id, file] as const), ...state.known])
     },
     selected(file: DriveFile) {
       state.known.set(file.id, file)

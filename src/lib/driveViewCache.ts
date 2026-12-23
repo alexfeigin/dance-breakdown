@@ -6,7 +6,8 @@ import type { Breakdown, DriveReference } from './types'
 /**
  * What a Drive view needs to look unchanged after a reload: the last root
  * listing, the Breakdowns shared with the account and confirmed document previews, per account (ADR 0002). It is a
- * display cache only. Drive still checks access before anything is opened.
+ * display cache: Drive still checks access before anything is opened. Video cleanup also relies on
+ * the shared entries, to count Breakdowns that Drive's list leaves out.
  */
 export interface CachedListing {
   account: { permissionId: string; emailAddress?: string; displayName?: string }

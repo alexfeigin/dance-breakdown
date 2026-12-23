@@ -96,7 +96,8 @@ and reset never touch it.
   order, so nothing written late can bring data back after Disconnect.
 - **Disconnect** wipes every account's remembered view. Switching accounts keeps
   each account's data but shows only the connected account's. Expiry keeps it.
-- Storage that is unavailable only means nothing is remembered.
+- Storage that is unavailable means nothing is remembered. Video cleanup then
+  [keeps the video](drive-sharing.md#shared-library-and-moves), because it can't tell what other tabs opened.
 
 [Opening a card](drive-documents.md) shows its snapshot immediately while
 checking the latest access and revision. A confirmed save updates the
