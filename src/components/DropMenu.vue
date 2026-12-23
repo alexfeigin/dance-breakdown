@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-withDefaults(defineProps<{ align?: 'left' | 'right'; label?: string; title?: string; compact?: boolean }>(), {
+withDefaults(defineProps<{ align?: 'left' | 'right'; label?: string; title?: string; compact?: boolean; quiet?: boolean }>(), {
   align: 'right',
 })
 
@@ -84,7 +84,10 @@ function onKeydown(event: KeyboardEvent) {
 /** Close after any enabled menu button is chosen. */
 function onPanelClick(event: MouseEvent) {
   const button = (event.target as HTMLElement).closest('button')
-  if (button && !button.disabled && !button.dataset.keepOpen) close()
+  if (!button || button.disabled || button.dataset.keepOpen) return
+  // The chosen button disappears. Without this, keyboard users would start over at the top of the page.
+  if (panel.value?.contains(document.activeElement)) root.value?.querySelector('summary')?.focus({ preventScroll: true })
+  close()
 }
 onMounted(() => {
   document.addEventListener('click', onDocumentClick)
@@ -102,7 +105,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <details ref="root" class="menu" :class="{ 'icon-menu': compact }" @toggle="open = !!root?.open">
+  <details ref="root" class="menu" :class="{ 'icon-menu': compact, quiet }" @toggle="open = !!root?.open">
     <summary :title="title" :aria-label="title">
       <slot name="label">{{ label }} <span aria-hidden="true">▾</span></slot>
     </summary>
@@ -144,6 +147,8 @@ summary::-webkit-details-marker { display: none; }
 summary:hover, .menu[open] summary { border-color: var(--focus); }
 summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .icon-menu summary { font-size: 21px; padding: 3px 10px; height: 34px; line-height: 1; min-width: 34px; }
+.quiet summary { border: 0; color: var(--muted); background: transparent; font-size: 17px; }
+.quiet summary:hover, .quiet[open] summary { background: var(--accent-soft); }
 .menu-panel {
   position: absolute;
   top: calc(100% + 6px);

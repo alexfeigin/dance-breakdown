@@ -200,7 +200,7 @@ onBeforeUnmount(() => {
           <legend>Save to</legend>
           <label :class="{ denied: driveDenied }">
             <input type="radio" name="destination" :checked="destination === 'drive'" :disabled="!!driveDenied" @change="choose('drive')" />
-            <span>My Drive<small>{{ driveDenied || account }}</small></span>
+            <span>My Drive<small>{{ driveDenied || 'In “' + target.breakdowns.name + '”, ' + account }}</small></span>
           </label>
           <label>
             <input type="radio" name="destination" :checked="destination === 'local'" @change="choose('local')" />

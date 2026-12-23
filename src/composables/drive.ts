@@ -61,7 +61,7 @@ export type Workspace = ConnectedWorkspace & {
   removed(id: string): void
   /** Folders and root listing confirmed by discovery after a remembered view was shown. */
   discovered(result: Pick<ConnectedWorkspace, 'root' | 'videos' | 'breakdowns' | 'files'>): void
-  /** Changes when the root listing is replaced outside the library view. */
+  /** Changes when the root listing is replaced or added to outside the library view. */
   readonly listing: Readonly<Ref<number>>
 }
 
@@ -297,6 +297,7 @@ function library(
     },
     added(file: DriveFile) {
       setRoot([file, ...state.files.filter(item => item.id !== file.id)])
+      state.listing.value++
     },
     moved(item: DriveFile, from: DriveFile) {
       if (from.id === state.breakdowns.id) setRoot(state.files.filter(file => file.id !== item.id))

@@ -46,6 +46,7 @@ folder. JSON and .breakdown files get a clickable filename immediately.
 Up to four previews load in parallel. Each checks current metadata and
 reads the document, keeping the original list order. Failure leaves a
 clickable filename. Folder tiles open by ID. Choose **Move to folder** in a file or folder’s three-dot menu, then browse to the destination and choose **Move here**.
+[Tile actions](#tile-actions) are the same for local and Drive Breakdowns.
 No preview loads the referenced video or writes to Drive. Confirmed previews
 are remembered in this browser (see below).
 
@@ -103,6 +104,41 @@ and reset never touch it.
 checking the latest access and revision. A confirmed save updates the
 snapshot and supersedes older background reads. The cache never holds
 unsaved edits, video bytes or credentials.
+
+## Tile actions
+
+Local and Drive Breakdowns offer the same actions, names and order
+([#35](https://github.com/alexfeigin/dance-breakdown/issues/35)), from one definition in
+[`breakdownActions.ts`](../../src/lib/breakdownActions.ts): **Open**, **View mode**,
+**Printable handout**, **Duplicate**, **Export** and **Delete**. Drive adds **Share** and
+**Move to folder**. This browser adds **Save to Google Drive**.
+
+- **Clicking a tile** opens View mode on both sides. **Open** goes to the editor. In Drive it
+  asks for the editor once: a reload or a copied address opens View mode.
+- **Rights.** The last listing decides what a menu shows. Without edit rights there is no
+  **Open** or **Delete**, and **Delete** also needs trash rights. Breakdowns under Shared
+  with you have no **Move to folder**. Drive decides again when an action runs.
+- **Fresh data.** Export, Share and Delete read the current file from Drive first, and never use
+  the preview. **Duplicate** opens the [Save a copy](drive-documents.md#saving-a-copy) dialog,
+  which reads it too. **Printable handout** opens the [handout](drive-documents.md#handout).
+- **Unsent edits.** If this browser holds a [draft](drive-documents.md#autosave-and-recovery) of
+  the Breakdown for this account, Duplicate, Export, Share and Delete stop and say so. They would
+  leave the edits out, or orphan them. Delete checks again after its confirmation. Draft storage
+  that can't be read counts as a draft.
+- **Delete** moves the file to Drive trash under the
+  [same checks as the editor](drive-documents.md#changing-videos-deleting-and-retiming), then
+  offers to clean up an unused video.
+- **Save to Google Drive** follows the [private save](drive-documents.md#saving). It shows its
+  progress above the local tiles. A local video that must be re-opened is re-opened in the editor.
+
+### Search
+
+One box appears with four or more Breakdowns on screen. It covers all local Breakdowns, the open
+Drive folder or Recent, and Shared with you at the top level. Folders inside the open one aren't searched,
+and the page says so. A Drive file whose preview isn't loaded matches by file name only.
+
+[Browser tests](../../e2e/actions.spec.ts) run each action as owner, Editor and Viewer at both
+widths, compare the two menus as rendered, and cover keyboard, touch, drafts and changed revisions.
 
 ## Browsing and recent files
 

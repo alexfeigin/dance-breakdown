@@ -2,7 +2,7 @@ import { inherited, restoreAccess } from './driveSharing'
 import { checkVideoSize } from './videoSize'
 import { children, DriveError, everyPage, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
 import { forgetTrashedFile, openDocument, saveEdits, uploadVideo } from './driveDocuments'
-import type { Breakdown, DriveReference } from './types'
+import type { Breakdown, DriveReference, YouTubeVideo } from './types'
 
 export function isDocument(file: DriveFile) {
   return file.mimeType !== folderType && (file.name.endsWith('.breakdown') || file.mimeType === 'application/json')
@@ -120,14 +120,15 @@ async function currentDocument(drive: Drive, file: DriveFile, signal: AbortSigna
 }
 
 export async function changeVideo(
-  workspace: ConnectedWorkspace, file: DriveFile, plan: Breakdown, choice: DriveReference | File | null,
+  workspace: ConnectedWorkspace, file: DriveFile, plan: Breakdown, choice: DriveReference | File | YouTubeVideo | null,
   signal: AbortSignal, report: (message: string) => void,
 ) {
   const { drive } = workspace
   const current = await currentDocument(drive, file, signal)
   if (!current.capabilities?.canEdit) throw new DriveError('Editing denied. Check Drive access.')
   let video: Breakdown['video'] = null
-  if (choice) {
+  if (choice && 'kind' in choice) video = choice
+  else if (choice) {
     if (choice instanceof File && !choice.type.startsWith('video/')) throw new DriveError('Choose a video file.')
     const selected = choice instanceof File
       ? await uploadVideo(workspace, choice, signal, report)

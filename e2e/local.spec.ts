@@ -138,6 +138,7 @@ test('with IndexedDB failing, a valid pending save stays intact and its backup i
     await importFile(other, 'pending-backup.json', backup)
     await expect(other.locator('.breakdown-card h2')).toHaveText(['Footwork Variations (edited)'])
     await other.locator('.breakdown-card a').click()
+    await other.getByRole('button', { name: 'Edit breakdown' }).click()
     await expect(other.getByRole('combobox', { name: 'Pattern 3 name' })).toHaveValue('Free spin')
   } finally {
     await elsewhere.close()
@@ -172,6 +173,7 @@ test('reset clears local work but keeps Drive folder IDs, and a backup restores 
   await importFile(page, 'backup.json', backup)
   await expect(page.locator('.breakdown-card h2')).toHaveText(['Footwork Variations'])
   await page.locator('.breakdown-card a').click()
+  await page.getByRole('button', { name: 'Edit breakdown' }).click()
   await expect(page.getByRole('combobox', { name: 'Pattern 2 name' })).toHaveValue('my own name for this bit')
   await expect(page.locator('.time-chip')).toHaveText(['00:06.00', '00:08.75'])
 })
@@ -187,6 +189,7 @@ test('cancel deletion from the list, then delete in the editor using the app dia
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await page.locator('.card-link').click()
+  await page.getByRole('button', { name: 'Edit breakdown' }).click()
   await openMenu(page, 'More')
   await page.getByText('Delete Breakdown').click()
   await dialog.getByRole('button', { name: 'Delete Breakdown' }).click()
