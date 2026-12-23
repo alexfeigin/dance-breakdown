@@ -10,7 +10,7 @@ import { UserFacingError } from '../lib/userFacingError'
 import { pickFiles } from '../lib/googlePicker'
 import { forgetSession, forgetToken, rememberedAccount, rememberedHint, rememberedToken, rememberGrant } from '../lib/rememberedGrant'
 import type { DriveReference } from '../lib/types'
-import { driveViewWriter, loadDriveView, newestFirst, readShared, wipeDriveViews, type CachedDocument, type CachedFolder, type CachedRecent, type CachedShared } from '../lib/driveViewCache'
+import { driveViewWriter, loadDriveView, newestFirst, readRecent, readShared, wipeDriveViews, type CachedDocument, type CachedFolder, type CachedRecent, type CachedShared } from '../lib/driveViewCache'
 
 /**
  * A connected grant and the library state it holds. The methods below are the
@@ -111,16 +111,17 @@ function library(
   }
   const recent = shallowRef<readonly DriveFile[]>([])
   const findRecent = (id: string) => recent.value.find(file => file.id === id)
-  /** Shows the newest and forgets the rest, except what another tab stored after `since`. */
-  function setRecent(files: Iterable<DriveFile>, since = Infinity) {
-    const before = recent.value
+  function setRecent(files: Iterable<DriveFile>) {
     recent.value = newestFirst(files).slice(0, recentLimit)
-    for (const file of recent.value) if (!before.includes(file)) void store.recent(file)
-    for (const file of before) if (!findRecent(file.id)) void store.dropRecent(file.id, since)
+    // What makes room is decided by everything stored, which can be newer than what this tab knows.
+    void store.recent(recent.value, recentLimit)
   }
-  const withoutRecent = (id: string) => setRecent(recent.value.filter(item => item.id !== id))
-  recent.value = newestFirst(cached.recent)
-  if (recent.value.length > recentLimit) setRecent(recent.value)
+  /** Lost access. What another tab stored after `since`, when the check that found this began, stays. */
+  function withoutRecent(id: string, since = Infinity) {
+    recent.value = recent.value.filter(item => item.id !== id)
+    void store.dropRecent(id, since)
+  }
+  recent.value = newestFirst(cached.recent).slice(0, recentLimit)
   const state = Object.assign(connected, {
     shared,
     recent,
@@ -230,8 +231,7 @@ function library(
     },
     viewed(file: DriveFile) {
       const time = new Date().toISOString()
-      // The item that makes room may be newer in another tab. Loading the list trims what is stored.
-      setRecent([{ ...file, viewedByMeTime: time }, ...recent.value.filter(item => item.id !== file.id)], 0)
+      setRecent([{ ...file, viewedByMeTime: time }, ...recent.value.filter(item => item.id !== file.id)])
       connected.drive.view(file, time, connected.signal).catch(() => {})
     },
     openFailed(id: string, cause: unknown) {
@@ -241,20 +241,31 @@ function library(
       const signal = AbortSignal.any([connected.signal, attempt])
       const since = Date.now()
       const before = recent.value
+      // Another tab can hold the only record of a view that Drive refused.
+      const remembered = new Map(newestFirst([...await readRecent(state.account.permissionId), ...before]).reverse()
+        .map(file => [file.id, file]))
+      signal.throwIfAborted()
+      const gone: string[] = []
       const result = new Map<string, DriveFile>()
       let failure: unknown
       // Drive's list lags behind an open and behind lost access. The file itself answers at once.
       async function check(file: DriveFile) {
-        const shown = before.find(item => item.id === file.id)
+        const shown = remembered.get(file.id)
         try {
           const current = await connected.drive.metadata(withKey(file, shown, state.known.get(file.id)), signal)
-          if (!current.capabilities?.canDownload) return
+          if (!current.capabilities?.canDownload) {
+            gone.push(file.id)
+            return
+          }
           // The time this browser sent may not have arrived, or never will.
           const latest = newestFirst([current, file, ...(shown ? [shown] : [])])[0]
           result.set(file.id, { ...current, viewedByMeTime: latest.viewedByMeTime })
         } catch (error) {
           signal.throwIfAborted()
-          if (cannotOpen(error)) return
+          if (cannotOpen(error)) {
+            gone.push(file.id)
+            return
+          }
           failure ??= error
           result.set(file.id, shown ?? file)
         }
@@ -275,12 +286,13 @@ function library(
         await Promise.all(batch.map(check))
         found = result.size
       }
-      await Promise.all(before.filter(file => !checked.has(file.id)).map(check))
+      await Promise.all([...remembered.values()].filter(file => !checked.has(file.id)).map(check))
       signal.throwIfAborted()
       // What was opened, or found to be gone, during the check is newer than the check.
       for (const file of recent.value) if (!before.includes(file)) result.set(file.id, file)
       for (const file of before) if (!findRecent(file.id)) result.delete(file.id)
-      setRecent(result.values(), since)
+      for (const id of gone) if (!result.has(id)) withoutRecent(id, since)
+      setRecent(result.values())
       if (failure) throw failure
     },
     added(file: DriveFile) {
@@ -324,6 +336,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   function restore() {
     if (restored) return
     restored = true
+    own ??= { account: rememberedAccount(), email: rememberedHint() }
     const remembered = rememberedToken()
     if (workspace.value || attempt) return
     if (remembered === 'expired') {
@@ -338,23 +351,21 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     void start(async () => remembered)
   }
 
-  /** What this tab showed last. Another tab can remember a different account meanwhile. */
-  let last: Lapsed | undefined
   /**
-   * No connection: keep the Recent list of this tab's account on screen. A page that has
-   * not shown one yet takes the account this browser remembers. Disconnect forgets both.
+   * The account this tab belongs to: the one it showed last or, until it shows one, the one this
+   * browser remembered when the page loaded. Another tab can connect a different account at any
+   * time, so what the browser remembers is not read again. Disconnect forgets it.
    */
+  let own: { account?: string; email?: string; recent?: readonly DriveFile[] } | undefined
+  /** No connection: keep the Recent list of this tab's account on screen. */
   async function showLapsed() {
-    if (last) {
-      lapsed.value = last
-      return
-    }
-    const account = rememberedAccount()
-    if (!account) return
-    const { recent } = await loadDriveView(account)
-    // A connection, Disconnect or another account can come first.
-    if (workspace.value || lapsed.value || rememberedAccount() !== account) return
-    lapsed.value = last = { account, email: rememberedHint(), recent: newestFirst(recent).slice(0, recentLimit) }
+    const current = own
+    if (!current?.account) return
+    const { account, email } = current
+    current.recent ??= newestFirst(await readRecent(account)).slice(0, recentLimit)
+    // A connection or Disconnect can come first.
+    if (workspace.value || own !== current) return
+    lapsed.value = { account, email, recent: current.recent }
   }
   function show(next: Workspace) {
     lapsed.value = undefined
@@ -363,7 +374,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
 
   function clearGrant() {
     const ended = workspace.value
-    if (ended) last = { account: ended.account.permissionId, email: ended.account.emailAddress, recent: ended.recent.value }
+    if (ended) own = { account: ended.account.permissionId, email: ended.account.emailAddress, recent: ended.recent.value }
     clearTimeout(expiry)
     // The grant ended, so a reload must not bring it back.
     if (active) forgetToken()
@@ -388,7 +399,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     cancel()
     clearGrant()
     forgetSession()
-    lapsed.value = last = undefined
+    lapsed.value = own = undefined
     expired.value = false
     // Callers that leave the page next, such as reset, wait for the wipe.
     return Promise.all([wipeDriveViews(), clearVideoCache()])
@@ -396,7 +407,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
 
   function connect() {
     // Switching shows the chooser. Otherwise Google can reconnect the last account directly.
-    const hint = workspace.value ? undefined : lapsed.value?.email ?? rememberedHint()
+    const hint = workspace.value ? undefined : own?.email
     return start(async signal => {
       const grant = await login(signal, hint)
       return grant && { token: grant.access_token, expiresAt: Date.now() + Number(grant.expires_in) * 1000 }

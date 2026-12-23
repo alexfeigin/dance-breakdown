@@ -41,8 +41,10 @@ superseded attempt changes nothing.
   already happened stays visible.
 - **Disconnect** ends both lifetimes and all messages.
 - **Without a workspace**, the [Recent list](drive-workspace.md#recent)
-  stays on screen (`lapsed`), if it has items. It belongs to the account this tab showed last, or
-  after a page load to the remembered one, and **Reconnect** asks Google for that account.
+  stays on screen (`lapsed`), if it has items. It belongs to the account this tab showed last or,
+  before it shows one, the one remembered when the page loaded. With neither, nothing shows and
+  sign-in opens the chooser, even if another tab has connected since. Otherwise connecting asks
+  Google for that account.
   A new workspace or Disconnect removes it.
 - **The active grant expires**:
   - while its own discovery runs: the attempt is cancelled;

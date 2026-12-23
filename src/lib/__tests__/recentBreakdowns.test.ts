@@ -12,8 +12,12 @@ vi.mock('idb-keyval', () => ({
     get: (key: string) => ({ result: views.get(key), set onsuccess(done: () => void) { done() } }),
     delete: (key: string) => { views.delete(key) },
     put: (value: unknown, key: string) => { views.set(key, value) },
+    getAll: ([from, to]: [string, string]) => ({
+      result: [...views].filter(([key]) => key >= from && key <= to).map(([, value]) => value),
+      set onsuccess(done: () => void) { done() },
+    }),
   }),
-  promisifyRequest: async () => {},
+  promisifyRequest: async (request: { result?: unknown }) => request.result,
   entries: async () => [...views],
   set: async (key: string, value: unknown) => { views.set(key, value) },
   del: async (key: string) => { views.delete(key) },
@@ -22,8 +26,7 @@ vi.mock('idb-keyval', () => ({
 
 const signal = new AbortController().signal
 const settle = () => vi.advanceTimersByTimeAsync(1)
-beforeEach(() => {
-  vi.useFakeTimers()
+function freshBrowser() {
   views.clear()
   const storage = new Map<string, string>()
   vi.stubGlobal('localStorage', {
@@ -31,6 +34,11 @@ beforeEach(() => {
     setItem: (key: string, value: string) => storage.set(key, value),
     removeItem: (key: string) => storage.delete(key),
   })
+}
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.stubGlobal('IDBKeyRange', { bound: (from: string, to: string) => [from, to] })
+  freshBrowser()
 })
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -306,6 +314,78 @@ it('an older refresh in one tab does not undo a newer view from another', async 
   expect(later.ids()).toEqual(['one', 'two'])
   await later.refresh()
   expect(later.ids()).toEqual(['one', 'two'])
+})
+
+it('a stale tab does not evict a newer view that only this browser knows, and shows it after a refresh', async () => {
+  const drive = new FakeDrive('me')
+  for (let n = 1; n <= 6; n++) await add(drive, 'doc' + n, day(n))
+  const a = await connected(drive)
+  const b = await connected(drive)
+  await a.refresh()
+  await b.refresh()
+  drive.viewError = new DriveError('Denied')
+  a.workspace.viewed(drive.files.find(file => file.id === 'doc1')!)
+  await vi.advanceTimersByTimeAsync(5)
+  drive.viewError = undefined
+  a.workspace.viewed(await add(drive, 'doc7'))
+  await vi.advanceTimersByTimeAsync(5)
+  await b.refresh()
+  const expected = ['doc7', 'doc1', 'doc6', 'doc5', 'doc4', 'doc3']
+  expect(b.ids()).toEqual(expected)
+  await settle()
+  const later = page(drive)
+  await later.load()
+  await later.refresh()
+  expect(later.ids()).toEqual(expected)
+})
+
+it('remembers the six newest views whatever order two tabs view and refresh in', async () => {
+  const orders = (items: string[]): string[][] => items.length < 2 ? [items]
+    : items.flatMap((item, i) => orders([...items.slice(0, i), ...items.slice(i + 1)]).map(rest => [item, ...rest]))
+  for (const order of orders(['a views doc1', 'b views doc2', 'a views doc7', 'a refreshes', 'b refreshes'])) {
+    freshBrowser()
+    const drive = new FakeDrive('me')
+    for (let n = 1; n <= 6; n++) await add(drive, 'doc' + n, day(n))
+    await add(drive, 'doc7')
+    // Drive refuses every view, so this browser has the only record.
+    drive.viewError = new DriveError('Denied')
+    const tabs = { a: await connected(drive), b: await connected(drive) }
+    for (const tab of [tabs.a, tabs.b]) await tab.refresh()
+    const viewed: string[] = []
+    for (const step of order) {
+      const [tab, action, id] = step.split(' ') as ['a' | 'b', string, string]
+      await vi.advanceTimersByTimeAsync(5)
+      if (action === 'refreshes') await tabs[tab].refresh()
+      else {
+        tabs[tab].workspace.viewed(drive.files.find(file => file.id === id)!)
+        viewed.unshift(id)
+      }
+    }
+    await settle()
+    const later = page(drive)
+    await later.load()
+    await later.refresh()
+    expect(later.ids(), order.join(', ')).toEqual([...viewed, 'doc6', 'doc5', 'doc4'])
+    await Promise.all([tabs.a, tabs.b, later].map(({ session }) => session.disconnect()))
+  }
+})
+
+it('a tab that never had an account shows and suggests none after its first sign-in fails', async () => {
+  const a = new FakeDrive('a')
+  const b = new FakeDrive('b')
+  await add(b, 'b-doc', day(1))
+  b.account = async () => ({ permissionId: 'b', emailAddress: 'b@example.test' })
+  const first = page(a)
+  await first.load()
+  const second = await connected(b)
+  await second.refresh()
+  a.account = async () => { throw new TypeError('Failed to fetch') }
+  await first.session.connect()
+  await settle()
+  expect(first.session.error.value).toContain('Check your connection')
+  expect(first.session.lapsed.value).toBeUndefined()
+  await first.session.connect()
+  expect(first.login).toHaveBeenLastCalledWith(expect.any(AbortSignal), undefined)
 })
 
 it('after a failed switch keeps this tab’s account, and reconnects it, when another tab uses a different one', async () => {
