@@ -46,6 +46,7 @@ folder. JSON and .breakdown files get a clickable filename immediately.
 Up to four previews load in parallel. Each checks current metadata and
 reads the document, keeping the original list order. Failure leaves a
 clickable filename. Folder tiles open by ID. Choose **Move to folder** in a file or folder’s three-dot menu, then browse to the destination and choose **Move here**.
+[Tile actions](#tile-actions) are the same for local and Drive Breakdowns.
 No preview loads the referenced video or writes to Drive. Confirmed previews
 are remembered in this browser (see below).
 
@@ -77,8 +78,8 @@ and reset never touch it.
   Discovery then confirms the folders and listing in place, and the first sweep
   checks each preview's access and checksum. Unchanged documents cost a
   metadata request only. If Drive rejects the token, the grant ends and the
-  view is hidden, so a revoked file can show briefly, as with an
-  [opening snapshot](drive-documents.md#opening).
+  view is hidden, so the tile of a revoked file can show briefly. Opening
+  someone else's document [waits for Drive](drive-documents.md#opening).
 - **Folder listings.** Every visited folder's listing is remembered too, along
   with the folder last shown, so a reload returns to it. Switching tabs or
   opening a visited folder shows the remembered listing at once and refreshes
@@ -86,32 +87,115 @@ and reset never touch it.
   still shown. Otherwise it only updates the remembered copy. A failed refresh
   shows its error over the remembered listing. **Refresh** always waits for
   Drive, and a folder never visited loads before it shows. Moves and trash
-  update the remembered source listing. Every write re-checks Drive itself, so
+  update the remembered source listing. An answer requested before one of them, including
+  discovery's, can't put the item back in any folder it left, however often it moved, unless it returned there:
+  the Workspace's `asking` takes it out. Every write re-checks Drive itself, so
   nothing acts on a remembered copy.
+- **Shared Breakdowns** are remembered with the view, per account, and checked
+  as the [sharing contract](drive-sharing.md#shared-library-and-moves) describes.
 - **Any new connection** starts its cache from that account's remembered
   previews, so reconnecting after expiry or switching back shows them at once.
 - **Writes** happen only while their grant is active. Writes and wipes run in
   order, so nothing written late can bring data back after Disconnect.
 - **Disconnect** wipes every account's remembered view. Switching accounts keeps
   each account's data but shows only the connected account's. Expiry keeps it.
-- Storage that is unavailable only means nothing is remembered.
+- Storage that is unavailable means nothing is remembered. Video cleanup then
+  [keeps the video](drive-sharing.md#shared-library-and-moves), because it can't tell what other tabs opened.
 
 [Opening a card](drive-documents.md) shows its snapshot immediately while
 checking the latest access and revision. A confirmed save updates the
 snapshot and supersedes older background reads. The cache never holds
 unsaved edits, video bytes or credentials.
 
+## Tile actions
+
+Local and Drive Breakdowns offer the same actions, names and order
+([#35](https://github.com/alexfeigin/dance-breakdown/issues/35)), from one definition in
+[`breakdownActions.ts`](../../src/lib/breakdownActions.ts): **Open**, **View mode**,
+**Printable handout**, **Duplicate**, **Export** and **Delete**. Drive adds **Share** and
+**Move to folder**. This browser adds **Save to Google Drive**.
+
+- **Clicking a tile** opens View mode on both sides. **Open** goes to the editor. In Drive it
+  asks for the editor once: a reload or a copied address opens View mode.
+- **Rights.** The last listing decides what a menu shows. Without edit rights there is no
+  **Open** or **Delete**, and **Delete** also needs trash rights. Breakdowns under Shared
+  with you have no **Move to folder**. Drive decides again when an action runs.
+- **Fresh data.** Export, Share and Delete read the current file from Drive first, and never use
+  the preview. **Duplicate** opens the [Save a copy](drive-documents.md#saving-a-copy) dialog,
+  which reads it too. **Printable handout** opens the [handout](drive-documents.md#handout).
+- **Unsent edits.** If this browser holds a [draft](drive-documents.md#autosave-and-recovery) of
+  the Breakdown for this account, Duplicate, Export, Share and Delete stop and say so. They would
+  leave the edits out, or orphan them. Delete checks again after its confirmation. Draft storage
+  that can't be read counts as a draft.
+- **Delete** goes ahead only if Drive still has the revision that the tile shows. Otherwise it
+  updates the tile and asks the user to check it first. It moves the file to Drive trash under the
+  [same checks as the editor](drive-documents.md#changing-videos-deleting-and-retiming), then
+  offers to clean up an unused video.
+- **Save to Google Drive** follows the [private save](drive-documents.md#saving). It shows its
+  progress above the local tiles. A local video that must be re-opened is re-opened in the editor.
+  Deleting the Breakdown, here or in another tab, ends a save that hasn't started uploading. Its
+  tile can't delete it during the upload.
+
+### Search
+
+One box appears with four or more Breakdowns on screen. It covers all local Breakdowns, the open
+Drive folder or Recent, and Shared with you at the top level. Folders inside the open one aren't searched,
+and the page says so. A Drive file whose preview isn't loaded matches by file name only.
+
+[Browser tests](../../e2e/actions.spec.ts) run each action as owner, Editor and Viewer at both
+widths, compare the two menus as rendered, and cover keyboard, touch, drafts and changed revisions.
+
 ## Browsing and recent files
 
 [Issue #5](https://github.com/alexfeigin/dance-breakdown/issues/5) adds navigation
-in both libraries. The grant holds the last folder path, the six most recently
-opened documents and known document IDs. Disconnect, expiry and replacement
-discard that state. The account menu opens from the account name. The Recent tab appears after the first successful open. Recent links check metadata before listing and wait for
-fresh authorization before showing a document. Google Picker opens accessible
+in both libraries. The grant holds the last folder path, the Recent list and known
+document IDs. Disconnect, expiry and replacement discard that state. What the browser
+remembers of it is described above and [below](#recent). The account menu opens from the
+account name. Google Picker opens accessible
 files in place. Its selection supplies an ID and optional resource key.
 Drive checks permission separately for the document and video. The
-[shared library](drive-sharing.md) remembers opened, unowned documents
-across reloads independently of Recent.
+[shared library](drive-sharing.md#shared-library-and-moves) comes from Drive's own list,
+independently of Recent.
+
+### Recent
+
+Google Drive is the source of **Recent** ([#34](https://github.com/alexfeigin/dance-breakdown/issues/34)):
+the six Breakdowns with the newest `viewedByMeTime`, which Drive keeps per account and
+file. That includes Breakdowns shared with the account, and any viewed in Drive itself.
+The Workspace's `viewed` and `refreshRecent` are the only writers of the list.
+
+- **What counts as a view.** Opening a Breakdown sets the time once per opened page
+  and account, after Drive confirmed the open. Retries, reconnecting, the three-second
+  refresh, previews and the sweep don't count. A failed write is ignored: the Breakdown
+  opens, and stays in this browser's list.
+- **When it refreshes.** Showing the library, choosing **Recent** and **Refresh**. The tab
+  appears once the list has an item. The list on screen comes from this browser until
+  Drive answers.
+- **The list lags.** An opened Breakdown is first at once. Each refresh combines Drive's
+  list with the remembered one, then checks items by ID, and that answer decides. It goes
+  on to older items until six can be opened.
+- **Lost access** is a 404, trash or an answer without download rights, in that check or
+  when opening. The item leaves the list. If Drive still finds it later, it returns.
+- **Anything else is not lost access.** Being offline, an expired sign-in, a limit or an
+  unclear denial keeps the item, for the whole list or for one file. The tab then says that
+  the list could not be checked.
+- **Opening from an outdated screen** waits for Drive. A 404 for a Breakdown this account
+  already had here says "This Breakdown is no longer available to you." A link that was
+  never opened keeps the usual message, because it can still need approval.
+- **Remembered** per account, one entry per file, so tabs don't erase each other's. A view
+  counts by its own time, whichever tab stores it: an older answer never replaces it, and
+  a full list makes room by what every tab stored. A refresh reads other tabs' items too.
+  Disconnect wipes it, and reconnecting reads the list from Drive again.
+- **Without a connection**, after expiry, a refresh after that or a failed reconnect, the
+  account's list stays with its email, **Reconnect** and **Disconnect**. That is the account
+  this tab showed last or, before it shows one, the one the browser remembered when the page
+  loaded. An account another tab connects later is never shown here. It is
+  replaced when a workspace opens, whichever account that is. Opening an item asks to
+  connect first. Keeping the other tiles is [#37](https://github.com/alexfeigin/dance-breakdown/issues/37).
+
+Known limits: the time comes from this device's clock, so a wrong clock can misplace an
+item. A view that Drive refused shows only in the browser that opened it. Listed files outside
+the workspace folders aren't counted by video cleanup ([#47](https://github.com/alexfeigin/dance-breakdown/issues/47)).
 
 Browse and Refresh check the breadcrumb IDs and read every page. A visited
 folder shows its remembered listing while that check runs (see below). If a folder
@@ -189,5 +273,9 @@ thumbnail fallback, refresh without downloading the video, the five-minute
 sweep continuing while Videos is open and a non-blocking notice when moving
 out of a shared folder. They also check immediate display during a delayed
 listing and reconciliation with a rename.
+[Recent unit tests](../../src/lib/__tests__/recentBreakdowns.test.ts) cover list lag,
+lost access against other failures, accounts, tabs, expiry and offline reloads.
+[Recent browser tests](../../e2e/recent.spec.ts) cover the same journeys, a second
+browser and counting one view per open.
 [Picker tests](../../src/lib/__tests__/googlePicker.test.ts) cover cancellation,
 expiry, resource keys and a mismatched linked file.

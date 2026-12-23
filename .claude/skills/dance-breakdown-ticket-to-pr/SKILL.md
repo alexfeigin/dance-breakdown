@@ -16,7 +16,7 @@ description: What this repo expects between picking up a tracker ticket and a re
   skills, are the owner's local setup and stay untouched.
 - **Google credentials are never needed for tests.** Live Drive checks follow
   [`docs/drive-setup.md`](../../../docs/drive-setup.md). They are manual and
-  stay out of CI.
+  stay out of the test suites.
 - **Risky behaviour**: see the `dance-breakdown-failure-modes` skill.
 - **Naming your uncertainty pays off.** #10's later review passes found more
   because the handoff named its uncertain areas: "account isolation during
@@ -24,7 +24,7 @@ description: What this repo expects between picking up a tracker ticket and a re
   find them unaided.
   ([handoff one](https://github.com/alexfeigin/dance-breakdown/pull/10#issuecomment-7907365330),
   [handoff two](https://github.com/alexfeigin/dance-breakdown/pull/10#issuecomment-7907743784))
-- **One-call answers** (base branch, head checkout, CI results):
+- **One-call answers** (base branch, head checkout, running the checks):
   [`docs/agents/shortcuts.md`](../../../docs/agents/shortcuts.md).
 - **Done** means [`docs/agents/bar.md`](../../../docs/agents/bar.md).
   Review follow-ups: the `dance-breakdown-review-passes` skill.

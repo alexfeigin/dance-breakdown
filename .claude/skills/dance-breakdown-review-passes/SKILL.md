@@ -33,8 +33,8 @@ What the passes ran into:
 - **Standards and Spec findings differed in kind.** The Standards findings
   that mattered were domain vocabulary, and each rename revealed more uses.
   Generic code smells produced mostly low-value judgement calls.
-- **Every pass re-ran the suites by hand.** The PR's `Verify` checks now hold
-  those results.
+- **Every pass re-ran the suites by hand.** The PR names the commit its local
+  results came from, so an unchanged head doesn't need another run.
 - **The passes converged once blocking was separated from optional.** Pass 3's
   "nothing further blocking once these two are done" ended the loop. The
   Standards axis can always find another smell. Blocking means short of
@@ -62,5 +62,5 @@ Lessons from the #27 review:
   Skip the prescribed fix. An implementer who sees the case will look for the
   wider problem. Say which findings were traced in code rather than tested.
 
-One-call answers (head checkout, CI results, review comments):
+One-call answers (head checkout, running the checks, review comments):
 [`docs/agents/shortcuts.md`](../../../docs/agents/shortcuts.md).

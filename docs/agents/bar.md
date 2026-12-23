@@ -14,10 +14,13 @@ A PR that falls short has a blocking finding. Anything above it is optional.
   device measurement is a stated gap, not a blocker. Reviews check instead that
   the code follows mobile practice: bounded memory, streaming over buffering,
   and recovery after backgrounding.
-- **Evidence comes from the head.** It describes what the PR contains, as CI
-  or a clean checkout of the head commit sees it.
-- **CI is green.** The `Verify` workflow runs `npm run verify` and
-  `npm run test:browser` on every PR update.
+- **Evidence comes from the head.** It describes what the PR contains, as
+  a clean checkout of the head commit sees it.
+- **The checks pass locally.** `npm run verify` and `npm run test:browser` pass on
+  the head commit, and the PR says so. For a clean workspace, use a worktree.
+- **No external CI for now.** The owner turned off the GitHub `Verify` workflow on
+  23 December 2026, because it repeated the local checks and slowed development. Don't
+  wait for it, require it or turn it back on unless the owner asks.
 - **Contracts match the code.** A behaviour change updates its contract in
   [`docs/contracts/`](../contracts/), along with the tests the contract lists.
 - **Deferred work is findable.** Each deferral links to a tracker issue. That

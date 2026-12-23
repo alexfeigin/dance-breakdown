@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-withDefaults(defineProps<{ align?: 'left' | 'right'; label?: string; title?: string; compact?: boolean }>(), {
+withDefaults(defineProps<{ align?: 'left' | 'right'; label?: string; title?: string; compact?: boolean; quiet?: boolean }>(), {
   align: 'right',
 })
 
@@ -81,12 +81,23 @@ function onKeydown(event: KeyboardEvent) {
     root.value.querySelector('summary')?.focus()
   }
 }
+// Read before the button's own handler runs: an action that makes the page busy disables it at once.
+let enabled = false
+function beforeChoice(event: MouseEvent) {
+  enabled = !(event.target as HTMLElement).closest('button')?.disabled
+}
 /** Close after any enabled menu button is chosen. */
 function onPanelClick(event: MouseEvent) {
   const button = (event.target as HTMLElement).closest('button')
-  if (button && !button.disabled && !button.dataset.keepOpen) close()
+  if (!button || !enabled || button.dataset.keepOpen) return
+  // The chosen button disappears. Without this, keyboard users would start over at the top of the page.
+  // A mouse or touch (detail > 0) leaves focus where the browser puts it.
+  if (event.detail === 0) root.value?.querySelector('summary')?.focus({ preventScroll: true })
+  close()
 }
 onMounted(() => {
+  // Not @click.capture: Vue can skip a button's handler when an earlier Vue handler saw the same event.
+  root.value?.addEventListener('click', beforeChoice, true)
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onKeydown)
   window.addEventListener('resize', onViewportChange)
@@ -102,7 +113,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <details ref="root" class="menu" :class="{ 'icon-menu': compact }" @toggle="open = !!root?.open">
+  <details ref="root" class="menu" :class="{ 'icon-menu': compact, quiet }" @toggle="open = !!root?.open">
     <summary :title="title" :aria-label="title">
       <slot name="label">{{ label }} <span aria-hidden="true">▾</span></slot>
     </summary>
@@ -144,6 +155,8 @@ summary::-webkit-details-marker { display: none; }
 summary:hover, .menu[open] summary { border-color: var(--focus); }
 summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .icon-menu summary { font-size: 21px; padding: 3px 10px; height: 34px; line-height: 1; min-width: 34px; }
+.quiet summary { border: 0; color: var(--muted); background: transparent; font-size: 17px; }
+.quiet summary:hover, .quiet[open] summary { background: var(--accent-soft); }
 .menu-panel {
   position: absolute;
   top: calc(100% + 6px);

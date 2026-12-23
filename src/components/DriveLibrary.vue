@@ -4,20 +4,32 @@ import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faFolder, faFile, faFilm, faFolderPlus, faRotateRight, faClockRotateLeft,
-  faUserGroup, faLinkSlash, faCircleInfo, faFileLines, faChevronRight, faFolderOpen, faXmark,
+  faUserGroup, faCircleInfo, faFileLines, faChevronRight, faFolderOpen, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
-import { accessChange, addFolder, checkPath, isDocument, moveItem } from '../lib/driveLibrary'
-import { AccessLost } from '../lib/driveResponse'
+import { accessChange, addFolder, checkPath, isDocument, moveItem, videoReference, withKey } from '../lib/driveLibrary'
+import type { BreakdownAction } from '../lib/breakdownActions'
+import { matchesSearch } from '../lib/breakdownSearch'
+import { downloadText } from '../lib/browser'
+import { hasDraft } from '../lib/driveDraft'
+import { fileSlug } from '../lib/markdown'
+import { exportBreakdown } from '../lib/transfer'
+import type { DriveReference } from '../lib/types'
+import { confirmTrash, offerUnusedVideo, trashBreakdown } from '../composables/driveDelete'
+import { flash } from '../composables/flash'
 import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
 import DriveThumbnail from './DriveThumbnail.vue'
+import DriveRecent from './DriveRecent.vue'
 import DriveItemMenu from './DriveItemMenu.vue'
+import DriveShare from './DriveShare.vue'
+import SaveCopy from './SaveCopy.vue'
+import BreakdownMenu from './BreakdownMenu.vue'
 import BreakdownCard from './BreakdownCard.vue'
 
-const props = defineProps<{ workspace: Workspace; selecting?: boolean }>()
-const emit = defineEmits<{ select: [file: DriveFile] }>()
+const props = defineProps<{ workspace: Workspace; selecting?: boolean; search?: string }>()
+const emit = defineEmits<{ select: [file: DriveFile]; tiles: [count: number] }>()
 const router = useRouter()
 const target = props.workspace
 const { drive, videos, breakdowns } = target
@@ -41,18 +53,18 @@ async function toggleCreate() {
   await nextTick()
   folderInput.value?.focus()
 }
-const recent = shallowRef<DriveFile[]>([])
+const recent = target.recent
 const moveNotice = computed(() => moving.value && accessChange(moving.value.from, path.value, !!moving.value.item.ownedByMe))
 const canCreate = computed(() => folder.value.capabilities?.canAddChildren)
 
-async function run(action: () => Promise<void>) {
+async function run(action: () => Promise<void>, uncertain = 'Drive request failed. Refresh and try again.') {
   if (busy.value) return
   busy.value = true
   message.value = ''
   try {
     await action()
   } catch (cause) {
-    if (!signal.aborted) message.value = cause instanceof UserFacingError ? cause.message : 'Drive request failed. Refresh and try again.'
+    if (!signal.aborted) message.value = cause instanceof UserFacingError ? cause.message : uncertain
   } finally {
     busy.value = false
   }
@@ -63,8 +75,9 @@ let latest = 0
 async function browse(next: DriveFile[]) {
   creating.value = false
   const request = ++latest
+  const settle = target.asking()
   const checked = await checkPath(drive, next, signal)
-  const items = await children(drive, checked.at(-1)!.id, signal)
+  const items = settle(checked.at(-1)!, await children(drive, checked.at(-1)!.id, signal))
   signal.throwIfAborted()
   // A folder that was left still gets its fresh listing remembered for next time.
   if (request !== latest) return target.listed(checked, items)
@@ -120,14 +133,14 @@ async function move() {
     if (!signal.aborted) message.value = warning
   })
   signal.throwIfAborted()
-  target.moved(moved, choice.from.at(-1)!)
+  target.moved(moved, choice.from.at(-1)!, folder.value)
   files.value = [moved, ...files.value.filter(file => file.id !== moved.id)]
   moving.value = undefined
   await browse(path.value)
 }
 
 async function pick() {
-  const selection = await target.pick(signal)
+  const [selection] = await target.pick(signal)
   if (!selection || signal.aborted) return
   const file = await drive.metadata(selection, signal)
   signal.throwIfAborted()
@@ -137,45 +150,31 @@ async function pick() {
   await router.push({ name: 'drive', params: { fileId: file.id } })
 }
 
-interface SharedCard { id: string; file?: DriveFile; problem?: string }
-const sharedCards = shallowRef<SharedCard[]>([])
-let sharedRequest = 0
+// The tiles on screen come from this browser until Drive answers. A failed answer leaves them alone.
+const sharedMessage = ref('')
+let sharedRequest: AbortController | undefined
 async function refreshShared() {
-  const request = ++sharedRequest
-  const queue = Array.from(target.shared.values()).values()
-  sharedCards.value = []
-  async function worker() {
-    for (const ref of queue) {
-      if (signal.aborted || request !== sharedRequest) return
-      const card: SharedCard = { id: ref.id }
-      try {
-        const result = await target.documents.read(ref, true)
-        card.file = result.file
-      } catch (error) {
-        card.problem = error instanceof AccessLost
-          ? 'This Breakdown may be missing or no longer shared with you.'
-          : 'Could not check this shared Breakdown. Refresh to retry.'
-      }
-      if (!signal.aborted && request === sharedRequest && target.shared.has(ref.id)) {
-        sharedCards.value = [...sharedCards.value, card]
-      }
-    }
+  sharedRequest?.abort()
+  const request = sharedRequest = new AbortController()
+  sharedMessage.value = ''
+  try {
+    await target.refreshShared(AbortSignal.any([signal, request.signal]))
+  } catch {
+    if (!signal.aborted && !request.signal.aborted) sharedMessage.value = 'Could not check which Breakdowns are shared with you. Refresh to try again.'
   }
-  await Promise.all(Array.from({ length: 3 }, worker))
-}
-async function forget(id: string) {
-  recentRequest++
-  await target.forgetShared(id)
-  if (signal.aborted) return
-  sharedCards.value = sharedCards.value.filter(card => card.id !== id)
-  recent.value = recent.value.filter(file => file.id !== id)
 }
 
-let recentRequest = 0
+const recentMessage = ref('')
+let recentRequest: AbortController | undefined
 async function refreshRecent() {
-  const request = ++recentRequest
-  const checked = await Promise.all(target.recent.map(file => drive.metadata(file, signal).catch(() => undefined)))
-  if (!signal.aborted && request === recentRequest) recent.value = checked.filter((file): file is DriveFile => !!file?.capabilities?.canDownload)
+  recentRequest?.abort()
+  const request = recentRequest = new AbortController()
+  recentMessage.value = ''
+  try {
+    await target.refreshRecent(AbortSignal.any([signal, request.signal]))
+  } catch {
+    if (!signal.aborted && !request.signal.aborted) recentMessage.value = 'Could not check your recent Breakdowns in Drive. This list may be out of date.'
+  }
 }
 
 if (!props.selecting) void refreshRecent()
@@ -193,14 +192,96 @@ const showRecent = ref(false)
 const showShared = computed(() => !props.selecting && !moving.value && !showRecent.value && documents.value && path.value.length === 1)
 watch(showShared, visible => {
   if (visible) void refreshShared()
-  else {
-    sharedRequest++
-    sharedCards.value = []
-  }
+  else sharedRequest?.abort()
 }, { immediate: true })
+// A Breakdown someone else keeps in this folder already has a tile above.
+const sharedFiles = computed(() => target.shared.value.filter(file => !files.value.some(item => item.id === file.id))
+  .sort((a, b) => a.name.localeCompare(b.name)))
 const folders = computed(() => files.value.filter(file => file.mimeType === folderType))
 const items = computed(() => files.value.filter(file => file.mimeType !== folderType
   && (!props.selecting || file.mimeType.startsWith('video/'))))
+
+/* ---------- search: the tiles on screen. Folders stay, because what is inside them isn't searched. ---------- */
+const searching = computed(() => !!props.search?.trim())
+const found = (file: DriveFile) => matchesSearch(props.search ?? '', isDocument(file) ? target.documents.preview(file.id) : undefined, file.name)
+const shownItems = computed(() => items.value.filter(found))
+const shownShared = computed(() => sharedFiles.value.filter(found))
+const shownRecent = computed(() => recent.value.filter(found))
+watch(() => showRecent.value ? recent.value.length : items.value.filter(isDocument).length + (showShared.value ? sharedFiles.value.length : 0),
+  count => emit('tiles', count), { immediate: true })
+
+/* ---------- actions on a Breakdown's tile. Each asks Drive for the current file and rights first. ---------- */
+const sharing = shallowRef<{ file: DriveFile; video?: DriveReference }>()
+const copying = shallowRef<DriveFile>()
+// A tile has no Picker choice or link to take a Video's key from, only the Breakdown.
+const videoKeys = { picked: [] }
+const alert = ref<HTMLElement>()
+
+/** Rights as last listed. Drive decides again when an action runs. */
+function hiddenActions({ capabilities }: DriveFile, movable: boolean) {
+  return [
+    ...(capabilities?.canEdit ? [] : ['open'] as const),
+    ...(capabilities?.canEdit && capabilities.canTrash ? [] : ['delete'] as const),
+    ...(movable ? [] : ['move'] as const),
+  ]
+}
+
+/** The tile shows Drive's version. Acting on it would leave out, or orphan, edits that only this browser has. */
+function checkDraft(file: DriveFile) {
+  if (hasDraft(target.account.permissionId, file.id)) {
+    throw new UserFacingError('“' + file.name + '” has unsaved edits in this browser. Open it to save or discard them first.')
+  }
+}
+
+async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') {
+  const file = withKey(listed, target.known.get(listed.id))
+  const visit = (screen?: 'print', edit?: '1') => router.push({
+    name: 'drive', params: { fileId: file.id, screen }, query: { ...(from && { from }), ...(edit && { edit }) },
+  })
+  if (action === 'open') return visit(undefined, '1')
+  if (action === 'view') return visit()
+  if (action === 'print') return visit('print')
+  if (action === 'move') return startMove(listed)
+  // What the tile shows, before the fresh read below replaces it.
+  const seen = target.documents.revision(file.id) ?? file.sha256Checksum
+  await run(async () => {
+    checkDraft(file)
+    if (action === 'duplicate') {
+      copying.value = file
+      return
+    }
+    const current = await target.documents.read(file, true)
+    signal.throwIfAborted()
+    if (action === 'export') {
+      downloadText(fileSlug(current.plan.title) + '.json', JSON.stringify(exportBreakdown(current.plan), null, 2), 'application/json')
+    } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.plan, videoKeys) }
+    else if (action === 'delete') {
+      if (!seen || seen !== current.file.sha256Checksum) {
+        throw new UserFacingError('“' + file.name + '” changed in Drive since this page loaded it, so it was not deleted. '
+          + (found(listed) ? 'Its tile is up to date now. Check it, then delete it again.'
+            : 'It no longer matches your search. Clear the search to check it.'))
+      }
+      await remove(current.file, current.plan.video)
+    }
+  }, action === 'delete' ? 'Change unconfirmed. Check Drive before retrying.' : undefined)
+  await nextTick()
+  if (message.value) alert.value?.scrollIntoView({ block: 'nearest' })
+}
+
+async function remove(file: DriveFile, video: DriveReference | object | null) {
+  if (!await confirmTrash(file, signal)) return
+  // Another tab can start editing while the dialog is open.
+  checkDraft(file)
+  await trashBreakdown(target, file, signal)
+  // A listing requested before the deletion must not bring the tile back.
+  latest++
+  refreshing.value = false
+  files.value = files.value.filter(item => item.id !== file.id)
+  flash('Breakdown moved to trash.', 8000)
+  if (!video || !('id' in video)) return
+  const problem = await offerUnusedVideo(target, video, signal)
+  if (problem) message.value = 'Breakdown moved to trash. ' + problem
+}
 
 function startMove(item: DriveFile) {
   creating.value = false
@@ -215,6 +296,9 @@ function openLibrary(root: DriveFile) {
 
 <template>
   <div class="library">
+    <DriveShare v-if="sharing" :workspace="target" :document="sharing.file" :video="sharing.video" :video-keys="videoKeys"
+      :replacement="false" @close="sharing = undefined" />
+    <SaveCopy v-if="copying" :workspace="target" :document="copying" :video-keys="videoKeys" persist @close="copying = undefined" />
     <div v-if="!selecting && !moving" class="tabs">
       <button :disabled="busy" :aria-pressed="documents && !showRecent" @click="openLibrary(breakdowns)">
         <FontAwesomeIcon :icon="faFileLines" /> {{ breakdowns.name }}
@@ -227,12 +311,12 @@ function openLibrary(root: DriveFile) {
         <FontAwesomeIcon :icon="faClockRotateLeft" /> Recent
       </button>
     </div>
-    <div v-if="showRecent" class="recents">
-      <RouterLink v-for="item in recent" :key="item.id" :to="{ name: 'drive', params: { fileId: item.id }, query: { from: 'recent' } }">
-        <FontAwesomeIcon :icon="faFileLines" /> {{ item.name }} <FontAwesomeIcon :icon="faChevronRight" />
-      </RouterLink>
+    <template v-if="showRecent">
+      <p v-if="recentMessage" class="muted" role="status">{{ recentMessage }}</p>
+      <DriveRecent :files="shownRecent" />
       <p v-if="!recent.length" class="muted">No recent Breakdowns available.</p>
-    </div>
+      <p v-else-if="!shownRecent.length" class="muted" role="status">No recent Breakdowns match “{{ search }}”.</p>
+    </template>
     <template v-else>
       <div v-if="moving" class="move">
         <strong>Choose a folder for “{{ moving.item.name }}”</strong>
@@ -266,7 +350,11 @@ function openLibrary(root: DriveFile) {
         <button class="primary" :disabled="busy || !name.trim()">Create folder</button>
         <button type="button" aria-label="Cancel" :disabled="busy" @click="creating = false"><FontAwesomeIcon :icon="faXmark" /></button>
       </form>
-      <p v-if="message" role="alert">{{ message }}</p>
+      <p v-if="message" ref="alert" role="alert">{{ message }}</p>
+      <p v-if="searching && !moving" class="muted" role="status">
+        {{ shownItems.length + (showShared ? shownShared.length : 0) ? 'Searching' : 'Nothing matches “' + search + '” in' }}
+        “{{ folder.name }}”{{ showShared && sharedFiles.length ? ' and Shared with you' : '' }}. Folders inside it aren’t searched.
+      </p>
       <p v-if="busy" class="visually-hidden" role="status">Loading Drive files…</p>
       <p v-if="moving && !folders.length && moving.from.at(-1)?.id === folder.id && !busy" class="muted">
         {{ path.length > 1 ? 'Go up a level or create a new folder.' : 'Create a new folder to move this item into.' }}
@@ -279,11 +367,11 @@ function openLibrary(root: DriveFile) {
           <DriveItemMenu v-if="!moving && !selecting" :name="file.name" :busy="busy" @move="startMove(file)" />
         </li>
       </ul>
-      <ul v-if="!moving && items.length" class="grid" :class="{ videos: !documents && !selecting }">
-        <template v-for="file in items" :key="file.id">
+      <ul v-if="!moving && shownItems.length" class="grid" :class="{ videos: !documents && !selecting }">
+        <template v-for="file in shownItems" :key="file.id">
           <BreakdownCard v-if="documents && isDocument(file)" :to="{ name: 'drive', params: { fileId: file.id } }"
             :file-name="file.name" :breakdown="target.documents.preview(file.id)">
-            <DriveItemMenu :name="file.name" :busy="busy" @move="startMove(file)" />
+            <BreakdownMenu place="drive" :name="file.name" :busy="busy" :hidden="hiddenActions(file, true)" @choose="act($event, file)" />
           </BreakdownCard>
           <li v-else-if="selecting" class="panel tile">
             <button class="file" :disabled="busy || exceedsVideoLimit(Number(file.size))" @click="emit('select', file)">
@@ -303,27 +391,21 @@ function openLibrary(root: DriveFile) {
           </li>
         </template>
       </ul>
-      <p v-else-if="!folders.length && !busy && !message && !moving" class="muted">
+      <p v-else-if="!items.length && !folders.length && !busy && !message && !moving" class="muted">
         <template v-if="selecting">No videos here yet. Upload one or browse Drive.</template>
         <template v-else>
           No files in your Drive folder “{{ folder.name }}” yet.
           <template v-if="documents && path.length === 1">Create a local Breakdown, then choose Save to Google Drive in the editor.</template>
         </template>
       </p>
-      <section v-if="showShared && sharedCards.length" class="shared">
+      <section v-if="showShared && (shownShared.length || sharedMessage)" class="shared">
         <h3><FontAwesomeIcon :icon="faUserGroup" /> Shared with you</h3>
+        <p v-if="sharedMessage" class="muted" role="status">{{ sharedMessage }}</p>
         <ul class="grid">
-          <template v-for="card in sharedCards" :key="card.id">
-            <BreakdownCard v-if="card.file" :to="{ name: 'drive', params: { fileId: card.id }, query: { from: 'shared' } }"
-              :file-name="card.file.name" :breakdown="target.documents.preview(card.id)">
-              <button @click="forget(card.id)">Forget</button>
-            </BreakdownCard>
-            <li v-else class="panel lost">
-              <p><FontAwesomeIcon :icon="faLinkSlash" /> {{ card.problem }}</p>
-              <RouterLink :to="{ name: 'drive', params: { fileId: card.id }, query: { from: 'shared' } }"><FontAwesomeIcon :icon="faRotateRight" /> Retry access</RouterLink>
-              <button @click="forget(card.id)">Forget</button>
-            </li>
-          </template>
+          <BreakdownCard v-for="file in shownShared" :key="file.id" :to="{ name: 'drive', params: { fileId: file.id }, query: { from: 'shared' } }"
+            :file-name="file.name" :breakdown="target.documents.preview(file.id)">
+            <BreakdownMenu place="drive" :name="file.name" :busy="busy" :hidden="hiddenActions(file, false)" @choose="act($event, file, 'shared')" />
+          </BreakdownCard>
         </ul>
       </section>
     </template>
@@ -333,20 +415,13 @@ function openLibrary(root: DriveFile) {
 <style scoped>
 .shared h3 { display: flex; align-items: center; gap: 9px; margin: 24px 0 12px; font-size: 17px; }
 .shared h3 svg, .notice svg { color: var(--accent); }
-.shared button { color: var(--muted); background: transparent; border: 0; padding: 8px; font-size: 13px; }
-.shared button:hover { background: var(--accent-soft); color: var(--accent-dark); }
-.lost { padding: 16px 18px 10px; font-size: 14px; }
-.lost p { margin: 0 0 8px; }
-.lost p svg { color: var(--muted); margin-right: 4px; }
-.lost a { font-weight: 600; text-decoration: none; margin-right: 12px; }
-.lost a:hover { text-decoration: underline; }
 .library { min-width: 0; overflow-wrap: anywhere; }
-.tabs, .tools, nav, .icons, .move, form, .tile, .recents a { display: flex; align-items: center; }
+.tabs, .tools, nav, .icons, .move, form, .tile { display: flex; align-items: center; }
 .tabs { gap: 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tabs button, .tools button, nav button, .file { background: transparent; border: 0; color: var(--accent); }
 .tabs button { padding: 12px 2px; border-radius: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
 .tabs [aria-pressed="true"] { color: var(--accent-dark); border-color: var(--accent); }
-.tabs button:hover, .tools button:hover, button.file:hover, .recents a:hover { background: var(--accent-soft); }
+.tabs button:hover, .tools button:hover, button.file:hover { background: var(--accent-soft); }
 .tools { margin: 5px 0; font-size: 14px; }
 .tools .open { padding-left: 2px; }
 .icons { margin-left: auto; }
@@ -367,9 +442,8 @@ form input { flex: 1; width: 0; min-width: 110px; }
 .tile { min-width: 0; border-radius: 9px; background: var(--paper); border: 1px solid var(--line); }
 .file { flex: 1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; justify-content: flex-start; white-space: normal; font-size: 14px; font-weight: 600; color: var(--ink); min-width: 0; }
 .file small { display: block; color: var(--danger); }
-.file svg, .recents svg { color: var(--accent); font-size: 17px; }
-.file svg + svg, .recents svg + svg { margin-left: auto; color: var(--muted); font-size: 12px; }
-.recents a { padding: 14px 6px; gap: 10px; border-bottom: 1px solid var(--line); text-decoration: none; }
+.file svg { color: var(--accent); font-size: 17px; }
+.file svg + svg { margin-left: auto; color: var(--muted); font-size: 12px; }
 [role="alert"] { color: var(--danger); }
 @media (max-width: 500px) {
   .tabs { gap: 10px; }

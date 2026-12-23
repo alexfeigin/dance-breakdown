@@ -19,10 +19,55 @@ export class FakeDrive implements Drive {
   async list(parent: string, pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['list']> {
     attempt?.throwIfAborted()
     if (this.listError) throw this.listError
-    const items = this.files.filter(file => !file.trashed && file.parents?.includes(parent))
+    return this.page(this.files.filter(file => file.parents?.includes(parent)), pageToken, this.incompleteSearch)
+  }
+
+  /** Files that Drive's shared list leaves out for now, although they open by ID. */
+  unlisted = new Set<string>()
+  sharedListError?: DriveError
+  sharedListIncomplete = false
+
+  async listShared(pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['listShared']> {
+    attempt?.throwIfAborted()
+    if (this.sharedListError) throw this.sharedListError
+    const shared = this.files.filter(file => file.ownedByMe === false && file.mimeType !== folderType && !this.unlisted.has(file.id))
+    return this.page(shared, pageToken, this.sharedListIncomplete)
+  }
+
+  /** When this account viewed each file. Kept here because tests share file objects between accounts. */
+  views = new Map<string, string>()
+  viewWrites: string[] = []
+  viewError?: DriveError
+  viewedListError?: DriveError
+  /** Files whose newest view is missing from Drive's list for now. */
+  unlistedViews = new Set<string>()
+
+  async view(ref: DriveReference, time: string, signal: AbortSignal) {
+    signal.throwIfAborted()
+    this.viewWrites.push(ref.id)
+    if (this.viewError) throw this.viewError
+    await this.live(ref)
+    this.views.set(ref.id, time)
+  }
+
+  withView(file: DriveFile): DriveFile {
+    return this.views.has(file.id) ? { ...file, viewedByMeTime: this.views.get(file.id) } : file
+  }
+
+  async listViewed(pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['listViewed']> {
+    attempt?.throwIfAborted()
+    if (this.viewedListError) throw this.viewedListError
+    const files = this.files.filter(file => file.mimeType !== folderType && !file.mimeType.startsWith('video/'))
+      .map(file => this.unlistedViews.has(file.id) ? file : this.withView(file))
+      .sort((a, b) => (b.viewedByMeTime ?? '').localeCompare(a.viewedByMeTime ?? ''))
+    return this.page(files, pageToken, false)
+  }
+
+  private page(files: DriveFile[], pageToken: string, incompleteSearch: boolean) {
+    const items = files.filter(file => !file.trashed)
     const start = Number(pageToken)
     const end = start + this.pageSize
-    return { incompleteSearch: this.incompleteSearch, files: items.slice(start, end), nextPageToken: end < items.length ? String(end) : undefined }
+    return { incompleteSearch, files: items.slice(start, end), nextPageToken: end < items.length ? String(end) : undefined }
   }
 
   async get(id: string) {
@@ -42,7 +87,7 @@ export class FakeDrive implements Drive {
 
   async update(ref: DriveFile, change: FileChange, signal: AbortSignal) {
     signal.throwIfAborted()
-    const file = await this.metadata(ref)
+    const file = await this.live(ref)
     if (!this.writable) throw new DriveError('Denied')
     if ('trashed' in change) {
       if (!file.capabilities?.canTrash) throw new DriveError('Denied')
@@ -76,6 +121,11 @@ export class FakeDrive implements Drive {
   }
 
   async metadata(ref: DriveReference) {
+    return this.withView(await this.live(ref))
+  }
+
+  /** The stored file itself, for changes. */
+  private async live(ref: DriveReference) {
     const file = await this.get(ref.id).catch(error => {
       if (error instanceof FolderUnavailable) throw new MissingFile('Missing')
       throw error
@@ -106,7 +156,7 @@ export class FakeDrive implements Drive {
     const file: DriveFile = create ? {
       id, name: create.name, parents: [create.parent], mimeType: data.type, shared: false, ownedByMe: true,
       capabilities: { canCopy: true, canDownload: true, canEdit: true, canShare: true, canTrash: true },
-    } : await this.metadata({ id, resourceKey })
+    } : await this.live({ id, resourceKey })
     if (!file.capabilities?.canEdit) throw new DriveError('Denied')
     const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())
     file.sha256Checksum = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')

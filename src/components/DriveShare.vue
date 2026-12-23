@@ -7,12 +7,13 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import { DriveError, type DriveFile } from '../lib/drive'
+import { videoReference, type VideoKeys } from '../lib/driveLibrary'
 import type { DriveReference } from '../lib/types'
 import { InvitationRejected, type Permission } from '../lib/fileTransfers'
 import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access } from '../lib/driveSharing'
 import { UserFacingError } from '../lib/userFacingError'
 
-const props = defineProps<{ workspace: Workspace; document: DriveFile; video?: DriveReference; replacement: boolean }>()
+const props = defineProps<{ workspace: Workspace; document: DriveFile; video?: DriveReference; videoKeys: VideoKeys; replacement: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const { drive } = props.workspace
 const lifetime = new AbortController()
@@ -30,6 +31,8 @@ const result = ref('')
 const warning = ref('')
 const includeVideo = ref(true)
 const displayedVideo = ref(props.video?.id)
+// The Video named in the link: the saved Breakdown's, with the resource key that opened it here.
+const linkedVideo = shallowRef(props.video)
 const canShareVideo = computed(() => recording.value?.file.capabilities?.canShare)
 const labels: Record<string, string> = { reader: 'Viewer', commenter: 'Commenter', writer: 'Editor', owner: 'Owner' }
 
@@ -41,7 +44,8 @@ async function load() {
   signal.throwIfAborted()
   if (!file.sha256Checksum) throw new DriveError('Cannot verify the Breakdown revision. Check access in Drive.')
   doc.value = { file, permissions: await drive.permissions(file, signal) }
-  const linked = plan.video?.kind === 'drive' ? plan.video : undefined
+  const linked = videoReference(plan, props.videoKeys)
+  linkedVideo.value = linked && { id: linked.id, resourceKey: linked.resourceKey }
   if (linked?.id !== displayedVideo.value) {
     displayedVideo.value = linked?.id
     includeVideo.value = false
@@ -172,7 +176,7 @@ onBeforeUnmount(() => {
       </form>
       <p v-else>You can copy the link. Ask the owner to change Breakdown access.</p>
       <div class="link">
-        <input ref="link" readonly aria-label="App link" :value="appUrl(doc.file)" />
+        <input ref="link" readonly aria-label="App link" :value="appUrl(doc.file, linkedVideo)" />
         <button class="quiet" :disabled="busy" @click="copy"><FontAwesomeIcon :icon="faLink" /> Copy link</button>
       </div>
       <p class="hint">Send this link. No email is sent. Recipients sign in with Google.</p>

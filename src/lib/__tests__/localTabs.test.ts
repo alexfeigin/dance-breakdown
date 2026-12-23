@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick, watch } from 'vue'
 import { makeBreakdown, makePattern } from '../seed'
 import type { Breakdown, LibraryEntry } from '../types'
 
@@ -108,10 +108,26 @@ it('loads the newer version into an unedited tab without saving it again or repl
   expect(shown.patterns[1]).toBe(segment)
   expect(segment.notes).toBe('Slower')
   expect(b.names()).toEqual(['Pivot turn', 'Spin'])
-  expect(b.cutsReplaced.value).toEqual({ id: plan.id })
+  expect(b.cutsReplaced.value).toEqual(new Set([plan.id]))
   expect(b.isStored(shown)).toBe(true)
   expect(b.saveStatus.value).toBe('saved')
   expect(commit).not.toHaveBeenCalled()
+})
+
+it('reports every Breakdown whose Segments or Cuts changed in one update', async () => {
+  const { a, b, plan, other } = await pair()
+  a.find(plan.id)!.patterns.pop()
+  a.find(other.id)!.patterns.push(makePattern({ title: 'C' }))
+  await settle()
+  const seen: unknown[] = []
+  watch(b.cutsReplaced, ids => seen.push(ids))
+  await b.look()
+  expect(seen).toEqual([new Set([plan.id, other.id])])
+  // A later change elsewhere doesn't report this one again.
+  a.find(other.id)!.patterns.pop()
+  await settle()
+  await b.look()
+  expect(seen[1]).toEqual(new Set([other.id]))
 })
 
 it('keeps both versions when two tabs change the same item, and the editing tab stays with its copy', async () => {
@@ -428,6 +444,257 @@ it('does not mistake its own save, finished while the page was hiding, for anoth
   kv.crash()
   expect(titles()).toEqual(['First', 'Other'])
   expect((await open()).titles()).toEqual(['Second', 'Other'])
+})
+
+it('recovers a Pending Save once, even if it could not be removed and its item was deleted since', async () => {
+  const { a, plan } = await pair()
+  await dieWith(a, () => {
+    a.find(plan.id)!.title = 'Recovered'
+    a.entry('move')!.name = 'Recovered move'
+  })
+  storage.removeItem.mockImplementationOnce(() => { throw Error('Denied') })
+  const tab = await open()
+  expect(tab.titles()).toEqual(['Recovered', 'Other'])
+  expect(kv.pendingKeys(storage.items)).toHaveLength(1)
+  tab.deleteBreakdown(tab.find(plan.id)!)
+  tab.state.library.splice(0, 1)
+  await settle()
+  const reopened = await open()
+  expect(reopened.titles()).toEqual(['Other'])
+  expect(reopened.names()).toEqual(['Spin'])
+  expect(kv.pendingKeys(storage.items)).toEqual([])
+})
+
+it('does not recover a Pending Save that its own tab stored but could not remove', async () => {
+  const { a, b, plan } = await pair()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  a.find(plan.id)!.title = 'Stored'
+  await nextTick()
+  storage.removeItem.mockImplementationOnce(() => { throw Error('Denied') })
+  a.page.hide()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(titles()).toEqual(['Other', 'Stored'])
+  expect(kv.pendingKeys(storage.items)).toHaveLength(1)
+  await b.look()
+  b.deleteBreakdown(b.find(plan.id)!)
+  await settle()
+  kv.crash()
+  expect((await open()).titles()).toEqual(['Other'])
+})
+
+describe('a tab that returns after another page recovered its Pending Save', () => {
+  /** `a` renames Turn and Pivot, but only its Pending Save has that. A new tab recovers it. */
+  async function returning() {
+    const { a, b, plan } = await pair()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    a.find(plan.id)!.title = 'Recovered'
+    a.entry('move')!.name = 'Recovered move'
+    await nextTick()
+    commit.mockRejectedValueOnce(Error('Full'))
+    a.page.hide()
+    await vi.advanceTimersByTimeAsync(1)
+    return { a, b, plan }
+  }
+
+  it.each(['when it returns', 'from a second Pending Save'])('does not bring back what was deleted since, %s', async how => {
+    const { a, plan } = await returning()
+    const fresh = await open()
+    expect(fresh.titles()).toEqual(['Recovered', 'Other'])
+    fresh.deleteBreakdown(fresh.find(plan.id)!)
+    fresh.state.library.splice(0, 1)
+    await settle()
+    if (how === 'when it returns') await a.look()
+    else {
+      kv.read.mockRejectedValueOnce(Error('Unavailable'))
+      a.page.hide()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(kv.pendingKeys(storage.items)).toHaveLength(1)
+      kv.crash()
+      expect((await open()).titles()).toEqual(['Other'])
+    }
+    expect(titles()).toEqual(['Other'])
+    expect(storedEntries().map(item => item.name)).toEqual(['Spin'])
+    if (how === 'when it returns') expect([a.titles(), a.names(), a.saveStatus.value]).toEqual([['Other'], ['Spin'], 'saved'])
+  })
+
+  it('keeps what was typed after the recovery', async () => {
+    const { a, plan } = await returning()
+    const fresh = await open()
+    fresh.deleteBreakdown(fresh.find(plan.id)!)
+    await settle()
+    a.find(plan.id)!.title = 'Recovered, and more'
+    await a.look()
+    expect(titles()).toEqual(['Other', 'Recovered, and more'])
+  })
+
+  it('shows later edits of the recovered item instead of making a copy', async () => {
+    const { a, plan } = await returning()
+    const fresh = await open()
+    fresh.find(plan.id)!.title = 'Continued'
+    await settle()
+    await a.look()
+    expect(titles()).toEqual(['Continued', 'Other'])
+    expect(a.titles()).toEqual(['Continued', 'Other'])
+  })
+
+  it.each(['edited', 'deleted'])('leaves a recovered conflicting copy that was %s since alone', async how => {
+    const { a, b, plan } = await returning()
+    b.find(plan.id)!.title = 'Theirs'
+    await settle()
+    const fresh = await open()
+    const copy = fresh.state.breakdowns.find(item => item.title === 'Recovered (conflicting copy)')!
+    if (how === 'edited') {
+      copy.title = 'Continued'
+      copy.patterns.pop()
+    } else fresh.deleteBreakdown(copy)
+    await settle()
+    await a.look()
+    const expected = how === 'edited' ? ['Continued', 'Other', 'Theirs'] : ['Other', 'Theirs']
+    expect(titles()).toEqual(expected)
+    expect(a.titles().sort()).toEqual(expected)
+  })
+})
+
+it('does not recover an edit that a save stored just before its tab closed', async () => {
+  const { a, plan } = await pair()
+  let release = () => {}
+  a.find(plan.id)!.title = 'Stored'
+  commit.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve }))
+  await settle()
+  // The save is still running, so the closing page writes the same edit again.
+  a.page.hide()
+  kv.read.mockImplementationOnce(() => new Promise<void>(() => {}))
+  release()
+  await vi.advanceTimersByTimeAsync(1)
+  kv.crash()
+  expect(titles()).toEqual(['Other', 'Stored'])
+  expect(kv.pendingKeys(storage.items)).toHaveLength(1)
+  // Another tab deletes it.
+  db.delete('breakdown:' + plan.id)
+  expect((await open()).titles()).toEqual(['Other'])
+})
+
+it('never forgets a recovered Pending Save that is still there, however many tabs follow', async () => {
+  const { a, plan } = await pair()
+  await dieWith(a, () => { a.find(plan.id)!.title = 'Recovered' })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  storage.removeItem.mockImplementation(() => { throw Error('Denied') })
+  const tab = await open()
+  tab.deleteBreakdown(tab.find(plan.id)!)
+  await settle()
+  // As if hundreds of tabs came and went since.
+  const marker = db.get('records') as { stored: Record<string, string[]> }
+  db.set('records', { ...marker, stored: { ...marker.stored, ...Object.fromEntries(Array.from({ length: 700 }, (_, i) => ['tab' + i, ['x']])) } })
+  tab.createBreakdown({ title: 'Later' })
+  await settle()
+  expect(Object.keys((db.get('records') as typeof marker).stored).length).toBeLessThan(600)
+  expect((await open()).titles()).toEqual(['Later', 'Other'])
+})
+
+describe('the backup offered when IndexedDB cannot be read', () => {
+  type Tab = Awaited<ReturnType<typeof open>>
+  async function backup(edit: (a: Tab, b: Tab, plan: Breakdown, other: Breakdown) => void) {
+    const { a, b, plan, other } = await pair()
+    edit(a, b, plan, other)
+    await nextTick()
+    a.page.hide()
+    b.page.hide()
+    kv.crash()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    kv.read.mockRejectedValueOnce(Error('Unavailable'))
+    const before = [structuredClone([...db]), new Map(storage.items)]
+    const data = (await open()).pendingSaveRecovery.value!.data!
+    expect([[...db], storage.items]).toEqual(before)
+    return { titles: data.breakdowns.map(item => item.title), names: data.library.map(item => item.name) }
+  }
+
+  it.each(['first', 'second'])('has the edits of both tabs, whichever Pending Save is read %s', async order => {
+    expect(await backup((a, b, plan, other) => {
+      const [one, two] = order === 'first' ? [a, b] : [b, a]
+      one.find(plan.id)!.title = 'From A'
+      one.entry('move')!.name = 'Move A'
+      two.find(other.id)!.title = 'From B'
+      two.entry('spin')!.name = 'Move B'
+    })).toEqual({ titles: ['From A', 'From B'], names: ['Move A', 'Move B'] })
+  })
+
+  it('has both versions of an item that both tabs changed', async () => {
+    const { titles, names } = await backup((a, b, plan) => {
+      a.find(plan.id)!.title = 'From A'
+      a.entry('move')!.name = 'Move A'
+      b.find(plan.id)!.title = 'From B'
+      b.entry('move')!.name = 'Move B'
+    })
+    expect(titles).toHaveLength(3)
+    expect(titles.map(title => title.replace(' (conflicting copy)', '')).sort()).toEqual(['From A', 'From B', 'Other'])
+    expect(names.sort()).toEqual(['Move A', 'Move B', 'Spin'])
+  })
+
+  it('has new items in place, no deleted ones, and an edit that competes with a deletion', async () => {
+    expect(await backup((a, b, plan, other) => {
+      a.deleteBreakdown(a.find(plan.id)!)
+      a.deleteBreakdown(a.find(other.id)!)
+      a.state.library.splice(0, 1)
+      b.find(other.id)!.title = 'Edited'
+      b.createBreakdown({ title: 'New' })
+      b.addLibraryEntry('New move')
+    })).toEqual({ titles: ['New', 'Edited'], names: ['Spin', 'New move'] })
+  })
+
+  it('has only the edits when nothing more fitted in browser storage', async () => {
+    expect(await backup((a, b, plan, other) => {
+      a.find(plan.id)!.title = 'From A'
+      b.find(other.id)!.title = 'From B'
+      storage.setItem.mockImplementationOnce(() => { throw Error('Quota') })
+    })).toEqual({ titles: ['From A', 'From B'], names: ['Pivot', 'Spin'] })
+  })
+
+  it('has the unedited items of a Pending Save that does not name their revisions', async () => {
+    const { titles, names } = await backup((a, _b, plan) => {
+      a.find(plan.id)!.title = 'From A'
+      storage.setItem.mockImplementationOnce((key, value) => { storage.items.set(key, JSON.stringify({ ...JSON.parse(value), kept: undefined })) })
+    })
+    expect(titles).toEqual(['From A', 'Other'])
+    expect(names).toEqual(['Pivot', 'Spin'])
+  })
+
+  it.each(['first', 'second'])('has a saved Move Library name that only one tab knows, when that tab is read %s', async order => {
+    const { a, b, plan, other } = await pair()
+    const [knows, stale] = order === 'first' ? [a, b] : [b, a]
+    knows.entry('move')!.name = 'New name'
+    await settle()
+    knows.find(plan.id)!.title = 'From one'
+    stale.find(other.id)!.title = 'From the other'
+    await nextTick()
+    a.page.hide()
+    b.page.hide()
+    const raws = [...storage.items].sort(([, x], [, y]) => Number(y.includes('New name')) - Number(x.includes('New name'))).map(([, raw]) => raw)
+    storage.items.clear()
+    ;(order === 'first' ? raws : raws.reverse()).forEach((raw, i) => storage.items.set(pendingKey + ':' + i, raw))
+    kv.crash()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    kv.read.mockRejectedValueOnce(Error('Unavailable'))
+    const data = (await open()).pendingSaveRecovery.value!.data!
+    expect(data.breakdowns.map(item => item.title)).toEqual(['From one', 'From the other'])
+    expect(data.library.map(item => item.name).sort()).toEqual(['New name', 'Pivot', 'Spin'])
+  })
+
+  it('has an item another tab saved in the meantime beside an older edit', async () => {
+    const { a, b, plan, other } = await pair()
+    b.find(plan.id)!.title = 'Saved by B'
+    b.find(plan.id)!.updatedAt++
+    await settle()
+    b.find(other.id)!.title = 'From B'
+    a.find(plan.id)!.title = 'From A'
+    await nextTick()
+    a.page.hide()
+    b.page.hide()
+    kv.crash()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    kv.read.mockRejectedValueOnce(Error('Unavailable'))
+    const data = (await open()).pendingSaveRecovery.value!.data!
+    expect(data.breakdowns.map(item => item.title).sort()).toEqual(['From A (conflicting copy)', 'From B', 'Saved by B'])
+  })
 })
 
 /* ---------- data from older versions ---------- */
