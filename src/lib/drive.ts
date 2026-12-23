@@ -25,6 +25,8 @@ export type FileChange = { trashed: true } | { addParents: string; removeParents
 export interface Drive extends FileTransfers {
   account(): Promise<{ permissionId: string; emailAddress?: string; displayName?: string }>
   list(parent: string, pageToken?: string, attempt?: AbortSignal): Promise<{ files: DriveFile[]; nextPageToken?: string; incompleteSearch?: boolean }>
+  /** Files other people own that this account can open and has authorized the app to use. */
+  listShared(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
   get(id: string): Promise<DriveFile>
   createFolder(parent: string, name: string, attempt?: AbortSignal): Promise<DriveFile>
 }
@@ -49,29 +51,37 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
     if (!response.ok) throw await responseError(response, path.startsWith('files/'))
     return response.json()
   }
+  function list(q: string, fileFields: string, pageToken?: string, attempt?: AbortSignal) {
+    return request('files', {
+      q: 'trashed=false and ' + q,
+      fields: 'nextPageToken,incompleteSearch,files(' + fileFields + ')',
+      ...(pageToken && { pageToken }),
+    }, undefined, attempt)
+  }
   return {
     ...fileTransfers(token, signal),
     async account() {
       return (await request('about', { fields: 'user(permissionId,emailAddress,displayName)' })).user
     },
-    list(parent, pageToken, attempt) {
-      return request('files', {
-        q: "trashed=false and '" + parent + "' in parents",
-        fields: 'nextPageToken,incompleteSearch,files(' + fields + ',thumbnailLink)',
-        ...(pageToken && { pageToken }),
-      }, undefined, attempt)
-    },
+    list: (parent, pageToken, attempt) => list("'" + parent + "' in parents", fields + ',thumbnailLink', pageToken, attempt),
+    // Not `sharedWithMe`: that leaves out files shared only through a folder.
+    listShared: (pageToken, attempt) => list("not 'me' in owners", fields, pageToken, attempt),
     get: id => request('files/' + encodeURIComponent(id), { fields }),
     createFolder: (parent, name, attempt) => request('files', { fields }, { name, parents: [parent], mimeType: folderType }, attempt),
   }
 }
 
-export async function children(drive: Drive, parent: string, signal: AbortSignal) {
+export function children(drive: Drive, parent: string, signal: AbortSignal) {
+  return everyPage((token, attempt) => drive.list(parent, token, attempt), signal)
+}
+
+/** Reads a whole listing. One that Drive calls incomplete fails, so a missing file is never read as absent. */
+export async function everyPage(read: Drive['listShared'], signal: AbortSignal) {
   const files: DriveFile[] = []
   let token: string | undefined
   do {
     signal.throwIfAborted()
-    const page = await drive.list(parent, token, signal)
+    const page = await read(token, signal)
     signal.throwIfAborted()
     if (page.incompleteSearch) throw new DriveError('Drive returned incomplete results. Try again.')
     files.push(...page.files)

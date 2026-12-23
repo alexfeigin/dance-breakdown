@@ -189,3 +189,25 @@ does not isolate when inheritance propagated or prove which write kept it.
 All temporary grants were removed and disposable files and folder moved to
 trash. No public grant or live key-required link was tested. Physical phone
 checks remain with [#1](https://github.com/alexfeigin/dance-breakdown/issues/1).
+
+## Shared list and one approval · 2026-12-22
+
+Desktop Chrome with two approved accounts and disposable files created by this app,
+shared as Viewer. Checks for [#17](https://github.com/alexfeigin/dance-breakdown/issues/17).
+
+| Check | Result |
+| --- | --- |
+| Breakdown shared only through a folder, then approved | Listed by `not 'me' in owners`. Never listed by `sharedWithMe=true` |
+| Breakdown shared directly, then approved | Listed by both queries |
+| Time from approval to the list | One file within 9 s, a Breakdown and its video within about 10 s, one through a folder after about 57 s. Another Breakdown took about two minutes, longer than its own video |
+| Picker with two IDs, one not shared with the recipient | Only the accessible file is shown. Selecting it works |
+| Selecting two files | A plain click replaces the selection. ⌘ click adds to it. Both files opened by ID right after |
+| A Breakdown that stayed out of the list | One of five was still missing more than 10 minutes after approval, also after its owner renamed it. Drive reported it as authorized and it opened by ID throughout. The cause is unknown |
+| Tiles while the list lags | A just-approved Breakdown showed at once and after a reload, before the list had it |
+| Disconnect, then reconnect | The browser's copy was wiped. Every listed Breakdown came back |
+| The Breakdown missing from the list, after Disconnect | No tile until its link was opened. It then opened without Picker and its tile appeared |
+| Rename and move by the owner | The tile stayed |
+| Access removed, and later all files trashed | The tiles were gone on the next load |
+
+A second browser signed in to the same account was not available. Reconnecting after
+Disconnect is the closest live check. All grants were removed and the files moved to trash.

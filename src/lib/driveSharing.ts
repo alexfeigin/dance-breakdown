@@ -9,10 +9,29 @@ export function driveUrl(ref: DriveReference) {
   return url.href
 }
 
-export function appUrl(file: DriveReference) {
+/**
+ * A link to a Breakdown in this app. A recipient can't read the Breakdown before
+ * approving it, so the link also names its Video. Google Picker can then ask for both at once.
+ */
+export function appUrl(file: DriveReference, video?: DriveReference) {
   const url = new URL(location.pathname, location.origin)
-  url.hash = '/drive/' + encodeURIComponent(file.id) + (file.resourceKey ? '?resourcekey=' + encodeURIComponent(file.resourceKey) : '')
+  const query = new URLSearchParams({
+    ...(file.resourceKey && { resourcekey: file.resourceKey }),
+    ...(video && { video: video.id }),
+    ...(video?.resourceKey && { videokey: video.resourceKey }),
+  }).toString()
+  url.hash = '/drive/' + encodeURIComponent(file.id) + (query && '?' + query)
   return url.href
+}
+
+/** The files a link opened with. Links made before #17, and ones without a Video, name only the Breakdown. */
+export function linkedFiles(fileId: string, query: Record<string, unknown>) {
+  const valid = (value: unknown) => typeof value === 'string' && /^[\w-]+$/.test(value) ? value : undefined
+  const video = valid(query.video)
+  return {
+    document: { id: fileId, resourceKey: valid(query.resourcekey) } as DriveReference,
+    video: video === undefined ? undefined : { id: video, resourceKey: valid(query.videokey) } as DriveReference,
+  }
 }
 
 export function recipient(p: Grant) {

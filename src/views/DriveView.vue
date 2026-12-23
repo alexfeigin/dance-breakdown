@@ -16,9 +16,9 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
-import { driveUrl } from '../lib/driveSharing'
+import { driveUrl, linkedFiles } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
-import { changeVideo, deleteDocument, offerVideoTrash, VideoCleanupError } from '../lib/driveLibrary'
+import { changeVideo, deleteDocument, offerVideoTrash, VideoCleanupError, videoReference, type VideoKeys } from '../lib/driveLibrary'
 import type { Breakdown, DriveReference } from '../lib/types'
 import { fileSize, VideoTooLarge } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
@@ -41,10 +41,14 @@ const sharing = ref<'share' | 'replacement'>()
 const copying = ref(false)
 // Save locally joins the transfer that playback uses, so it follows the same caching choice.
 const persisted = ref(true)
-const documentRef = computed(() => {
-  const key = router.currentRoute.value.query.resourcekey
-  return { id: props.fileId, resourceKey: typeof key === 'string' && /^[\w-]+$/.test(key) ? key : undefined }
-})
+const link = computed(() => linkedFiles(props.fileId, router.currentRoute.value.query))
+const documentRef = computed(() => link.value.document)
+// Files chosen in Google Picker on this page, newest first. They belong to the account that chose them.
+const approved = shallowRef<{ account?: string; files: DriveReference[] }>({ files: [] })
+const approvedHere = () => approved.value.account === workspace.value?.account.permissionId ? approved.value.files : []
+const videoKeys = computed<VideoKeys>(() => ({ picked: approvedHere(), link: link.value.video }))
+/** The Video this Breakdown uses now, with the key every request for it needs. */
+const linked = computed(() => plan.value && videoReference(plan.value, videoKeys.value))
 const videoRevision = ref(0)
 const opening = ref(false)
 const managing = ref(false)
@@ -125,8 +129,8 @@ async function resume() {
   if (document.hidden) return
   refresh()
   const target = workspace.value
-  const ref = plan.value?.video
-  if (!target || !video.value || !playback || ref?.kind !== 'drive') return
+  const ref = linked.value
+  if (!target || !video.value || !playback || !ref) return
   foreground = new AbortController()
   const signal = AbortSignal.any([target.signal, playback.signal, foreground.signal])
   try {
@@ -159,17 +163,17 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', warn)
 })
 
-async function loadVideo(persist = true, resourceKey?: string) {
+async function loadVideo(persist = true) {
   const target = workspace.value
-  const ref = plan.value?.video
-  if (!target || wrongAccount.value || ref?.kind !== 'drive') return
+  const ref = linked.value
+  if (!target || wrongAccount.value || !ref) return
   release()
   playback = new AbortController()
   persisted.value = persist
   const signal = AbortSignal.any([target.signal, lifetime.signal, playback.signal])
   mediaStatus.value = 'Preparing video…'
   try {
-    const result = await downloadVideo(target, { ...ref, resourceKey: resourceKey ?? ref.resourceKey }, signal, text => {
+    const result = await downloadVideo(target, ref, signal, text => {
       if (!signal.aborted) mediaStatus.value = text
     }, persist)
     signal.throwIfAborted()
@@ -215,7 +219,9 @@ async function open(selection?: DriveReference) {
   opening.value = true
   mediaStatus.value = ''
   mediaFailed.value = undefined
-  const requireLive = !!selection || !!documentRef.value.resourceKey || target.shared.has(props.fileId)
+  // Someone else's notes wait for Drive to confirm access, whether or not the shared list names them.
+  const requireLive = !!selection || !!documentRef.value.resourceKey || target.shared.value.some(item => item.id === props.fileId)
+    || target.documents.borrowed(props.fileId)
     || ['recent', 'shared'].includes(String(router.currentRoute.value.query.from))
   const cached = !requireLive && target.documents.preview(props.fileId)
   const showCached = cached && !dirty.value
@@ -273,7 +279,6 @@ async function keepBoth() {
   kept.value = { id: result.file.id, title: result.plan.title }
 }
 
-const linked = computed(() => plan.value?.video?.kind === 'drive' ? plan.value.video : undefined)
 const driveLink = computed(() => linked.value && driveUrl(linked.value))
 
 async function authorize(kind: 'video' | 'document', browse = false) {
@@ -284,11 +289,17 @@ async function authorize(kind: 'video' | 'document', browse = false) {
   sync.invalidateRead()
   const signal = AbortSignal.any([target.signal, lifetime.signal])
   try {
-    const selected = await target.pick(signal, browse ? undefined : id)
-    if (!selected || signal.aborted) return
-    if (selected.id !== id) throw new UserFacingError('Choose the linked file and retry.')
+    const video = kind === 'document' ? link.value.video : undefined
+    const picked = await target.pick(signal, browse ? undefined : [...new Set([id, ...(video ? [video.id] : [])])])
+    if (!picked.length || signal.aborted) return
+    approved.value = { account: target.account.permissionId, files: [...picked, ...approvedHere()] }
+    const selected = picked.find(file => file.id === id)
+    if (!selected) {
+      throw new UserFacingError(!browse && video ? 'The video is authorized. Now authorize the Breakdown to open it.'
+        : 'Choose the linked file and retry.')
+    }
     if (kind === 'document') await open(selected)
-    else if (linked.value?.id === id) await loadVideo(true, selected.resourceKey)
+    else if (linked.value?.id === id) await loadVideo()
   } catch (cause) {
     if (!signal.aborted) {
       const message = cause instanceof UserFacingError ? cause.message : 'Picker failed. Retry later.'
@@ -314,7 +325,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
   status.value = ''
   try {
     if (action === 'picker') {
-      const choice = await target.pick(signal)
+      const [choice] = await target.pick(signal)
       if (!choice) return
       action = choice
     }
@@ -347,7 +358,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     if (old?.kind === 'drive' && linked.value?.id !== old.id) {
       status.value = completed + ' Checking other references…'
       try {
-        await offerVideoTrash(target, target.known, old, signal, video => ask({
+        await offerVideoTrash(target, target.references, old, signal, video => ask({
           title: 'Keep the previous video?',
           message: '“' + video.name + '” (' + fileSize(Number(video.size)) + '). No other use found in visible files. '
             + 'Others may still rely on this video outside the visible workspace, including exported Breakdown files. '
@@ -401,7 +412,8 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       <span role="status">{{ failure || refreshError || status }}</span>
       <span v-if="warning" role="alert">{{ warning }}</span>
       <template v-if="!documentFile && !opening && !managing">
-        <button class="primary" @click="authorize('document')"><FontAwesomeIcon :icon="faKey" /> Authorize Breakdown</button>
+        <button class="primary" @click="authorize('document')"><FontAwesomeIcon :icon="faKey" /> Authorize Breakdown{{ link.video ? ' and video' : '' }}</button>
+        <span v-if="link.video" class="hint">If Google shows both files, select both. On a computer, hold Ctrl or ⌘ for the second one.</span>
         <span class="hint">New shares can take time to appear. Try again later or check access in Drive.</span>
         <button class="quiet" @click="open()"><FontAwesomeIcon :icon="faRotateRight" /> Retry</button>
         <button class="quiet" @click="authorize('document', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
@@ -465,9 +477,9 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     </template>
   </div>
   <DriveShare v-if="sharing && workspace && documentFile && !wrongAccount" :workspace="workspace"
-    :document="documentFile" :video="linked" :replacement="sharing === 'replacement'" @close="sharing = undefined; refresh()" />
+    :document="documentFile" :video="linked" :video-keys="videoKeys" :replacement="sharing === 'replacement'" @close="sharing = undefined; refresh()" />
   <SaveCopy v-if="copying && workspace && documentFile && plan && !wrongAccount" :workspace="workspace"
-    :document="documentFile" :persist="persisted" @close="copying = false; refresh()" />
+    :document="documentFile" :video-keys="videoKeys" :persist="persisted" @close="copying = false; refresh()" />
   <DriveVideoDialog v-if="choosing && workspace && editable && !dirty && !wrongAccount"
     :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
   <div :inert="managing || keeping" style="display: contents" @error.capture="playbackError">

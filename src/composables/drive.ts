@@ -1,26 +1,32 @@
 import { clearVideoCache } from '../lib/videoCache'
-import { computed, ref, shallowRef, type Ref } from 'vue'
+import { computed, ref, shallowRef, type Ref, type ShallowRef } from 'vue'
 import { discoverWorkspace, driveExpiredMessage, googleDrive, type DriveFile, type ConnectedWorkspace } from '../lib/drive'
-import { isDocument } from '../lib/driveLibrary'
+import { isDocument, sharedDocuments, withKey } from '../lib/driveLibrary'
+import { MissingFile, TrashedFile } from '../lib/fileTransfers'
 import { createDocumentCache } from './documentCache'
 import { ask } from './confirmation'
 import { authorize, prepareGoogle } from '../lib/googleAuth'
 import { UserFacingError } from '../lib/userFacingError'
-import { pickFile } from '../lib/googlePicker'
+import { pickFiles } from '../lib/googlePicker'
 import { forgetSession, forgetToken, rememberedHint, rememberedToken, rememberGrant } from '../lib/rememberedGrant'
 import type { DriveReference } from '../lib/types'
-import { driveViewWriter, loadDriveView, wipeDriveViews, type CachedDocument, type CachedFolder } from '../lib/driveViewCache'
+import { driveViewWriter, loadDriveView, readShared, wipeDriveViews, type CachedDocument, type CachedFolder, type CachedShared } from '../lib/driveViewCache'
 
 /**
  * A connected grant and the library state it holds. The methods below are the
- * only writers of that state: `known`, `recent`, `path` and the root `files`.
+ * only writers of that state: `shared`, `known`, `recent`, `path` and the root `files`.
  */
 export type Workspace = ConnectedWorkspace & {
   documents: ReturnType<typeof createDocumentCache>
-  pick(signal: AbortSignal, linkedId?: string): ReturnType<typeof pickFile>
-  readonly shared: ReadonlyMap<string, DriveReference>
-  forgetShared(id: string): Promise<void>
+  /** Google Picker: the files selected, or none when it is cancelled. */
+  pick(signal: AbortSignal, linkedIds?: readonly string[]): ReturnType<typeof pickFiles>
+  /** Breakdowns shared with this account, as last listed by Drive or opened here. */
+  readonly shared: Readonly<ShallowRef<readonly DriveFile[]>>
+  /** Brings `shared` up to date with Drive. Rejects, changing nothing, when Drive's list can't be read in full. */
+  refreshShared(attempt: AbortSignal): Promise<void>
   readonly known: ReadonlyMap<string, DriveReference>
+  /** `known`, with the shared Breakdowns every tab has remembered by now. Rejects when those can't be read. */
+  references(): Promise<ReadonlyMap<string, DriveReference>>
   readonly recent: readonly DriveFile[]
   readonly path: readonly DriveFile[]
   /**
@@ -53,7 +59,7 @@ type Discovered = Awaited<ReturnType<typeof discoverWorkspace>>
 
 function library(
   connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>,
-  cached: { shared?: DriveReference[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
+  cached: { shared: CachedShared[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
   store: ReturnType<typeof driveViewWriter>,
 ): Workspace {
   const documents = createDocumentCache(connected, cached.documents, store)
@@ -73,7 +79,21 @@ function library(
       }
     }
   }
-  const shared = new Map(cached.shared?.map(file => [file.id, file]))
+  const shared = shallowRef<readonly DriveFile[]>(cached.shared.filter((file): file is DriveFile => !!file.name && file.ownedByMe === false))
+  const findShared = (id: string) => shared.value.find(file => file.id === id)
+  // Remembered without a tile, because they can still use a Video: files opened before #17, of which only
+  // the ID and key are known until Drive answers, and files whose ownership moved to this account.
+  const untiled = new Map<string, DriveReference>(cached.shared.filter(file => !findShared(file.id)).map(file => [file.id, file]))
+  function keepShared(file: DriveFile) {
+    state.known.set(file.id, file)
+    const mine = file.ownedByMe !== false
+    if (mine && !findShared(file.id) && !untiled.has(file.id)) return
+    const others = shared.value.filter(item => item.id !== file.id)
+    if (mine) untiled.set(file.id, file)
+    else untiled.delete(file.id)
+    shared.value = mine ? others : [...others, file]
+    void store.shared(file)
+  }
   const state = Object.assign(connected, {
     shared,
     ...extra,
@@ -84,7 +104,7 @@ function library(
       ? cached.listing.path : [connected.breakdowns],
     listing: ref(0),
   })
-  for (const [id, file] of shared) state.known.set(id, file)
+  for (const file of cached.shared) state.known.set(file.id, file)
   function keepListing() {
     const { account, root, videos, breakdowns, files, path } = state
     void store.listing({ account, root, videos, breakdowns, files, path: [...path] })
@@ -94,6 +114,19 @@ function library(
     documents.follow(state.files, files)
     state.files = files
     keepListing()
+  }
+  /**
+   * Forget a document this account can't open any more, everywhere the library holds it.
+   * What another tab stored after `since`, when the check that found this began, stays.
+   */
+  function lost(id: string, since = Infinity) {
+    state.known.delete(id)
+    state.recent = state.recent.filter(item => item.id !== id)
+    if (untiled.delete(id) || findShared(id)) {
+      shared.value = shared.value.filter(item => item.id !== id)
+      void store.dropShared(id, since)
+    }
+    documents.forget(id)
   }
   return Object.assign(state, {
     browsed(next: DriveFile[], items: DriveFile[], confirmed = true) {
@@ -126,23 +159,47 @@ function library(
       keepListing()
       state.listing.value++
     },
+    async references() {
+      // A copy: this tab doesn't check other tabs' entries, so it must not hold on to them.
+      const remembered = await readShared(state.account.permissionId)
+      return new Map<string, DriveReference>([...remembered.map(file => [file.id, file] as const), ...state.known])
+    },
     selected(file: DriveFile) {
       state.known.set(file.id, file)
     },
-    async forgetShared(id: string) {
-      shared.delete(id)
-      const removed = store.forgetShared(id)
-      state.known.delete(id)
-      state.recent = state.recent.filter(item => item.id !== id)
-      documents.forget(id)
-      await removed
+    async refreshShared(attempt: AbortSignal) {
+      const signal = AbortSignal.any([connected.signal, attempt])
+      const listed = await sharedDocuments(connected.drive, signal)
+      signal.throwIfAborted()
+      // Drive's list lags behind approvals and removals by a minute or more. The
+      // file itself answers at once, so it decides about every listed or shown document.
+      const files = new Map([...shared.value, ...listed].map(file => [file.id, file]))
+      const queue = new Map<string, DriveReference>([...untiled, ...files]).values()
+      async function worker() {
+        for (const file of queue) {
+          if (signal.aborted) return
+          const shown = findShared(file.id)
+          const ref = withKey(file, shown, untiled.get(file.id))
+          const since = Date.now()
+          let current = files.get(file.id) && withKey(files.get(file.id)!, ref)
+          try {
+            current = (await documents.read(ref, true)).file
+          } catch (error) {
+            if (signal.aborted) return
+            // Only a confirmed 404 or trash is lost access. Opening it again meanwhile replaces `shown`.
+            if (error instanceof MissingFile || error instanceof TrashedFile) {
+              if (findShared(file.id) === shown) lost(file.id, since)
+              continue
+            }
+          }
+          if (signal.aborted) return
+          if (current) keepShared(current)
+        }
+      }
+      await Promise.all(Array.from({ length: 3 }, worker))
     },
     opened(file: DriveFile) {
-      if (file.ownedByMe === false) {
-        shared.set(file.id, { id: file.id, resourceKey: file.resourceKey })
-        void store.shared(file)
-      }
-      state.known.set(file.id, file)
+      keepShared(file)
       state.recent = [file, ...state.recent.filter(item => item.id !== file.id)].slice(0, 6)
     },
     added(file: DriveFile) {
@@ -154,10 +211,8 @@ function library(
     },
     removed(id: string) {
       withoutItem(id)
-      state.known.delete(id)
-      state.recent = state.recent.filter(item => item.id !== id)
       setRoot(state.files.filter(item => item.id !== id))
-      documents.forget(id)
+      lost(id)
     },
   })
 }
@@ -265,7 +320,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       }, grant.expiresAt - Date.now())
       const drive = api(grant.token, signal)
       const extra = {
-        pick: (attempt: AbortSignal, linkedId?: string) => pickFile(grant.token, AbortSignal.any([signal, attempt]), linkedId),
+        pick: (attempt: AbortSignal, linkedIds?: readonly string[]) => pickFiles(grant.token, AbortSignal.any([signal, attempt]), linkedIds),
       }
       const writer = (account: string) => driveViewWriter(account, () => !signal.aborted && active === controller)
       if (grant.account) {
