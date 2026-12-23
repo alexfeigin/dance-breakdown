@@ -101,6 +101,7 @@ test('a local copy reuses downloaded bytes, outlives Disconnect and asks for the
   await page.getByLabel('Drive account').click()
   await page.getByRole('button', { name: 'Disconnect' }).click()
   await page.locator('.card-link').filter({ hasText: 'Feedback' }).click()
+  await page.getByRole('button', { name: 'Edit breakdown' }).click()
   expect(await seeks(page)).toBe(true)
   await page.getByLabel('Breakdown title').fill('My notes')
   await expect(page.getByText('Saved on this browser')).toBeVisible()

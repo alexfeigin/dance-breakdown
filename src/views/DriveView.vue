@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ask } from '../composables/confirmation'
 import { driveSession } from '../composables/drive'
-import { driveViewKey, type Mode } from '../composables/driveView'
+import { driveViewKey, type DriveView, type Mode } from '../composables/driveView'
 import { AccessLost } from '../lib/driveResponse'
 import { MissingFile } from '../lib/fileTransfers'
 import { restriction } from '../lib/driveCopy'
@@ -19,16 +19,21 @@ import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
 import { driveUrl, linkedFiles } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
-import { changeVideo, deleteDocument, offerVideoTrash, VideoCleanupError, videoReference, type VideoKeys } from '../lib/driveLibrary'
-import type { Breakdown, DriveReference } from '../lib/types'
-import { fileSize, VideoTooLarge } from '../lib/videoSize'
+import { changeVideo, videoReference, type VideoKeys } from '../lib/driveLibrary'
+import { confirmTrash, offerUnusedVideo, trashBreakdown } from '../composables/driveDelete'
+import type { Breakdown, DriveReference, YouTubeVideo } from '../lib/types'
+import { VideoTooLarge } from '../lib/videoSize'
+import { parseYouTube } from '../lib/youtube'
 import { UserFacingError } from '../lib/userFacingError'
 import BreakdownWatchView from './BreakdownWatchView.vue'
 import BreakdownEditorView from './BreakdownEditorView.vue'
 import BreakdownCutView from './BreakdownCutView.vue'
+import BreakdownPrintView from './BreakdownPrintView.vue'
 
 const router = useRouter()
-const props = defineProps<{ fileId: string }>()
+const props = defineProps<{ fileId: string; screen?: string }>()
+/** The handout, on its own URL so a reload returns to it. The mode underneath stays for the way back. */
+const printing = computed(() => props.screen === 'print')
 const { workspace, prepare, connect, connecting, error, info, cancel } = driveSession
 prepare()
 const screens = { view: BreakdownWatchView, edit: BreakdownEditorView, cut: BreakdownCutView }
@@ -84,12 +89,17 @@ watch(editable, allowed => {
 const wrongAccount = computed(() => dirty.value && owner.value !== workspace.value?.account.permissionId)
 const lifetime = new AbortController()
 let position = 0
-provide(driveViewKey, {
+const view: DriveView = {
   get plan() { return plan.value! },
   get editable() { return editable.value },
   get canDelete() { return !!documentFile.value?.capabilities?.canTrash },
   get needsSave() { return dirty.value || saving.value },
   chooseVideo() { choosing.value = true },
+  print() {
+    const { query } = router.currentRoute.value
+    void router.push({ name: 'drive', params: { fileId: props.fileId, screen: 'print' }, query })
+  },
+  duplicate() { startCopy() },
   deleteDocument() { void manage('delete') },
   get position() { return position },
   video,
@@ -100,7 +110,23 @@ provide(driveViewKey, {
     choosing.value = false
     mode.value = next
   },
-})
+}
+provide(driveViewKey, view)
+function startCopy() {
+  sync.invalidateRead()
+  copying.value = true
+}
+
+/** **Open** in a tile's menu asks for the editor, once. A reload or a copied address opens View mode. */
+let editRequested = !!router.currentRoute.value.query.edit
+async function startEditing() {
+  if (!editRequested) return
+  editRequested = false
+  const query = { ...router.currentRoute.value.query }
+  delete query.edit
+  await router.replace({ query })
+  if (documentFile.value) view.navigate('edit')
+}
 
 let playback: AbortController | undefined
 function release() {
@@ -167,7 +193,8 @@ onBeforeUnmount(() => {
 async function loadVideo(persist = true) {
   const target = workspace.value
   const ref = linked.value
-  if (!target || wrongAccount.value || !ref) return
+  // A handout needs no recording. It loads on the way back.
+  if (!target || wrongAccount.value || !ref || printing.value) return
   release()
   playback = new AbortController()
   persisted.value = persist
@@ -184,6 +211,10 @@ async function loadVideo(persist = true) {
     if (!signal.aborted) videoFailure(cause)
   }
 }
+
+watch(printing, now => {
+  if (!now && !video.value && !mediaStatus.value && documentFile.value) void loadVideo()
+})
 
 function videoFailure(cause: unknown) {
   release()
@@ -250,6 +281,7 @@ async function open(selection?: DriveReference) {
       target.viewed(result.file)
     }
     status.value = ''
+    void startEditing()
     void loadVideo()
   } catch (cause) {
     if (signal.aborted) return
@@ -326,7 +358,7 @@ async function authorize(kind: 'video' | 'document', browse = false) {
   }
 }
 
-async function manage(action: DriveReference | File | 'picker' | 'delete' | null) {
+async function manage(action: DriveReference | File | YouTubeVideo | 'picker' | 'delete' | null) {
   const target = workspace.value
   const file = documentFile.value
   if (!target || !file || !editable.value || dirty.value || saving.value || managing.value || wrongAccount.value) return
@@ -344,15 +376,12 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       if (!choice) return
       action = choice
     }
-    const label = deleting ? 'Delete Breakdown' : action ? 'Save video' : 'Detach video'
-    const description = deleting ? 'Move “' + file.name + '” to Drive trash?'
-      : 'Save this change to “' + file.name + '”? Cuts and notes stay in place. Video access is unchanged.'
-    if (!await ask({ title: label + '?', message: description, action: label, destructive: deleting }, signal)) return
+    const label = action ? 'Save video' : 'Detach video'
+    const description = 'Save this change to “' + file.name + '”? Cuts and notes stay in place. Video access is unchanged.'
+    if (!await (deleting ? confirmTrash(file, signal) : ask({ title: label + '?', message: description, action: label }, signal))) return
     status.value = 'Updating Breakdown…'
     if (action === 'delete') {
-      await deleteDocument(target.drive, file, signal)
-      signal.throwIfAborted()
-      target.removed(file.id)
+      await trashBreakdown(target, file, signal)
       documentFile.value = undefined
       plan.value = undefined
       release()
@@ -363,7 +392,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
       signal.throwIfAborted()
       target.documents.remember(result.file, result.plan)
       release()
-      position = 0
+      position = result.plan.video?.kind === 'youtube' ? parseYouTube(result.plan.video.url)?.start ?? 0 : 0
       videoRevision.value++
       sync.accept(result)
       void loadVideo()
@@ -372,21 +401,8 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     status.value = completed
     if (old?.kind === 'drive' && linked.value?.id !== old.id) {
       status.value = completed + ' Checking other references…'
-      try {
-        await offerVideoTrash(target, target.references, old, signal, video => ask({
-          title: 'Keep the previous video?',
-          message: '“' + video.name + '” (' + fileSize(Number(video.size)) + '). No other use found in visible files. '
-            + 'Others may still rely on this video outside the visible workspace, including exported Breakdown files. '
-            + 'Moving it to trash can break their playback.',
-          cancelLabel: 'Keep video', action: 'Move to trash', destructive: true,
-        }, signal))
-        signal.throwIfAborted()
-        status.value = completed
-      } catch (cause) {
-        if (signal.aborted) return
-        status.value = completed + ' ' + (cause instanceof VideoCleanupError
-          ? cause.message : 'Could not check all video references. Video kept.')
-      }
+      const problem = await offerUnusedVideo(target, old, signal)
+      status.value = completed + (problem ? ' ' + problem : '')
     }
     if (!deleting && linked.value && (old?.kind !== 'drive' || old.id !== linked.value.id)
       && documentFile.value?.shared && !signal.aborted) sharing.value = 'replacement'
@@ -460,14 +476,14 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
         <button v-else-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="save">
           <FontAwesomeIcon :icon="faFloppyDisk" /> {{ failure ? 'Retry save' : 'Save changes' }}
         </button>
-        <button class="share" :disabled="dirty || saving || managing" @click="sync.invalidateRead(); sharing = 'share'">
+        <button v-if="!printing" class="share" :disabled="dirty || saving || managing" @click="sync.invalidateRead(); sharing = 'share'">
           <FontAwesomeIcon :icon="faShareNodes" /> Share
         </button>
-        <button class="share" :disabled="dirty || saving || managing" :title="dirty ? 'Save changes first' : undefined"
-          @click="sync.invalidateRead(); copying = true">
+        <button v-if="!printing" class="share" :disabled="dirty || saving || managing" :title="dirty ? 'Save changes first' : undefined"
+          @click="startCopy">
           <FontAwesomeIcon :icon="faCopy" /> Save a copy
         </button>
-        <div v-if="mediaStatus" class="recording" :class="{ unavailable: mediaFailed }">
+        <div v-if="mediaStatus && !printing" class="recording" :class="{ unavailable: mediaFailed }">
           <span role="status"><FontAwesomeIcon v-if="mediaFailed" :icon="faFilm" /> {{ mediaStatus }}</span>
           <a v-if="linked && mediaFailed !== 'access'" :href="driveLink" target="_blank" rel="noopener">Open video in Drive</a>
           <template v-if="linked && mediaFailed && mediaFailed !== 'size'">
@@ -498,7 +514,8 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
   <DriveVideoDialog v-if="choosing && workspace && editable && !dirty && !wrongAccount"
     :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
   <div :inert="managing || keeping" style="display: contents" @error.capture="playbackError">
-    <component :is="screens[mode]" :key="videoRevision" v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty)) && plan" :id="fileId" />
+    <component :is="printing ? BreakdownPrintView : screens[mode]" :key="videoRevision"
+      v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty && !printing)) && plan" :id="fileId" />
   </div>
 </template>
 
@@ -524,6 +541,9 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
 .unavailable span { flex-basis: 100%; }
 .unavailable span svg { color: var(--muted); margin-right: 5px; }
 .drive-bar span:empty { display: none; }
+@media print {
+  .drive-bar { display: none; }
+}
 @media (max-width: 600px) {
   .drive-bar { padding: 8px 14px; font-size: 13px; gap: 8px; }
   .unavailable { padding: 4px 0 0 10px; gap: 4px; }

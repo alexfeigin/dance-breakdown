@@ -1,14 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { toBlob } from 'html-to-image'
+import { useDriveView } from '../composables/driveView'
 import { findBreakdown, routeKey } from '../composables/store'
+import type { Breakdown } from '../lib/types'
 import { fileSlug } from '../lib/markdown'
 import { partRange, splitIntoParts } from '../lib/splitParts'
 import { flash } from '../composables/flash'
 import HandoutSheet from '../components/HandoutSheet.vue'
 
 const props = defineProps<{ id: string }>()
-const breakdown = computed(() => findBreakdown(props.id))
+const route = useRoute()
+const drive = useDriveView()
+const breakdown = computed(() => drive?.plan ?? findBreakdown(props.id))
+const back = computed(() => drive ? { name: 'drive', params: { fileId: props.id }, query: route.query }
+  : { name: 'breakdown', params: { id: breakdown.value && routeKey(breakdown.value) } })
 const print = () => window.print()
 
 /*
@@ -68,7 +75,11 @@ function measure(): number[][] {
   })
 }
 
+/** What the images show. An update from Drive or another tab must not mix two versions. */
+const pictured = shallowRef<Breakdown>()
+
 async function render(): Promise<ImagePart[]> {
+  pictured.value = JSON.parse(JSON.stringify(breakdown.value))
   staging.value = true
   stageParts.value = []
   try {
@@ -77,7 +88,7 @@ async function render(): Promise<ImagePart[]> {
     stageParts.value = measure()
     await nextTick()
     const total = stageParts.value.length
-    const slug = fileSlug(breakdown.value?.title ?? 'breakdown')
+    const slug = fileSlug(pictured.value?.title ?? 'breakdown')
     const result: ImagePart[] = []
     const sheets = [...(stage.value?.querySelectorAll<HTMLElement>('[data-part]') ?? [])]
     for (const [i, sheet] of sheets.entries()) {
@@ -97,20 +108,23 @@ async function render(): Promise<ImagePart[]> {
         copied: false,
       })
     }
+    images.value.forEach(p => URL.revokeObjectURL(p.url))
     images.value = result
     return result
   } finally {
     staging.value = false
   }
 }
-/** Render once per visit; the breakdown can't change while this page is open. */
+/** Render once per version of the Breakdown. */
 function prepare(): Promise<ImagePart[]> {
-  prepared ??= render().catch(error => {
-    prepared = null
+  if (prepared) return prepared
+  const request = prepared = render().catch(error => {
+    if (prepared === request) prepared = null
     throw error
   })
-  return prepared
+  return request
 }
+watch(() => JSON.stringify(breakdown.value), () => { prepared = null })
 onBeforeUnmount(() => images.value.forEach(p => URL.revokeObjectURL(p.url)))
 
 function download(part: ImagePart) {
@@ -196,7 +210,7 @@ async function downloadImages() {
 <template>
   <div class="page print-page">
     <div class="no-print bar">
-      <RouterLink v-if="breakdown" :to="{ name: 'breakdown', params: { id: routeKey(breakdown) } }">← Back to editor</RouterLink>
+      <RouterLink v-if="breakdown" :to="back">← Back to {{ drive ? 'Breakdown' : 'editor' }}</RouterLink>
       <div v-if="breakdown" class="bar-actions">
         <button type="button" class="primary" :disabled="busy" @click="copyImage">
           {{ busy ? 'Creating image…' : 'Copy image' }}
@@ -210,14 +224,14 @@ async function downloadImages() {
     <HandoutSheet v-else :breakdown="breakdown" />
 
     <!-- Off-screen render area for images. -->
-    <div v-if="breakdown && staging" ref="stage" class="stage no-print" aria-hidden="true" :style="{ width: IMAGE_WIDTH + 'px' }">
-      <HandoutSheet ref="measureSheet" :breakdown="breakdown" image :part="{ number: 1, total: 2 }" />
-      <HandoutSheet ref="continuedSheet" :breakdown="breakdown" image :indices="[]" :part="{ number: 2, total: 2 }" />
+    <div v-if="pictured && staging" ref="stage" class="stage no-print" aria-hidden="true" :style="{ width: IMAGE_WIDTH + 'px' }">
+      <HandoutSheet ref="measureSheet" :breakdown="pictured" image :part="{ number: 1, total: 2 }" />
+      <HandoutSheet ref="continuedSheet" :breakdown="pictured" image :indices="[]" :part="{ number: 2, total: 2 }" />
       <HandoutSheet
         v-for="(indices, i) in stageParts"
         :key="i"
         :data-part="i + 1"
-        :breakdown="breakdown"
+        :breakdown="pictured"
         image
         :indices="indices"
         :part="{ number: i + 1, total: stageParts.length }"

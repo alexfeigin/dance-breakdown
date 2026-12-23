@@ -380,3 +380,51 @@ it('offers cleanup again once another tab found that a Breakdown it opened is go
   expect(ask).toHaveBeenCalledOnce()
   expect(video.trashed).toBeFalsy()
 })
+
+it('a listing asked for before something left keeps it out, and one asked for afterwards decides again', async () => {
+  const drive = new FakeDrive('owner')
+  const { workspace } = await connect(drive)
+  const { breakdowns: root } = workspace
+  const course = drive.seedFolder(root.id, 'Course', true)
+  const [trashed, moved] = await Promise.all(['trashed', 'moved'].map(id => share(drive, id, { ownedByMe: true })))
+  const settle = workspace.asking()
+  workspace.removed('trashed')
+  workspace.moved(moved, course, root)
+  expect(settle(course, [trashed, moved])).toEqual([])
+  // It left Course only, so the folder it went to keeps it.
+  expect(settle(root, [trashed, moved])).toEqual([moved])
+  expect(workspace.asking()(course, [trashed, moved])).toEqual([trashed, moved])
+  // Each folder it left keeps it out until it comes back there.
+  const other = drive.seedFolder(root.id, 'Other', true)
+  workspace.moved(moved, root, other)
+  expect([course, root, other].map(folder => settle(folder, [moved]).length)).toEqual([0, 0, 1])
+  workspace.moved(moved, other, course)
+  expect([course, root, other].map(folder => settle(folder, [moved]).length)).toEqual([1, 0, 0])
+  workspace.moved(moved, course, root)
+  // Discovery can answer after a tile from the remembered view was deleted.
+  workspace.discovered({ ...workspace, files: [trashed, moved] })
+  expect(workspace.files).toEqual([moved])
+})
+
+it('a Recent refresh keeps out what was trashed after its own check, while another file was still being checked', async () => {
+  const drive = new FakeDrive('owner')
+  await Promise.all(['trashed', 'slow'].map(id => share(drive, id, { ownedByMe: true })))
+  const { workspace } = await connect(drive)
+  for (const id of ['trashed', 'slow']) drive.views.set(id, new Date().toISOString())
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const metadata = drive.metadata.bind(drive)
+  const answered: string[] = []
+  drive.metadata = async ref => {
+    const file = await metadata(ref)
+    if (ref.id === 'slow') await gate
+    answered.push(ref.id)
+    return file
+  }
+  const refresh = workspace.refreshRecent(signal)
+  await vi.waitFor(() => expect(answered).toEqual(['trashed']))
+  workspace.removed('trashed')
+  release()
+  await refresh
+  expect(workspace.recent.value.map(file => file.id)).toEqual(['slow'])
+})

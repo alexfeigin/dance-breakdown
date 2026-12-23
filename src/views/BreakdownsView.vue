@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import type { BreakdownAction } from '../lib/breakdownActions'
+import { matchesSearch } from '../lib/breakdownSearch'
 import type { Breakdown } from '../lib/types'
 import { applyImport, createBreakdown, deleteBreakdown, duplicateBreakdown, routeKey, state, wipeAllData } from '../composables/store'
 import { exportBackup, exportBreakdown, parseImport } from '../lib/transfer'
@@ -13,7 +15,9 @@ import { faCloud, faLaptop, faPlus, faChevronDown, faClockRotateLeft, faRightFro
 import DriveLibrary from '../components/DriveLibrary.vue'
 import DriveRecent from '../components/DriveRecent.vue'
 import BreakdownCard from '../components/BreakdownCard.vue'
+import BreakdownMenu from '../components/BreakdownMenu.vue'
 import DropMenu from '../components/DropMenu.vue'
+import SaveToDrive from '../components/SaveToDrive.vue'
 import { ask, confirmDelete } from '../composables/confirmation'
 import { releaseLocalVideo, releaseLocalVideos } from '../composables/localVideos'
 import { driveSession } from '../composables/drive'
@@ -24,19 +28,11 @@ onMounted(driveSession.prepare)
 
 const router = useRouter()
 const search = ref('')
-const breakdowns = computed(() => {
-  const q = search.value.trim().toLowerCase()
-  return [...state.breakdowns]
-    .filter(
-      p =>
-        !q ||
-        p.title.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q) ||
-        p.song.toLowerCase().includes(q) ||
-        p.patterns.some(x => x.title.toLowerCase().includes(q)),
-    )
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-})
+const breakdowns = computed(() =>
+  state.breakdowns.filter(item => matchesSearch(search.value, item)).sort((a, b) => b.updatedAt - a.updatedAt))
+/** Drive tiles on screen before searching. The same box searches those. */
+const driveTiles = ref(0)
+watch(workspace, () => { driveTiles.value = 0 })
 
 function newBreakdown() {
   const breakdown = createBreakdown()
@@ -54,6 +50,39 @@ async function remove(breakdown: Breakdown) {
 }
 function exportOne(breakdown: Breakdown) {
   downloadText(fileSlug(breakdown.title) + '.json', JSON.stringify(exportBreakdown(breakdown), null, 2), 'application/json')
+}
+
+/* Save to Google Drive from a tile. The component keeps the attempt after the menu closes. */
+const saver = ref<InstanceType<typeof SaveToDrive>>()
+const saveRow = ref<HTMLElement>()
+const saving = shallowRef<Breakdown>()
+function unavailable(breakdown: Breakdown) {
+  if (!saver.value?.busy) return
+  return breakdown === saving.value
+    ? { save: 'It is being saved to Google Drive.', delete: 'It is being saved to Google Drive.' }
+    : { save: 'Another save is running.' }
+}
+function saveToDrive(breakdown: Breakdown) {
+  saving.value = breakdown
+  void saver.value?.save(breakdown)
+}
+watch(() => saver.value?.active, async active => {
+  if (!active) return
+  await nextTick()
+  saveRow.value?.scrollIntoView({ block: 'nearest' })
+})
+
+function act(action: BreakdownAction, breakdown: Breakdown) {
+  const params = { id: routeKey(breakdown) }
+  switch (action) {
+    case 'open': return router.push({ name: 'breakdown', params })
+    case 'view': return router.push({ name: 'view', params })
+    case 'print': return router.push({ name: 'print', params })
+    case 'duplicate': return duplicate(breakdown)
+    case 'export': return exportOne(breakdown)
+    case 'save': return saveToDrive(breakdown)
+    case 'delete': return remove(breakdown)
+  }
 }
 function exportAll() {
   const stamp = new Date().toISOString().slice(0, 10)
@@ -104,7 +133,7 @@ async function clearVideos() {
         <p class="muted sub">Choose a Breakdown or create one to get started.</p>
       </div>
       <div class="actions">
-        <input v-if="state.breakdowns.length > 3" v-model="search" type="search" placeholder="Search local breakdowns…" aria-label="Search local breakdowns" />
+        <input v-if="search || state.breakdowns.length + driveTiles > 3" v-model="search" type="search" placeholder="Search Breakdowns…" aria-label="Search Breakdowns" />
         <DropMenu label="Backup" align="right">
           <label class="btn file-option">
             Import a breakdown or backup (.json)…
@@ -141,7 +170,7 @@ async function clearVideos() {
           <button @click="disconnect"><FontAwesomeIcon :icon="faRightFromBracket" /> Disconnect</button>
         </DropMenu>
       </div>
-      <DriveLibrary :key="workspace.account.permissionId + workspace.breakdowns.id + workspace.videos.id" :workspace="workspace" />
+      <DriveLibrary :key="workspace.account.permissionId + workspace.breakdowns.id + workspace.videos.id" :workspace="workspace" :search="search" @tiles="driveTiles = $event" />
     </section>
     <section v-if="!workspace && lapsed?.recent.length" class="drive">
       <div class="actions">
@@ -153,9 +182,13 @@ async function clearVideos() {
         </div>
       </div>
       <h3><FontAwesomeIcon :icon="faClockRotateLeft" /> Recent</h3>
-      <DriveRecent :files="lapsed.recent" />
+      <DriveRecent :files="lapsed.recent.filter(file => matchesSearch(search, undefined, file.name))" />
     </section>
     <h2><FontAwesomeIcon :icon="faLaptop" /> On this browser</h2>
+    <div v-show="saver?.active" ref="saveRow" class="save-row panel">
+      <RouterLink v-if="saving" :to="{ name: 'breakdown', params: { id: routeKey(saving) } }">{{ saving.title || 'Untitled breakdown' }}</RouterLink>
+      <SaveToDrive ref="saver" listed :breakdown="saving" :saved="() => flash('Saved to Google Drive', 4000)" />
+    </div>
     <div v-if="!state.breakdowns.length" class="empty-state">
       No local breakdowns yet. Create one or import a JSON file from Backup.
     </div>
@@ -163,17 +196,9 @@ async function clearVideos() {
 
     <ul class="grid">
       <BreakdownCard v-for="breakdown in breakdowns" :key="breakdown.id" :breakdown="breakdown"
-        :to="{ name: 'breakdown', params: { id: routeKey(breakdown) } }">
-        <DropMenu compact title="Breakdown actions" align="right">
-          <template #label>⋯</template>
-          <button type="button" @click="router.push({ name: 'breakdown', params: { id: routeKey(breakdown) } })">Open</button>
-          <button type="button" @click="router.push({ name: 'view', params: { id: routeKey(breakdown) } })">View mode</button>
-          <button type="button" @click="router.push({ name: 'print', params: { id: routeKey(breakdown) } })">Printable handout</button>
-          <button type="button" @click="duplicate(breakdown)">Duplicate</button>
-          <button type="button" @click="exportOne(breakdown)">Export (.json)</button>
-          <div class="menu-divider" />
-          <button type="button" class="danger" @click="remove(breakdown)">Delete</button>
-        </DropMenu>
+        :to="{ name: 'view', params: { id: routeKey(breakdown) } }">
+        <BreakdownMenu place="browser" :name="breakdown.title || 'Untitled breakdown'"
+          :unavailable="unavailable(breakdown)" @choose="act($event, breakdown)" />
       </BreakdownCard>
     </ul>
   </div>
@@ -203,4 +228,5 @@ h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
 .hint { font-size: 12px; color: var(--muted); margin: 6px 10px 4px; max-width: 250px; white-space: normal; }
 .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
 .empty-state { margin-bottom: 16px; }
+.save-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 18px; margin-bottom: 16px; overflow-wrap: anywhere; }
 </style>
