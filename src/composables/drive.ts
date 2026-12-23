@@ -262,6 +262,7 @@ function library(
       const signal = AbortSignal.any([connected.signal, attempt])
       const since = Date.now()
       const before = recent.value
+      const asked = departures
       // Another tab can hold the only record of a view that Drive refused.
       const remembered = new Map(newestFirst([...await readRecent(state.account.permissionId), ...before]).reverse()
         .map(file => [file.id, file]))
@@ -312,6 +313,8 @@ function library(
       // What was opened, or found to be gone, during the check is newer than the check.
       for (const file of recent.value) if (!before.includes(file)) result.set(file.id, file)
       for (const file of before) if (!findRecent(file.id)) result.delete(file.id)
+      // Trashed here after its own check, while others were still being checked. A move keeps it.
+      for (const { id } of result.values()) if ((left.get(id)?.at ?? 0) > asked && left.get(id)!.from === undefined) result.delete(id)
       for (const id of gone) if (!result.has(id)) withoutRecent(id, since)
       setRecent(result.values())
       if (failure) throw failure

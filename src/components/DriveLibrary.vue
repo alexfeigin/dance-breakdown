@@ -257,7 +257,9 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
     } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.plan, videoKeys) }
     else if (action === 'delete') {
       if (!seen || seen !== current.file.sha256Checksum) {
-        throw new UserFacingError('“' + file.name + '” changed in Drive since this page loaded it, so it was not deleted. Its tile is up to date now. Check it, then delete it again.')
+        throw new UserFacingError('“' + file.name + '” changed in Drive since this page loaded it, so it was not deleted. '
+          + (found(listed) ? 'Its tile is up to date now. Check it, then delete it again.'
+            : 'It no longer matches your search. Clear the search to check it.'))
       }
       await remove(current.file, current.plan.video)
     }

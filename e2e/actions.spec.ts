@@ -373,13 +373,18 @@ test('a local video re-opens in View mode, and Space still plays it after a menu
 })
 
 test('a tile showing an older revision is updated for review, not deleted', async ({ page }) => {
-  const { drive, doc } = await connect(page, [], false)
+  const { drive, doc } = await connect(page, [lesson('Local')], false)
+  const search = page.getByLabel('Search Breakdowns')
+  await search.fill('Owner turn')
   await drive.upload({ id: 'Owner', data: file(lesson('Entirely different')) }, signal)
   await choose(page, 'Owner', 'Delete')
   await expect(page.getByRole('alert')).toContainText('changed in Drive since this page loaded it, so it was not deleted')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('details[open]')).toHaveCount(0)
   expect(doc('Owner').trashed).toBeFalsy()
+  // The new content doesn't match, so the message says how to find the tile.
+  await expect(page.getByRole('alert')).toContainText('Clear the search to check it')
+  await search.fill('')
   // Reviewed now, so the same action goes ahead.
   await choose(page, 'Entirely different', 'Delete')
   await page.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' }).click()
@@ -451,6 +456,53 @@ test('a local Breakdown deleted in another tab is not saved, and one deleted dur
   await expect(page.locator('.drive').getByRole('heading', { name: 'Second' })).toBeVisible()
   await expect(page.locator('.save-row')).toBeHidden()
   expect(saved()).toEqual(['Second.breakdown'])
+})
+
+test('a local Breakdown edited in another tab during its upload is kept, and the save says so', async ({ page, context }) => {
+  const { me, drive } = await connect(page, [lesson('Local')], false)
+  const other = await context.newPage()
+  await installFakeSignIn(other)
+  await fakeDriveApi(other, { me })
+  await other.goto('#/breakdown/Local')
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const upload = drive.upload.bind(drive)
+  drive.upload = async (...args) => { await gate; return upload(...args) }
+  await choose(page, 'Local', 'Save to Google Drive')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
+  await expect(page.getByText('Saving Breakdown…')).toBeVisible()
+  await other.getByLabel('Breakdown title').fill('Edited there')
+  const local = page.locator('.page > .grid')
+  await expect(local.getByRole('heading', { name: 'Edited there' })).toBeVisible()
+  release()
+  await expect(page.getByText('The browser copy was kept because it changed')).toBeVisible()
+  await expect(local.getByRole('heading', { name: 'Edited there' })).toBeVisible()
+})
+
+test('a Recent refresh that checked a Breakdown before its deletion does not bring it back', async ({ page }) => {
+  const { drive, doc } = await connect(page, [], false)
+  for (const id of ['Owner', 'Editor']) await drive.view(doc(id), new Date().toISOString(), signal)
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const get = drive.get.bind(drive)
+  const asked: string[] = []
+  drive.get = async id => {
+    asked.push(id)
+    const answer = await get(id)
+    if (id === 'Editor') await gate
+    return answer
+  }
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await expect.poll(() => asked).toEqual(expect.arrayContaining(['Owner', 'Editor']))
+  await page.waitForTimeout(200)
+  await choose(page, 'Owner', 'Delete')
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' }).click()
+  await expect(tile(page, 'Owner')).toHaveCount(0)
+  expect(doc('Owner').trashed).toBe(true)
+  release()
+  await page.getByRole('button', { name: 'Recent on Drive' }).click()
+  await expect(page.locator('.library a[href*="/drive/Editor"]')).toBeVisible()
+  await expect(page.locator('.library a[href*="/drive/Owner"]')).toHaveCount(0)
 })
 
 test('a listing requested before a deletion does not bring the tile back, also not from memory', async ({ page }) => {
