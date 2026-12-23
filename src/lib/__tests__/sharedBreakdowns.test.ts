@@ -389,11 +389,18 @@ it('a listing asked for before something left keeps it out, and one asked for af
   const [trashed, moved] = await Promise.all(['trashed', 'moved'].map(id => share(drive, id, { ownedByMe: true })))
   const settle = workspace.asking()
   workspace.removed('trashed')
-  workspace.moved(moved, course)
+  workspace.moved(moved, course, root)
   expect(settle(course, [trashed, moved])).toEqual([])
   // It left Course only, so the folder it went to keeps it.
   expect(settle(root, [trashed, moved])).toEqual([moved])
   expect(workspace.asking()(course, [trashed, moved])).toEqual([trashed, moved])
+  // Each folder it left keeps it out until it comes back there.
+  const other = drive.seedFolder(root.id, 'Other', true)
+  workspace.moved(moved, root, other)
+  expect([course, root, other].map(folder => settle(folder, [moved]).length)).toEqual([0, 0, 1])
+  workspace.moved(moved, other, course)
+  expect([course, root, other].map(folder => settle(folder, [moved]).length)).toEqual([1, 0, 0])
+  workspace.moved(moved, course, root)
   // Discovery can answer after a tile from the remembered view was deleted.
   workspace.discovered({ ...workspace, files: [trashed, moved] })
   expect(workspace.files).toEqual([moved])

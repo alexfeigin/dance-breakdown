@@ -60,8 +60,8 @@ export type Workspace = ConnectedWorkspace & {
   openFailed(id: string, cause: unknown): void
   /** A new document in the Breakdowns folder. */
   added(file: DriveFile): void
-  /** An item that left the folder it was listed in. */
-  moved(item: DriveFile, from: DriveFile): void
+  /** An item that left the folder it was listed in for another one. */
+  moved(item: DriveFile, from: DriveFile, to: DriveFile): void
   /** A document moved to Drive trash. */
   removed(id: string): void
   /** Folders and root listing confirmed by discovery after a remembered view was shown. */
@@ -91,18 +91,17 @@ function library(
     folders.set(path.at(-1)!.id, folder)
     void store.folder(folder)
   }
-  // The last time each item left a folder, or with no `from` all of them.
-  const left = new Map<string, { from?: string; at: number }>()
+  // When each item last left each folder, or under `trashed` all of them. Coming back to a folder clears it.
+  const trashed = Symbol('trashed')
+  const left = new Map<string, Map<string | typeof trashed, number>>()
   let departures = 0
+  const leftSince = (id: string, from: string | typeof trashed, since: number) => (left.get(id)?.get(from) ?? 0) > since
   function withoutLeft(folder: string, files: DriveFile[], since: number) {
-    return files.filter(({ id }) => {
-      const item = left.get(id)
-      return !item || item.at <= since || (item.from !== undefined && item.from !== folder)
-    })
+    return files.filter(({ id }) => !leftSince(id, trashed, since) && !leftSince(id, folder, since))
   }
   // Keep remembered listings in step with a change the library made itself.
   function withoutItem(id: string, from?: string) {
-    left.set(id, { from, at: ++departures })
+    left.set(id, (left.get(id) ?? new Map()).set(from ?? trashed, ++departures))
     for (const folder of folders.values()) {
       if ((from === undefined || folder.path.at(-1)!.id === from) && folder.files.some(file => file.id === id)) {
         keepFolder(folder.path, folder.files.filter(file => file.id !== id))
@@ -314,7 +313,7 @@ function library(
       for (const file of recent.value) if (!before.includes(file)) result.set(file.id, file)
       for (const file of before) if (!findRecent(file.id)) result.delete(file.id)
       // Trashed here after its own check, while others were still being checked. A move keeps it.
-      for (const { id } of result.values()) if ((left.get(id)?.at ?? 0) > asked && left.get(id)!.from === undefined) result.delete(id)
+      for (const { id } of result.values()) if (leftSince(id, trashed, asked)) result.delete(id)
       for (const id of gone) if (!result.has(id)) withoutRecent(id, since)
       setRecent(result.values())
       if (failure) throw failure
@@ -323,9 +322,10 @@ function library(
       setRoot([file, ...state.files.filter(item => item.id !== file.id)])
       state.listing.value++
     },
-    moved(item: DriveFile, from: DriveFile) {
+    moved(item: DriveFile, from: DriveFile, to: DriveFile) {
       if (from.id === state.breakdowns.id) setRoot(state.files.filter(file => file.id !== item.id))
       withoutItem(item.id, from.id)
+      left.get(item.id)!.delete(to.id)
     },
     removed(id: string) {
       withoutItem(id)
