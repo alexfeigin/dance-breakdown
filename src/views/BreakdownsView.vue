@@ -176,7 +176,7 @@ async function clearVideos() {
         </div>
       </div>
       <h3><FontAwesomeIcon :icon="faClockRotateLeft" /> Recent</h3>
-      <DriveRecent :files="lapsed.recent" />
+      <DriveRecent :files="lapsed.recent.filter(file => matchesSearch(search, undefined, file.name))" />
     </section>
     <h2><FontAwesomeIcon :icon="faLaptop" /> On this browser</h2>
     <div v-show="saver?.active" ref="saveRow" class="save-row panel">

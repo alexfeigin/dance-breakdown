@@ -86,7 +86,8 @@ function onPanelClick(event: MouseEvent) {
   const button = (event.target as HTMLElement).closest('button')
   if (!button || button.disabled || button.dataset.keepOpen) return
   // The chosen button disappears. Without this, keyboard users would start over at the top of the page.
-  if (panel.value?.contains(document.activeElement)) root.value?.querySelector('summary')?.focus({ preventScroll: true })
+  // A mouse or touch (detail > 0) leaves focus where the browser puts it.
+  if (event.detail === 0) root.value?.querySelector('summary')?.focus({ preventScroll: true })
   close()
 }
 onMounted(() => {
