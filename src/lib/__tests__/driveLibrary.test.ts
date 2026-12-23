@@ -153,6 +153,13 @@ it.each(['unowned', 'denied', 'incomplete', 'missing folder', 'damaged', 'not vi
   expect(video.trashed).toBeFalsy()
 })
 
+it('replaces a Drive video with a YouTube link the document can be read back with', async () => {
+  const { target, drive, signal, file, plan } = await setup()
+  const link = { kind: 'youtube' as const, url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ' }
+  const saved = await changeVideo(target, file, plan, link, signal, vi.fn())
+  expect((await openDocument(drive, saved.file, signal)).plan).toEqual({ ...plan, video: link, updatedAt: expect.any(Number) })
+})
+
 it('stops before a replacement write if a different revision arrives during upload', async () => {
   const { target, drive, signal, plan, file } = await setup()
   const snapshot = structuredClone(file)

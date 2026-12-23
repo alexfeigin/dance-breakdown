@@ -11,6 +11,9 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
 
 - **Multiple breakdowns**, each with a title, description, optional video, and a list
   of patterns. Create, duplicate, search, delete.
+  Clicking a tile opens View mode, with **Edit breakdown** one click away. Its ⋯ menu has the same actions
+  on this browser and in Google Drive: Open (the editor), View mode, Printable handout, Duplicate, Export and Delete.
+  Drive adds Share and Move to folder, and this browser adds Save to Google Drive.
   Each one gets a readable URL from its name the first time it is named (`#/breakdown/Footwork_Variations`:
   spaces become underscores, other non-URL characters are dropped). Renaming keeps the URL;
   *More → Edit URL…* changes it, refusing one another breakdown already uses. Old id links and links from the app's earlier `#/plan/…` URLs still work.
@@ -48,8 +51,7 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
 
 **Create locally** starts a Breakdown without an account. The browser stores it in
 IndexedDB. Optional **Open from Google Drive** connects to your account and
-lists files in the Drive workspace. Opening and saving Drive documents comes
-in [#4](https://github.com/alexfeigin/dance-breakdown/issues/4). Use
+lists the Breakdowns and videos in the Drive workspace, next to those on this browser. Use
 **Backup → Export everything** to move breakdowns between devices or browsers.
 
 Known limitation: editing in two tabs at once means the tab that saves last wins.

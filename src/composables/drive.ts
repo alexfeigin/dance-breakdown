@@ -43,6 +43,11 @@ export type Workspace = ConnectedWorkspace & {
   browsed(path: DriveFile[], items: DriveFile[], confirmed?: boolean): void
   /** Remembers a checked listing without showing it, as in the video chooser. */
   listed(path: DriveFile[], items: DriveFile[]): void
+  /**
+   * Call before asking Drive for a listing, and pass the answer through the result. It takes out what
+   * was moved or trashed here in between, which a late answer still contains.
+   */
+  asking(): (folder: DriveFile, files: DriveFile[]) => DriveFile[]
   /** The remembered children of this exact path, if it was visited. */
   remembered(path: readonly DriveFile[]): DriveFile[] | undefined
   /** A document selected outside the library, such as in Google Picker. */
@@ -55,13 +60,13 @@ export type Workspace = ConnectedWorkspace & {
   openFailed(id: string, cause: unknown): void
   /** A new document in the Breakdowns folder. */
   added(file: DriveFile): void
-  /** An item that left the folder it was listed in. */
-  moved(item: DriveFile, from: DriveFile): void
+  /** An item that left the folder it was listed in for another one. */
+  moved(item: DriveFile, from: DriveFile, to: DriveFile): void
   /** A document moved to Drive trash. */
   removed(id: string): void
   /** Folders and root listing confirmed by discovery after a remembered view was shown. */
   discovered(result: Pick<ConnectedWorkspace, 'root' | 'videos' | 'breakdowns' | 'files'>): void
-  /** Changes when the root listing is replaced outside the library view. */
+  /** Changes when the root listing is replaced or added to outside the library view. */
   readonly listing: Readonly<Ref<number>>
 }
 
@@ -86,8 +91,17 @@ function library(
     folders.set(path.at(-1)!.id, folder)
     void store.folder(folder)
   }
+  // When each item last left each folder, or under `trashed` all of them. Coming back to a folder clears it.
+  const trashed = Symbol('trashed')
+  const left = new Map<string, Map<string | typeof trashed, number>>()
+  let departures = 0
+  const leftSince = (id: string, from: string | typeof trashed, since: number) => (left.get(id)?.get(from) ?? 0) > since
+  function withoutLeft(folder: string, files: DriveFile[], since: number) {
+    return files.filter(({ id }) => !leftSince(id, trashed, since) && !leftSince(id, folder, since))
+  }
   // Keep remembered listings in step with a change the library made itself.
   function withoutItem(id: string, from?: string) {
+    left.set(id, (left.get(id) ?? new Map()).set(from ?? trashed, ++departures))
     for (const folder of folders.values()) {
       if ((from === undefined || folder.path.at(-1)!.id === from) && folder.files.some(file => file.id === id)) {
         keepFolder(folder.path, folder.files.filter(file => file.id !== id))
@@ -172,18 +186,24 @@ function library(
     listed(next: DriveFile[], items: DriveFile[]) {
       keepFolder(next, items)
     },
+    asking() {
+      const since = departures
+      return (folder: DriveFile, files: DriveFile[]) => withoutLeft(folder.id, files, since)
+    },
     remembered(path: readonly DriveFile[]) {
       if (samePath(path, [state.breakdowns])) return state.files
       const folder = folders.get(path.at(-1)?.id ?? '')
       return folder && samePath(folder.path, path) ? folder.files : undefined
     },
     discovered(result: Pick<Discovered, 'root' | 'videos' | 'breakdowns' | 'files'>) {
+      // Discovery started together with this view, so everything that left did so after it asked.
+      const files = withoutLeft(result.breakdowns.id, result.files, 0)
       const sweeping = state.path.length === 1 && state.path[0].id === state.breakdowns.id
       Object.assign(state, { root: result.root, videos: result.videos, breakdowns: result.breakdowns })
       if (![state.breakdowns.id, state.videos.id].includes(state.path[0].id)) state.path = [state.breakdowns]
-      for (const item of result.files.filter(isDocument)) state.known.set(item.id, item)
-      if (sweeping) documents.show(result.files)
-      state.files = result.files
+      for (const item of files.filter(isDocument)) state.known.set(item.id, item)
+      if (sweeping) documents.show(files)
+      state.files = files
       keepListing()
       state.listing.value++
     },
@@ -241,6 +261,7 @@ function library(
       const signal = AbortSignal.any([connected.signal, attempt])
       const since = Date.now()
       const before = recent.value
+      const asked = departures
       // Another tab can hold the only record of a view that Drive refused.
       const remembered = new Map(newestFirst([...await readRecent(state.account.permissionId), ...before]).reverse()
         .map(file => [file.id, file]))
@@ -291,16 +312,20 @@ function library(
       // What was opened, or found to be gone, during the check is newer than the check.
       for (const file of recent.value) if (!before.includes(file)) result.set(file.id, file)
       for (const file of before) if (!findRecent(file.id)) result.delete(file.id)
+      // Trashed here after its own check, while others were still being checked. A move keeps it.
+      for (const { id } of result.values()) if (leftSince(id, trashed, asked)) result.delete(id)
       for (const id of gone) if (!result.has(id)) withoutRecent(id, since)
       setRecent(result.values())
       if (failure) throw failure
     },
     added(file: DriveFile) {
       setRoot([file, ...state.files.filter(item => item.id !== file.id)])
+      state.listing.value++
     },
-    moved(item: DriveFile, from: DriveFile) {
+    moved(item: DriveFile, from: DriveFile, to: DriveFile) {
       if (from.id === state.breakdowns.id) setRoot(state.files.filter(file => file.id !== item.id))
       withoutItem(item.id, from.id)
+      left.get(item.id)!.delete(to.id)
     },
     removed(id: string) {
       withoutItem(id)

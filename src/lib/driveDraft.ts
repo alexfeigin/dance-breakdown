@@ -20,10 +20,21 @@ function validCopy(copy: Partial<DraftCopy> | undefined): copy is DraftCopy {
   return typeof copy?.id === 'string' && Array.isArray(copy.hashes) && !!copy.ids && typeof copy.ids === 'object'
 }
 
+const draftKey = (account: string, id: string) => drivePrefix + 'draft:' + JSON.stringify([account, id])
+
+/** Whether edits are waiting in this browser. Storage that can't be read may hold some. */
+export function hasDraft(account: string, id: string) {
+  try {
+    return localStorage.getItem(draftKey(account, id)) !== null
+  } catch {
+    return true
+  }
+}
+
 // Synchronous so closing the tab during the debounce needs no final async write.
 // Only replace or retire the exact entry this editor last read or wrote.
 export function driveDraft(account: string, id: string) {
-  const key = drivePrefix + 'draft:' + JSON.stringify([account, id])
+  const key = draftKey(account, id)
   let previous = localStorage.getItem(key)
   const plan = previous === null ? undefined : readDocument(previous)
 

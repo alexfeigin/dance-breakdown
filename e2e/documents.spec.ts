@@ -20,11 +20,13 @@ for (const withVideo of [true, false]) {
     await fakeDriveApi(page, { owner })
     await page.goto('')
     await page.locator('.card-link').click()
+    await page.getByRole('button', { name: 'Edit breakdown' }).click()
     await openMenu(page, 'More')
     const backup = await downloadFrom(page, () => page.getByText('Export Breakdown file (.json)').click())
     await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
     await importFile(page, 'practice.json', await readDownload(backup))
     await page.locator('.card-link').first().click()
+    await page.getByRole('button', { name: 'Edit breakdown' }).click()
     const save = page.getByRole('button', { name: 'Save to Google Drive' })
     await save.click()
     await answerSignIn(page, grant)
@@ -133,6 +135,7 @@ test('a concurrent local edit survives a successful Drive write and reload', asy
   await answerSignIn(page, grant)
   await expect(page.getByText(owner.email)).toBeVisible()
   await page.locator('.card-link').click()
+  await page.getByRole('button', { name: 'Edit breakdown' }).click()
 
   let resolve!: () => void
   const promise = new Promise<void>(release => { resolve = release })
