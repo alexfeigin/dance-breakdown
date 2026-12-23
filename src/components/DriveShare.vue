@@ -44,7 +44,7 @@ async function load() {
   signal.throwIfAborted()
   if (!file.sha256Checksum) throw new DriveError('Cannot verify the Breakdown revision. Check access in Drive.')
   doc.value = { file, permissions: await drive.permissions(file, signal) }
-  const linked = plan.video?.kind === 'drive' ? withKey(plan.video, props.video) : undefined
+  const linked = plan.video?.kind === 'drive' ? withKey({ ...plan.video, resourceKey: undefined }, props.video, plan.video) : undefined
   linkedVideo.value = linked && { id: linked.id, resourceKey: linked.resourceKey }
   if (linked?.id !== displayedVideo.value) {
     displayedVideo.value = linked?.id
