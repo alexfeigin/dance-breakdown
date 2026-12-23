@@ -10,7 +10,7 @@ import { UserFacingError } from '../lib/userFacingError'
 import { pickFiles } from '../lib/googlePicker'
 import { forgetSession, forgetToken, rememberedHint, rememberedToken, rememberGrant } from '../lib/rememberedGrant'
 import type { DriveReference } from '../lib/types'
-import { driveViewWriter, loadDriveView, wipeDriveViews, type CachedDocument, type CachedFolder } from '../lib/driveViewCache'
+import { driveViewWriter, loadDriveView, readShared, wipeDriveViews, type CachedDocument, type CachedFolder, type CachedShared } from '../lib/driveViewCache'
 
 /**
  * A connected grant and the library state it holds. The methods below are the
@@ -25,7 +25,7 @@ export type Workspace = ConnectedWorkspace & {
   /** Brings `shared` up to date with Drive. Rejects, changing nothing, when Drive's list can't be read in full. */
   refreshShared(attempt: AbortSignal): Promise<void>
   readonly known: ReadonlyMap<string, DriveReference>
-  /** `known`, with shared Breakdowns that other tabs opened since this one connected. */
+  /** `known`, with the shared Breakdowns every tab has remembered by now. Rejects when those can't be read. */
   references(): Promise<ReadonlyMap<string, DriveReference>>
   readonly recent: readonly DriveFile[]
   readonly path: readonly DriveFile[]
@@ -59,7 +59,7 @@ type Discovered = Awaited<ReturnType<typeof discoverWorkspace>>
 
 function library(
   connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>,
-  cached: { shared: Array<DriveFile | DriveReference>; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
+  cached: { shared: CachedShared[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
   store: ReturnType<typeof driveViewWriter>,
 ): Workspace {
   const documents = createDocumentCache(connected, cached.documents, store)
@@ -79,21 +79,19 @@ function library(
       }
     }
   }
-  const shared = shallowRef<readonly DriveFile[]>(cached.shared.filter(file => 'name' in file))
+  const shared = shallowRef<readonly DriveFile[]>(cached.shared.filter((file): file is DriveFile => !!file.name && file.ownedByMe === false))
   const findShared = (id: string) => shared.value.find(file => file.id === id)
-  // Opened here before #17 and not checked since. Only their IDs and keys are known, so they have no tile yet.
-  const openedBefore = new Map(cached.shared.filter(file => !('name' in file)).map(file => [file.id, file]))
-  function dropShared(id: string) {
-    if (!openedBefore.delete(id) && !findShared(id)) return
-    shared.value = shared.value.filter(item => item.id !== id)
-    void store.dropShared(id)
-  }
+  // Remembered without a tile, because they can still use a Video: files opened before #17, of which only
+  // the ID and key are known until Drive answers, and files whose ownership moved to this account.
+  const untiled = new Map<string, DriveReference>(cached.shared.filter(file => !findShared(file.id)).map(file => [file.id, file]))
   function keepShared(file: DriveFile) {
     state.known.set(file.id, file)
-    // A Breakdown whose ownership moved to this account is no longer shared with it.
-    if (file.ownedByMe !== false) return dropShared(file.id)
-    openedBefore.delete(file.id)
-    shared.value = [...shared.value.filter(item => item.id !== file.id), file]
+    const mine = file.ownedByMe !== false
+    if (mine && !findShared(file.id) && !untiled.has(file.id)) return
+    const others = shared.value.filter(item => item.id !== file.id)
+    if (mine) untiled.set(file.id, file)
+    else untiled.delete(file.id)
+    shared.value = mine ? others : [...others, file]
     void store.shared(file)
   }
   const state = Object.assign(connected, {
@@ -117,11 +115,17 @@ function library(
     state.files = files
     keepListing()
   }
-  /** Forget a document this account can't open any more, everywhere the library holds it. */
-  function lost(id: string) {
+  /**
+   * Forget a document this account can't open any more, everywhere the library holds it.
+   * What another tab stored after `since`, when the check that found this began, stays.
+   */
+  function lost(id: string, since = Infinity) {
     state.known.delete(id)
     state.recent = state.recent.filter(item => item.id !== id)
-    dropShared(id)
+    if (untiled.delete(id) || findShared(id)) {
+      shared.value = shared.value.filter(item => item.id !== id)
+      void store.dropShared(id, since)
+    }
     documents.forget(id)
   }
   return Object.assign(state, {
@@ -156,7 +160,7 @@ function library(
       state.listing.value++
     },
     async references() {
-      for (const file of (await loadDriveView(state.account.permissionId)).shared) {
+      for (const file of await readShared(state.account.permissionId)) {
         if (!state.known.has(file.id)) state.known.set(file.id, file)
       }
       return state.known
@@ -171,12 +175,13 @@ function library(
       // Drive's list lags behind approvals and removals by a minute or more. The
       // file itself answers at once, so it decides about every listed or shown document.
       const files = new Map([...shared.value, ...listed].map(file => [file.id, file]))
-      const queue = new Map<string, DriveReference>([...openedBefore, ...files]).values()
+      const queue = new Map<string, DriveReference>([...untiled, ...files]).values()
       async function worker() {
         for (const file of queue) {
           if (signal.aborted) return
           const shown = findShared(file.id)
-          const ref = withKey(file, shown, openedBefore.get(file.id))
+          const ref = withKey(file, shown, untiled.get(file.id))
+          const since = Date.now()
           let current = files.get(file.id) && withKey(files.get(file.id)!, ref)
           try {
             current = (await documents.read(ref, true)).file
@@ -184,7 +189,7 @@ function library(
             if (signal.aborted) return
             // Only a confirmed 404 or trash is lost access. Opening it again meanwhile replaces `shown`.
             if (error instanceof MissingFile || error instanceof TrashedFile) {
-              if (findShared(file.id) === shown) lost(file.id)
+              if (findShared(file.id) === shown) lost(file.id, since)
               continue
             }
           }

@@ -7,13 +7,13 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import { DriveError, type DriveFile } from '../lib/drive'
-import { withKey } from '../lib/driveLibrary'
+import { videoReference, type VideoKeys } from '../lib/driveLibrary'
 import type { DriveReference } from '../lib/types'
 import { InvitationRejected, type Permission } from '../lib/fileTransfers'
 import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access } from '../lib/driveSharing'
 import { UserFacingError } from '../lib/userFacingError'
 
-const props = defineProps<{ workspace: Workspace; document: DriveFile; video?: DriveReference; replacement: boolean }>()
+const props = defineProps<{ workspace: Workspace; document: DriveFile; video?: DriveReference; videoKeys: VideoKeys; replacement: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const { drive } = props.workspace
 const lifetime = new AbortController()
@@ -44,7 +44,7 @@ async function load() {
   signal.throwIfAborted()
   if (!file.sha256Checksum) throw new DriveError('Cannot verify the Breakdown revision. Check access in Drive.')
   doc.value = { file, permissions: await drive.permissions(file, signal) }
-  const linked = plan.video?.kind === 'drive' ? withKey({ ...plan.video, resourceKey: undefined }, props.video, plan.video) : undefined
+  const linked = videoReference(plan, props.videoKeys)
   linkedVideo.value = linked && { id: linked.id, resourceKey: linked.resourceKey }
   if (linked?.id !== displayedVideo.value) {
     displayedVideo.value = linked?.id

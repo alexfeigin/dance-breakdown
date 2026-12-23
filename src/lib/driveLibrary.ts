@@ -13,6 +13,18 @@ export function withKey<T extends DriveReference>(file: T, ...known: Array<Drive
   return { ...file, resourceKey: file.resourceKey ?? known.find(item => item?.id === file.id && item.resourceKey)?.resourceKey }
 }
 
+/** Where a Video's resource key can come from, besides the Breakdown itself. */
+export interface VideoKeys {
+  /** Files this account chose in Google Picker, newest first. */
+  picked: readonly DriveReference[]
+  /** The Video a link named. It can be outdated. */
+  link?: DriveReference
+}
+/** The Video a Breakdown names, with the key for requests: from Picker, then the Breakdown, then a link to the same Video. */
+export function videoReference(plan: Breakdown, { picked, link }: VideoKeys) {
+  return plan.video?.kind === 'drive' ? withKey({ ...plan.video, resourceKey: undefined }, ...picked, plan.video, link) : undefined
+}
+
 /** Breakdowns shared with this account, from Google Drive's own list. */
 export async function sharedDocuments(drive: Drive, signal: AbortSignal) {
   return (await everyPage((token, attempt) => drive.listShared(token, attempt), signal)).filter(isDocument)
@@ -125,16 +137,20 @@ export async function deleteDocument(drive: Drive, file: DriveFile, signal: Abor
   forgetTrashedFile(current.id)
 }
 
+/** Every document known to this browser, read again for each check. A rejection keeps the video. */
+type References = () => Promise<ReadonlyMap<string, DriveReference>>
+
 // Check live documents, including shared ones and previously opened files outside the library.
 // The shared list is read here because this browser may not have loaded it yet.
 // Any unreadable candidate or incomplete listing stops cleanup before a prompt.
 async function unusedVideo(
-  workspace: ConnectedWorkspace, known: ReadonlyMap<string, DriveReference>, ref: DriveReference, signal: AbortSignal,
+  workspace: ConnectedWorkspace, references: References, ref: DriveReference, signal: AbortSignal,
 ) {
   const { drive } = workspace
   const video = await drive.metadata(ref, signal)
   if (!video.ownedByMe || !video.capabilities?.canTrash || !video.mimeType.startsWith('video/')
     || !video.size || !video.sha256Checksum) return
+  const known = await references()
   const candidates = new Map(known)
   const folders = [workspace.root, workspace.breakdowns, workspace.videos]
   const visited = new Set<string>()
@@ -149,10 +165,17 @@ async function unusedVideo(
     }
   }
   for (const file of await sharedDocuments(drive, signal)) candidates.set(file.id, withKey(file, known.get(file.id)))
-  for (const candidate of candidates.values()) {
-    signal.throwIfAborted()
-    const { plan } = await openDocument(drive, candidate, signal)
-    if (plan.video?.kind === 'drive' && plan.video.id === ref.id) return
+  const checked = new Set<string>()
+  while (candidates.size) {
+    for (const candidate of candidates.values()) {
+      signal.throwIfAborted()
+      const { plan } = await openDocument(drive, candidate, signal)
+      if (plan.video?.kind === 'drive' && plan.video.id === ref.id) return
+      checked.add(candidate.id)
+    }
+    // Another tab can open a Breakdown during these reads.
+    candidates.clear()
+    for (const [id, file] of await references()) if (!checked.has(id)) candidates.set(id, file)
   }
   return { ...video }
 }
@@ -160,14 +183,14 @@ async function unusedVideo(
 export class VideoCleanupError extends DriveError {}
 
 export async function offerVideoTrash(
-  workspace: ConnectedWorkspace, known: ReadonlyMap<string, DriveReference>, ref: DriveReference, signal: AbortSignal,
+  workspace: ConnectedWorkspace, references: References, ref: DriveReference, signal: AbortSignal,
   confirm: (video: DriveFile) => Promise<boolean>,
 ) {
-  const video = await unusedVideo(workspace, known, ref, signal)
+  const video = await unusedVideo(workspace, references, ref, signal)
   signal.throwIfAborted()
   if (!video || !await confirm(video)) return
   signal.throwIfAborted()
-  const checked = await unusedVideo(workspace, known, ref, signal)
+  const checked = await unusedVideo(workspace, references, ref, signal)
   if (!checked || checked.sha256Checksum !== video.sha256Checksum || checked.name !== video.name) {
     throw new VideoCleanupError('Usage or video details changed. Video kept.')
   }

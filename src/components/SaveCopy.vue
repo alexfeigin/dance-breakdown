@@ -13,12 +13,12 @@ import { routeKey } from '../composables/store'
 import { downloadUrl } from '../lib/browser'
 import type { DriveFile } from '../lib/drive'
 import { CopySourceChanged, copyToDrive, EarlierCopyFound, readCopySource, restriction, type CopySource, type VideoChoice } from '../lib/driveCopy'
-import type { DriveReference } from '../lib/types'
+import type { VideoKeys } from '../lib/driveLibrary'
 import { UserFacingError } from '../lib/userFacingError'
 import { BrowserStorageFull } from '../lib/videoCache'
 import { fileSize } from '../lib/videoSize'
 
-const props = defineProps<{ workspace: Workspace; document: DriveFile; video?: DriveReference; persist: boolean }>()
+const props = defineProps<{ workspace: Workspace; document: DriveFile; videoKeys: VideoKeys; persist: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
 // The dialog closes when the grant ends. Keep the workspace it started with.
@@ -82,7 +82,7 @@ async function load() {
   status.value = 'Checking Drive…'
   const signal = AbortSignal.any([target.signal, lifetime.signal])
   try {
-    review(await readCopySource(target.drive, props.document, signal, source.value, props.video))
+    review(await readCopySource(target.drive, props.document, signal, source.value, props.videoKeys))
   } catch (cause) {
     if (signal.aborted) return
     source.value = undefined

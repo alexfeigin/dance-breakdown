@@ -10,9 +10,20 @@ import type { Breakdown } from '../types'
 import { FakeDrive } from './fakeDrive'
 
 const views = vi.hoisted(() => new Map<string, unknown>())
+const storage = vi.hoisted(() => ({ failRead: false }))
 vi.mock('idb-keyval', () => ({
-  createStore: () => undefined,
-  entries: async () => [...views],
+  // One transaction at a time, with the requests the app makes in it.
+  createStore: () => async (_mode: string, run: (store: object) => unknown) => run({
+    transaction: {},
+    get: (key: string) => ({ result: views.get(key), set onsuccess(done: () => void) { done() } }),
+    delete: (key: string) => { views.delete(key) },
+  }),
+  promisifyRequest: async () => {},
+  entries: async () => {
+    if (!storage.failRead) return [...views]
+    storage.failRead = false
+    throw new Error('Blocked')
+  },
   set: async (key: string, value: unknown) => { views.set(key, value) },
   del: async (key: string) => { views.delete(key) },
   clear: async () => { views.clear() },
@@ -30,6 +41,7 @@ beforeEach(() => {
   vi.stubGlobal('location', { origin: 'https://example.test', pathname: '/app/' })
 })
 afterEach(async () => {
+  storage.failRead = false
   await Promise.all(sessions.map(session => session.disconnect()))
   sessions = []
   vi.unstubAllGlobals()
@@ -194,14 +206,14 @@ it('counts a Breakdown opened before #17 as a use of its Video, although Drive l
   const { workspace, ids, refresh } = await connect(drive)
   const ask = vi.fn(async () => true)
   // Before any refresh of the shared list, and after the check that gives it a tile.
-  await offerVideoTrash(workspace, workspace.known, video, signal, ask)
+  await offerVideoTrash(workspace, workspace.references, video, signal, ask)
   await refresh()
   expect(ids()).toEqual(['teacher'])
   await vi.waitFor(() => expect(views.get('reader/shared/teacher')).toHaveProperty('name'))
   const later = await connect(drive)
   expect(later.ids()).toEqual(['teacher'])
   expect(later.workspace.known.get('teacher')).toMatchObject({ resourceKey: 'key' })
-  await offerVideoTrash(later.workspace, later.workspace.known, video, signal, ask)
+  await offerVideoTrash(later.workspace, later.workspace.references, video, signal, ask)
   expect(ask).not.toHaveBeenCalled()
   expect(video.trashed).toBeFalsy()
 })
@@ -242,9 +254,89 @@ it('counts a Breakdown opened in another tab as a use of its Video, in that tab,
   const later = await connect(drive)
   const ask = vi.fn(async () => true)
   for (const { workspace } of [opening, other, later]) {
-    await offerVideoTrash(workspace, await workspace.references(), video, signal, ask)
+    await offerVideoTrash(workspace, workspace.references, video, signal, ask)
   }
   expect(later.ids()).toEqual(['listed', 'teacher'])
+  expect(ask).not.toHaveBeenCalled()
+  expect(video.trashed).toBeFalsy()
+})
+
+/** Two tabs on one account, a Video it owns, and a shared Breakdown using it that Drive never lists. */
+async function twoTabs() {
+  const drive = new FakeDrive('reader')
+  const video = await drive.upload({ id: 'clip', create: { parent: 'elsewhere', name: 'clip.mp4' },
+    data: new Blob(['clip'], { type: 'video/mp4' }) }, signal)
+  const file = await share(drive, 'teacher', {}, { kind: 'drive', id: video.id })
+  drive.unlisted.add(file.id)
+  const ask = vi.fn(async () => true)
+  const cleanUp = async (workspace: Awaited<ReturnType<typeof connect>>['workspace']) =>
+    offerVideoTrash(workspace, workspace.references, video, signal, ask)
+  return { drive, video, file, ask, cleanUp, key: 'reader/shared/teacher' }
+}
+
+it.each(['before #17', 'by this version'])('an older 404 in one tab keeps what another tab confirmed since, when first remembered %s', async when => {
+  const { drive, video, file, ask, cleanUp, key } = await twoTabs()
+  if (when === 'before #17') openedBefore(drive, file)
+  else (await connect(drive)).workspace.opened(file)
+  await vi.waitFor(() => expect(views.has(key)).toBe(true))
+  const a = await connect(drive)
+  const b = await connect(drive)
+  let fail!: () => void
+  const missing = await drive.metadata({ id: 'gone' }).catch(error => error)
+  vi.spyOn(b.workspace.documents, 'read').mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(missing) }))
+  const refreshing = b.refresh()
+  await vi.waitFor(() => expect(fail).toBeDefined())
+  const stored = views.get(key)
+  a.workspace.opened(file)
+  await vi.waitFor(() => expect(views.get(key)).not.toBe(stored))
+  fail()
+  await refreshing
+  await cleanUp(b.workspace)
+  expect(ask).not.toHaveBeenCalled()
+  expect(video.trashed).toBeFalsy()
+  expect(views.has(key)).toBe(true)
+  // A later 404 is news about the file, so it does remove the entry.
+  drive.files = drive.files.filter(item => item !== file)
+  await new Promise(resolve => setTimeout(resolve, 2))
+  await a.refresh()
+  await vi.waitFor(() => expect(views.has(key)).toBe(false))
+})
+
+it('counts a Breakdown another tab opens while the cleanup question is on screen', async () => {
+  const { drive, video, file, ask, cleanUp, key } = await twoTabs()
+  const a = await connect(drive)
+  const b = await connect(drive)
+  ask.mockImplementationOnce(async () => {
+    a.workspace.opened(file)
+    await vi.waitFor(() => expect(views.has(key)).toBe(true))
+    return true
+  })
+  await expect(cleanUp(b.workspace)).rejects.toThrow('changed')
+  expect(video.trashed).toBeFalsy()
+})
+
+it('keeps the Video when this browser’s remembered Breakdowns can’t be read', async () => {
+  const { drive, video, file, ask, cleanUp, key } = await twoTabs()
+  const a = await connect(drive)
+  const b = await connect(drive)
+  a.workspace.opened(file)
+  await vi.waitFor(() => expect(views.has(key)).toBe(true))
+  storage.failRead = true
+  await expect(cleanUp(b.workspace)).rejects.toThrow('Blocked')
+  expect(ask).not.toHaveBeenCalled()
+  expect(video.trashed).toBeFalsy()
+})
+
+it('still counts a shared Breakdown after its ownership moved to this account', async () => {
+  const { drive, video, file, ask, cleanUp } = await twoTabs()
+  const before = await connect(drive)
+  before.workspace.opened(file)
+  file.ownedByMe = true
+  await before.refresh()
+  expect(before.ids()).toEqual([])
+  const later = await connect(drive)
+  expect(later.ids()).toEqual([])
+  await cleanUp(later.workspace)
   expect(ask).not.toHaveBeenCalled()
   expect(video.trashed).toBeFalsy()
 })

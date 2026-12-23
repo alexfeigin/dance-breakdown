@@ -18,7 +18,7 @@ import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
 import { driveUrl, linkedFiles } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
-import { changeVideo, deleteDocument, offerVideoTrash, VideoCleanupError, withKey } from '../lib/driveLibrary'
+import { changeVideo, deleteDocument, offerVideoTrash, VideoCleanupError, videoReference, type VideoKeys } from '../lib/driveLibrary'
 import type { Breakdown, DriveReference } from '../lib/types'
 import { fileSize, VideoTooLarge } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
@@ -43,16 +43,12 @@ const copying = ref(false)
 const persisted = ref(true)
 const link = computed(() => linkedFiles(props.fileId, router.currentRoute.value.query))
 const documentRef = computed(() => link.value.document)
-// Files approved in Google Picker on this page, newest first.
-const approved = shallowRef<DriveReference[]>([])
-/**
- * The Video this Breakdown uses now, with the key every request for it needs: from Picker, then
- * the Breakdown, then the link. The link can be outdated, so it only counts for the same Video.
- */
-const linked = computed(() => {
-  const current = plan.value?.video
-  return current?.kind === 'drive' ? withKey({ ...current, resourceKey: undefined }, ...approved.value, current, link.value.video) : undefined
-})
+// Files chosen in Google Picker on this page, newest first. They belong to the account that chose them.
+const approved = shallowRef<{ account?: string; files: DriveReference[] }>({ files: [] })
+const approvedHere = () => approved.value.account === workspace.value?.account.permissionId ? approved.value.files : []
+const videoKeys = computed<VideoKeys>(() => ({ picked: approvedHere(), link: link.value.video }))
+/** The Video this Breakdown uses now, with the key every request for it needs. */
+const linked = computed(() => plan.value && videoReference(plan.value, videoKeys.value))
 const videoRevision = ref(0)
 const opening = ref(false)
 const managing = ref(false)
@@ -296,7 +292,7 @@ async function authorize(kind: 'video' | 'document', browse = false) {
     const video = kind === 'document' ? link.value.video : undefined
     const picked = await target.pick(signal, browse ? undefined : [...new Set([id, ...(video ? [video.id] : [])])])
     if (!picked.length || signal.aborted) return
-    approved.value = [...picked, ...approved.value]
+    approved.value = { account: target.account.permissionId, files: [...picked, ...approvedHere()] }
     const selected = picked.find(file => file.id === id)
     if (!selected) {
       throw new UserFacingError(!browse && video ? 'The video is authorized. Now authorize the Breakdown to open it.'
@@ -362,7 +358,7 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     if (old?.kind === 'drive' && linked.value?.id !== old.id) {
       status.value = completed + ' Checking other references…'
       try {
-        await offerVideoTrash(target, await target.references(), old, signal, video => ask({
+        await offerVideoTrash(target, target.references, old, signal, video => ask({
           title: 'Keep the previous video?',
           message: '“' + video.name + '” (' + fileSize(Number(video.size)) + '). No other use found in visible files. '
             + 'Others may still rely on this video outside the visible workspace, including exported Breakdown files. '
@@ -481,9 +477,9 @@ async function manage(action: DriveReference | File | 'picker' | 'delete' | null
     </template>
   </div>
   <DriveShare v-if="sharing && workspace && documentFile && !wrongAccount" :workspace="workspace"
-    :document="documentFile" :video="linked" :replacement="sharing === 'replacement'" @close="sharing = undefined; refresh()" />
+    :document="documentFile" :video="linked" :video-keys="videoKeys" :replacement="sharing === 'replacement'" @close="sharing = undefined; refresh()" />
   <SaveCopy v-if="copying && workspace && documentFile && plan && !wrongAccount" :workspace="workspace"
-    :document="documentFile" :video="linked" :persist="persisted" @close="copying = false; refresh()" />
+    :document="documentFile" :video-keys="videoKeys" :persist="persisted" @close="copying = false; refresh()" />
   <DriveVideoDialog v-if="choosing && workspace && editable && !dirty && !wrongAccount"
     :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
   <div :inert="managing || keeping" style="display: contents" @error.capture="playbackError">

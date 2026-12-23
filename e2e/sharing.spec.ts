@@ -126,9 +126,16 @@ test('a shared Breakdown follows Drive across reload, Disconnect, a second brows
   await expect(sharedSection(page).getByText('Week 2.breakdown')).toBeVisible()
 
   revoke(doc)
+  // Another tab confirmed it after this tab's check began: the entry outlives this tab's 404.
+  await rememberedViews(page, { 'teacher/shared/feedback': { id: 'feedback', storedAt: Date.now() + 600_000 } })
   await page.reload()
   await expect(page.getByText('Open another Breakdown')).toBeVisible()
   await expect(sharedSection(page)).toHaveCount(0)
+  await page.waitForLoadState('networkidle')
+  expect(await rememberedViews(page)).toContain('teacher/shared/feedback')
+  await rememberedViews(page, { 'teacher/shared/feedback': { id: 'feedback' } })
+  await page.reload()
+  await expect.poll(() => rememberedViews(page)).not.toContain('teacher/shared/feedback')
   expect(drive.files.some(file => file.id === doc.id)).toBe(false)
 })
 
@@ -302,6 +309,68 @@ for (const source of ['link', 'Picker']) {
     await expect(dialog.getByLabel(/Use the original video/)).toBeEnabled()
   })
 }
+
+test('a Video key from Picker stays with the account that chose it', async ({ page }) => {
+  const { reader, drive, doc, video } = await received()
+  // The first account can open only the Video.
+  drive.files = drive.files.filter(file => file !== doc)
+  const other = account('other', 'other@example.test')
+  other.drive.files.push(doc, video)
+  other.drive.contents = drive.contents
+  await fakeDriveApi(page, { teacher: reader, other })
+  const keys: Array<string | undefined> = []
+  page.on('request', request => {
+    if (request.headers().authorization === 'Bearer other' && request.url().includes('/files/clip')) {
+      keys.push(request.headers()['x-goog-drive-resource-keys'])
+    }
+  })
+  await page.goto('/#/drive/feedback?video=clip')
+  await installFakePicker(page, [['clip']], { clip: 'only-teacher' })
+  await connect(page)
+  await page.getByRole('button', { name: 'Authorize Breakdown and video' }).click()
+  await expect(page.getByText('The video is authorized.')).toBeVisible()
+  await page.getByRole('button', { name: 'Reconnect', exact: true }).click()
+  await answerSignIn(page, { token: 'other', expiresIn: 3600 })
+  await expect(page.locator('video')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Class.mp4')).toBeVisible()
+  await expect(dialog.getByLabel('App link')).toHaveValue(/\?video=clip$/)
+  expect(keys.length).toBeGreaterThan(0)
+  expect(keys.filter(Boolean)).toEqual([])
+})
+
+test('a key newly saved in the Breakdown replaces the link’s in Share and Save a copy', async ({ page }) => {
+  const { reader, drive, doc } = await received()
+  doc.capabilities = { canDownload: true, canCopy: true, canEdit: true }
+  await fakeDriveApi(page, { teacher: reader })
+  await page.goto('/#/drive/feedback?video=clip&videokey=old')
+  await connect(page)
+  await expect(page.locator('video')).toHaveCount(1)
+  const dialog = page.getByRole('dialog')
+  async function saveKey(key: string) {
+    const plan = makeBreakdown({ title: 'Feedback', video: { kind: 'drive', id: 'clip', resourceKey: key } })
+    await drive.upload({ id: doc.id, data: new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' }) },
+      new AbortController().signal)
+    reader.requiredKeys = { clip: key }
+  }
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  await expect(dialog.getByText('Class.mp4')).toBeVisible()
+  await saveKey('correct')
+  await dialog.getByRole('button', { name: 'Refresh' }).click()
+  await expect(dialog.getByLabel('App link')).toHaveValue(/\?video=clip&videokey=correct$/)
+  await expect(dialog.getByText('Class.mp4')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+
+  await expect(page.locator('video')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Save a copy' }).click()
+  await expect(dialog.getByLabel(/Use the original video/)).toBeEnabled()
+  // The dialog reads both files again right before it writes.
+  await saveKey('newest')
+  await dialog.getByRole('button', { name: /^Save/ }).click()
+  await expect(dialog.getByText(/changed in Drive/)).toBeVisible()
+  await expect(dialog.getByLabel(/Use the original video/)).toBeEnabled()
+})
 
 test('an unavailable video requires explicit document-only sharing and a replacement waits for consent', async ({ page }) => {
   const { teacher, drive, doc, video } = await example()
