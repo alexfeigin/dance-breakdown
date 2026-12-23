@@ -127,6 +127,67 @@ it('a draft in conflict moves without being uploaded', async () => {
   expect([b.conflict.value, b.plan.value!.title, await saved()]).toEqual([true, 'Mine', 'Phone'])
 })
 
+/** A draft in conflict whose **Keep both** was sent, but not confirmed. */
+async function unfinishedCopy() {
+  const all = await setup()
+  const a = await all.open(fakeLease())
+  await a.type('Mine')
+  const { plan } = await all.read()
+  await saveEdits(all.drive, all.file, { ...plan, title: 'Phone' }, forever)
+  await a.settle(5000)
+  all.upload.mockImplementationOnce(async (...args) => {
+    await FakeDrive.prototype.upload.call(all.drive, ...args)
+    throw new Error('Response lost')
+  })
+  expect(await a.keepBoth(forever)).toBeUndefined()
+  const copies = () => all.drive.files.filter(item => item.name.includes('conflicting copy'))
+  expect(copies()).toHaveLength(1)
+  return { ...all, a, copies }
+}
+
+it('an unfinished Keep both moves with its draft and finishes the same document', async () => {
+  const { a, open, read, copies, saved } = await unfinishedCopy()
+  a.relinquish()
+  const b = await open()
+  await b.take(fakeLease(), await read())
+  const result = await b.keepBoth(forever)
+  expect(result!.file.id).toBe(copies()[0].id)
+  expect([copies().length, await saved(), entries.size]).toEqual([1, 'Phone', 0])
+})
+
+it('after a handover, a new draft does not continue the last one’s Keep both', async () => {
+  const { a, drive, file, open, read, copies } = await unfinishedCopy()
+  a.relinquish()
+  const b = await open()
+  await b.take(fakeLease(), await read())
+  await b.resolveDraft('discard', async () => true)
+  await b.type('New edit')
+  const { plan } = await read()
+  await saveEdits(drive, file, { ...plan, title: 'Phone again' }, forever)
+  await b.settle(5000)
+  await b.keepBoth(forever)
+  expect(b.failure.value).toBe('')
+  expect(new Set(copies().map(item => item.id)).size).toBe(2)
+})
+
+it('what a woken tab still stores does not write to the second document its successor finished', async () => {
+  const { a, open, read, copies, drive } = await unfinishedCopy()
+  // Taken over while this tab was frozen. It hears of it only after another edit.
+  const b = await open()
+  await b.take(fakeLease(), await read())
+  const first = await b.keepBoth(forever)
+  await a.type('Typed on waking')
+  a.relinquish()
+  const c = await open()
+  await c.take(fakeLease(), await read())
+  expect([c.plan.value!.title, c.conflict.value]).toEqual(['Typed on waking', true])
+  const second = await c.keepBoth(forever)
+  expect(c.failure.value).toBe('')
+  expect(second!.file.id).not.toBe(first!.file.id)
+  expect(copies()).toHaveLength(2)
+  expect(readDocument(await drive.contents.get(first!.file.id)!.text()).title).toBe('Mine (conflicting copy)')
+})
+
 it('edits the browser cannot store stay in their tab, unsaved, until editing returns', async () => {
   const { open, saved } = await setup()
   const a = await open(fakeLease())

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { BrowserContext, Page } from '@playwright/test'
-import { expect, test } from './fixtures'
+import { expect, openMenu, test } from './fixtures'
 import { account, answerSignIn, fakeDriveApi, installFakeSignIn } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { readDocument } from '../src/lib/driveDocuments'
@@ -53,7 +53,25 @@ async function setup(first: Page, context: BrowserContext) {
     await installFakeSignIn(page)
     return open(page, id)
   }
-  return { a, another, title: async () => readDocument(await drive.contents.get('lesson')!.text()).title, drive }
+  /** A second tab on the library, with this Breakdown's tile. */
+  async function library() {
+    const page = await context.newPage()
+    await installFakeSignIn(page)
+    await fakeDriveApi(page, { owner })
+    await page.goto('/')
+    const tile = page.locator('.drive .breakdown-card').filter({ has: page.getByRole('heading', { name: 'lesson', exact: true }) })
+    await expect(tile).toBeVisible()
+    return Object.assign(page, {
+      heading: page.getByLabel('Breakdown title'),
+      async choose(action: string) {
+        await tile.locator('summary').click()
+        await tile.getByRole('button', { name: action, exact: true }).click()
+      },
+      confirmDelete: () => page.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' }).click(),
+    })
+  }
+  const trashed = () => !!drive.files.find(item => item.id === 'lesson')!.trashed
+  return { a, another, library, trashed, title: async () => readDocument(await drive.contents.get('lesson')!.text()).title, drive }
 }
 const storedDrafts = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter(item => item.includes('drive:draft:')))
 const offline = (page: Page) => page.route('https://www.googleapis.com/**', route => route.abort('internetdisconnected'))
@@ -287,4 +305,74 @@ test('drafts left by several tabs come up one after the other, and none replaces
   await expect(b.getByRole('heading', { name: 'Continues Drive' })).toBeVisible()
   expect(await title()).toBe('Continues Drive')
   expect(await storedDrafts(b)).toEqual([])
+})
+
+test('Open in a tile’s menu moves editing here', async ({ page, context }) => {
+  const { a, library } = await setup(page, context)
+  await a.edit.click()
+  await expect(a.heading).toBeVisible()
+  const b = await library()
+  await b.choose('Open')
+  await expect(b.heading).toHaveValue('lesson')
+  await expect(a.moved).toBeVisible()
+})
+
+test('deleting from a tile ends editing in the other tab first', async ({ page, context }) => {
+  const { a, library, trashed } = await setup(page, context)
+  await a.edit.click()
+  await expect(a.heading).toBeVisible()
+  const b = await library()
+  await b.choose('Delete')
+  await b.confirmDelete()
+  await expect(b.getByText('Breakdown moved to trash.')).toBeVisible()
+  expect(trashed()).toBe(true)
+  await expect(a.heading).toHaveCount(0)
+  await expect(a.edit).toHaveCount(0)
+})
+
+test('a tile does not delete a revision that the other tab saved while it asked', async ({ page, context }) => {
+  const { a, library, trashed, title } = await setup(page, context)
+  await a.edit.click()
+  await expect(a.heading).toBeVisible()
+  const b = await library()
+  await b.choose('Delete')
+  await a.heading.fill('Saved meanwhile')
+  await expect(a.getByText('Synced')).toBeVisible()
+  await b.confirmDelete()
+  await expect(b.getByRole('alert')).toContainText('Could not confirm the current Breakdown.')
+  expect([trashed(), await title()]).toEqual([false, 'Saved meanwhile'])
+})
+
+test('a tile does not delete a Breakdown whose edits exist only in another tab', async ({ page, context }) => {
+  const { a, library, trashed } = await setup(page, context)
+  await a.edit.click()
+  await expect(a.heading).toBeVisible()
+  await a.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError') } })
+  await offline(a)
+  await a.heading.fill('Only here')
+  await expect(a.getByText('Draft storage failed. Keep this tab open and retry saving.')).toBeVisible()
+  const b = await library()
+  await b.choose('Delete')
+  await b.confirmDelete()
+  await expect(b.getByRole('alert')).toContainText('Another tab has edits that could not be stored.')
+  expect(trashed()).toBe(false)
+  await expect(a.heading).toHaveValue('Only here')
+})
+
+test('the handout stays open when editing moves away, and offers Edit here on the way back', async ({ page, context }) => {
+  const { a, another } = await setup(page, context)
+  await a.edit.click()
+  await openMenu(a, 'More')
+  await a.getByRole('button', { name: 'Printable handout' }).click()
+  await expect(a.locator('.sheet h1')).toHaveText('lesson')
+  const b = await another()
+  await b.edit.click()
+  await expect(b.heading).toBeVisible()
+  await expect(a.moved).toBeVisible()
+  await expect(a.locator('.sheet h1')).toHaveText('lesson')
+  await expect(a.getByRole('button', { name: 'Edit here' })).toHaveCount(0)
+  await a.getByText('Back to Breakdown').click()
+  await a.getByRole('button', { name: 'Edit here' }).click()
+  await expect(a.heading).toHaveValue('lesson')
+  await expect(b.moved).toBeVisible()
 })
