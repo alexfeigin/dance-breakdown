@@ -1,5 +1,8 @@
 name: Verify
 
+# Turned off in GitHub since 23 December 2026 (see docs/agents/bar.md). The owner can
+# turn it on again with: gh workflow enable verify.yml
+
 # Every PR, including updates and PRs into integration branches. No secrets,
 # no publishing, no Google credentials: the browser suite fakes Google.
 on:

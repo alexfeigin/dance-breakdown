@@ -117,6 +117,8 @@ and then shows the one from Drive with a link to the new one. Code: `copyDraft` 
   A retry finishes or updates the same document, also after a reload. If that
   document was changed or shared since, also right before the upload, it is named
   and kept, and the next try makes a new one. If it was trashed, a new one is made.
+- The attempt belongs to that draft. Once the draft is saved, discarded or found in
+  Drive, edits start a new draft, and its conflict never touches the earlier document.
 
 [Conflict tests](../../src/lib/__tests__/keepBoth.test.ts) cover these cases, and
 [browser tests](../../e2e/conflicts.spec.ts) the journey.
@@ -174,9 +176,11 @@ main cases with two real tabs and real locks.
 
 The workspace opens a file in View mode at `#/drive/<fileId>`. The document
 and video each require their own metadata and download access. A
-[cached preview](drive-workspace.md#drive-cards) from this grant is immediately
-readable during the access check. Save to Google Drive seeds this preview
-with the confirmed document, including the uploaded video’s Drive reference. This means a revoked document can briefly
+[cached preview](drive-workspace.md#drive-cards) of the user's own document is immediately
+readable during the access check. The preview of a document someone else owns stays hidden
+until Drive confirms access. That depends on the owner in the preview itself, so it holds
+even if the shared list doesn't name the document. Save to Google Drive seeds this preview
+with the confirmed document, including the uploaded video’s Drive reference. This means a document trashed elsewhere can briefly
 remain visible until Drive replies. Failed checks hide the snapshot. Editing
 and video download wait for confirmation. Matching SHA-256 skips the second
 JSON download. Changed or unknown checksums require a fresh read. The editor
@@ -184,7 +188,22 @@ uses a separate copy so refreshes never replace unsaved edits. Requests
 include the corresponding resource key when present. Invalid documents fail
 before editing. Video failure leaves annotations usable with a retry action.
 Playback uses a temporary object URL shared across View, editor and Cut mode.
-Leaving the page or losing the grant releases it. Opening performs no file save.
+Leaving the page or losing the grant releases it. Opening never saves the document. After
+a confirmed open the app sets this account's last-viewed time in Drive, for
+[Recent](drive-workspace.md#recent). That changes neither the content, its checksum nor
+the modified time, and a failure is ignored.
+
+## Handout
+
+**Printable handout** in a tile's menu or the editor opens `#/drive/<fileId>/print`. It is a
+screen of the same page as View mode and the editor, so it has the same access checks, account
+rules, reconnect and refresh, and it returns after a reload.
+
+- It shows what is on screen, including unsaved edits, which keep saving. Going there and back
+  asks nothing about leaving.
+- Nothing shows until Drive confirms access, not even a remembered preview.
+- It doesn't download the recording. That starts on the way back.
+- Each image is made from one version. A later change makes new images on the next click.
 
 ## Video size limit
 
@@ -255,7 +274,7 @@ quota errors, simulate foregrounding and check cleanup.
 
 ## Saving a copy
 
-**Save a copy** ([#9](https://github.com/alexfeigin/dance-breakdown/issues/9)) is
+**Save a copy**, or **Duplicate** in a menu, ([#9](https://github.com/alexfeigin/dance-breakdown/issues/9)) is
 open to readers and editors of a saved revision. Code:
 [`driveCopy.ts`](../../src/lib/driveCopy.ts) and
 [`localCopy.ts`](../../src/composables/localCopy.ts). The dialog reads the
@@ -312,7 +331,7 @@ responses, cancellation, accounts, rights and changed sources.
 ## Changing videos, deleting and retiming
 
 Save any dirty edits first. In the Drive editor, **Add video** or **Change video**
-opens a dialog with **Upload video**, **Browse Drive** (Google Picker) and the Videos folder. **Detach video** leaves all Cuts
+opens a dialog with **Upload video**, **Browse Drive** (Google Picker), a YouTube link and the Videos folder. **Detach video** leaves all Cuts
 and annotations intact. Confirming saves this document immediately. Check edit
 rights and the current revision before uploading and again before the document
 write. Existing videos stay in place. Failed changes retain the previous
@@ -326,7 +345,7 @@ does not offer Reconnect.
 Cut mode retimes the existing Segments in order, including undo and skip.
 Drive autosaves the new times. Local persistence works as before.
 
-**More → Delete Breakdown** moves only that document to trash after confirmation,
+**More → Delete Breakdown**, or **Delete** in the tile's menu, moves only that document to trash after confirmation,
 a revision check and live edit and trash checks. After a confirmed deletion,
 replacement or detachment, check the old video's ownership, trash capability,
 video type, size and checksum. Read every visible workspace folder and known

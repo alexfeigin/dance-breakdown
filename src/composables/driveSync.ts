@@ -99,6 +99,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     if (!dirty.value) {
       baseHash = file.value?.sha256Checksum
       sentHash = undefined
+      // This draft is a new one. An unconfirmed second document belonged to the last.
+      draft.value!.copy = undefined
     }
     revision++
     dirty.value = true
@@ -120,6 +122,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     sentHash = late = undefined
     failure.value = ''
     conflict.value = false
+    // An unconfirmed second document belonged to the conflict that this upload ended.
+    if (draft.value) draft.value.copy = undefined
     durable.value = persist(plan.value)
     return true
   }

@@ -4,7 +4,7 @@ The app saved all Local Breakdowns as one list and the Move Library as another. 
 
 The records sit beside the old lists in the same database and object store: `breakdown:<id>`, `move:<id>` and a `records` marker. A database version upgrade would have been the usual way to add them, but a tab running the old version can block one for as long as it stays open.
 
-A record is `{ revision, history, position, value }`. The revision stays outside `value`, so exports, backups and Drive files keep their format. `history` holds the last 20 revisions, which lets a Pending Save that is recovered twice be recognized. Fields a version doesn't know are written back unchanged, and keys it doesn't know are ignored. That leaves room for a folder path on a record and for records of empty folders ([#36](https://github.com/alexfeigin/dance-breakdown/issues/36)) without another migration.
+A record is `{ revision, history, position, value }`. The revision stays outside `value`, so exports, backups and Drive files keep their format. `history` holds the last 20 revisions, which lets a tab recognize its own edits when another page recovered them from its Pending Save. A deleted record takes its history with it, so the marker also names the revisions last stored for each tab. Fields a version doesn't know are written back unchanged, and keys it doesn't know are ignored. That leaves room for a folder path on a record and for records of empty folders ([#36](https://github.com/alexfeigin/dance-breakdown/issues/36)) without another migration.
 
 ## Consequences
 

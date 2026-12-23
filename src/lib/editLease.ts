@@ -175,3 +175,7 @@ export function leasedDrive(drive: Drive, lease: EditLease): Drive {
     },
   })
 }
+
+/** The workspace with Drive as the editing tab may use it. Without a lease, as it is. */
+export const leasedWorkspace = <W extends { drive: Drive }>(workspace: W, lease?: EditLease): W =>
+  lease ? Object.create(workspace, { drive: { value: leasedDrive(workspace.drive, lease) } }) : workspace

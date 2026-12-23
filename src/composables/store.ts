@@ -18,8 +18,8 @@ interface State extends LocalData {
 export const state = reactive<State>({ loaded: false, breakdowns: [], library: [] })
 export const saveStatus = ref<SaveStatus>('loading')
 
-/** The Breakdown whose Segments or Cuts another tab just changed. */
-export const cutsReplaced = shallowRef<{ id: string }>()
+/** The Breakdowns whose Segments or Cuts other tabs changed, all those in one update. */
+export const cutsReplaced = shallowRef<ReadonlySet<string>>(new Set())
 
 const storage = browserLocalStore({
   applying: update => keepShown(update),
@@ -28,7 +28,7 @@ const storage = browserLocalStore({
     tell(`“${copy.title}” has your edits. Another tab changed the original too, and both were kept.`)
   },
   entryConflict: entry => tell(`“${entry.name}” was changed in another tab too. Both names were kept in the Move Library.`),
-  cutsReplaced: ({ id }) => { cutsReplaced.value = { id } },
+  cutsReplaced: ids => { cutsReplaced.value = ids },
   removed: id => void releaseLocalVideo(id),
 })
 export const readFailed = ref(false)

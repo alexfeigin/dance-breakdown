@@ -50,7 +50,10 @@ test('two tabs keep each other’s new Breakdowns and follow each other’s edit
     await expect(cards(tab)).toHaveText(['Second tab', 'First tab'])
   }
   // Both editors show the same Breakdown. Following must not count as editing and bounce back.
-  for (const tab of [page, other]) await tab.locator('.card-link').first().click()
+  for (const tab of [page, other]) {
+    await tab.locator('.card-link').first().click()
+    await tab.getByRole('button', { name: 'Edit breakdown' }).click()
+  }
   await other.getByLabel('Breakdown title').fill('Renamed')
   await expect(page.getByLabel('Breakdown title')).toHaveValue('Renamed')
   await expect(status(page)).toHaveText('Saved on this browser')
@@ -73,6 +76,7 @@ test('competing edits leave both versions, and the typing tab keeps its focus an
   await seedStorage(page, { plans: [plan], library: [] })
   await page.goto('')
   await page.locator('.card-link').click()
+  await page.getByRole('button', { name: 'Edit breakdown' }).click()
   await page.getByLabel('Re-open video').setInputFiles({ name: 'practice.webm', mimeType: 'video/webm', buffer: await readFile('e2e/practice.webm') })
   await expect(status(page)).toHaveText('Saved on this browser')
   const other = await second(page)
@@ -128,6 +132,7 @@ test('an edit made right before the tab closes is there when the app opens again
   await seedStorage(page, { plans: [makeBreakdown({ title: 'Practice' })], library: [] })
   await page.goto('')
   await page.locator('.card-link').click()
+  await page.getByRole('button', { name: 'Edit breakdown' }).click()
   // IndexedDB never answers this tab again, so only its Pending Save can carry the edit.
   await page.evaluate(() => { IDBObjectStore.prototype.getAll = () => new EventTarget() as never })
   await page.getByLabel('Breakdown title').fill('Last words')
@@ -141,13 +146,25 @@ test('an edit made right before the tab closes is there when the app opens again
   expect(await storedItem(reopened, pendingKey)).toBeNull()
 })
 
-test('an open Cut session ends when another tab changes the Segments', async ({ page }) => {
-  await seedStorage(page, { plans: [makeBreakdown({ title: 'Practice', patterns: [makePattern({ title: 'Turn' })] })], library: [] })
+test('an open Cut session ends when another tab changes the Segments, even with other changes after it', async ({ page }) => {
+  await seedStorage(page, {
+    plans: [makeBreakdown({ title: 'Practice', patterns: [makePattern({ title: 'Turn' })] }), makeBreakdown({ title: 'Last' })], library: [],
+  })
   await page.goto('#/breakdown/Practice/cut')
   const other = await second(page)
+  // Autosave waits, so both changes are in the same save.
+  await other.clock.install()
   await other.goto('#/breakdown/Practice')
+  await expect(other.getByRole('combobox', { name: /^Pattern \d name$/ })).toHaveCount(1)
+  await other.clock.pauseAt(Date.now() + 60_000)
   await openMenu(other, '+ Add pattern')
   await other.getByRole('button', { name: 'Blank pattern' }).click()
+  await other.goto('#/breakdown/Last')
+  await expect(other.getByLabel('Breakdown title')).toHaveValue('Last')
+  await openMenu(other, '+ Add pattern')
+  await other.getByRole('button', { name: 'Blank pattern' }).click()
+  await expect(page).toHaveURL(/cut$/)
+  await other.clock.runFor(1_000)
   await expect(page).toHaveURL(/#\/breakdown\/Practice$/)
   await expect(page.getByRole('combobox', { name: /^Pattern \d name$/ })).toHaveCount(2)
 })

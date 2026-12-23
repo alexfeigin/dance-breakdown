@@ -31,6 +31,8 @@ export interface FileTransfers {
   permissions(file: DriveReference, signal: AbortSignal): Promise<Permission[]>
   changePermission(file: DriveReference, change: PermissionChange, signal: AbortSignal): Promise<void>
   update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile>
+  /** Records when this account last viewed a file. Only metadata that Drive keeps for this account changes. */
+  view(file: DriveReference, time: string, signal: AbortSignal): Promise<void>
   reserve(signal: AbortSignal): Promise<string>
   metadata(file: DriveReference, signal: AbortSignal): Promise<DriveFile>
   media(file: DriveReference, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>
@@ -44,6 +46,13 @@ export class InvitationRejected extends DriveError {}
 export class MissingFile extends AccessLost {}
 /** Drive confirmed the file is in the trash. Unlike a 404, this is not lost access. */
 export class TrashedFile extends AccessLost {}
+/** Drive answered for the file, and this account may not read its content. */
+export class DownloadDenied extends AccessLost {}
+
+/** Drive's answer is about this file. An expired sign-in, a limit or a lost connection says nothing about it. */
+export function cannotOpen(cause: unknown) {
+  return cause instanceof MissingFile || cause instanceof TrashedFile || cause instanceof DownloadDenied
+}
 
 const origin = 'https://www.googleapis.com'
 const files = '/drive/v3/files'
@@ -113,6 +122,12 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
         throw new DriveError('Change unconfirmed. Refresh Drive before retrying.')
       }
       return result
+    },
+    async view(file, time, signal) {
+      // A Viewer's response leaves the time out, although Drive stored it.
+      await request(files + '/' + encodeURIComponent(file.id) + '?fields=id', signal, file, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ viewedByMeTime: time }),
+      })
     },
     async reserve(signal) {
       const response = await request(files + '/generateIds?count=1&space=drive', signal)

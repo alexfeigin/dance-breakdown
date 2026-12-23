@@ -30,11 +30,12 @@ function keys(account: string, id: string) {
     .filter(key => key === shared || key.startsWith(shared + ':')).sort()
 }
 
+/** Whether edits are waiting in this browser, from any tab. Storage that can't be read may hold some. */
 export function hasDraft(account: string, id: string) {
   try {
     return keys(account, id).length > 0
   } catch {
-    return false
+    return true
   }
 }
 
