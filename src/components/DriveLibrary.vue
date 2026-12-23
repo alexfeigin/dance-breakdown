@@ -133,7 +133,7 @@ async function move() {
     if (!signal.aborted) message.value = warning
   })
   signal.throwIfAborted()
-  target.moved(moved, choice.from.at(-1)!)
+  target.moved(moved, choice.from.at(-1)!, folder.value)
   files.value = [moved, ...files.value.filter(file => file.id !== moved.id)]
   moving.value = undefined
   await browse(path.value)

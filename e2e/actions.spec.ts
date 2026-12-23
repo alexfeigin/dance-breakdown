@@ -564,6 +564,59 @@ test('a listing requested before a move does not put the Breakdown back in the f
   await expect(nested).toHaveCount(0)
 })
 
+for (const [name, back] of [['to a second folder', false], ['back again', true]] as const) {
+  test(`a listing requested before two moves, ${name}, shows the Breakdown only where it ended up`, async ({ page }) => {
+    const { drive, docs, doc } = await connect(page, [], false)
+    const course = drive.seedFolder(docs.id, 'Course', true)
+    const other = drive.seedFolder(docs.id, 'Other', true)
+    await drive.upload({ id: 'nested', create: { parent: course.id, name: 'Nested.breakdown' }, data: file(lesson('Nested')) }, signal)
+    const nested = page.locator('.card-link[href*="nested"]')
+    const enter = (folder: string) => page.locator('.folders').getByText(folder, { exact: true }).click()
+    const up = () => page.getByRole('navigation', { name: 'Drive folders' }).getByText('Breakdowns').click()
+    const moveHere = page.getByRole('button', { name: 'Move here' })
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await enter('Course')
+    await expect(nested).toBeVisible()
+    await up()
+    await expect(tile(page, 'Owner')).toBeVisible()
+
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const list = drive.list.bind(drive)
+    let held = 0
+    let answered = 0
+    drive.list = async (parent, ...rest) => {
+      const answer = structuredClone(await list(parent, ...rest))
+      if (parent === course.id && !held++) { await gate; answered++ }
+      return answer
+    }
+    await enter('Course')
+    await expect.poll(() => held).toBe(1)
+    await choose(page, 'Nested', 'Move to folder')
+    await up()
+    await moveHere.click()
+    await expect(moveHere).toHaveCount(0)
+    await expect(nested).toBeVisible()
+    await choose(page, 'Nested', 'Move to folder')
+    await enter(back ? 'Course' : 'Other')
+    await moveHere.click()
+    await expect(moveHere).toHaveCount(0)
+    await expect(nested).toBeVisible()
+    expect(doc('nested').parents).toEqual([back ? course.id : other.id])
+    await up()
+    await expect(tile(page, 'Owner')).toBeVisible()
+    await expect(nested).toHaveCount(0)
+    release()
+    await expect.poll(() => answered).toBe(1)
+    await page.waitForTimeout(200)
+    drive.listError = new DriveError('Unavailable')
+    await enter('Course')
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Drive folders' }).getByText('Course')).toBeVisible()
+    await expect(nested).toHaveCount(back ? 1 : 0)
+  })
+}
+
 test('only Breakdowns count towards showing the search', async ({ page }) => {
   await connect(page, [lesson('One'), lesson('Two'), lesson('Three')])
   const search = page.getByLabel('Search Breakdowns')

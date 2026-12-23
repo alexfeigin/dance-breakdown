@@ -88,7 +88,8 @@ and reset never touch it.
   shows its error over the remembered listing. **Refresh** always waits for
   Drive, and a folder never visited loads before it shows. Moves and trash
   update the remembered source listing. An answer requested before one of them, including
-  discovery's, can't put the item back: the Workspace's `asking` takes it out. Every write re-checks Drive itself, so
+  discovery's, can't put the item back in any folder it left, however often it moved, unless it returned there:
+  the Workspace's `asking` takes it out. Every write re-checks Drive itself, so
   nothing acts on a remembered copy.
 - **Shared Breakdowns** are remembered with the view, per account, and checked
   as the [sharing contract](drive-sharing.md#shared-library-and-moves) describes.
