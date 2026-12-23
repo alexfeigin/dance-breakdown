@@ -16,6 +16,8 @@ export interface DriveFile {
   thumbnailLink?: string
   capabilities?: { canShare?: boolean; canCopy?: boolean; canEdit?: boolean; canDownload?: boolean; canTrash?: boolean; canAddChildren?: boolean }
   trashed?: boolean
+  /** When the connected account last viewed the file. */
+  viewedByMeTime?: string
   ownedByMe?: boolean
   parents?: string[]
 }
@@ -27,6 +29,8 @@ export interface Drive extends FileTransfers {
   list(parent: string, pageToken?: string, attempt?: AbortSignal): Promise<{ files: DriveFile[]; nextPageToken?: string; incompleteSearch?: boolean }>
   /** Files other people own that this account can open and has authorized the app to use. */
   listShared(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
+  /** Files this account has viewed, newest first, without folders and videos. Files never viewed can follow. */
+  listViewed(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
   get(id: string): Promise<DriveFile>
   createFolder(parent: string, name: string, attempt?: AbortSignal): Promise<DriveFile>
 }
@@ -51,11 +55,12 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
     if (!response.ok) throw await responseError(response, path.startsWith('files/'))
     return response.json()
   }
-  function list(q: string, fileFields: string, pageToken?: string, attempt?: AbortSignal) {
+  function list(q: string, fileFields: string, pageToken?: string, attempt?: AbortSignal, orderBy?: string) {
     return request('files', {
       q: 'trashed=false and ' + q,
       fields: 'nextPageToken,incompleteSearch,files(' + fileFields + ')',
       ...(pageToken && { pageToken }),
+      ...(orderBy && { orderBy }),
     }, undefined, attempt)
   }
   return {
@@ -66,6 +71,8 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
     list: (parent, pageToken, attempt) => list("'" + parent + "' in parents", fields + ',thumbnailLink', pageToken, attempt),
     // Not `sharedWithMe`: that leaves out files shared only through a folder.
     listShared: (pageToken, attempt) => list("not 'me' in owners", fields, pageToken, attempt),
+    listViewed: (pageToken, attempt) => list("mimeType != '" + folderType + "' and not mimeType contains 'video/'",
+      fields, pageToken, attempt, 'viewedByMeTime desc'),
     get: id => request('files/' + encodeURIComponent(id), { fields }),
     createFolder: (parent, name, attempt) => request('files', { fields }, { name, parents: [parent], mimeType: folderType }, attempt),
   }

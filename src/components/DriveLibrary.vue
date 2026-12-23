@@ -12,6 +12,7 @@ import { accessChange, addFolder, checkPath, isDocument, moveItem } from '../lib
 import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
 import DriveThumbnail from './DriveThumbnail.vue'
+import DriveRecent from './DriveRecent.vue'
 import DriveItemMenu from './DriveItemMenu.vue'
 import BreakdownCard from './BreakdownCard.vue'
 
@@ -40,7 +41,7 @@ async function toggleCreate() {
   await nextTick()
   folderInput.value?.focus()
 }
-const recent = shallowRef<DriveFile[]>([])
+const recent = target.recent
 const moveNotice = computed(() => moving.value && accessChange(moving.value.from, path.value, !!moving.value.item.ownedByMe))
 const canCreate = computed(() => folder.value.capabilities?.canAddChildren)
 
@@ -150,11 +151,17 @@ async function refreshShared() {
   }
 }
 
-let recentRequest = 0
+const recentMessage = ref('')
+let recentRequest: AbortController | undefined
 async function refreshRecent() {
-  const request = ++recentRequest
-  const checked = await Promise.all(target.recent.map(file => drive.metadata(file, signal).catch(() => undefined)))
-  if (!signal.aborted && request === recentRequest) recent.value = checked.filter((file): file is DriveFile => !!file?.capabilities?.canDownload)
+  recentRequest?.abort()
+  const request = recentRequest = new AbortController()
+  recentMessage.value = ''
+  try {
+    await target.refreshRecent(AbortSignal.any([signal, request.signal]))
+  } catch {
+    if (!signal.aborted && !request.signal.aborted) recentMessage.value = 'Could not check your recent Breakdowns in Drive. This list may be out of date.'
+  }
 }
 
 if (!props.selecting) void refreshRecent()
@@ -206,12 +213,11 @@ function openLibrary(root: DriveFile) {
         <FontAwesomeIcon :icon="faClockRotateLeft" /> Recent
       </button>
     </div>
-    <div v-if="showRecent" class="recents">
-      <RouterLink v-for="item in recent" :key="item.id" :to="{ name: 'drive', params: { fileId: item.id }, query: { from: 'recent' } }">
-        <FontAwesomeIcon :icon="faFileLines" /> {{ item.name }} <FontAwesomeIcon :icon="faChevronRight" />
-      </RouterLink>
+    <template v-if="showRecent">
+      <p v-if="recentMessage" class="muted" role="status">{{ recentMessage }}</p>
+      <DriveRecent :files="recent" />
       <p v-if="!recent.length" class="muted">No recent Breakdowns available.</p>
-    </div>
+    </template>
     <template v-else>
       <div v-if="moving" class="move">
         <strong>Choose a folder for “{{ moving.item.name }}”</strong>
@@ -305,12 +311,12 @@ function openLibrary(root: DriveFile) {
 .shared h3 { display: flex; align-items: center; gap: 9px; margin: 24px 0 12px; font-size: 17px; }
 .shared h3 svg, .notice svg { color: var(--accent); }
 .library { min-width: 0; overflow-wrap: anywhere; }
-.tabs, .tools, nav, .icons, .move, form, .tile, .recents a { display: flex; align-items: center; }
+.tabs, .tools, nav, .icons, .move, form, .tile { display: flex; align-items: center; }
 .tabs { gap: 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tabs button, .tools button, nav button, .file { background: transparent; border: 0; color: var(--accent); }
 .tabs button { padding: 12px 2px; border-radius: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
 .tabs [aria-pressed="true"] { color: var(--accent-dark); border-color: var(--accent); }
-.tabs button:hover, .tools button:hover, button.file:hover, .recents a:hover { background: var(--accent-soft); }
+.tabs button:hover, .tools button:hover, button.file:hover { background: var(--accent-soft); }
 .tools { margin: 5px 0; font-size: 14px; }
 .tools .open { padding-left: 2px; }
 .icons { margin-left: auto; }
@@ -331,9 +337,8 @@ form input { flex: 1; width: 0; min-width: 110px; }
 .tile { min-width: 0; border-radius: 9px; background: var(--paper); border: 1px solid var(--line); }
 .file { flex: 1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; justify-content: flex-start; white-space: normal; font-size: 14px; font-weight: 600; color: var(--ink); min-width: 0; }
 .file small { display: block; color: var(--danger); }
-.file svg, .recents svg { color: var(--accent); font-size: 17px; }
-.file svg + svg, .recents svg + svg { margin-left: auto; color: var(--muted); font-size: 12px; }
-.recents a { padding: 14px 6px; gap: 10px; border-bottom: 1px solid var(--line); text-decoration: none; }
+.file svg { color: var(--accent); font-size: 17px; }
+.file svg + svg { margin-left: auto; color: var(--muted); font-size: 12px; }
 [role="alert"] { color: var(--danger); }
 @media (max-width: 500px) {
   .tabs { gap: 10px; }

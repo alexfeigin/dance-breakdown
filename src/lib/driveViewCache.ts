@@ -23,6 +23,11 @@ export interface CachedDocument { file: DriveFile; plan: Breakdown }
 export interface CachedFolder { path: DriveFile[]; files: DriveFile[] }
 /** A shared document opened or listed here. Before #17 only its ID and key were stored. */
 export type CachedShared = DriveReference & Partial<DriveFile> & { storedAt?: number }
+/** A Breakdown in Recent. Drive has the list itself. This copy shows before Drive answers, or without a connection. */
+export type CachedRecent = DriveFile & { storedAt?: number }
+
+const viewedAt = (file: DriveFile) => Date.parse(file.viewedByMeTime ?? '') || 0
+export const newestFirst = (files: Iterable<DriveFile>) => [...files].sort((a, b) => viewedAt(b) - viewedAt(a))
 
 let store: ReturnType<typeof createStore> | undefined
 const db = () => store ??= createStore(driveCacheDatabase, 'views')
@@ -32,6 +37,9 @@ const documentPrefix = (account: string) => account + '/document/'
 // a file out, and this is then the only record that it uses a Video. Entries from before #17
 // hold only the ID and key.
 const sharedPrefix = (account: string) => account + '/shared/'
+// One entry per file here too, so tabs don't erase what another just opened.
+const recentPrefix = (account: string) => account + '/recent/'
+const recentRange = (account: string) => IDBKeyRange.bound(recentPrefix(account), recentPrefix(account) + '\uffff')
 const folderPrefix = (account: string) => account + '/folder/'
 
 // Writes and wipes run in order, so a Disconnect cannot be undone by a write
@@ -49,6 +57,16 @@ export async function readShared(account: string) {
     .filter(([key]) => key.startsWith(sharedPrefix(account))).map(([, value]) => value as CachedShared)
 }
 
+/** The Recent items every tab has remembered by now. None when they can't be read: Drive has the list itself. */
+export async function readRecent(account: string) {
+  await queue
+  try {
+    return await db()('readonly', views => promisifyRequest<CachedRecent[]>(views.getAll(recentRange(account))))
+  } catch {
+    return []
+  }
+}
+
 export async function loadDriveView(account: string) {
   await queue
   try {
@@ -56,16 +74,18 @@ export async function loadDriveView(account: string) {
     const documents: CachedDocument[] = []
     const shared: CachedShared[] = []
     const folders: CachedFolder[] = []
+    const recent: CachedRecent[] = []
     let listing: CachedListing | undefined
     for (const [key, value] of all) {
       if (key === listingKey(account)) listing = value as CachedListing
       else if (key.startsWith(documentPrefix(account))) documents.push(value as CachedDocument)
       else if (key.startsWith(sharedPrefix(account))) shared.push(value as CachedShared)
+      else if (key.startsWith(recentPrefix(account))) recent.push(value as CachedRecent)
       else if (key.startsWith(folderPrefix(account))) folders.push(value as CachedFolder)
     }
-    return { listing, documents, folders, shared }
+    return { listing, documents, folders, shared, recent }
   } catch {
-    return { documents: [], folders: [], shared: [] }
+    return { documents: [], folders: [], shared: [], recent: [] }
   }
 }
 
@@ -74,18 +94,41 @@ export function driveViewWriter(account: string, live: () => boolean) {
   const write = (task: () => Promise<unknown>) => enqueue(() => live() ? task() : Promise.resolve())
   // Plans can arrive as reactive proxies, which IndexedDB cannot clone. They are plain JSON.
   const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
+  const keep = (key: string, value: DriveFile) => write(() => set(key, { ...plain(value), storedAt: Date.now() }, db()))
+  /** Removes an entry, unless a tab stored it again at or after `since`. One transaction, so no tab can write in between. */
+  const dropBefore = (key: string, since: number) => write(() => db()('readwrite', views => {
+    const request = views.get(key)
+    request.onsuccess = () => {
+      const stored = request.result as { storedAt?: number } | undefined
+      if ((stored?.storedAt ?? -Infinity) < since) views.delete(key)
+    }
+    return promisifyRequest(views.transaction)
+  }))
   return {
-    shared: (value: DriveFile) => write(() => set(sharedPrefix(account) + value.id, { ...plain(value), storedAt: Date.now() }, db())),
-    /** Removes an entry, unless a tab stored it again at or after `since`. One transaction, so no tab can write in between. */
-    dropShared: (id: string, since: number) => write(() => db()('readwrite', views => {
-      const key = sharedPrefix(account) + id
-      const request = views.get(key)
+    shared: (value: DriveFile) => keep(sharedPrefix(account) + value.id, value),
+    dropShared: (id: string, since: number) => dropBefore(sharedPrefix(account) + id, since),
+    /**
+     * Remembers these, then keeps the `limit` newest of everything stored. One transaction, so what another tab
+     * viewed counts by its own time: an older answer never replaces it, and a tab that missed it never evicts it.
+     */
+    recent: (files: readonly DriveFile[], limit: number) => write(() => db()('readwrite', views => {
+      const request = views.getAll(recentRange(account))
       request.onsuccess = () => {
-        const stored = request.result as CachedShared | undefined
-        if ((stored?.storedAt ?? -Infinity) < since) views.delete(key)
+        const all = new Map((request.result as CachedRecent[]).map(file => [file.id, file]))
+        for (const file of files) {
+          const stored = all.get(file.id)
+          const { viewedByMeTime } = newestFirst(stored ? [file, stored] : [file])[0]
+          all.set(file.id, { ...plain(file), viewedByMeTime, storedAt: Date.now() })
+        }
+        const changed = new Set(files.map(file => file.id))
+        newestFirst(all.values()).forEach((file, i) => {
+          if (i >= limit) views.delete(recentPrefix(account) + file.id)
+          else if (changed.has(file.id)) views.put(file, recentPrefix(account) + file.id)
+        })
       }
       return promisifyRequest(views.transaction)
     })),
+    dropRecent: (id: string, since: number) => dropBefore(recentPrefix(account) + id, since),
     listing: (value: CachedListing) => write(() => set(listingKey(account), plain(value), db())),
     document: (value: CachedDocument) => write(() => set(documentPrefix(account) + value.file.id, plain(value), db())),
     drop: (id: string) => write(() => del(documentPrefix(account) + id, db())),
