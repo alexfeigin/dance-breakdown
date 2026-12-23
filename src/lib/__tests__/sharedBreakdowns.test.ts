@@ -340,3 +340,18 @@ it('still counts a shared Breakdown after its ownership moved to this account', 
   expect(ask).not.toHaveBeenCalled()
   expect(video.trashed).toBeFalsy()
 })
+
+it('counts a Breakdown another tab opens while cleanup is still listing Drive, even with nothing else to check', async () => {
+  const { drive, video, file, ask, cleanUp, key } = await twoTabs()
+  const a = await connect(drive)
+  const b = await connect(drive)
+  const listShared = drive.listShared.bind(drive)
+  drive.listShared = async (...args) => {
+    a.workspace.opened(file)
+    await vi.waitFor(() => expect(views.has(key)).toBe(true))
+    return listShared(...args)
+  }
+  await cleanUp(b.workspace)
+  expect(ask).not.toHaveBeenCalled()
+  expect(video.trashed).toBeFalsy()
+})
