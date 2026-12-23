@@ -131,18 +131,23 @@ The Workspace's `viewed` and `refreshRecent` are the only writers of the list.
   appears once the list has an item. The list on screen comes from this browser until
   Drive answers.
 - **The list lags.** An opened Breakdown is first at once. Each refresh combines Drive's
-  list with the remembered one, then checks every item by ID, and that answer decides.
+  list with the remembered one, then checks items by ID, and that answer decides. It goes
+  on to older items until six can be opened.
 - **Lost access** is a 404, trash or an answer without download rights, in that check or
   when opening. The item leaves the list. If Drive still finds it later, it returns.
 - **Anything else is not lost access.** Being offline, an expired sign-in, a limit or an
-  unclear denial keeps every item. The tab then says that the list could not be checked.
+  unclear denial keeps the item, for the whole list or for one file. The tab then says that
+  the list could not be checked.
 - **Opening from an outdated screen** waits for Drive. A 404 for a Breakdown this account
   already had here says "This Breakdown is no longer available to you." A link that was
   never opened keeps the usual message, because it can still need approval.
-- **Remembered** per account, one entry per file, so tabs don't erase each other's.
+- **Remembered** per account, one entry per file, so tabs don't erase each other's. A tab
+  with an older answer never replaces a newer view.
   Disconnect wipes it, and reconnecting reads the list from Drive again.
 - **Without a connection**, after expiry, a refresh after that or a failed reconnect, the
-  remembered account's list stays with its email, **Reconnect** and **Disconnect**. It is
+  account's list stays with its email, **Reconnect** and **Disconnect**. That is the account
+  this tab showed last, whatever other tabs use. A newly loaded page takes the account the
+  browser remembers. It is
   replaced when a workspace opens, whichever account that is. Opening an item asks to
   connect first. Keeping the other tiles is [#37](https://github.com/alexfeigin/dance-breakdown/issues/37).
 

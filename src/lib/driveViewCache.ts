@@ -26,6 +26,9 @@ export type CachedShared = DriveReference & Partial<DriveFile> & { storedAt?: nu
 /** A Breakdown in Recent. Drive has the list itself. This copy shows before Drive answers, or without a connection. */
 export type CachedRecent = DriveFile & { storedAt?: number }
 
+const viewedAt = (file: DriveFile) => Date.parse(file.viewedByMeTime ?? '') || 0
+export const newestFirst = (files: Iterable<DriveFile>) => [...files].sort((a, b) => viewedAt(b) - viewedAt(a))
+
 let store: ReturnType<typeof createStore> | undefined
 const db = () => store ??= createStore(driveCacheDatabase, 'views')
 const listingKey = (account: string) => account + '/listing'
@@ -93,7 +96,16 @@ export function driveViewWriter(account: string, live: () => boolean) {
   return {
     shared: (value: DriveFile) => keep(sharedPrefix(account) + value.id, value),
     dropShared: (id: string, since: number) => dropBefore(sharedPrefix(account) + id, since),
-    recent: (value: DriveFile) => keep(recentPrefix(account) + value.id, value),
+    /** Never replaces a newer view that another tab stored, in one transaction. */
+    recent: (value: DriveFile) => write(() => db()('readwrite', views => {
+      const key = recentPrefix(account) + value.id
+      const request = views.get(key)
+      request.onsuccess = () => {
+        const { viewedByMeTime } = newestFirst([value, ...(request.result ? [request.result as CachedRecent] : [])])[0]
+        views.put({ ...plain(value), viewedByMeTime, storedAt: Date.now() }, key)
+      }
+      return promisifyRequest(views.transaction)
+    })),
     dropRecent: (id: string, since: number) => dropBefore(recentPrefix(account) + id, since),
     listing: (value: CachedListing) => write(() => set(listingKey(account), plain(value), db())),
     document: (value: CachedDocument) => write(() => set(documentPrefix(account) + value.file.id, plain(value), db())),

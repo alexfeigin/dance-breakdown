@@ -203,3 +203,44 @@ test('two tabs that expire together both keep Recent through a refresh', async (
     await expect(tab.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
   }
 })
+
+test('a failed switch keeps this tab’s own Recent while another tab uses another account', async ({ page, context }) => {
+  const me = await dancer()
+  const other = await dancer('other', 'Practice')
+  const second = await context.newPage()
+  await installFakeSignIn(second)
+  for (const tab of [page, second]) await fakeDriveApi(tab, { dancer: me, other })
+  const switchTo = async (tab: Page, token: string) => {
+    await tab.getByLabel('Drive account').click()
+    await tab.getByRole('button', { name: 'Switch account' }).click()
+    await answerSignIn(tab, { token, expiresIn: 3600 })
+  }
+  await page.goto('')
+  await connect(page)
+  await open(page, 'Routine')
+  await second.goto('')
+  await expect(tile(second, 'Routine')).toBeVisible()
+  await switchTo(second, 'other')
+  await open(second, 'Practice')
+  await expect(recentTab(second)).toBeVisible()
+
+  await page.route('**/drive/v3/about**', route => route.abort())
+  await switchTo(page, 'dancer')
+  await expect(page.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
+  await expect(recentItems(page)).toHaveText([/Routine/])
+  await expect(page.locator('section.drive')).toContainText('dancer@example.test')
+  await expect(page.getByText(/Practice|other@example/)).toHaveCount(0)
+})
+
+test('an item that could not be checked stays, with a warning', async ({ page }) => {
+  const me = await dancer()
+  await fakeDriveApi(page, { dancer: me })
+  await page.goto('')
+  await connect(page)
+  await open(page, 'Routine')
+  await expect(recentTab(page)).toBeVisible()
+  await page.route('**/drive/v3/files/dancer-Routine?**', route => route.abort())
+  await recentTab(page).click()
+  await expect(page.getByText('Could not check your recent Breakdowns in Drive.', { exact: false })).toBeVisible()
+  await expect(recentItems(page)).toHaveText([/Routine/])
+})

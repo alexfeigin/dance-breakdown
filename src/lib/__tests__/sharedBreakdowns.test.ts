@@ -17,6 +17,7 @@ vi.mock('idb-keyval', () => ({
     transaction: {},
     get: (key: string) => ({ result: views.get(key), set onsuccess(done: () => void) { done() } }),
     delete: (key: string) => { views.delete(key) },
+    put: (value: unknown, key: string) => { views.set(key, value) },
   }),
   promisifyRequest: async () => {},
   entries: async () => {
