@@ -6,14 +6,14 @@ import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { exportBreakdown } from '../src/lib/transfer'
 
 const grant = { token: 'teacher', expiresIn: 3600 }
-async function example() {
+async function example(savedKey?: string) {
   const teacher = account('teacher', 'teacher@example.test')
   const { drive } = teacher
   const signal = new AbortController().signal
   const video = await drive.upload({ id: 'clip', create: { parent: 'outside', name: 'Class.mp4' },
     data: new Blob(['test'], { type: 'video/mp4' }) }, signal)
   const plan = makeBreakdown({ title: 'Feedback', patterns: [makePattern({ title: 'Turn', notes: 'Step' })],
-    video: { kind: 'drive', id: video.id } })
+    video: { kind: 'drive', id: video.id, resourceKey: savedKey } })
   const doc = await drive.upload({ id: 'feedback', create: { parent: 'outside', name: 'Feedback.breakdown' },
     data: new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' }) }, signal)
   return { teacher, drive, video, doc }
@@ -73,8 +73,8 @@ test('opting out of video sharing leaves existing video access alone', async ({ 
 })
 
 /** A Breakdown and Video someone else owns, as the recipient's Drive holds them once approved. */
-async function received() {
-  const { teacher: reader, drive, doc, video } = await example()
+async function received(savedKey?: string) {
+  const { teacher: reader, drive, doc, video } = await example(savedKey)
   // A playable recording, so the player keeps it.
   const recording = new Blob([new Uint8Array(await readFile('e2e/practice.webm'))], { type: 'video/webm' })
   await drive.upload({ id: video.id, data: recording }, new AbortController().signal)
@@ -274,7 +274,8 @@ for (const cause of ['an interrupted refresh', 'the storage used before #17']) {
 
 for (const source of ['link', 'Picker']) {
   test('the Video key from the ' + source + ' serves every later check, Share and Save a copy', async ({ page }) => {
-    const { reader, doc, video } = await received()
+    // Google's own answer also replaces an outdated key saved in the Breakdown.
+    const { reader, doc, video } = await received(source === 'Picker' ? 'outdated' : undefined)
     doc.capabilities!.canCopy = true
     reader.requiredKeys = { [video.id]: 'needed' }
     await fakeDriveApi(page, { teacher: reader })

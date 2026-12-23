@@ -25,7 +25,7 @@ export interface CopySource {
   problem?: string
 }
 
-/** `known` can supply the Video's resource key when the Breakdown doesn't name one. */
+/** `known` is the Video as it was last opened. Its resource key goes before the one saved in the Breakdown. */
 export async function readCopySource(
   drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: { file: DriveFile; plan: Breakdown }, known?: DriveReference,
 ): Promise<CopySource> {
@@ -33,7 +33,7 @@ export async function readCopySource(
   const source = { file: { ...file }, plan }
   if (plan.video?.kind !== 'drive') return source
   try {
-    return { ...source, video: { ...await drive.metadata(withKey(plan.video, known), signal) } }
+    return { ...source, video: { ...await drive.metadata(withKey({ ...plan.video, resourceKey: undefined }, known, plan.video), signal) } }
   } catch (cause) {
     signal.throwIfAborted()
     return { ...source, problem: cause instanceof AccessLost
