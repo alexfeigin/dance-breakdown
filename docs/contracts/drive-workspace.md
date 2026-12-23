@@ -107,14 +107,48 @@ unsaved edits, video bytes or credentials.
 ## Browsing and recent files
 
 [Issue #5](https://github.com/alexfeigin/dance-breakdown/issues/5) adds navigation
-in both libraries. The grant holds the last folder path, the six most recently
-opened documents and known document IDs. Disconnect, expiry and replacement
-discard that state. The account menu opens from the account name. The Recent tab appears after the first successful open. Recent links check metadata before listing and wait for
-fresh authorization before showing a document. Google Picker opens accessible
+in both libraries. The grant holds the last folder path, the Recent list and known
+document IDs. Disconnect, expiry and replacement discard that state. What the browser
+remembers of it is described above and [below](#recent). The account menu opens from the
+account name. Google Picker opens accessible
 files in place. Its selection supplies an ID and optional resource key.
 Drive checks permission separately for the document and video. The
 [shared library](drive-sharing.md#shared-library-and-moves) comes from Drive's own list,
 independently of Recent.
+
+### Recent
+
+Google Drive is the source of **Recent** ([#34](https://github.com/alexfeigin/dance-breakdown/issues/34)):
+the six Breakdowns with the newest `viewedByMeTime`, which Drive keeps per account and
+file. That includes Breakdowns shared with the account, and any viewed in Drive itself.
+The Workspace's `viewed` and `refreshRecent` are the only writers of the list.
+
+- **What counts as a view.** Opening a Breakdown sets the time once per opened page
+  and account, after Drive confirmed the open. Retries, reconnecting, the three-second
+  refresh, previews and the sweep don't count. A failed write is ignored: the Breakdown
+  opens, and stays in this browser's list.
+- **When it refreshes.** Showing the library, choosing **Recent** and **Refresh**. The tab
+  appears once the list has an item. The list on screen comes from this browser until
+  Drive answers.
+- **The list lags.** An opened Breakdown is first at once. Each refresh combines Drive's
+  list with the remembered one, then checks every item by ID, and that answer decides.
+- **Lost access** is a 404, trash or an answer without download rights, in that check or
+  when opening. The item leaves the list. If Drive still finds it later, it returns.
+- **Anything else is not lost access.** Being offline, an expired sign-in, a limit or an
+  unclear denial keeps every item. The tab then says that the list could not be checked.
+- **Opening from an outdated screen** waits for Drive. A 404 for a Breakdown this account
+  already had here says "This Breakdown is no longer available to you." A link that was
+  never opened keeps the usual message, because it can still need approval.
+- **Remembered** per account, one entry per file, so tabs don't erase each other's.
+  Disconnect wipes it, and reconnecting reads the list from Drive again.
+- **Without a connection**, after expiry, a refresh after that or a failed reconnect, the
+  remembered account's list stays with its email, **Reconnect** and **Disconnect**. It is
+  replaced when a workspace opens, whichever account that is. Opening an item asks to
+  connect first. Keeping the other tiles is [#37](https://github.com/alexfeigin/dance-breakdown/issues/37).
+
+Known limits: the time comes from this device's clock, so a wrong clock can misplace an
+item. A view that Drive refused shows only in the browser that opened it. Listed files outside
+the workspace folders aren't counted by video cleanup ([#47](https://github.com/alexfeigin/dance-breakdown/issues/47)).
 
 Browse and Refresh check the breadcrumb IDs and read every page. A visited
 folder shows its remembered listing while that check runs (see below). If a folder
@@ -192,5 +226,9 @@ thumbnail fallback, refresh without downloading the video, the five-minute
 sweep continuing while Videos is open and a non-blocking notice when moving
 out of a shared folder. They also check immediate display during a delayed
 listing and reconciliation with a rename.
+[Recent unit tests](../../src/lib/__tests__/recentBreakdowns.test.ts) cover list lag,
+lost access against other failures, accounts, tabs, expiry and offline reloads.
+[Recent browser tests](../../e2e/recent.spec.ts) cover the same journeys, a second
+browser and counting one view per open.
 [Picker tests](../../src/lib/__tests__/googlePicker.test.ts) cover cancellation,
 expiry, resource keys and a mismatched linked file.

@@ -446,7 +446,11 @@ test('remembered shared entries never follow a switch or late response to anothe
   const card = page.getByRole('heading', { name: 'Feedback' })
   await expect(card).toBeVisible()
 
-  const release = hold(teacher)
+  // Drive's lists answer. The check of the shared file itself arrives late.
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  const get = teacher.drive.get.bind(teacher.drive)
+  teacher.drive.get = async id => { if (id === doc.id) await held; return get(id) }
   const pending = page.waitForRequest(request => request.url().includes('/files/feedback'))
   await page.getByRole('button', { name: 'Refresh', exact: true }).click()
   await pending
