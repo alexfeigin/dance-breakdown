@@ -2,8 +2,9 @@ import { drivePrefix } from './storageKeys'
 
 /**
  * The Drive session remembered in this browser (see ADR 0002). The token is
- * kept only until it expires. The account hint outlives it so a reconnect can
- * skip the account chooser, and Disconnect forgets both.
+ * kept only until it expires. The account and its hint outlive it, so the account's
+ * remembered Recent list stays and a reconnect can skip the account chooser.
+ * Disconnect forgets everything.
  */
 export interface RememberedGrant {
   token?: string
@@ -28,7 +29,7 @@ function read(): RememberedGrant {
 function write(value: RememberedGrant) {
   // Unavailable storage only means the session is not remembered.
   try {
-    if (value.hint || value.token) localStorage.setItem(key, JSON.stringify(value))
+    if (value.hint || value.token || value.account) localStorage.setItem(key, JSON.stringify(value))
     else localStorage.removeItem(key)
   } catch { /* not remembered */ }
 }
@@ -47,13 +48,19 @@ export function rememberedHint() {
   return typeof hint === 'string' ? hint : undefined
 }
 
+/** The ID of the last connected account, kept after expiry. */
+export function rememberedAccount() {
+  const { account } = read()
+  return typeof account === 'string' ? account : undefined
+}
+
 export function rememberGrant(token: string, expiresAt: number, account: string, hint?: string) {
   write({ token, expiresAt, account, hint })
 }
 
-/** The grant ended. Keep only the account hint for a one-click reconnect. */
+/** The grant ended. Keep the account and its hint, for its remembered view and a one-click reconnect. */
 export function forgetToken() {
-  write({ hint: rememberedHint() })
+  write({ account: rememberedAccount(), hint: rememberedHint() })
 }
 
 /** Disconnect: forget the account too. */
