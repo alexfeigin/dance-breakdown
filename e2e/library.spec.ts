@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { expect, openMenu, seedStorage, test, downloadFrom, readDownload } from './fixtures'
-import { account, answerSignIn, fakeDriveApi } from './fakeGoogle'
+import { account, answerSignIn, fakeDriveApi, hold } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { exportBreakdown } from '../src/lib/transfer'
 import { readDocument } from '../src/lib/driveDocuments'
@@ -30,7 +30,7 @@ async function connect(page: Page, plan = sample()) {
   await page.getByText('Open from Google Drive').click()
   await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
   await expect(page.locator('.card-link h2')).toHaveText('Routine')
-  return { drive, doc, video, plan }
+  return { owner, drive, doc, video, plan }
 }
 
 test('browse, create, move and reopen a renamed document, then switch accounts', async ({ page }) => {
@@ -130,15 +130,18 @@ test('attach from nested Videos, retime, detach, keep, relink and delete with se
 })
 
 test('a recent link waits for live access and hides revoked content', async ({ page }) => {
-  const { doc } = await connect(page)
+  const { owner, doc } = await connect(page)
   await page.locator('.card-link').click()
   await expect(page.getByText('Edit breakdown')).toBeVisible()
   await page.getByText('All Breakdowns').click()
   await page.getByRole('button', { name: 'Recent on Drive' }).click()
   const recent = page.locator('.recents').getByRole('link', { name: 'Routine.breakdown', exact: true })
   await expect(recent).toBeVisible()
+  // The list on screen is outdated until Drive answers.
+  const release = hold(owner)
   doc.capabilities!.canDownload = false
   await recent.click()
+  release()
   await expect(page.getByText(/Download denied/)).toBeVisible()
   await expect(page.getByText('Edit breakdown')).toHaveCount(0)
   await expect(page.getByText('Routine')).toHaveCount(0)

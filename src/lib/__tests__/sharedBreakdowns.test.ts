@@ -17,8 +17,13 @@ vi.mock('idb-keyval', () => ({
     transaction: {},
     get: (key: string) => ({ result: views.get(key), set onsuccess(done: () => void) { done() } }),
     delete: (key: string) => { views.delete(key) },
+    put: (value: unknown, key: string) => { views.set(key, value) },
+    getAll: ([from, to]: [string, string]) => ({
+      result: [...views].filter(([key]) => key >= from && key <= to).map(([, value]) => value),
+      set onsuccess(done: () => void) { done() },
+    }),
   }),
-  promisifyRequest: async () => {},
+  promisifyRequest: async (request: { result?: unknown }) => request.result,
   entries: async () => {
     if (!storage.failRead) return [...views]
     storage.failRead = false
@@ -33,6 +38,7 @@ const signal = new AbortController().signal
 let sessions: ReturnType<typeof createDriveSession>[] = []
 beforeEach(() => {
   const storage = new Map<string, string>()
+  vi.stubGlobal('IDBKeyRange', { bound: (from: string, to: string) => [from, to] })
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
@@ -79,6 +85,7 @@ it('keeps an opened Breakdown that the list leaves out, and drops it once Drive 
   drive.unlisted.add('late')
   const { workspace, ids, refresh } = await connect(drive)
   workspace.opened(file)
+  workspace.viewed(file)
   await refresh()
   expect(ids()).toEqual(['late'])
   // Drive lists the file without its key. The key it was opened with still opens it.
@@ -94,7 +101,7 @@ it('keeps an opened Breakdown that the list leaves out, and drops it once Drive 
   await refresh()
   expect(ids()).toEqual([])
   expect(workspace.known.has('late')).toBe(false)
-  expect(workspace.recent).toEqual([])
+  expect(workspace.recent.value).toEqual([])
   expect(workspace.documents.preview('late')).toBeUndefined()
 })
 

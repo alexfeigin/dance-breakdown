@@ -128,7 +128,7 @@ Known limits:
   Breakdown reopened from its tile can ask to authorize a Video that needs a key
   again, unless the Breakdown names the key. Which live files need one is [#28](https://github.com/alexfeigin/dance-breakdown/issues/28).
 - Tiles disappear when the connection expires, like the rest of the
-  workspace. Keeping them with **Reconnect** is part of
+  workspace except [Recent](drive-workspace.md#recent). Keeping them with **Reconnect** is part of
   [#37](https://github.com/alexfeigin/dance-breakdown/issues/37). The remembered list survives expiry for it.
 - How soon another browser shows a new approval depends on Drive's list. It
   usually took seconds to minutes, and one file stayed out for the whole test. Opening

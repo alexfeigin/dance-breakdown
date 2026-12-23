@@ -9,15 +9,16 @@ import { fileSlug } from '../lib/markdown'
 import { clearVideoCache } from '../lib/videoCache'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faCloud, faLaptop, faPlus, faChevronDown, faRightFromBracket, faUserGroup } from '@fortawesome/free-solid-svg-icons'
+import { faCloud, faLaptop, faPlus, faChevronDown, faClockRotateLeft, faRightFromBracket, faUserGroup } from '@fortawesome/free-solid-svg-icons'
 import DriveLibrary from '../components/DriveLibrary.vue'
+import DriveRecent from '../components/DriveRecent.vue'
 import BreakdownCard from '../components/BreakdownCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import { ask, confirmDelete } from '../composables/confirmation'
 import { releaseLocalVideo, releaseLocalVideos } from '../composables/localVideos'
 import { driveSession } from '../composables/drive'
 
-const { workspace, connecting, error, info, connect, cancel, disconnect } = driveSession
+const { workspace, lapsed, connecting, error, info, connect, cancel, disconnect } = driveSession
 
 onMounted(driveSession.prepare)
 
@@ -142,6 +143,18 @@ async function clearVideos() {
       </div>
       <DriveLibrary :key="workspace.account.permissionId + workspace.breakdowns.id + workspace.videos.id" :workspace="workspace" />
     </section>
+    <section v-if="!workspace && lapsed?.recent.length" class="drive">
+      <div class="actions">
+        <h2><FontAwesomeIcon :icon="faCloud" /> Google Drive</h2>
+        <div class="actions lapsed">
+          <span class="muted">{{ lapsed.email }}</span>
+          <button :disabled="connecting" @click="connect">Reconnect</button>
+          <button :disabled="connecting" @click="disconnect"><FontAwesomeIcon :icon="faRightFromBracket" /> Disconnect</button>
+        </div>
+      </div>
+      <h3><FontAwesomeIcon :icon="faClockRotateLeft" /> Recent</h3>
+      <DriveRecent :files="lapsed.recent" />
+    </section>
     <h2><FontAwesomeIcon :icon="faLaptop" /> On this browser</h2>
     <div v-if="!state.breakdowns.length" class="empty-state">
       No local breakdowns yet. Create one or import a JSON file from Backup.
@@ -173,6 +186,9 @@ h2 { font-size: 18px; }
 h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .drive h2 { margin: 0; }
 .drive .actions { justify-content: space-between; }
+h3 { margin: 14px 0 4px; font-size: 15px; }
+h3 svg { color: var(--accent); margin-right: 4px; }
+.lapsed { min-width: 0; font-size: 14px; }
 .account { min-width: 0; max-width: 57%; }
 .account :deep(summary) { background: transparent; border-color: transparent; color: var(--accent); padding-inline: 5px; }
 .account span { overflow: hidden; text-overflow: ellipsis; }

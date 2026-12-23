@@ -1,7 +1,6 @@
 import { checkVideoSize } from './videoSize'
 import { children, DriveError, folderType, type DriveFile, type Drive, type ConnectedWorkspace } from './drive'
-import { AccessLost } from './driveResponse'
-import { MissingFile, TrashedFile } from './fileTransfers'
+import { DownloadDenied, MissingFile, TrashedFile } from './fileTransfers'
 import { exportBreakdown, normalizeBpm, SCHEMA_VERSION } from './transfer'
 import type { Breakdown, DriveReference, VideoRef } from './types'
 import { canonicalYouTubeUrl, parseYouTube } from './youtube'
@@ -53,7 +52,7 @@ export async function openDocument(
 ) {
   if (!identifier(ref.id)) throw damaged()
   const file = await drive.metadata(ref, signal)
-  if (!file.capabilities?.canDownload) throw new AccessLost('Download denied. Ask the owner for access.')
+  if (!file.capabilities?.canDownload) throw new DownloadDenied('Download denied. Ask the owner for access.')
   // Check current rights even on a cache hit. Only reuse identical content.
   if (cached && cached.file.id === file.id && file.sha256Checksum && file.sha256Checksum === cached.file.sha256Checksum) {
     return { file, plan: cached.plan }
@@ -93,7 +92,7 @@ export async function saveEdits(
   const data = documentData(plan)
   const hash = await checksum(data)
   const current = await drive.metadata(ref, signal)
-  if (!current.capabilities?.canDownload) throw new AccessLost('Download denied. Ask the owner for access.')
+  if (!current.capabilities?.canDownload) throw new DownloadDenied('Download denied. Ask the owner for access.')
   if (!current.capabilities.canEdit) throw new EditingDenied('Editing denied. Check your Drive access.')
   if (expectedHash && current.sha256Checksum !== expectedHash) {
     throw new RevisionChanged(current.sha256Checksum)

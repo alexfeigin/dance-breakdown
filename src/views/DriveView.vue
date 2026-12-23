@@ -5,6 +5,7 @@ import { ask } from '../composables/confirmation'
 import { driveSession } from '../composables/drive'
 import { driveViewKey, type Mode } from '../composables/driveView'
 import { AccessLost } from '../lib/driveResponse'
+import { MissingFile } from '../lib/fileTransfers'
 import { restriction } from '../lib/driveCopy'
 import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '../lib/driveVideo'
 import { useDriveSync } from '../composables/driveSync'
@@ -205,6 +206,10 @@ function playbackError(event: Event) {
 
 /** The draft after **Keep both** saved it as its own document. */
 const kept = ref<{ id: string; title: string }>()
+// A reconnect or retry reads the Breakdown again, but the user opened it once.
+const viewedBy = new Set<string>()
+/** Accounts that had this Breakdown in their library before Drive stopped finding it. */
+const lostBy = new Set<string>()
 async function open(selection?: DriveReference) {
   copying.value = false
   sharing.value = undefined
@@ -230,20 +235,30 @@ async function open(selection?: DriveReference) {
   if (showCached && cached.video?.kind === 'drive') status.value += ' Preparing video…'
   documentFile.value = undefined
   mode.value = 'view'
+  const account = target.account.permissionId
+  const source = target.known.get(props.fileId) ?? [...target.files, ...target.recent.value].find(item => item.id === props.fileId)
   try {
-    const source = target.known.get(props.fileId) ?? target.files.find(item => item.id === props.fileId)
     const result = await target.documents.read({
       id: props.fileId, resourceKey: selection?.resourceKey ?? documentRef.value.resourceKey ?? source?.resourceKey,
     }, requireLive)
     signal.throwIfAborted()
     sync.start(target, signal, result)
     target.opened(result.file)
+    lostBy.delete(account)
+    if (!viewedBy.has(account)) {
+      viewedBy.add(account)
+      target.viewed(result.file)
+    }
     status.value = ''
     void loadVideo()
   } catch (cause) {
     if (signal.aborted) return
-    sync.unavailable(target.account.permissionId, props.fileId)
-    status.value = cause instanceof UserFacingError ? cause.message : 'Could not open this Breakdown. Check Drive access.'
+    sync.unavailable(account, props.fileId)
+    target.openFailed(props.fileId, cause)
+    // Drive gives the same 404 for a link that was never approved, so say this only about a known Breakdown.
+    if (cause instanceof MissingFile && source) lostBy.add(account)
+    status.value = cause instanceof MissingFile && lostBy.has(account) ? 'This Breakdown is no longer available to you.'
+      : cause instanceof UserFacingError ? cause.message : 'Could not open this Breakdown. Check your connection and retry.'
   } finally {
     if (!signal.aborted) opening.value = false
   }
