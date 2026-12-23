@@ -11,6 +11,7 @@ vi.mock('idb-keyval', () => ({
     transaction: {},
     get: (key: string) => ({ result: views.get(key), set onsuccess(done: () => void) { done() } }),
     delete: (key: string) => { views.delete(key) },
+    put: (value: unknown, key: string) => { views.set(key, value) },
   }),
   promisifyRequest: async () => {},
   entries: async () => [...views],
@@ -46,7 +47,7 @@ const day = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString()
 
 /** A page in this browser. `load` restores what the browser remembers, `connect` signs in. */
 function page(...drives: FakeDrive[]) {
-  const login = vi.fn(async () => ({ access_token: drives[0].permissionId, expires_in: 3600 }))
+  const login = vi.fn(async (_signal?: AbortSignal, _hint?: string) => ({ access_token: drives[0].permissionId, expires_in: 3600 }))
   const session = createDriveSession(login, token => drives.find(drive => drive.permissionId === token)!)
   return {
     session, login,
@@ -126,7 +127,7 @@ it('drops what Drive no longer finds or no longer lets this account read, also f
   expect(ids()).toHaveLength(4)
   const listed = await drive.listViewed()
   // The list still holds all of them.
-  drive.listViewed = async () => ({ ...listed, files: drive.files.map(file => ({ ...file, viewedByMeTime: day(1) })) })
+  drive.listViewed = async () => ({ ...listed, nextPageToken: undefined, files: drive.files.map(file => ({ ...file, viewedByMeTime: day(1) })) })
   const all = [...drive.files]
   drive.getErrors.set('gone', new MissingFile('404'))
   all.find(file => file.id === 'trashed')!.trashed = true
@@ -149,7 +150,8 @@ it.each([
   const { workspace, ids, refresh } = await connected(drive)
   await refresh()
   drive.metadata = async () => { throw error }
-  await refresh()
+  // The item stays, and the caller learns that it was not checked.
+  await expect(refresh()).rejects.toBe(error)
   expect(ids()).toEqual(['doc'])
   workspace.openFailed('doc', error)
   expect(ids()).toEqual(['doc'])
@@ -251,6 +253,80 @@ it('making room for a new item does not erase one another tab just viewed again'
   expect(later.ids()).toEqual(['new', 'doc1', 'doc6', 'doc5', 'doc4', 'doc3'])
   await settle()
   expect([...views.keys()].filter(key => key.includes('/recent/'))).toHaveLength(6)
+})
+
+it('fills the list with older Breakdowns when newer ones can no longer be opened', async () => {
+  const drive = new FakeDrive('me')
+  for (let n = 1; n <= 14; n++) await add(drive, 'doc' + n, day(n))
+  for (const file of drive.files.slice(7)) file.capabilities = { canDownload: false }
+  const { ids, refresh } = await connected(drive)
+  await refresh()
+  expect(ids()).toEqual(['doc7', 'doc6', 'doc5', 'doc4', 'doc3', 'doc2'])
+})
+
+it('applies the checks that succeeded when another one fails, and reports the failure', async () => {
+  const drive = new FakeDrive('me')
+  for (const id of ['gone', 'unclear', 'kept']) await add(drive, id, day(1))
+  const { ids, refresh } = await connected(drive)
+  await refresh()
+  const error = new TypeError('Failed to fetch')
+  const metadata = drive.metadata.bind(drive)
+  drive.metadata = async ref => {
+    if (ref.id === 'gone') throw new MissingFile('404')
+    if (ref.id === 'unclear') throw error
+    return metadata(ref)
+  }
+  await expect(refresh()).rejects.toBe(error)
+  expect(ids().sort()).toEqual(['kept', 'unclear'])
+})
+
+it('an older refresh in one tab does not undo a newer view from another', async () => {
+  const drive = new FakeDrive('me')
+  await add(drive, 'one', day(1))
+  await add(drive, 'two', day(2))
+  drive.viewError = new DriveError('Denied')
+  const a = await connected(drive)
+  const b = await connected(drive)
+  await a.refresh()
+  await b.refresh()
+  const metadata = drive.metadata.bind(drive)
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  drive.metadata = async ref => { const result = await metadata(ref); await held; return result }
+  const older = b.refresh()
+  await settle()
+  a.workspace.viewed(drive.files.find(file => file.id === 'one')!)
+  await settle()
+  release()
+  await older
+  await settle()
+  drive.metadata = metadata
+  const later = page(drive)
+  await later.load()
+  expect(later.ids()).toEqual(['one', 'two'])
+  await later.refresh()
+  expect(later.ids()).toEqual(['one', 'two'])
+})
+
+it('after a failed switch keeps this tab’s account, and reconnects it, when another tab uses a different one', async () => {
+  const a = new FakeDrive('a')
+  const b = new FakeDrive('b')
+  for (const drive of [a, b]) {
+    await add(drive, drive.permissionId + '-doc', day(1))
+    drive.account = async () => ({ permissionId: drive.permissionId, emailAddress: drive.permissionId + '@example.test' })
+  }
+  const first = await connected(a, b)
+  await first.refresh()
+  const second = await connected(b)
+  await second.refresh()
+  a.account = async () => { throw new TypeError('Failed to fetch') }
+  await first.session.connect()
+  await settle()
+  expect(first.session.lapsed.value).toMatchObject({ account: 'a', email: 'a@example.test' })
+  expect(first.lapsed()).toEqual(['a-doc'])
+  await first.session.connect()
+  expect(first.login).toHaveBeenLastCalledWith(expect.any(AbortSignal), 'a@example.test')
+  expect(first.lapsed()).toEqual(['a-doc'])
 })
 
 it('keeps the list after expiry and two reloads until the account reconnects', async () => {

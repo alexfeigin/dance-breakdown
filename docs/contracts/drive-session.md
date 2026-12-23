@@ -40,8 +40,10 @@ superseded attempt changes nothing.
   grant survives, unless it belongs to the cancelled attempt. An expiry that
   already happened stays visible.
 - **Disconnect** ends both lifetimes and all messages.
-- **Without a workspace**, the remembered account's [Recent list](drive-workspace.md#recent)
-  stays on screen (`lapsed`), if it has items. A new workspace or Disconnect removes it.
+- **Without a workspace**, the [Recent list](drive-workspace.md#recent)
+  stays on screen (`lapsed`), if it has items. It belongs to the account this tab showed last, or
+  after a page load to the remembered one, and **Reconnect** asks Google for that account.
+  A new workspace or Disconnect removes it.
 - **The active grant expires**:
   - while its own discovery runs: the attempt is cancelled;
   - while another attempt is choosing: the workspace disappears and the attempt
