@@ -1,16 +1,16 @@
 import { clearVideoCache } from '../lib/videoCache'
 import { computed, ref, shallowRef, type Ref, type ShallowRef } from 'vue'
 import { discoverWorkspace, driveExpiredMessage, googleDrive, type DriveFile, type ConnectedWorkspace } from '../lib/drive'
-import { isDocument, sharedDocuments, withKey } from '../lib/driveLibrary'
-import { MissingFile, TrashedFile } from '../lib/fileTransfers'
+import { isDocument, sharedDocuments, viewedDocuments, withKey } from '../lib/driveLibrary'
+import { cannotOpen, DownloadDenied, MissingFile, TrashedFile } from '../lib/fileTransfers'
 import { createDocumentCache } from './documentCache'
 import { ask } from './confirmation'
 import { authorize, prepareGoogle } from '../lib/googleAuth'
 import { UserFacingError } from '../lib/userFacingError'
 import { pickFiles } from '../lib/googlePicker'
-import { forgetSession, forgetToken, rememberedHint, rememberedToken, rememberGrant } from '../lib/rememberedGrant'
+import { forgetSession, forgetToken, rememberedAccount, rememberedHint, rememberedToken, rememberGrant } from '../lib/rememberedGrant'
 import type { DriveReference } from '../lib/types'
-import { driveViewWriter, loadDriveView, readShared, wipeDriveViews, type CachedDocument, type CachedFolder, type CachedShared } from '../lib/driveViewCache'
+import { driveViewWriter, loadDriveView, readShared, wipeDriveViews, type CachedDocument, type CachedFolder, type CachedRecent, type CachedShared } from '../lib/driveViewCache'
 
 /**
  * A connected grant and the library state it holds. The methods below are the
@@ -27,7 +27,10 @@ export type Workspace = ConnectedWorkspace & {
   readonly known: ReadonlyMap<string, DriveReference>
   /** `known`, with the shared Breakdowns every tab has remembered by now. Rejects when those can't be read. */
   references(): Promise<ReadonlyMap<string, DriveReference>>
-  readonly recent: readonly DriveFile[]
+  /** Breakdowns this account viewed last, newest first: from Drive's record, with those opened here that its list doesn't have yet. */
+  readonly recent: Readonly<ShallowRef<readonly DriveFile[]>>
+  /** Brings `recent` up to date with Drive. Rejects, changing nothing, when Drive's list can't be read. */
+  refreshRecent(attempt: AbortSignal): Promise<void>
   readonly path: readonly DriveFile[]
   /**
    * Shows a folder listing. A confirmed listing is also remembered; a remembered
@@ -43,6 +46,10 @@ export type Workspace = ConnectedWorkspace & {
   selected(file: DriveFile): void
   /** A document read successfully from Drive. */
   opened(file: DriveFile): void
+  /** The user deliberately opened this document. Tells Drive, without waiting: a failure never affects the open document. */
+  viewed(file: DriveFile): void
+  /** Opening failed. If Drive's answer was about the file, it leaves `recent`. */
+  openFailed(id: string, cause: unknown): void
   /** A new document in the Breakdowns folder. */
   added(file: DriveFile): void
   /** An item that left the folder it was listed in. */
@@ -55,11 +62,18 @@ export type Workspace = ConnectedWorkspace & {
   readonly listing: Readonly<Ref<number>>
 }
 
+const recentLimit = 6
+const viewedAt = (file?: DriveFile) => Date.parse(file?.viewedByMeTime ?? '') || 0
+const newestFirst = (files: Iterable<DriveFile>) => [...files].sort((a, b) => viewedAt(b) - viewedAt(a))
+
+/** What the last connected account can still see here after its connection ended. */
+export interface Lapsed { account: string; email?: string; recent: readonly DriveFile[] }
+
 type Discovered = Awaited<ReturnType<typeof discoverWorkspace>>
 
 function library(
   connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>,
-  cached: { shared: CachedShared[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
+  cached: { shared: CachedShared[]; recent: CachedRecent[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
   store: ReturnType<typeof driveViewWriter>,
 ): Workspace {
   const documents = createDocumentCache(connected, cached.documents, store)
@@ -94,12 +108,24 @@ function library(
     shared.value = mine ? others : [...others, file]
     void store.shared(file)
   }
+  const recent = shallowRef<readonly DriveFile[]>([])
+  const findRecent = (id: string) => recent.value.find(file => file.id === id)
+  /** Shows the newest and forgets the rest, except what another tab stored after `since`. */
+  function setRecent(files: Iterable<DriveFile>, since = Infinity) {
+    const before = recent.value
+    recent.value = newestFirst(files).slice(0, recentLimit)
+    for (const file of recent.value) if (!before.includes(file)) void store.recent(file)
+    for (const file of before) if (!findRecent(file.id)) void store.dropRecent(file.id, since)
+  }
+  const withoutRecent = (id: string) => setRecent(recent.value.filter(item => item.id !== id))
+  recent.value = newestFirst(cached.recent)
+  if (recent.value.length > recentLimit) setRecent(recent.value)
   const state = Object.assign(connected, {
     shared,
+    recent,
     ...extra,
     documents,
     known: new Map<string, DriveReference>(connected.files.filter(isDocument).map(file => [file.id, file])),
-    recent: [] as DriveFile[],
     path: cached.listing?.path?.[0] && [connected.breakdowns.id, connected.videos.id].includes(cached.listing.path[0].id)
       ? cached.listing.path : [connected.breakdowns],
     listing: ref(0),
@@ -121,7 +147,7 @@ function library(
    */
   function lost(id: string, since = Infinity) {
     state.known.delete(id)
-    state.recent = state.recent.filter(item => item.id !== id)
+    withoutRecent(id)
     if (untiled.delete(id) || findShared(id)) {
       shared.value = shared.value.filter(item => item.id !== id)
       void store.dropShared(id, since)
@@ -200,7 +226,41 @@ function library(
     },
     opened(file: DriveFile) {
       keepShared(file)
-      state.recent = [file, ...state.recent.filter(item => item.id !== file.id)].slice(0, 6)
+    },
+    viewed(file: DriveFile) {
+      const time = new Date().toISOString()
+      setRecent([{ ...file, viewedByMeTime: time }, ...recent.value.filter(item => item.id !== file.id)])
+      connected.drive.view(file, time, connected.signal).catch(() => {})
+    },
+    openFailed(id: string, cause: unknown) {
+      if (cannotOpen(cause)) withoutRecent(id)
+    },
+    async refreshRecent(attempt: AbortSignal) {
+      const signal = AbortSignal.any([connected.signal, attempt])
+      const since = Date.now()
+      const before = recent.value
+      const listed = await viewedDocuments(connected.drive, recentLimit, signal)
+      // Drive's list lags behind an open and behind lost access. The file itself answers at once.
+      const files = new Map([...before, ...listed].map(file => [file.id, file]))
+      const checked = await Promise.all(Array.from(files.values(), async file => {
+        const shown = before.find(item => item.id === file.id)
+        try {
+          const current = await connected.drive.metadata(withKey(file, shown, state.known.get(file.id)), signal)
+          if (!current.capabilities?.canDownload) throw new DownloadDenied('Download denied.')
+          // The time this browser sent may not have arrived, or never will.
+          const latest = newestFirst([current, file, ...(shown ? [shown] : [])])[0]
+          return { ...current, viewedByMeTime: latest.viewedByMeTime }
+        } catch (error) {
+          signal.throwIfAborted()
+          return cannotOpen(error) ? undefined : shown ?? file
+        }
+      }))
+      signal.throwIfAborted()
+      const result = new Map(checked.filter(file => !!file).map(file => [file.id, file]))
+      // What was opened, or found to be gone, during the check is newer than the check.
+      for (const file of recent.value) if (!before.includes(file)) result.set(file.id, file)
+      for (const file of before) if (!findRecent(file.id)) result.delete(file.id)
+      setRecent(result.values(), since)
     },
     added(file: DriveFile) {
       setRoot([file, ...state.files.filter(item => item.id !== file.id)])
@@ -222,6 +282,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   const connecting = ref(false)
   const info = ref('')
   const failure = ref('')
+  const lapsed = shallowRef<Lapsed>()
   const expired = ref(false)
   const error = computed(() => {
     if (!expired.value || connecting.value) return failure.value
@@ -243,27 +304,55 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     if (restored) return
     restored = true
     const remembered = rememberedToken()
-    if (!remembered || workspace.value || attempt) return
+    if (workspace.value || attempt) return
     if (remembered === 'expired') {
       // Say why the workspace is gone. The next click reconnects the same account.
       forgetToken()
       expired.value = true
+    }
+    if (typeof remembered !== 'object') {
+      void showLapsed()
       return
     }
     void start(async () => remembered)
   }
 
+  /**
+   * No connection, but an account is remembered: keep its Recent list on screen, from
+   * the workspace that just ended or from this browser. Disconnect forgets the account.
+   */
+  async function showLapsed(ended?: Workspace) {
+    if (ended) {
+      const { permissionId, emailAddress } = ended.account
+      lapsed.value = { account: permissionId, email: emailAddress, recent: ended.recent.value }
+      return
+    }
+    const account = rememberedAccount()
+    if (!account) return
+    const { recent } = await loadDriveView(account)
+    // A connection, Disconnect or another account can come first.
+    if (workspace.value || lapsed.value || rememberedAccount() !== account) return
+    lapsed.value = { account, email: rememberedHint(), recent: newestFirst(recent).slice(0, recentLimit) }
+  }
+  function show(next: Workspace) {
+    lapsed.value = undefined
+    workspace.value = next
+  }
+
+  /** Ends the active grant and returns the workspace it was showing. */
   function clearGrant() {
+    const ended = workspace.value
     clearTimeout(expiry)
     // The grant ended, so a reload must not bring it back.
     if (active) forgetToken()
     active?.abort()
     active = undefined
     workspace.value = undefined
+    return ended
   }
 
   function cancel() {
-    if (attempt && attempt === active) clearGrant()
+    if (attempt && attempt === active) void showLapsed(clearGrant())
     else attempt?.abort()
     attempt = undefined
     connecting.value = false
@@ -275,6 +364,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     cancel()
     clearGrant()
     forgetSession()
+    lapsed.value = undefined
     expired.value = false
     // Callers that leave the page next, such as reset, wait for the wipe.
     return Promise.all([wipeDriveViews(), clearVideoCache()])
@@ -312,7 +402,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
         if (active !== controller) return
         if (attempt === controller) cancel()
         else {
-          clearGrant()
+          void showLapsed(clearGrant())
           failure.value = ''
           info.value = ''
         }
@@ -329,7 +419,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
         const cached = await loadDriveView(grant.account)
         if (signal.aborted) return
         if (cached.listing?.account.permissionId === grant.account) {
-          workspace.value = library({ ...cached.listing, drive, signal }, extra, cached, writer(grant.account))
+          show(library({ ...cached.listing, drive, signal }, extra, cached, writer(grant.account)))
           connecting.value = false
         }
       }
@@ -346,12 +436,13 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       else {
         const cached = await loadDriveView(account)
         if (signal.aborted) return
-        workspace.value = library({ ...result, drive, signal }, extra, cached, writer(account))
-        workspace.value.discovered(result)
+        const next = library({ ...result, drive, signal }, extra, cached, writer(account))
+        show(next)
+        next.discovered(result)
       }
     } catch (cause) {
       if (signal.aborted) return
-      if (active === controller) clearGrant()
+      if (active === controller) void showLapsed(clearGrant())
       failure.value = cause instanceof UserFacingError ? cause.message : 'Could not connect to Drive. Check your connection and try again.'
     } finally {
       if (attempt === controller) {
@@ -360,7 +451,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       }
     }
   }
-  return { workspace, connecting, error, info, prepare, connect, cancel, disconnect }
+  return { workspace, lapsed, connecting, error, info, prepare, connect, cancel, disconnect }
 }
 
 export const driveSession = createDriveSession()

@@ -79,6 +79,7 @@ it('keeps an opened Breakdown that the list leaves out, and drops it once Drive 
   drive.unlisted.add('late')
   const { workspace, ids, refresh } = await connect(drive)
   workspace.opened(file)
+  workspace.viewed(file)
   await refresh()
   expect(ids()).toEqual(['late'])
   // Drive lists the file without its key. The key it was opened with still opens it.
@@ -94,7 +95,7 @@ it('keeps an opened Breakdown that the list leaves out, and drops it once Drive 
   await refresh()
   expect(ids()).toEqual([])
   expect(workspace.known.has('late')).toBe(false)
-  expect(workspace.recent).toEqual([])
+  expect(workspace.recent.value).toEqual([])
   expect(workspace.documents.preview('late')).toBeUndefined()
 })
 

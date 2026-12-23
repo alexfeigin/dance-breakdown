@@ -30,6 +30,22 @@ export async function sharedDocuments(drive: Drive, signal: AbortSignal) {
   return (await everyPage((token, attempt) => drive.listShared(token, attempt), signal)).filter(isDocument)
 }
 
+/** The Breakdowns this account viewed last, newest first, from Google Drive's own record. */
+export async function viewedDocuments(drive: Drive, limit: number, signal: AbortSignal) {
+  const found: DriveFile[] = []
+  let token: string | undefined
+  do {
+    const page = await drive.listViewed(token, signal)
+    signal.throwIfAborted()
+    if (page.incompleteSearch) throw new DriveError('Drive returned incomplete results. Try again.')
+    const viewed = page.files.filter(file => file.viewedByMeTime)
+    found.push(...viewed.filter(isDocument))
+    // Files never viewed sort last, so the first one ends the search.
+    token = viewed.length === page.files.length ? page.nextPageToken : undefined
+  } while (token && found.length < limit)
+  return found.slice(0, limit)
+}
+
 export async function checkPath(drive: Drive, path: DriveFile[], signal: AbortSignal) {
   const result: DriveFile[] = []
   for (const folder of path) {

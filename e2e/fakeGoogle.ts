@@ -93,6 +93,9 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
       if (path === 'files') {
         const q = url.searchParams.get('q') ?? ''
         if (q.includes("not 'me' in owners")) return route.fulfill({ json: await drive.listShared(url.searchParams.get('pageToken') ?? undefined) })
+        if (url.searchParams.get('orderBy')?.startsWith('viewedByMeTime')) {
+          return route.fulfill({ json: await drive.listViewed(url.searchParams.get('pageToken') ?? undefined) })
+        }
         const parent = /'([^']+)' in parents/.exec(q)![1]
         return route.fulfill({ json: await drive.list(parent, url.searchParams.get('pageToken') ?? undefined) })
       }
@@ -108,12 +111,17 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
       }
       if (path.startsWith('files/') && request.method() === 'PATCH') {
         const file = await drive.get(path.slice(6))
+        const time = request.postDataJSON().viewedByMeTime
+        if (time) {
+          await drive.view(file, time, new AbortController().signal)
+          return route.fulfill({ json: { id: file.id } })
+        }
         const change = request.postDataJSON().trashed ? { trashed: true as const } : {
           addParents: url.searchParams.get('addParents')!, removeParents: url.searchParams.get('removeParents')!,
         }
         return route.fulfill({ json: await drive.update(file, change, new AbortController().signal) })
       }
-      if (path.startsWith('files/')) return route.fulfill({ json: await drive.get(decodeURIComponent(path.slice(6))) })
+      if (path.startsWith('files/')) return route.fulfill({ json: drive.withView(await drive.get(decodeURIComponent(path.slice(6)))) })
       return route.fulfill({ status: 400 })
     } catch (error) {
       if (error instanceof FolderUnavailable) return route.fulfill({ status: 404, json: {} })
