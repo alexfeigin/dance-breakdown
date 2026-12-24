@@ -240,7 +240,7 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
 [`driveSync.ts`](../../src/composables/driveSync.ts).
 
 - **Taking it.** Edit, Cut, changing the video and deleting, also from
-  [a tile's menu](drive-workspace.md#tile-actions), take the lease, a Web
+  [a tile and its menu](drive-workspace.md#tile-actions), take the lease, a Web
   Lock named by permission ID and file ID. Before input is enabled, the tab rereads
   Drive and the stored draft. If Drive can't be reached, it goes on from the last
   confirmed copy, and the check before each upload still applies.
@@ -286,7 +286,8 @@ main cases with two real tabs and real locks.
 
 ## Opening
 
-The workspace opens a file in View mode at `#/drive/<fileId>`. The document
+A Drive Breakdown opens in View mode at `#/drive/<fileId>`. A [tile](drive-workspace.md#tile-actions)
+asks for the editor, which replaces View mode once Drive has confirmed the right to edit. The document
 and video each require their own metadata and download access. A
 [cached preview](drive-workspace.md#drive-cards) of the user's own document is immediately
 readable during the access check. The preview of a document someone else owns stays hidden

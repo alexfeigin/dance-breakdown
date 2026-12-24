@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { test as base, expect, type Download, type Page } from '@playwright/test'
+import { test as base, expect, type Download, type Locator, type Page } from '@playwright/test'
 import { installFakeSignIn } from './fakeGoogle'
 
 export { expect }
@@ -96,6 +96,13 @@ export async function downloadFrom(page: Page, action: () => Promise<unknown>) {
 
 export function openMenu(page: Page, label: string) {
   return page.locator('summary', { hasText: label }).click()
+}
+
+/** Opens a tile's Breakdown in View mode, from its menu. Pressing the tile itself opens the editor. */
+export async function viewFrom(link: Locator) {
+  const card = link.locator('xpath=ancestor::li[1]')
+  await card.locator('summary').click()
+  await card.getByRole('button', { name: 'View mode' }).click()
 }
 
 export async function importFile(page: Page, name: string, contents: string) {

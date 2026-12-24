@@ -217,7 +217,7 @@ function startCopy() {
   copying.value = true
 }
 
-/** **Open** in a tile's menu asks for the editor, once. A reload or a copied address opens View mode. */
+/** A tile, and **Open** in its menu, ask for the editor, once. A reload or a copied address opens View mode. */
 let editRequested = !!router.currentRoute.value.query.edit
 /** A new Breakdown also starts in its title. */
 let titleRequested = false
