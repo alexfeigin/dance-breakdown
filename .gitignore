@@ -21,3 +21,6 @@ dist
 /.e2e-dist
 /test-results
 /playwright-report
+
+# Unit test coverage (npx vitest run --coverage).
+/coverage
