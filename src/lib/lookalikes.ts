@@ -12,11 +12,17 @@ export interface Tile { id: string; fileName: string; breakdown: Breakdown }
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : one + 's'}`
 
-/** What a tile shows anyway, apart from its date. The description is cut off, so only its start counts. */
+/** Extra spaces and line breaks don't show. */
+const visible = (text: string) => text.replace(/\s+/g, ' ').trim()
+/** How many characters of a text that is cut off show in the narrowest tile, even wide ones and beside a tempo. */
+const shown = { song: 12, description: 20 }
+
+/** What a tile surely shows, apart from its date. Titles and file names wrap, so they show whole. */
 function appearance({ fileName, breakdown: { title, song, bpm, description, video, patterns } }: Tile) {
   return JSON.stringify([
-    title || fileName, differentFileName(fileName, title), song, bpm, description.slice(0, 40), video?.kind,
-    patterns.length, patterns.slice(0, listedPatterns).map(segment => segment.title),
+    visible(title || fileName), visible(differentFileName(fileName, title) ?? ''),
+    visible(song).slice(0, shown.song), bpm, visible(description).slice(0, shown.description), video?.kind,
+    patterns.length, patterns.slice(0, listedPatterns).map(segment => visible(segment.title)),
   ])
 }
 

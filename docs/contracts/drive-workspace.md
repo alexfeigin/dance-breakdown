@@ -53,7 +53,8 @@ are remembered in this browser (see below).
 **Tiles that look the same** apart from their date get a line that tells them apart
 ([#53](https://github.com/alexfeigin/dance-breakdown/issues/53)): how many Cuts, or how many patterns with notes, if that
 differs. Those still alike are numbered by creation time, such as "1 of 2 alike". It uses only loaded previews and compares the tiles of
-one grid. Two Breakdowns that differ only in their recording or the text of their notes are numbered. Deleting one
+one grid. Two Breakdowns that differ only in their recording, the text of their notes, or a part of the song or description that a
+narrow tile can cut off are numbered. Deleting one
 renumbers the rest. Code: [`lookalikes.ts`](../../src/lib/lookalikes.ts).
 
 **Footers in one row line up**, for local, Drive and video tiles, also when the details of one wrap. Browsers without CSS

@@ -100,6 +100,15 @@ test('Drive tiles that look the same say what differs, or are numbered', async (
   await expect(detail('other')).toHaveCount(0)
 })
 
+test('Drive tiles whose songs differ only where they are cut off are numbered', async ({ page }) => {
+  const song = 'A very long song title by a very long artist name, '
+  const { signIn } = await connect(page, { live: { song: song + 'live', bpm: 110, createdAt: 1 }, studio: { song: song + 'studio', bpm: 110, createdAt: 2 } })
+  await signIn()
+  await expect(page.locator('.drive .detail')).toHaveText(['1 of 2 alike', '2 of 2 alike'])
+  const cut = await page.locator('.drive .song-name').evaluateAll(names => names.map(name => name.scrollWidth > name.clientWidth))
+  expect(cut).toEqual([true, true])
+})
+
 const box = async (locator: Locator) => (await locator.boundingBox())!
 /** Tiles that share a top edge have footers that share theirs. */
 async function expectAligned(tiles: Locator, footer: string) {

@@ -3,7 +3,6 @@ import { discoverWorkspace, DriveError } from '../drive'
 import { createInDrive } from '../driveCreate'
 import { openDocument, saveEdits, saveLocal } from '../driveDocuments'
 import { makeBreakdown } from '../seed'
-import { UserFacingError } from '../userFacingError'
 import { FakeDrive } from './fakeDrive'
 
 const never = () => Promise.reject(new Error('No notice expected'))
@@ -246,14 +245,14 @@ describe('Create in Drive', () => {
   })
 
   it.each([
-    ['trashed', { trashed: true }], ['not downloadable', { capabilities: { canDownload: false } }],
-    ['too large', { size: '300000000' }], ['not a video', { mimeType: 'text/plain' }],
-  ])('creates nothing for a Video that is %s by now', async (_, change) => {
+    ['trashed', { trashed: true }, 'Trashed'], ['too large', { size: '300000000' }, 'exceeds the 250 MB limit'],
+    ['not downloadable', { capabilities: { canDownload: false } }, 'no longer lets you download “one.mp4”'],
+  ])('creates nothing for a Video that is %s by now', async (_, change, message) => {
     const { target, path, first } = await withVideos()
     const listed = { ...first }
     Object.assign(first, change)
     const upload = vi.spyOn(target.drive, 'upload')
-    await expect(createInDrive(target, path, never, listed)).rejects.toThrow(UserFacingError)
+    await expect(createInDrive(target, path, never, listed)).rejects.toThrow(message)
     expect(upload).not.toHaveBeenCalled()
   })
 

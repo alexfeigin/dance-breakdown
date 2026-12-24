@@ -59,7 +59,9 @@ async function create(library: Library, path: DriveFile[], slot: string, confirm
     return { file: earlier.file, plan: earlier.entry.plan, path, exposed: isExposed(earlier.file, earlier.entry.agreed) }
   }
   // The tile can be out of date. Also checked when an earlier document is sent again.
-  const usable = video && withKey(await usableVideo(drive, video, signal), video)
+  const current = video && await drive.metadata(video, signal)
+  const usable = current && withKey(usableVideo(current,
+    'Drive no longer lets you download “' + current.name + '”, so it can’t be used for a new Breakdown. Ask its owner for access.'), video)
   let entry = earlier?.entry
   if (!entry) {
     const plan = makeBreakdown({ title: DEFAULT_TITLE, video: usable && { kind: 'drive', id: usable.id, resourceKey: usable.resourceKey } })
@@ -67,24 +69,24 @@ async function create(library: Library, path: DriveFile[], slot: string, confirm
   }
   const { data, name } = await documentFile(entry.plan)
   const agreed = new Set<string>()
-  let current: DriveFile[]
+  let folders: DriveFile[]
   let shared: DriveFile | undefined
   // Checked again after each answer, so the last check comes right before the document is sent.
   for (;;) {
-    current = await checkPath(drive, path, signal)
-    if (!current.at(-1)!.capabilities?.canAddChildren) throw new DriveError('You can’t add a Breakdown to this folder. Refresh Drive.')
+    folders = await checkPath(drive, path, signal)
+    if (!folders.at(-1)!.capabilities?.canAddChildren) throw new DriveError('You can’t add a Breakdown to this folder. Refresh Drive.')
     // A folder can be reported as private for a while after the one around it was shared.
-    shared = [...current].reverse().find(folder => !isPrivate(folder))
+    shared = [...folders].reverse().find(folder => !isPrivate(folder))
     if (!shared || agreed.has(shared.id)) break
     if (!await confirmShared(shared)) return
     agreed.add(shared.id)
   }
-  const folder = current.at(-1)!
+  const folder = folders.at(-1)!
   entry.agreed = !!shared
   unconfirmed.set(slot, entry)
   const file = confirmed(await drive.upload({ id: entry.id, create: { name, parent: folder.id }, data }, signal), entry.id, entry.hash)
   unconfirmed.delete(slot)
-  return { file, plan: entry.plan, path: current, exposed: isExposed(file, entry.agreed) }
+  return { file, plan: entry.plan, path: folders, exposed: isExposed(file, entry.agreed) }
 }
 
 /**
