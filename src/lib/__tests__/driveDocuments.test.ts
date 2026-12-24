@@ -1,6 +1,9 @@
 import { createDocumentCache } from '../../composables/documentCache'
 import { expect, it, vi } from 'vitest'
 import { discoverWorkspace, DriveError, googleDrive } from '../drive'
+import { AccessLost, responseError } from '../driveResponse'
+import { driveViewWriter } from '../driveViewCache'
+import { DownloadDenied, MissingFile, TrashedFile } from '../fileTransfers'
 import { downloadVideo } from '../driveVideo'
 import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
 import { makeBreakdown, makePattern } from '../seed'
@@ -230,6 +233,116 @@ it('keeps sweeping a root listing that a save replaced, and ignores listings it 
     target.controller.abort()
     vi.useRealTimers()
   }
+})
+
+const refused = (status: number, reason?: string) =>
+  responseError(Response.json({ error: { errors: [{ reason }] } }, { status }), false)
+const failures: Array<[string, 'keeps' | 'drops', () => Error | Promise<Error>]> = [
+  ['a lost connection', 'keeps', () => new TypeError('Failed to fetch')],
+  ['a 503', 'keeps', () => refused(503)],
+  ['a 429', 'keeps', () => refused(429)],
+  ['a rate limit', 'keeps', () => refused(403, 'userRateLimitExceeded')],
+  ['a quota limit', 'keeps', () => refused(403, 'quotaExceeded')],
+  ['a 404', 'drops', () => new MissingFile('Missing')],
+  ['trash', 'drops', () => new TrashedFile('Trashed')],
+  ['a denied download', 'drops', () => new DownloadDenied('Denied')],
+  ['an unclassified 403', 'drops', () => refused(403)],
+  ['a file that is not the one asked for', 'drops', () => new AccessLost('Mismatch')],
+]
+
+async function sweeping(remembered = true) {
+  vi.useFakeTimers()
+  const target = await connect()
+  const { drive, signal } = target
+  const plan = makeBreakdown({ title: 'Before' })
+  const { file } = await saveLocal(target, plan, undefined, signal, vi.fn())
+  const known = { file: { ...file }, plan }
+  target.files.push(file)
+  const store = { ...driveViewWriter('unused', () => false), document: vi.fn(), drop: vi.fn() }
+  const metadata = vi.spyOn(drive, 'metadata')
+  return {
+    ...target, file, plan, known, store, metadata,
+    start: () => createDocumentCache(target, remembered ? [known] : [], store),
+    sweep: () => vi.advanceTimersByTimeAsync(5 * 60_000),
+    end() {
+      target.controller.abort()
+      vi.useRealTimers()
+    },
+  }
+}
+
+it.each(failures)('a background refresh that meets %s %s the preview', async (_, outcome, failure) => {
+  const { file, known, store, metadata, start, sweep, end } = await sweeping()
+  try {
+    metadata.mockRejectedValue(await failure())
+    const cache = start()
+    await vi.waitFor(() => expect(metadata).toHaveBeenCalledOnce())
+    await vi.advanceTimersByTimeAsync(0)
+    if (outcome === 'keeps') {
+      expect(cache.preview(file.id)).toEqual(known.plan)
+      expect(cache.revision(file.id)).toBe(known.file.sha256Checksum)
+      expect(store.drop).not.toHaveBeenCalled()
+    } else {
+      expect(cache.preview(file.id)).toBeNull()
+      expect(cache.revision(file.id)).toBeUndefined()
+      expect(store.drop).toHaveBeenCalledWith(file.id)
+    }
+    // Opening asks Drive, whatever the tile shows.
+    await expect(cache.read(file)).rejects.toThrow()
+    metadata.mockRestore()
+    await sweep()
+    await vi.waitFor(() => expect(cache.preview(file.id)?.title).toBe('Before'))
+  } finally { end() }
+})
+
+it('drops the preview of a document whose new content is damaged', async () => {
+  const { drive, file, signal, store, start, end } = await sweeping()
+  try {
+    await drive.upload({ id: file.id, data: new Blob(['{']) }, signal)
+    const cache = start()
+    await vi.waitFor(() => expect(cache.preview(file.id)).toBeNull())
+    expect(store.drop).toHaveBeenCalledWith(file.id)
+  } finally { end() }
+})
+
+it('keeps the old preview and its revision when only the new content fails to load', async () => {
+  const { drive, file, plan, known, signal, start, sweep, end } = await sweeping()
+  try {
+    await saveEdits(drive, file, { ...plan, title: 'After' }, signal)
+    const download = vi.spyOn(drive, 'download').mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const cache = start()
+    await expect(cache.read(file)).rejects.toThrow('fetch')
+    expect(download).toHaveBeenCalledOnce()
+    expect(cache.preview(file.id)?.title).toBe('Before')
+    expect(cache.revision(file.id)).toBe(known.file.sha256Checksum)
+    await sweep()
+    await vi.waitFor(() => expect(cache.preview(file.id)?.title).toBe('After'))
+    expect(cache.revision(file.id)).toBe(file.sha256Checksum)
+  } finally { end() }
+})
+
+it('retries a failed document on the next sweep, even one confirmed moments before', async () => {
+  const { file, files, metadata, start, end } = await sweeping()
+  try {
+    const cache = start()
+    await cache.read(file)
+    metadata.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await expect(cache.read(file, true)).rejects.toThrow('fetch')
+    metadata.mockClear()
+    cache.show([...files])
+    await vi.waitFor(() => expect(metadata).toHaveBeenCalledOnce())
+  } finally { end() }
+})
+
+it('says there is no preview after a transient failure with nothing to show, and leaves what is stored', async () => {
+  const { file, store, metadata, start, end } = await sweeping(false)
+  try {
+    metadata.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    const cache = start()
+    expect(cache.preview(file.id)).toBeUndefined()
+    await vi.waitFor(() => expect(cache.preview(file.id)).toBeNull())
+    expect(store.drop).not.toHaveBeenCalled()
+  } finally { end() }
 })
 
 it('a retried private save flags its document if it became shared, then saves a private one', async () => {
