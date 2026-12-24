@@ -25,7 +25,7 @@ import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
 import { driveUrl, linkedFiles } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
-import { changeVideo, chosenVideo, videoReference, type VideoKeys } from '../lib/driveLibrary'
+import { changeVideo, checkPath, chosenVideo, videoReference, type VideoKeys } from '../lib/driveLibrary'
 import { confirmTrash, offerUnusedVideo, trashBreakdown } from '../composables/driveDelete'
 import type { Breakdown, DriveReference, YouTubeVideo } from '../lib/types'
 import { VideoTooLarge } from '../lib/videoSize'
@@ -213,7 +213,10 @@ async function dropQuery(...names: string[]) {
   await router.replace({ query })
 }
 async function startEditing() {
-  if (!editRequested) return
+  if (!editRequested) {
+    if (router.currentRoute.value.query.new) await dropQuery('new')
+    return
+  }
   editRequested = false
   await dropQuery('edit', 'new')
   if (documentFile.value) view.navigate('edit')
@@ -227,6 +230,8 @@ function release() {
   if (video.value) URL.revokeObjectURL(video.value.url)
   video.value = undefined
 }
+/** A new Breakdown was sent, and Drive's answer didn't arrive. It may be there. */
+const unconfirmed = () => !!absent.value?.doc.hashes.length
 let leaving = false
 async function confirmLeave() {
   if (!dirty.value) return true
@@ -235,7 +240,8 @@ async function confirmLeave() {
   if (workspace.value && !wrongAccount.value && !failure.value && !conflict.value) await sync.settle(5000)
   const left = !dirty.value || await ask({
     title: 'Leave with unsaved Drive edits?',
-    message: durable.value ? absent.value ? 'It isn’t in Google Drive yet. You can go on with it from the Google Drive section in this browser.'
+    message: durable.value ? absent.value ? (unconfirmed() ? 'Google Drive hasn’t confirmed it.' : 'It isn’t in Google Drive yet.')
+        + ' You can go on with it from the Google Drive section in this browser.'
       : 'Reopen this Breakdown with the same account in this browser to retry saving.'
       : 'These edits could not be stored. Leaving will lose them.',
     action: 'Leave', destructive: !durable.value,
@@ -348,6 +354,16 @@ async function openNew(target: NonNullable<typeof workspace.value>, { doc, file,
   try {
     const got = await editing.forNew(target, signal)
     signal.throwIfAborted()
+    // The tab that handed over can have sent or created it while this one waited.
+    const now = newDocument(target.account.permissionId, props.fileId)
+    if (!now) {
+      const path = await checkPath(target.drive, doc.path, signal).catch(() => [])
+      signal.throwIfAborted()
+      await open()
+      if (documentFile.value && path.length) target.added(documentFile.value, path)
+      return
+    }
+    doc = now.doc
     sync.start(target, signal, { file, plan: initial }, got, {
       doc, created,
       confirmShared: folder => ask({
@@ -468,7 +484,9 @@ function askToResolve(target: NonNullable<typeof workspace.value>, action: 'disc
     title: label + '?',
     message: overwrite
       ? 'This replaces the entire Drive Breakdown with your draft. Changes made elsewhere, including notes and video links, will be lost. Keep both saves them side by side.'
-      : 'This removes your unsaved edits from this browser. The Drive copy stays unchanged.',
+      : unconfirmed() ? 'This removes it from this browser. It was sent to Google Drive without an answer. If it arrived, it stays there, and you can delete it from your library.'
+        : absent.value ? 'It isn’t in Google Drive yet, so this removes everything you entered. This can’t be undone.'
+          : 'This removes your unsaved edits from this browser. The Drive copy stays unchanged.',
     action: label, destructive: true,
   }, signal))
 }
@@ -688,7 +706,7 @@ async function change(action: Management) {
       <template v-if="documentFile">
         <span v-if="!editable" class="muted"><FontAwesomeIcon :icon="faEye" /> View only</span>
         <span v-if="saving" role="status">Saving…</span>
-        <span v-else-if="absent" role="status" class="muted">Not in Drive yet</span>
+        <span v-else-if="absent" role="status" class="muted">{{ unconfirmed() ? 'Not confirmed in Drive' : 'Not in Drive yet' }}</span>
         <span v-else-if="editable && !dirty && !refreshError && !managing" role="status" class="synced"><FontAwesomeIcon :icon="faCheck" /> Synced</span>
         <button v-if="dirty && !editable" @click="refresh">Retry access</button>
         <button v-if="editable && conflict" :disabled="saving || deciding" @click="resolveDraft('overwrite')">Replace Drive copy</button>

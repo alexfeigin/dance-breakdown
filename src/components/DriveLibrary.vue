@@ -205,12 +205,21 @@ readDrafts()
 window.addEventListener('storage', readDrafts)
 onBeforeUnmount(() => window.removeEventListener('storage', readDrafts))
 const unfinished = computed(() => moving.value || showRecent.value || !documents.value ? []
-  : drafts.value.filter(draft => !files.value.some(file => file.id === draft.id)))
-async function discard({ id, title }: { id: string; title: string }) {
+  : drafts.value.filter(draft => !files.value.some(file => file.id === draft.doc.id)))
+async function discard({ title, doc }: (typeof drafts.value)[number]) {
   const account = target.account.permissionId
+  const { id } = doc
+  const name = '“' + (title || 'Untitled') + '”'
+  // It may have arrived although its answer didn't.
+  const found = doc.hashes.length ? await target.drive.metadata({ id }, signal).catch(() => undefined) : undefined
+  signal.throwIfAborted()
+  const place = found && !found.trashed ? await checkPath(target.drive, doc.path, signal).catch(() => []) : []
+  signal.throwIfAborted()
   if (!await ask({
-    title: 'Discard this Breakdown?', action: 'Discard', destructive: true,
-    message: '“' + (title || 'Untitled') + '” is only in this browser. This can’t be undone.',
+    title: found ? 'Discard this draft?' : 'Discard this Breakdown?', action: 'Discard', destructive: true,
+    message: found ? name + ' is in Google Drive and stays there. This removes the draft from this browser, with any edits since. This can’t be undone.'
+      : doc.hashes.length ? name + ' was sent to Google Drive without an answer. If it arrived, it stays there, and Refresh shows it. This removes it from this browser and can’t be undone.'
+        : name + ' is only in this browser. This can’t be undone.',
   }, signal)) return
   // Asking the other tab to hand over would make it save this first.
   const lease = leasesSupported() ? await tryLease(leaseName(account, id), async () => 'busy') : undefined
@@ -218,6 +227,11 @@ async function discard({ id, title }: { id: string; title: string }) {
   try {
     while (hasDraft(account, id)) if (!takeDraft(account, id, lease?.id ?? 'discard').replace()) break
     finishDocument(account, id)
+    if (found && place.length) {
+      target.added(found, place)
+      files.value = target.remembered(path.value) ?? files.value
+      target.documents.read(found).catch(() => {})
+    }
   } finally {
     lease?.release()
     readDrafts()
@@ -470,9 +484,9 @@ function openLibrary(root: DriveFile) {
         {{ path.length > 1 ? 'Go up a level or create a new folder.' : 'Create a new folder to move this item into.' }}
       </p>
       <ul v-if="unfinished.length" class="unfinished">
-        <li v-for="draft in unfinished" :key="draft.id" class="panel">
-          <span><strong>{{ draft.title || 'Untitled' }}</strong> <span class="muted">Not in Drive yet</span></span>
-          <button class="small" :disabled="locked" :aria-label="'Open ' + (draft.title || 'Untitled')" @click="editNew(draft.id)">Open</button>
+        <li v-for="draft in unfinished" :key="draft.doc.id" class="panel">
+          <span><strong>{{ draft.title || 'Untitled' }}</strong> <span class="muted">{{ draft.doc.hashes.length ? 'Not confirmed in Drive' : 'Not in Drive yet' }}</span></span>
+          <button class="small" :disabled="locked" :aria-label="'Open ' + (draft.title || 'Untitled')" @click="editNew(draft.doc.id)">Open</button>
           <button class="small ghost" :disabled="locked" :aria-label="'Discard ' + (draft.title || 'Untitled')" @click="run(() => discard(draft))">Discard</button>
         </li>
       </ul>

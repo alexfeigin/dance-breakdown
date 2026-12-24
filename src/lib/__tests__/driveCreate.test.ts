@@ -71,7 +71,7 @@ describe('Create in Drive', () => {
     draft.replace(plan)
     finishDocument(permissionId, id)
     expect(newDocument(permissionId, id)!.doc).toEqual(doc)
-    expect(newDrafts(permissionId)).toEqual([{ id, title: 'Sugar push' }])
+    expect(newDrafts(permissionId)).toEqual([{ title: 'Sugar push', doc }])
     expect(newDrafts('other')).toEqual([])
     // A draft of a document that Drive has isn't new.
     draft.create = undefined

@@ -60,7 +60,7 @@ export function hasDraft(account: string, id: string) {
 
 /** Breakdowns of this account that are only in this browser, because they were never saved to Drive. */
 export function newDrafts(account: string) {
-  const found = new Map<string, { id: string; title: string }>()
+  const found = new Map<string, { title: string; doc: NewDocument }>()
   try {
     const prefix = drivePrefix + 'draft:' + JSON.stringify([account]).slice(0, -1) + ','
     for (let i = 0; i < localStorage.length; i++) {
@@ -68,7 +68,7 @@ export function newDrafts(account: string) {
       if (!key.startsWith(prefix)) continue
       try {
         const { plan, create } = openEntry(key)
-        if (plan && create) found.set(create.id, { id: create.id, title: plan.title })
+        if (plan && create) found.set(create.id, { title: plan.title, doc: create })
       } catch { /* Damaged. Opening the Breakdown reports it. */ }
     }
   } catch { /* Storage can't be read. */ }

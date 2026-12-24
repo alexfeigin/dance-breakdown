@@ -55,7 +55,7 @@ opens, the Video is read again: it must still be a downloadable video within the
 - **What counts as input**: a title other than blank or the one it starts with, a description, song, tempo or Pattern, or another
   Video than the one it began with. Input other than the title is [autosaved](#autosave-and-recovery) as usual, so a Pattern added before the title
   creates “New breakdown.breakdown”, which is renamed when the title is left. A Video chosen in the editor is in the first write.
-- **Without input nothing is created or kept.** A reload then goes to the library.
+- **Without input nothing is created or kept**, also after typing something and removing it again. A reload then goes to the library.
 - **The only new document allowed in a shared folder.** If the folder, or one around it up to Breakdowns, is shared or
   someone else's, a notice names it before the editor opens, with **Create** and **Cancel**.
   A private folder shows no notice. [Private saves](#saving) keep refusing a shared folder.
@@ -64,6 +64,9 @@ opens, the Video is read again: it must still be a downloadable video within the
 - **The input is a [draft](#autosave-and-recovery) from the first change on**, with the reserved ID, the folder and the checksums of
   everything sent. After closing the tab, the library of that account lists it above the folders as **Not in Drive yet**, with **Open** and
   **Discard**. Discard doesn't take over from a tab that is editing it, because that tab would save it first. An expired sign-in or another account works as for any draft. Opened again, it is saved like any draft.
+- **Once something was sent without an answer**, the page and the library say **Not confirmed in Drive** instead. Discard then looks for the file
+  first and says whether it is in Drive, where it stays, or that it may still arrive.
+- **Going on in a second tab** waits for the first to hand over. If that created the file, the second opens it as an ordinary document.
 - **A lost response never makes a second document.** Once something was sent, the next save looks at the reserved ID first:
 
 | Found | Result |
@@ -157,6 +160,7 @@ saves the two versions side by side.
   access and send JSON only. **Saving** covers one revision at a time. Only
   explicit discard or confirmation by checksum or exact readback clears
   the current draft. Newer edits queue another save. **Retry save** retries a failure.
+- Edits that are undone before the save aren't sent. This compares with the last confirmed version, and only while that is still what the draft is based on.
 - Leaving the page first gives a save up to 5 s to finish. It asks only about edits that are still unsaved then.
 - Reconnecting to the network retries unsent edits in the open document.
   Reopening requires a successful Drive read with the matching account before
