@@ -32,7 +32,8 @@ async function setup() {
   const drive = new FakeDrive('student')
   const controller = new AbortController()
   const { signal } = controller
-  const target = { drive, account: await drive.account(), signal }
+  const breakdowns = drive.seedFolder('workspace', 'Breakdowns', true)
+  const target = { drive, account: await drive.account(), signal, breakdowns }
   const plan = makeBreakdown({
     title: 'Feedback', song: 'Song', bpm: 88, video: { kind: 'drive', id: 'clip' },
     patterns: [makePattern({ title: 'Turn', notes: 'Step', leaders: 'Left', followers: 'Right', timestamp: 1.5 })],
@@ -40,6 +41,8 @@ async function setup() {
   const clip = await drive.upload({ id: 'clip', create: { parent: 'teacher', name: 'Class.mp4' }, data: new Blob(['recording'], { type: 'video/mp4' }) }, signal)
   await drive.upload({ id: 'doc', create: { parent: 'teacher', name: 'Feedback.breakdown' },
     data: new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' }) }, signal)
+  // The teacher's, in a folder this account can't see.
+  drive.files.find(file => file.id === 'doc')!.ownedByMe = false
   const before = structuredClone(drive.files)
   const read = () => readCopySource(drive, { id: 'doc' }, signal)
   return { ...store, saveLocally, getLocalVideo, drive, controller, signal, target, plan, clip, before, read }
@@ -60,7 +63,7 @@ it('stores an editable copy that plays after the grant ends and still exports as
   first.patterns[0].notes = 'Mine'
   expect(second.patterns[0].notes).toBe('Step')
   expect(drive.files).toEqual(before)
-  const [, imported] = parseImport(JSON.parse(JSON.stringify(exportBackup(state.breakdowns, [])))).breakdowns
+  const [, imported] = parseImport(JSON.parse(JSON.stringify(exportBackup(state.breakdowns, [], [])))).breakdowns
   expect(imported).toMatchObject({ slug: 'Feedback', video: { fileName: 'Class.mp4' }, patterns: [{ notes: 'Mine', timestamp: 1.5 }] })
 })
 

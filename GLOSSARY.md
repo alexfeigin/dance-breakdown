@@ -23,6 +23,9 @@ The point in a video where a **Segment** begins.
 **Local Breakdown**:
 A **Breakdown** saved in one browser on one device.
 
+**Local Folder**:
+A place for **Local Breakdowns** and other Local Folders in one browser, with the same controls as a folder in the **Drive Workspace**.
+
 **Drive Workspace**:
 The “Dance Breakdown” folder in a connected Google account and its “Breakdowns” and “Videos” folders.
 

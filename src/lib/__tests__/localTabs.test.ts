@@ -832,9 +832,9 @@ it('keeps fields of a record that this version does not know', async () => {
   const { a, plan } = await pair()
   const key = 'breakdown:' + plan.id
   db.set(key, { ...db.get(key) as object, path: 'Lessons/Spring' })
-  db.set('folder:Empty', { path: 'Empty' })
+  db.set('later:Item', { path: 'Item' })
   a.find(plan.id)!.title = 'Edited'
   await settle()
   expect(db.get(key)).toMatchObject({ path: 'Lessons/Spring', value: { title: 'Edited' } })
-  expect(db.get('folder:Empty')).toEqual({ path: 'Empty' })
+  expect(db.get('later:Item')).toEqual({ path: 'Item' })
 })

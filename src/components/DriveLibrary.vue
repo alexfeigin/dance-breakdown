@@ -3,8 +3,8 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faFolder, faFile, faFilm, faFolderPlus, faRotateRight, faClockRotateLeft,
-  faUserGroup, faCircleInfo, faFileLines, faChevronRight, faFolderOpen, faXmark,
+  faFile, faFilm, faFolderPlus, faRotateRight, faClockRotateLeft,
+  faUserGroup, faFileLines, faFolderOpen,
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
@@ -23,7 +23,11 @@ import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
 import DriveThumbnail from './DriveThumbnail.vue'
 import DriveRecent from './DriveRecent.vue'
-import DriveItemMenu from './DriveItemMenu.vue'
+import ItemMenu from './ItemMenu.vue'
+import FolderForm from './FolderForm.vue'
+import FolderTile from './FolderTile.vue'
+import FolderTrail from './FolderTrail.vue'
+import MoveBar from './MoveBar.vue'
 import DriveShare from './DriveShare.vue'
 import SaveCopy from './SaveCopy.vue'
 import BreakdownMenu from './BreakdownMenu.vue'
@@ -54,14 +58,6 @@ const busy = ref(false)
 const refreshing = ref(false)
 const message = ref('')
 const creating = ref(false)
-const name = ref('')
-const folderInput = ref<HTMLInputElement>()
-async function toggleCreate() {
-  creating.value = !creating.value
-  name.value = ''
-  await nextTick()
-  folderInput.value?.focus()
-}
 const recent = target.recent
 const locked = computed(() => busy.value || !!props.lapsed)
 const menuNote = computed(() => props.lapsed ? 'Reconnect to use these.' : undefined)
@@ -126,6 +122,7 @@ function navigate(next: DriveFile[]) {
 
 /** Without a connection only visited folders can be shown. */
 const visited = (next: DriveFile[]) => !props.lapsed || !!target.remembered(next)
+const trail = computed(() => path.value.map((part, i) => ({ name: part.name, disabled: busy.value || !visited(path.value.slice(0, i + 1)) })))
 function showRemembered(next: DriveFile[]) {
   path.value = next
   files.value = target.remembered(next) ?? []
@@ -150,11 +147,9 @@ function reload() {
   if (showShared.value) void refreshShared()
 }
 
-async function create() {
-  if (!name.value.trim()) return
-  await addFolder(drive, path.value, name.value.trim(), signal)
+async function create(name: string) {
+  await addFolder(drive, path.value, name, signal)
   signal.throwIfAborted()
-  name.value = ''
   await browse(path.value)
 }
 
@@ -217,8 +212,8 @@ if (!props.selecting && documents.value && path.value.length === 1) {
 } else void navigate(path.value)
 // Discovery can confirm a newer root listing after a remembered one was shown.
 watch(target.listing, () => {
-  if (!props.selecting && documents.value && path.value.length === 1 && !busy.value && !moving.value) {
-    files.value = target.files
+  if (!props.selecting && documents.value && !busy.value && !moving.value) {
+    files.value = target.remembered(path.value) ?? files.value
   }
 })
 const showShared = computed(() => !props.selecting && !moving.value && !showRecent.value && documents.value && path.value.length === 1)
@@ -365,12 +360,8 @@ function openLibrary(root: DriveFile) {
       <p v-else-if="!shownRecent.length" class="muted" role="status">No recent Breakdowns match “{{ search }}”.</p>
     </template>
     <template v-else>
-      <div v-if="moving" class="move">
-        <strong>Choose a folder for “{{ moving.item.name }}”</strong>
-        <button class="primary" :disabled="busy || !canCreate || moving.from.at(-1)?.id === folder.id" @click="run(move)">Move here</button>
-        <button :disabled="busy" @click="moving = undefined">Cancel move</button>
-        <p v-if="moveNotice" class="notice" role="status"><FontAwesomeIcon :icon="faCircleInfo" /> {{ moveNotice }}</p>
-      </div>
+      <MoveBar v-if="moving" :name="moving.item.name" :busy="busy" :allowed="!!canCreate && moving.from.at(-1)?.id !== folder.id"
+        :notice="moveNotice || undefined" @move="run(move)" @cancel="moving = undefined" />
       <div class="tools">
         <button v-if="!selecting && !moving && documents" :disabled="locked" class="open" @click="run(pick)">
           <FontAwesomeIcon :icon="faFolderOpen" /> Open another Breakdown
@@ -379,24 +370,14 @@ function openLibrary(root: DriveFile) {
         <span v-else-if="!moving" class="muted">To use a video, open a Breakdown and choose Add video in the editor.</span>
         <div class="icons">
           <button v-if="!selecting && canCreate" title="New folder" aria-label="New folder" :disabled="locked"
-            @click="toggleCreate"><FontAwesomeIcon :icon="faFolderPlus" /></button>
+            @click="creating = !creating"><FontAwesomeIcon :icon="faFolderPlus" /></button>
           <button title="Refresh" aria-label="Refresh" :disabled="locked" @click="reload">
             <FontAwesomeIcon :icon="faRotateRight" :spin="busy || refreshing" />
           </button>
         </div>
       </div>
-      <nav v-if="path.length > 1 || moving" aria-label="Drive folders">
-        <template v-for="(part, i) in path" :key="part.id">
-          <FontAwesomeIcon v-if="i" :icon="faChevronRight" />
-          <strong v-if="i === path.length - 1" aria-current="location">{{ part.name }}</strong>
-          <button v-else :disabled="busy || !visited(path.slice(0, i + 1))" @click="navigate(path.slice(0, i + 1))">{{ part.name }}</button>
-        </template>
-      </nav>
-      <form v-if="creating" @submit.prevent="run(create)" @keydown.esc="creating = false">
-        <input ref="folderInput" v-model="name" :disabled="busy" type="text" aria-label="Folder name" placeholder="Folder name" required />
-        <button class="primary" :disabled="busy || !name.trim()">Create folder</button>
-        <button type="button" aria-label="Cancel" :disabled="busy" @click="creating = false"><FontAwesomeIcon :icon="faXmark" /></button>
-      </form>
+      <FolderTrail v-if="path.length > 1 || moving" label="Drive folders" :parts="trail" @open="navigate(path.slice(0, $event + 1))" />
+      <FolderForm v-if="creating" :busy="busy" @create="run(() => create($event))" @cancel="creating = false" />
       <p v-if="message" ref="alert" role="alert">{{ message }}</p>
       <p v-if="searching && !moving" class="muted" role="status">
         {{ shownItems.length + (showShared ? shownShared.length : 0) ? 'Searching' : 'Nothing matches “' + search + '” in' }}
@@ -407,12 +388,10 @@ function openLibrary(root: DriveFile) {
         {{ path.length > 1 ? 'Go up a level or create a new folder.' : 'Create a new folder to move this item into.' }}
       </p>
       <ul v-if="folders.length" class="folders">
-        <li v-for="file in folders" :key="file.id" class="tile">
-          <button class="file" :disabled="busy || moving?.item.id === file.id || !visited([...path, file])" @click="navigate([...path, file])">
-            <FontAwesomeIcon :icon="faFolder" /> {{ file.name }} <FontAwesomeIcon :icon="faChevronRight" />
-          </button>
-          <DriveItemMenu v-if="!moving && !selecting" :name="file.name" :busy="locked" :note="menuNote" @move="startMove(file)" />
-        </li>
+        <FolderTile v-for="file in folders" :key="file.id" :name="file.name"
+          :disabled="busy || moving?.item.id === file.id || !visited([...path, file])" @open="navigate([...path, file])">
+          <ItemMenu v-if="!moving && !selecting" :name="file.name" :busy="locked" :note="menuNote" @move="startMove(file)" />
+        </FolderTile>
       </ul>
       <ul v-if="!moving && shownItems.length" class="grid" :class="{ videos: !documents && !selecting }">
         <template v-for="file in shownItems" :key="file.id">
@@ -433,7 +412,7 @@ function openLibrary(root: DriveFile) {
                 <FontAwesomeIcon v-if="!file.mimeType.startsWith('video/')" :icon="faFile" />
                 {{ file.name }}
               </span>
-              <DriveItemMenu :name="file.name" :busy="locked" :note="menuNote" @move="startMove(file)" />
+              <ItemMenu :name="file.name" :busy="locked" :note="menuNote" @move="startMove(file)" />
             </div>
           </li>
         </template>
@@ -461,11 +440,11 @@ function openLibrary(root: DriveFile) {
 
 <style scoped>
 .shared h3 { display: flex; align-items: center; gap: 9px; margin: 24px 0 12px; font-size: 17px; }
-.shared h3 svg, .notice svg { color: var(--accent); }
+.shared h3 svg { color: var(--accent); }
 .library { min-width: 0; overflow-wrap: anywhere; }
-.tabs, .tools, nav, .icons, .move, form, .tile { display: flex; align-items: center; }
+.tabs, .tools, .icons, .tile { display: flex; align-items: center; }
 .tabs { gap: 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.tabs button, .tools button, nav button, .file { background: transparent; border: 0; color: var(--accent); }
+.tabs button, .tools button, .file { background: transparent; border: 0; color: var(--accent); }
 .tabs button { padding: 12px 2px; border-radius: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
 .tabs [aria-pressed="true"] { color: var(--accent-dark); border-color: var(--accent); }
 .tabs button:hover, .tools button:hover, button.file:hover { background: var(--accent-soft); }
@@ -474,13 +453,6 @@ function openLibrary(root: DriveFile) {
 .icons { margin-left: auto; }
 .icons button { padding: 0; width: 40px; height: 40px; font-size: 16px; }
 .tile { padding-right: 5px; }
-nav, .move, form { gap: 8px; flex-wrap: wrap; font-size: 14px; margin-bottom: 12px; }
-nav button { padding: 4px 0; text-decoration: underline; }
-nav svg { color: var(--muted); font-size: 11px; }
-.move { background: var(--accent-soft); padding: 12px; margin-top: 12px; }
-.move strong { margin-right: auto; }
-.move .notice { flex-basis: 100%; margin: 0; }
-form input { flex: 1; width: 0; min-width: 110px; }
 .grid, .folders { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
 .videos { grid-template-columns: repeat(auto-fill, minmax(min(225px, 100%), 1fr)); }
 .video-tile { min-width: 0; align-self: start; }
@@ -490,7 +462,6 @@ form input { flex: 1; width: 0; min-width: 110px; }
 .file { flex: 1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; justify-content: flex-start; white-space: normal; font-size: 14px; font-weight: 600; color: var(--ink); min-width: 0; }
 .file small { display: block; color: var(--danger); }
 .file svg { color: var(--accent); font-size: 17px; }
-.file svg + svg { margin-left: auto; color: var(--muted); font-size: 12px; }
 [role="alert"] { color: var(--danger); }
 @media (max-width: 500px) {
   .tabs { gap: 10px; }

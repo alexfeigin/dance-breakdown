@@ -35,7 +35,7 @@ async function connect(page: Page, plan = sample()) {
 
 test('browse, create, move and reopen a renamed document, then switch accounts', async ({ page }) => {
   const { doc } = await connect(page)
-  await page.getByRole('button', { name: 'New folder' }).click()
+  await page.locator('.drive').getByRole('button', { name: 'New folder' }).click()
   await expect(page.getByLabel('Folder name')).toBeFocused()
   await page.getByLabel('Folder name').fill('Lessons')
   await page.getByText('Create folder').click()

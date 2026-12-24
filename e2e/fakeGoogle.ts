@@ -154,11 +154,15 @@ export function account(permissionId: string, email: string, documents: string[]
 /** Google Picker, replaced after the page loads. Each window records its files and selects the next answer. */
 export async function installFakePicker(page: Page, answers: Array<string[] | 'cancel'>, keys: Record<string, string> = {}) {
   await page.evaluate(({ answers, keys }) => {
-    const windows: Array<{ ids: string[]; multiple: boolean }> = []
+    const windows: Array<{ ids: string[]; multiple: boolean; parent?: string }> = []
     class DocsView {
       ids = ''
       setFileIds(ids: string) { this.ids = ids; return this }
       setIncludeFolders() { return this }
+      setSelectFolderEnabled() { return this }
+      setMimeTypes() { return this }
+      parent?: string
+      setParent(id: string) { this.parent = id; return this }
     }
     class PickerBuilder {
       view!: DocsView
@@ -174,7 +178,7 @@ export async function installFakePicker(page: Page, answers: Array<string[] | 'c
         return {
           dispose() {},
           setVisible: () => {
-            windows.push({ ids: this.view.ids.split(',').filter(Boolean), multiple: this.multiple })
+            windows.push({ ids: this.view.ids.split(',').filter(Boolean), multiple: this.multiple, parent: this.view.parent })
             const answer = answers.shift() ?? 'cancel'
             this.callback(answer === 'cancel' ? { action: 'cancel' } : { action: 'picked', docs: answer.map(id => ({ id, resourceKey: keys[id] })) })
           },
@@ -187,7 +191,7 @@ export async function installFakePicker(page: Page, answers: Array<string[] | 'c
   }, { answers, keys })
 }
 export function pickerWindows(page: Page) {
-  return page.evaluate(() => (window as unknown as { __pickerWindows: Array<{ ids: string[]; multiple: boolean }> }).__pickerWindows)
+  return page.evaluate(() => (window as unknown as { __pickerWindows: Array<{ ids: string[]; multiple: boolean; parent?: string }> }).__pickerWindows)
 }
 
 /** Delay an account's Drive responses until the returned function is called. */

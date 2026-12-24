@@ -1,4 +1,4 @@
-import { DriveError } from './driveResponse'
+import { DriveError, folderType } from './driveResponse'
 import type { DriveReference } from './types'
 
 interface Picker { setVisible(visible: boolean): void; dispose(): void }
@@ -11,10 +11,17 @@ interface Builder {
   setCallback(callback: (data: { action: string; docs?: DriveReference[] }) => void): Builder
   build(): Picker
 }
+interface View {
+  setFileIds(ids: string): View
+  setIncludeFolders(include: boolean): View
+  setSelectFolderEnabled(enabled: boolean): View
+  setMimeTypes(types: string): View
+  setParent(id: string): View
+}
 interface PickerAPI {
   PickerBuilder: new () => Builder
   Feature: { MULTISELECT_ENABLED: string }
-  DocsView: new () => { setFileIds(ids: string): unknown; setIncludeFolders(include: boolean): unknown }
+  DocsView: new () => View
 }
 const host = globalThis as typeof globalThis & {
   gapi?: { load(name: string, options: { callback(): void; onerror(): void; timeout: number; ontimeout(): void }): void }
@@ -45,7 +52,17 @@ function preparePicker() {
  * selected. Without, the user browses Drive for one file. Cancelling returns
  * nothing selected.
  */
-export async function pickFiles(token: string, signal: AbortSignal, linkedIds: readonly string[] = []) {
+export function pickFiles(token: string, signal: AbortSignal, linkedIds: readonly string[] = []) {
+  return openPicker(token, signal, view => linkedIds.length ? view.setFileIds(linkedIds.join(',')) : view.setIncludeFolders(true), linkedIds)
+}
+
+/** Asks for one folder directly inside `parent`. It authorizes the app to see that folder, but not what the user made in it. */
+export async function pickFolder(token: string, signal: AbortSignal, parent: string): Promise<DriveReference | undefined> {
+  return (await openPicker(token, signal, view => view.setIncludeFolders(true).setSelectFolderEnabled(true)
+    .setMimeTypes(folderType).setParent(parent)))[0]
+}
+
+async function openPicker(token: string, signal: AbortSignal, show: (view: View) => View, linkedIds: readonly string[] = []) {
   const { VITE_DRIVE_KEY: key, VITE_DRIVE_PROJECT: project } = import.meta.env
   if (!key || !project) throw new DriveError('Google Picker is not configured on this site.')
   await preparePicker()
@@ -61,8 +78,7 @@ export async function pickFiles(token: string, signal: AbortSignal, linkedIds: r
       reject(signal.reason)
     }
     const builder = new api.PickerBuilder().setOAuthToken(token).setDeveloperKey(key).setAppId(project)
-    if (linkedIds.length) builder.addView(new api.DocsView().setFileIds(linkedIds.join(',')))
-    else builder.addView(new api.DocsView().setIncludeFolders(true))
+    builder.addView(show(new api.DocsView()))
     if (linkedIds.length > 1) builder.enableFeature(api.Feature.MULTISELECT_ENABLED)
     const picker = builder.setCallback(data => {
       if (signal.aborted || data.action === 'loaded') return
