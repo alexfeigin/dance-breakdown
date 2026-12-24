@@ -709,7 +709,6 @@ async function change(action: Management) {
         <button class="quiet" @click="open()"><FontAwesomeIcon :icon="faRotateRight" /> Retry</button>
         <button class="quiet" @click="authorize('document', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
       </template>
-      <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" class="quiet" :disabled="connecting" @click="connect">Reconnect</button>
       <AppMessage v-if="error" tone="error">{{ error }}</AppMessage>
       <AppMessage v-else-if="info">{{ info }}</AppMessage>
       <strong v-if="(dirty && !absent) || unavailableDraft">Unsaved edits</strong>
@@ -728,23 +727,26 @@ async function change(action: Management) {
         <RouterLink :to="{ name: 'drive', params: { fileId: kept.id } }">Open “{{ kept.title }}”</RouterLink>
       </AppMessage>
       <button v-if="dirty || unavailableDraft" :disabled="saving || deciding || opening" @click="resolveDraft('discard')">Discard draft</button>
+      <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" class="quiet" :disabled="connecting" @click="connect">Reconnect</button>
       <template v-if="documentFile">
         <span v-if="!editable" class="muted"><FontAwesomeIcon :icon="faEye" /> View only</span>
         <span v-if="saving" role="status">Saving…</span>
         <span v-else-if="absent" role="status" class="muted">{{ unconfirmed() ? 'Not confirmed in Drive' : 'Not in Drive yet' }}</span>
         <span v-else-if="editable && !dirty && !refreshError && !managing" role="status" class="synced"><FontAwesomeIcon :icon="faCheck" /> Synced</span>
-        <button v-if="dirty && !editable" @click="refresh">Retry access</button>
-        <button v-if="editable && conflict" :disabled="saving || deciding" @click="resolveDraft('overwrite')">Replace Drive copy</button>
-        <button v-else-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="editing.claim(save)">
-          <FontAwesomeIcon :icon="faFloppyDisk" /> {{ failure ? 'Retry save' : 'Save changes' }}
-        </button>
-        <button v-if="!printing" :disabled="dirty || saving || managing || !!absent" @click="sync.invalidateRead(); sharing = 'share'">
-          <FontAwesomeIcon :icon="faShareNodes" /> Share
-        </button>
-        <button v-if="!printing" :disabled="dirty || saving || managing || !!absent" :title="dirty || absent ? 'Save changes first' : undefined"
-          @click="startCopy">
-          <FontAwesomeIcon :icon="faCopy" /> Save a copy
-        </button>
+        <div class="doc-actions">
+          <button v-if="dirty && !editable" @click="refresh">Retry access</button>
+          <button v-if="editable && conflict" :disabled="saving || deciding" @click="resolveDraft('overwrite')">Replace Drive copy</button>
+          <button v-else-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="editing.claim(save)">
+            <FontAwesomeIcon :icon="faFloppyDisk" /> {{ failure ? 'Retry save' : 'Save changes' }}
+          </button>
+          <button v-if="!printing" :disabled="dirty || saving || managing || !!absent" @click="sync.invalidateRead(); sharing = 'share'">
+            <FontAwesomeIcon :icon="faShareNodes" /> Share
+          </button>
+          <button v-if="!printing" :disabled="dirty || saving || managing || !!absent" :title="dirty || absent ? 'Save changes first' : undefined"
+            @click="startCopy">
+            <FontAwesomeIcon :icon="faCopy" /> Save a copy
+          </button>
+        </div>
         <div v-if="mediaStatus && !printing" class="recording" :class="{ unavailable: mediaFailed }">
           <AppMessage :tone="mediaFailed ? 'warning' : 'busy'" role="status">{{ mediaStatus }}</AppMessage>
           <a v-if="linked && mediaFailed !== 'access'" :href="driveLink" target="_blank" rel="noopener">Open video in Drive</a>
@@ -789,14 +791,18 @@ async function change(action: Management) {
 .message { margin: 0; }
 /* A box gets its own line. Progress stays in the row, because it soon goes. */
 .message:not(.busy) { flex-basis: 100%; }
-.recovery { max-width: 500px; justify-content: center; text-align: center; gap: 8px; }
+.doc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: inherit; }
+.recovery { justify-content: center; text-align: center; gap: 8px; text-wrap: balance; }
 .recovery > a:first-child { flex-basis: 100%; text-align: left; }
 .recovery h2 { flex-basis: 100%; margin: 8vh 0 0; font-size: 22px; }
 .recovery h2 svg { display: block; margin: 0 auto 16px; color: var(--accent); font-size: 30px; }
 .recovery .primary { margin: 12px auto; min-height: 44px; }
 .recovery span, .recovery .direct { flex-basis: 100%; }
+/* The back link stays where it is on every page. The rest is a narrow column. */
+.recovery .hint, .recovery .message:not(.busy) { margin-inline: max(0px, 50% - 250px); }
 .hint { color: var(--muted); }
-.direct svg { margin-left: 4px; font-size: 11px; }
+.direct { display: inline-flex; justify-content: center; align-items: center; gap: 5px; }
+.direct svg { font-size: 11px; }
 .recording { display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; }
 .unavailable { width: 100%; }
 .drive-bar span:empty { display: none; }
@@ -805,8 +811,11 @@ async function change(action: Management) {
 }
 @media (max-width: 600px) {
   .drive-bar { padding: 8px 14px; font-size: 13px; gap: 8px; }
-  .unavailable { gap: 4px; }
+  .unavailable { gap: 8px 4px; }
   .unavailable .quiet { padding-inline: 6px; }
-  .drive-bar strong { order: 1; font-size: 12px; }
+  /* Words are enough here, and the buttons fit on one line. */
+  .doc-actions { gap: 6px; }
+  .doc-actions > button { padding-inline: 9px; }
+  .doc-actions > button svg { display: none; }
 }
 </style>

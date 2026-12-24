@@ -98,7 +98,7 @@ watchEffect(() => {
     </div>
   </header>
   <div v-if="!state.loaded" class="page muted">Loading your Breakdowns…</div>
-  <div v-else-if="readFailed" class="page" role="alert">
+  <div v-else-if="readFailed" class="page failed" role="alert">
     <h1>Couldn’t read your local data</h1>
     <template v-if="pendingSaveRecovery?.data">
       <p>Saving is paused. Download a backup of your work, then check browser storage space and access, and reload. If reloading doesn’t restore your work, import the backup in another browser.</p>
@@ -146,12 +146,19 @@ nav { display: flex; gap: 4px; }
 nav a { padding: 5px 10px; border-radius: 7px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px; }
 nav a:hover { color: var(--ink); background: var(--hover); }
 nav a.active { color: var(--accent); background: var(--accent-soft); }
+.failed p { max-width: 65ch; }
 .status { margin-left: auto; font-size: 13px; color: var(--muted); text-align: right; }
 .status.error { color: var(--danger); font-weight: 600; }
 @media (max-width: 600px) {
   .app-bar-inner { padding: 8px 14px; gap: 12px; }
   .brand { font-size: 0; gap: 0; }
   .status { font-size: 12px; }
+}
+@media (max-width: 380px) {
+  /* Keeps the status on one line. */
+  .app-bar-inner { gap: 10px; }
+  nav { gap: 0; }
+  nav a { padding-inline: 6px; }
 }
 @media print {
   .no-print { display: none !important; }
