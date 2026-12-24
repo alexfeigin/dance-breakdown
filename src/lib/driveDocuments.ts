@@ -6,7 +6,11 @@ import { exportBreakdown, normalizeBpm, SCHEMA_VERSION, withoutFolder } from './
 import type { Breakdown, DriveReference, VideoRef } from './types'
 import { canonicalYouTubeUrl, parseYouTube } from './youtube'
 
-const damaged = () => new DriveError('Damaged or unsupported Breakdown. Check the original file in Drive.')
+/** Drive returned the content, and it isn't a usable Breakdown. */
+export class DamagedDocument extends DriveError {
+  constructor() { super('Damaged or unsupported Breakdown. Check the original file in Drive.') }
+}
+const damaged = () => new DamagedDocument()
 const identifier = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9_-]+$/.test(value)
 
 function validVideo(video: VideoRef | null) {

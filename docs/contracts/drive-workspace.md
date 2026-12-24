@@ -44,8 +44,8 @@ aborts.
 The Breakdowns list shows each live child of the selected Breakdowns
 folder. JSON and .breakdown files get a clickable filename immediately.
 Up to four previews load in parallel. Each checks current metadata and
-reads the document, keeping the original list order. Failure leaves a
-clickable filename. Folder tiles open by ID. Choose **Move to folder** in a file or folder’s three-dot menu, then browse to the destination and choose **Move here**.
+reads the document, keeping the original list order. A failure with no earlier
+preview leaves a clickable filename. Folder tiles open by ID. Choose **Move to folder** in a file or folder’s three-dot menu, then browse to the destination and choose **Move here**.
 [Tile actions](#tile-actions) are the same for local and Drive Breakdowns.
 No preview loads the referenced video or writes to Drive. Confirmed previews
 are remembered in this browser (see below).
@@ -59,7 +59,14 @@ video leaves the sweep on that Breakdowns folder. A save, move or trash that
 changes the root listing keeps it in the sweep when the root was being swept. Each sweep checks
 current permissions and SHA-256. Only changed or unverifiable documents
 need another JSON download. A click shares an
-in-flight read. A failed read drops that preview. A document confirmed less
+in-flight read.
+
+A failed read drops the preview, here and in browser storage, only when the file can't be
+shown any more: Drive denies access, answers 404 (which can mean lost access), reports it
+trashed, or returns damaged content. After any other failure, such as a lost connection, a
+rate or quota limit or a Drive 5xx, the last confirmed preview stays unchanged. The next sweep or opening the
+Breakdown tries again. A kept preview never authorizes access: [opening](drive-documents.md#opening)
+and every action still ask Drive. A document confirmed less
 than a minute ago is skipped, so a listing replaced right after a sweep isn't
 checked twice. Replacing the grant, disconnecting or expiry aborts requests
 and stops the timer. After an expiry the previews can still be read for the
@@ -269,10 +276,10 @@ names describe the scenario, so search them for words such as `cached`,
 
 [Browser tests](../../e2e/drive.spec.ts) cover progressive cards, a damaged
 document, a slow sibling, a folder, no video request, account switching,
-immediate cached display, changed content, download counts, denied access
-and scheduled refresh. [Unit tests](../../src/lib/__tests__/driveDocuments.test.ts)
-cover pending read reuse, a late response after a save, grant expiry and a
-root listing replaced by a save.
+immediate cached display, changed content, download counts, denied access,
+scheduled refresh and a preview kept while Drive fails. [Unit tests](../../src/lib/__tests__/driveDocuments.test.ts)
+cover pending read reuse, a late response after a save, grant expiry, a
+root listing replaced by a save, and which failures keep or drop a preview.
 
 [Remembered-view browser tests](../../e2e/remembered.spec.ts) cover a reload
 before Drive answers, zero downloads for unchanged documents, a rejected token,

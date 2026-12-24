@@ -1,14 +1,19 @@
 import { isDocument } from '../lib/driveLibrary'
 import { shallowReactive } from 'vue'
 import type { ConnectedWorkspace, DriveFile } from '../lib/drive'
-import { openDocument } from '../lib/driveDocuments'
-import { GrantExpired } from '../lib/driveResponse'
+import { DamagedDocument, openDocument } from '../lib/driveDocuments'
+import { AccessLost, GrantExpired } from '../lib/driveResponse'
 import type { Breakdown, DriveReference } from '../lib/types'
 import type { CachedDocument, driveViewWriter } from '../lib/driveViewCache'
 
 const refreshInterval = 5 * 60_000
 const recheckAfter = 60_000
 type Snapshot = Awaited<ReturnType<typeof openDocument>>
+
+/** The file can't be shown any more. A rejected token, a limit or a lost connection says nothing about the file. */
+function unreadable(cause: unknown) {
+  return cause instanceof DamagedDocument || (cause instanceof AccessLost && !(cause instanceof GrantExpired))
+}
 
 /**
  * One cache per grant. Only confirmed, read-only snapshots belong here. It
@@ -23,10 +28,9 @@ export function createDocumentCache(
   const pending = new Map<string, Promise<Snapshot>>()
   // When each document was last confirmed, so a listing replaced moments after a sweep is not checked twice.
   const checked = new Map<string, number>()
-  function keep(id: string, entry: Snapshot | null) {
-    entries.set(id, entry)
-    if (entry) void store?.document(entry)
-    else void store?.drop(id)
+  function keep(entry: Snapshot) {
+    entries.set(entry.file.id, entry)
+    void store?.document(entry)
   }
 
   function preview(id: string) {
@@ -49,7 +53,7 @@ export function createDocumentCache(
     if (signal.aborted) return
     // An older background read must never replace a confirmed save.
     pending.delete(file.id)
-    keep(file.id, { file, plan })
+    keep({ file, plan })
   }
 
   function read(ref: DriveReference, fresh = false) {
@@ -60,13 +64,22 @@ export function createDocumentCache(
     const request = openDocument(drive, ref, signal, cached ?? undefined)
       .then(result => {
         signal.throwIfAborted()
-        if (pending.get(ref.id) === request) keep(ref.id, result)
+        if (pending.get(ref.id) === request) keep(result)
         checked.set(ref.id, Date.now())
         return result
       })
       .catch(error => {
-        // A rejected token says nothing about this document. Its preview stays for the reconnect.
-        if (pending.get(ref.id) === request && !(error instanceof GrantExpired)) keep(ref.id, null)
+        if (pending.get(ref.id) === request) {
+          // The next sweep retries, even if the document was confirmed moments ago.
+          checked.delete(ref.id)
+          if (unreadable(error)) {
+            entries.set(ref.id, null)
+            void store?.drop(ref.id)
+          } else if (!entries.get(ref.id) && !(error instanceof GrantExpired)) {
+            // Nothing to show here. What another tab stored stays.
+            entries.set(ref.id, null)
+          }
+        }
         throw error
       })
       .finally(() => {

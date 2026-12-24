@@ -220,6 +220,58 @@ test('a warm card renders before access checks, reuses unchanged JSON and refres
   expect(downloads).toBe(3)
 })
 
+test('a tile keeps its preview while Drive fails, and opening it still waits for Drive', async ({ page }) => {
+  await page.clock.install()
+  const owner = account('owner', 'owner@example.test')
+  const { drive } = owner
+  const root = drive.seedFolder('root', 'Dance Breakdown', true)
+  const folder = drive.seedFolder(root.id, 'Breakdowns', true)
+  await drive.upload({
+    id: 'practice', create: { parent: folder.id, name: 'Practice.breakdown' },
+    data: new Blob([JSON.stringify(exportBreakdown(makeBreakdown({ title: 'Footwork', description: 'Practice notes' })))], { type: 'application/json' }),
+  }, new AbortController().signal)
+  await fakeDriveApi(page, { owner })
+  let down = false
+  let failed = 0
+  let downloads = 0
+  await page.route('https://www.googleapis.com/drive/v3/files/practice?*', route => {
+    if (route.request().url().includes('alt=media')) downloads++
+    if (!down) return route.fallback()
+    failed++
+    return route.fulfill({ status: 503, json: {} })
+  })
+  await page.goto('')
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
+  await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
+  const card = panel(page).locator('.breakdown-card')
+  await expect(card).toContainText('Practice notes')
+
+  down = true
+  await page.clock.fastForward('05:01')
+  await expect.poll(() => failed).toBeGreaterThan(0)
+  // The remembered copy survives too.
+  const before = failed
+  await page.reload()
+  await expect.poll(() => failed).toBeGreaterThan(before)
+  await expect(card.locator('h2')).toHaveText('Footwork')
+  await expect(card).toContainText('Practice notes')
+
+  await card.getByRole('link').click()
+  await expect(page.getByText('Drive could not reach your workspace. Try again.')).toBeVisible()
+  await expect(page.getByText(/Footwork|Practice notes|Edit breakdown/)).toHaveCount(0)
+  await page.getByText('All Breakdowns').click()
+  await expect(card).toContainText('Practice notes')
+
+  await card.getByRole('link').click()
+  const retry = page.getByRole('button', { name: 'Retry', exact: true })
+  await expect(retry).toBeVisible()
+  down = false
+  await retry.click()
+  await expect(page.getByRole('heading', { name: 'Footwork' })).toBeVisible()
+  await expect(page.getByText('Edit breakdown')).toBeVisible()
+  expect(downloads).toBe(1)
+})
+
 for (const dirty of [false, true]) {
   test('reconnecting as another account after expiry with ' + (dirty ? 'unsaved edits' : 'a clean document'), async ({ page }) => {
     await page.clock.install()
