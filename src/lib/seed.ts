@@ -19,6 +19,7 @@ export function makeBreakdown(fields: Partial<Omit<Breakdown, 'id' | 'createdAt'
   return {
     id: newId(),
     slug: fields.slug ?? null,
+    ...(fields.folder?.length && { folder: [...fields.folder] }),
     title: fields.title ?? 'Untitled breakdown',
     description: fields.description ?? '',
     song: fields.song ?? '',
@@ -30,8 +31,8 @@ export function makeBreakdown(fields: Partial<Omit<Breakdown, 'id' | 'createdAt'
   }
 }
 
-/** The same content under new identities, so neither Breakdown can be mistaken for the other. */
-export function copyContent(source: Breakdown, changes: Partial<Pick<Breakdown, 'title' | 'video'>> = {}): Breakdown {
+/** The same content under new identities, so neither Breakdown can be mistaken for the other. Without its folder. */
+export function copyContent(source: Breakdown, changes: Partial<Pick<Breakdown, 'title' | 'video' | 'folder'>> = {}): Breakdown {
   const { title, description, song, bpm, video, patterns } = source
   return makeBreakdown({
     title, description, song, bpm, video: video && { ...video },

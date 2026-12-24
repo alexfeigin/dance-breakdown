@@ -1,7 +1,8 @@
 import { checkVideoSize } from './videoSize'
-import { children, DriveError, folderType, type DriveFile, type Drive, type ConnectedWorkspace } from './drive'
+import { children, DriveError, type DriveFile, type Drive, type ConnectedWorkspace } from './drive'
+import { checkFolder, confirmDestination, openDestination, type Destination } from './driveFolders'
 import { DownloadDenied, MissingFile, TrashedFile } from './fileTransfers'
-import { exportBreakdown, normalizeBpm, SCHEMA_VERSION } from './transfer'
+import { exportBreakdown, normalizeBpm, SCHEMA_VERSION, withoutFolder } from './transfer'
 import type { Breakdown, DriveReference, VideoRef } from './types'
 import { canonicalYouTubeUrl, parseYouTube } from './youtube'
 
@@ -103,13 +104,6 @@ export async function saveEdits(
   return confirmed(file, ref.id, hash)
 }
 
-export async function checkFolder(drive: Drive, folder: DriveFile, signal: AbortSignal) {
-  const current = await drive.metadata(folder, signal)
-  if (current.mimeType !== folderType || !current.ownedByMe || current.shared !== false) {
-    throw new DriveError('Choose a private, owned Drive workspace before saving. Check folder sharing in Drive.')
-  }
-}
-
 // Keep generated IDs across cancelled requests and lost acknowledgements. Retrying
 // a create with the same ID cannot overwrite an existing file, even after a 404.
 const reservations = new Map<string, DriveReference>()
@@ -172,9 +166,9 @@ function createPrivate(
 }
 
 /** Create a private document. The same Breakdown produces the same bytes, so a retry cannot create a second file. */
-async function createDocument(workspace: ConnectedWorkspace, plan: Breakdown, signal: AbortSignal) {
+async function createDocument(workspace: ConnectedWorkspace, folder: DriveFile, plan: Breakdown, signal: AbortSignal) {
   const { data, hash, name } = await documentFile(plan)
-  return { file: await createPrivate(workspace, workspace.breakdowns, name, data, hash, signal), plan }
+  return { file: await createPrivate(workspace, folder, name, data, hash, signal), plan }
 }
 
 export async function documentFile(plan: Breakdown) {
@@ -183,9 +177,9 @@ export async function documentFile(plan: Breakdown) {
 }
 
 /** Fail on unusable annotations or destination before creating or copying a video. */
-export async function checkDestination(workspace: ConnectedWorkspace, plan: Breakdown, signal: AbortSignal) {
+export async function checkDestination(workspace: ConnectedWorkspace, plan: Breakdown, signal: AbortSignal, folder = workspace.breakdowns) {
   documentData({ ...plan, video: null })
-  await checkFolder(workspace.drive, workspace.breakdowns, signal)
+  await checkFolder(workspace.drive, folder, signal)
 }
 
 export async function uploadVideo(workspace: ConnectedWorkspace, file: File, signal: AbortSignal, report: Report) {
@@ -202,21 +196,30 @@ export async function uploadVideo(workspace: ConnectedWorkspace, file: File, sig
   return createPrivate(workspace, videos, file.name, file, hash, signal, report)
 }
 
+/**
+ * Save to the destination the user confirmed, or to Breakdowns. `folders` in the result is the
+ * path the document is in. Folders are created last, so a failed upload leaves none behind.
+ */
 export async function saveLocal(
   workspace: ConnectedWorkspace, snapshot: Breakdown, file: File | undefined,
   signal: AbortSignal, report: Report,
+  destination: Destination = { path: [], found: [workspace.breakdowns], missing: [] },
 ) {
   signal = AbortSignal.any([workspace.signal, signal])
   signal.throwIfAborted()
-  const plan = { ...snapshot }
+  const plan = withoutFolder(snapshot)
   if (plan.video?.kind === 'local') {
     if (!file || file.name !== plan.video.fileName) throw new DriveError('Re-open your video before saving, or cancel.')
     // Check annotations and the document destination before uploading any bytes.
-    await checkDestination(workspace, plan, signal)
+    const { found } = await confirmDestination(workspace, destination, signal)
+    await checkDestination(workspace, plan, signal, found.at(-1))
     const video = await uploadVideo(workspace, file, signal, report)
     plan.video = { kind: 'drive', id: video.id, resourceKey: video.resourceKey }
   }
   signal.throwIfAborted()
   report('Saving Breakdown…')
-  return createDocument(workspace, plan, signal)
+  // Before any folder is created for it.
+  documentData(plan)
+  const folders = await openDestination(workspace, destination, signal)
+  return { ...await createDocument(workspace, folders.at(-1)!, plan, signal), folders }
 }

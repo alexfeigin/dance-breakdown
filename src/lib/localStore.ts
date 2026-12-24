@@ -1,17 +1,19 @@
 import { toRaw } from 'vue'
+import { isInside, type LocalFolder } from './folders'
 import { newId } from './ids'
 import { openKv } from './kv'
 import {
-  breakdownKind, clearRecords, fingerprint, importOldLists, isMigrated, libraryKind, nameBreakdowns, noteStored, Records, markSeeded, same, storedFrom,
+  breakdownKind, clearRecords, fingerprint, folderKind, importOldLists, isMigrated, keepFolders, libraryKind, nameBreakdowns, noteStored, Records, markSeeded, same, storedFrom,
   validList,
   type Change, type Kind, type StoredRecord,
 } from './localRecords'
-import { databaseName, pendingKey, settingsKey } from './storageKeys'
+import { databaseName, openFolderKey, pendingKey, settingsKey } from './storageKeys'
 import type { Breakdown, LibraryEntry } from './types'
 
 export interface LocalData {
   breakdowns: Breakdown[]
   library: LibraryEntry[]
+  folders: LocalFolder[]
 }
 
 /** Reported synchronously while stored changes are applied to the data on screen. */
@@ -60,15 +62,20 @@ function validChanges(changes: unknown): changes is Change<never>[] {
 
 function parsePendingSave(key: string, raw: string): PendingSave | undefined {
   try {
-    const { plans, library, changes, kept } = JSON.parse(raw)
-    if (!validList(breakdownKind, plans) || !validList(libraryKind, library)) return undefined
-    const data = { breakdowns: plans, library }
+    // Pending Saves from before there were folders have none.
+    const { plans, library, folders = [], changes, kept } = JSON.parse(raw)
+    if (!validList(breakdownKind, plans) || !validList(libraryKind, library) || !validList(folderKind, folders)) return undefined
+    const data = { breakdowns: plans, library, folders }
     if (key === pendingKey) return { key, raw, data }
-    if (!validChanges(changes?.breakdowns) || !validChanges(changes.library)) return undefined
-    if (kept && !(validKept(kept.breakdowns) && validKept(kept.library))) return undefined
+    const folderChanges = changes?.folders ?? []
+    if (!validChanges(changes?.breakdowns) || !validChanges(changes.library) || !validChanges(folderChanges)) return undefined
+    if (kept && !(validKept(kept.breakdowns) && validKept(kept.library) && validKept(kept.folders ?? {}))) return undefined
     const values = <T extends { id: string }>(items: T[], list: Change<T>[]) =>
       list.map(change => ({ ...change, value: items.find(item => item.id === change.id) }))
-    return { key, raw, data, kept, changes: { breakdowns: values(plans, changes.breakdowns), library: values(library, changes.library) } }
+    return {
+      key, raw, data, kept: kept && { folders: {}, ...kept },
+      changes: { breakdowns: values(plans, changes.breakdowns), library: values(library, changes.library), folders: values(folders, folderChanges) },
+    }
   } catch {
     // Preserve the original bytes for manual recovery, including truncated JSON.
     return undefined
@@ -94,7 +101,7 @@ interface Track<T> {
   sent?: { json?: string; revision: string }
 }
 
-const revisions = ({ breakdowns, library }: Changes) => [...breakdowns, ...library].map(change => change.revision)
+const revisions = ({ breakdowns, library, folders }: Changes) => [...breakdowns, ...library, ...folders].map(change => change.revision)
 
 /**
  * The records as Pending Saves know them, from before their edits. Tabs can have
@@ -135,6 +142,7 @@ function rebuildRecords(saves: PendingSave[]) {
   const tabs = saves.filter(save => save.changes)
   rebuild(breakdownKind, tabs.map(({ data, changes, kept }) => ({ items: data.breakdowns, changes: changes!.breakdowns, kept: kept?.breakdowns })))
   rebuild(libraryKind, tabs.map(({ data, changes, kept }) => ({ items: data.library, changes: changes!.library, kept: kept?.library })))
+  rebuild(folderKind, tabs.map(({ data, changes, kept }) => ({ items: data.folders, changes: changes!.folders, kept: kept?.folders })))
   return values
 }
 
@@ -238,6 +246,10 @@ class Collection<T extends { id: string }> {
     this.tracks.set(value.id, { base: value, json: fingerprint(value), position, lineage: [revision, ...lineage], copyId: newId(), sent })
   }
 
+  knows(id: string) {
+    return this.tracks.has(id)
+  }
+
   untrack(id: string) {
     this.tracks.delete(id)
   }
@@ -321,6 +333,7 @@ export function browserLocalStore(events: LocalEvents) {
   const transact = openKv(databaseName, objectStore)
   const breakdowns = new Collection(breakdownKind)
   const library = new Collection(libraryKind)
+  const folders = new Collection(folderKind)
   const ownKey = tabPrefix + newId()
   /** The Pending Save this tab wrote and has not yet stored. */
   let ownPending: { raw: string; revisions: string[] } | undefined
@@ -331,7 +344,7 @@ export function browserLocalStore(events: LocalEvents) {
   }
 
   function changesIn(live: LocalData): Changes {
-    return { breakdowns: breakdowns.changes(live.breakdowns), library: library.changes(live.library) }
+    return { breakdowns: breakdowns.changes(live.breakdowns), library: library.changes(live.library), folders: folders.changes(live.folders) }
   }
 
   /** `before` has the revisions that were already stored once. */
@@ -342,7 +355,7 @@ export function browserLocalStore(events: LocalEvents) {
       records.all()
       return new Map(list.map(change => [change.id, records.apply(change, before.has(change.revision))]))
     }
-    return { breakdowns: store(breakdownKind, changes.breakdowns), library: store(libraryKind, changes.library) }
+    return { breakdowns: store(breakdownKind, changes.breakdowns), library: store(libraryKind, changes.library), folders: store(folderKind, changes.folders) }
   }
 
   /** Bring in old lists and Pending Saves. Returns the IDs of conflicting copies. */
@@ -353,27 +366,32 @@ export function browserLocalStore(events: LocalEvents) {
       // It can still be in localStorage after it was stored, and its tab can write the same edits again.
       const before = storedFrom(values, key)
       const isNew = <T>(change: Change<T>) => !before.has(change.revision)
-      const holders = applyChanges(values, { breakdowns: changes.breakdowns.filter(isNew), library: changes.library.filter(isNew) }, before)
+      const holders = applyChanges(values, {
+        breakdowns: changes.breakdowns.filter(isNew), library: changes.library.filter(isNew), folders: changes.folders.filter(isNew),
+      }, before)
       noteStored(values, key, revisions(changes), pendingKeys)
       for (const list of [holders.breakdowns, holders.library]) {
         for (const [id, holder] of list) if (holder && holder !== id) copies.push(holder)
       }
     }
     nameBreakdowns(values)
+    keepFolders(values)
     return copies
   }
 
   const contents = (values: Map<string, unknown>) => ({
     breakdowns: new Records(breakdownKind, values).all(), library: new Records(libraryKind, values).all(),
+    folders: new Records(folderKind, values).all(),
   })
 
   type Outcome = ReturnType<typeof contents> & { holders: ReturnType<typeof applyChanges>; copies: string[] }
   const data = (stored: ReturnType<typeof contents>): LocalData => ({
     breakdowns: stored.breakdowns.map(record => record.value), library: stored.library.map(record => record.value),
+    folders: stored.folders.map(record => record.value),
   })
-  const nothing = (): Changes => ({ breakdowns: [], library: [] })
+  const nothing = (): Changes => ({ breakdowns: [], library: [], folders: [] })
 
-  function show(live: LocalData, outcome: Outcome, snapshots: { breakdowns: Map<string, string>; library: Map<string, string> }, sent: Changes) {
+  function show(live: LocalData, outcome: Outcome, snapshots: { [K in keyof LocalData]: Map<string, string> }, sent: Changes) {
     const replaced = new Set<string>()
     events.applying(() => {
       breakdowns.follow(live.breakdowns, outcome.breakdowns, snapshots.breakdowns, sent.breakdowns, outcome.holders.breakdowns, {
@@ -381,6 +399,9 @@ export function browserLocalStore(events: LocalEvents) {
       })
       library.follow(live.library, outcome.library, snapshots.library, sent.library, outcome.holders.library, {
         conflict: events.entryConflict, removed: () => {}, replaced: () => {},
+      })
+      folders.follow(live.folders, outcome.folders, snapshots.folders, sent.folders, outcome.holders.folders, {
+        conflict: () => {}, removed: () => {}, replaced: () => {},
       })
       // Copies made from an earlier page's edits. There is nothing on screen to move.
       for (const id of outcome.copies) {
@@ -412,7 +433,7 @@ export function browserLocalStore(events: LocalEvents) {
           const copies = recover(values, parsed, true)
           const stored = contents(values)
           readable = data(stored)
-          return { ...stored, copies, holders: { breakdowns: new Map(), library: new Map() } }
+          return { ...stored, copies, holders: { breakdowns: new Map(), library: new Map(), folders: new Map() } }
         })
       } catch (error) {
         // Everything was read, but the browser refused to store the result.
@@ -423,7 +444,7 @@ export function browserLocalStore(events: LocalEvents) {
         recover(values, parsed, false)
         throw new PendingSaveRecovery(parsed[0].raw, data(contents(values)), { cause: error })
       }
-      show(live, saved.result, { breakdowns: new Map(), library: new Map() }, nothing())
+      show(live, saved.result, { breakdowns: new Map(), library: new Map(), folders: new Map() }, nothing())
       // One that stays behind is recognized next time.
       try { parsed.forEach(save => discardPendingSave(save.raw)) } catch { /* storage unavailable */ }
       return saved.wrote
@@ -436,13 +457,16 @@ export function browserLocalStore(events: LocalEvents) {
     async sync(live: LocalData, older = false): Promise<boolean> {
       const pending = ownPending
       const sent = changesIn(live)
-      const snapshots = { breakdowns: breakdowns.snapshot(live.breakdowns), library: library.snapshot(live.library) }
+      const snapshots = {
+        breakdowns: breakdowns.snapshot(live.breakdowns), library: library.snapshot(live.library), folders: folders.snapshot(live.folders),
+      }
       const { result, wrote } = await transact(values => {
         if (!isMigrated(values)) return undefined
         const copies = older ? importOldLists(values, { seed: false }) : []
         const holders = applyChanges(values, sent, storedFrom(values, ownKey))
         noteStored(values, ownKey, [...new Set([...revisions(sent), ...pending?.revisions ?? []])], pendingKeys)
         if (sent.library.length) markSeeded(values)
+        keepFolders(values)
         return { ...contents(values), copies, holders }
       })
       if (!result) {
@@ -450,6 +474,7 @@ export function browserLocalStore(events: LocalEvents) {
         // That says nothing about these items, so write them again.
         breakdowns.forget()
         library.forget()
+        folders.forget()
         await transact(values => importOldLists(values, { seed: false }))
         return this.sync(live)
       }
@@ -462,22 +487,25 @@ export function browserLocalStore(events: LocalEvents) {
     },
 
     /** Whether `live` is exactly what this tab last loaded or stored. */
-    unchanged: (live: LocalData) => breakdowns.unchanged(live.breakdowns) && library.unchanged(live.library),
+    unchanged: (live: LocalData) => breakdowns.unchanged(live.breakdowns) && library.unchanged(live.library)
+      && folders.unchanged(live.folders),
     isStored: (breakdown: Breakdown) => breakdowns.stored(breakdown),
 
     /** Synchronous, for a page that may not live to finish a transaction. Storage can be full. */
     writePendingSave(live: LocalData): void {
       const changes = changesIn(live)
-      if (!changes.breakdowns.length && !changes.library.length) return
+      if (!changes.breakdowns.length && !changes.library.length && !changes.folders.length) return
       const changed = <T extends { id: string }>(items: T[], list: Change<T>[]) => items.filter(item => list.some(change => change.id === item.id))
       const bare = <T>(list: Change<T>[]) => list.map(change => ({ ...change, value: undefined }))
-      const recorded = { breakdowns: bare(changes.breakdowns), library: bare(changes.library) }
-      const kept = { breakdowns: breakdowns.kept(changes.breakdowns), library: library.kept(changes.library) }
+      const recorded = { breakdowns: bare(changes.breakdowns), library: bare(changes.library), folders: bare(changes.folders) }
+      const kept = {
+        breakdowns: breakdowns.kept(changes.breakdowns), library: library.kept(changes.library), folders: folders.kept(changes.folders),
+      }
       // Everything, so a backup can be made from it if IndexedDB fails. Only the edits if that doesn't fit.
-      const everything = { plans: live.breakdowns, library: live.library, changes: recorded, kept }
+      const everything = { plans: live.breakdowns, library: live.library, folders: live.folders, changes: recorded, kept }
       const edits = {
-        plans: changed(live.breakdowns, changes.breakdowns), library: changed(live.library, changes.library), changes: recorded,
-        kept: { breakdowns: {}, library: {} },
+        plans: changed(live.breakdowns, changes.breakdowns), library: changed(live.library, changes.library),
+        folders: changed(live.folders, changes.folders), changes: recorded, kept: { breakdowns: {}, library: {}, folders: {} },
       }
       for (const contents of [everything, edits]) {
         try {
@@ -492,16 +520,24 @@ export function browserLocalStore(events: LocalEvents) {
     },
     discardPendingSave,
 
-    /** Store a new Breakdown that isn't on screen yet. Returns it with a URL no other uses. */
-    async add(breakdown: Breakdown): Promise<Breakdown> {
+    /**
+     * Store a new Breakdown that isn't on screen yet. Returns it with a URL no other uses, and the
+     * records of its folders that this tab didn't have, made here or by another tab.
+     */
+    async add(breakdown: Breakdown): Promise<{ breakdown: Breakdown; folders: LocalFolder[] }> {
       const { result } = await transact(values => {
         if (!isMigrated(values)) importOldLists(values, { seed: false })
         const records = new Records(breakdownKind, values)
         records.add(breakdownKind.fit(plain(breakdown), records.others(breakdown.id), true)!)
-        return records.get(breakdown.id)!
+        keepFolders(values)
+        const record = records.get(breakdown.id)!
+        const above = new Records(folderKind, values).all().filter(({ value }) => isInside(record.value.folder ?? [], value.path))
+        return { record, above }
       })
-      breakdowns.track(result)
-      return plain(result.value)
+      breakdowns.track(result.record)
+      const unknown = result.above.filter(({ value }) => !folders.knows(value.id))
+      unknown.forEach(record => folders.track(record))
+      return { breakdown: plain(result.record.value), folders: unknown.map(record => plain(record.value)) }
     },
 
     /** Delete a Breakdown only if it is still exactly `saved`, here and in storage. */
@@ -522,9 +558,11 @@ export function browserLocalStore(events: LocalEvents) {
       // If the rest fails, everything on screen is new again and the next save restores it.
       breakdowns.forget()
       library.forget()
+      folders.forget()
       pendingKeys().forEach(key => localStorage.removeItem(key))
       ownPending = undefined
       localStorage.removeItem(settingsKey)
+      localStorage.removeItem(openFolderKey)
     },
   }
 }

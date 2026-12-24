@@ -1,8 +1,8 @@
 import { fileTransfers, type FileTransfers } from './fileTransfers'
-import { DriveError, fields, FolderUnavailable, responseError } from './driveResponse'
+import { DriveError, fields, FolderUnavailable, folderType, responseError } from './driveResponse'
 import { drivePrefix } from './storageKeys'
 
-export { DriveError, driveExpiredMessage, FolderUnavailable } from './driveResponse'
+export { DriveError, driveExpiredMessage, folderType, FolderUnavailable } from './driveResponse'
 
 export interface DriveFile {
   id: string
@@ -35,7 +35,6 @@ export interface Drive extends FileTransfers {
   createFolder(parent: string, name: string, attempt?: AbortSignal): Promise<DriveFile>
 }
 
-export const folderType = 'application/vnd.google-apps.folder'
 const folders = { root: 'Dance Breakdown', videos: 'Videos', breakdowns: 'Breakdowns' }
 
 export type ConnectedWorkspace = Awaited<ReturnType<typeof discoverWorkspace>> & {

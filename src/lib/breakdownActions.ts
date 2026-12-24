@@ -11,10 +11,11 @@ const common: Item[] = [
   { action: 'duplicate', label: 'Duplicate' },
   { action: 'export', label: 'Export (.json)' },
 ]
-/** What means something in one place only. */
+const move: Item = { action: 'move', label: 'Move to folder' }
+/** What means something in one place only, and what follows it. */
 const extras: Record<Place, Item[]> = {
-  browser: [{ action: 'save', label: 'Save to Google Drive' }],
-  drive: [{ action: 'share', label: 'Share' }, { action: 'move', label: 'Move to folder' }],
+  browser: [{ action: 'save', label: 'Save to Google Drive' }, move],
+  drive: [{ action: 'share', label: 'Share' }, move],
 }
 
 export function breakdownActions(place: Place): Item[] {

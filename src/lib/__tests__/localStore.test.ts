@@ -64,7 +64,7 @@ it('recovers pending legacy data, resolves both keys and preserves annotations t
   const saved = (await open()).findBreakdown(breakdown.id)!
   expect(saved).toMatchObject({ song: '', bpm: null, video: breakdown.video })
   expect(store.findBreakdown('my_turn')?.id).toBe(breakdown.id)
-  const imported = parseImport(exportBackup([saved], store.state.library))
+  const imported = parseImport(exportBackup([saved], store.state.library, []))
   expect(imported.library[0].name).toBe('Pivot')
   expect(imported.breakdowns[0].patterns[0]).toMatchObject({ ...pattern, id: expect.any(String) })
 })
@@ -170,7 +170,7 @@ it('offers a portable pending backup without writes when IndexedDB rejects the r
   expect(store.readFailed.value).toBe(true)
   expect(log).toHaveBeenCalledWith('Loading failed', failure)
   const data = store.pendingSaveRecovery.value!.data!
-  const imported = parseImport(exportBackup(data.breakdowns, data.library))
+  const imported = parseImport(exportBackup(data.breakdowns, data.library, data.folders))
   expect(imported.breakdowns[0].title).toBe('Latest')
   expect(imported.breakdowns[0].patterns[0]).toMatchObject(annotations)
   expect(imported.library[0].name).toBe('Turn')

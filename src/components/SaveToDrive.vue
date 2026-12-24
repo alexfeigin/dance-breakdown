@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ask } from '../composables/confirmation'
-import { driveSession } from '../composables/drive'
+import { askChoice } from '../composables/confirmation'
+import { driveSession, type Workspace } from '../composables/drive'
 import { getLocalVideo, releaseLocalVideo } from '../composables/localVideos'
 import { flash } from '../composables/flash'
 import { removeSavedLocal, saveStatus, state } from '../composables/store'
-import type { DriveFile } from '../lib/drive'
+import { children, type DriveFile } from '../lib/drive'
 import { saveLocal } from '../lib/driveDocuments'
-import type { Breakdown } from '../lib/types'
+import { findDestination, type Destination } from '../lib/driveFolders'
+import { pathLabel } from '../lib/folders'
+import type { Breakdown, DriveReference } from '../lib/types'
 import { UserFacingError } from '../lib/userFacingError'
 
 const props = defineProps<{
@@ -29,6 +31,52 @@ onBeforeUnmount(() => attempt?.abort())
 /** It can be deleted from its tile, or in another tab, at any point of a save. */
 const stored = (breakdown: Breakdown) => state.breakdowns.includes(breakdown)
 watch(() => props.breakdown && !stored(props.breakdown), gone => { if (gone && !busy.value) dismiss() })
+
+const quoted = (names: string[]) => names.map(name => '“' + name + '”').join(' and ')
+
+/** Several folders look the same, so say what is in each. */
+async function contents(target: Workspace, folder: DriveFile, signal: AbortSignal) {
+  const names = (await children(target.drive, folder.id, signal)).map(file => file.name.replace(/\.breakdown$/, ''))
+  return !names.length ? 'Nothing in it that this app can see' : names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '')
+}
+
+function describe({ path, found, missing, shared }: Destination, title: string, account: string) {
+  const place = pathLabel([...found.map(folder => folder.name), ...missing])
+  const notes = shared
+    ? ['It can’t go into “' + pathLabel(path) + '”, because other people can open “' + shared.name + '” and a new save is private. You can move it there afterwards.']
+    : missing.length ? [(missing.length > 1 ? 'The folders ' + quoted(missing) + ' will be created.' : 'The folder ' + quoted(missing) + ' will be created.')
+      + ' If you made ' + quoted(missing.slice(0, 1)) + ' in Google Drive yourself, choose it below, because this app can’t see it yet.'] : []
+  return ['Save “' + title + '” to “' + place + '” in ' + account + '?', ...notes,
+    'The browser copy will be removed only after the save succeeds. Your source video stays on this device.'].join('\n\n')
+}
+
+/** Shows where the save goes, until the user agrees. Undefined when it is cancelled. */
+async function confirmPlace(target: Workspace, { title, folder: path = [] }: Breakdown, signal: AbortSignal) {
+  const account = target.account.emailAddress || target.account.displayName || 'the connected account'
+  /** The folders the user picked, by their position in the path. */
+  const chosen: (DriveReference | undefined)[] = []
+  for (;;) {
+    if (path.length) message.value = 'Checking your folders in Drive…'
+    const destination = await findDestination(target, path, chosen, signal)
+    const { found, missing, several } = destination
+    const parent = found.at(-1)!
+    const next = found.length - 1
+    const choices = several && await Promise.all(several.map(async folder =>
+      ({ value: folder.id, label: folder.name, detail: await contents(target, folder, signal) })))
+    const answer = await askChoice(choices ? {
+      title: 'Which folder?', choices, action: 'Use this folder',
+      message: '“' + parent.name + '” in Google Drive has several folders named “' + path[next] + '”. Choose where to save “' + title + '”.',
+    } : {
+      title: 'Save to Google Drive?', message: describe(destination, title, account), action: 'Save to Drive',
+      alternative: missing.length ? 'Choose an existing folder' : undefined,
+    }, signal)
+    if (!answer) return
+    // The dialog is closed by now. Google Picker would be behind it.
+    if (answer.alternative) chosen[next] = await target.pickFolder(signal, parent.id)
+    else if (several) chosen[next] = several.find(folder => folder.id === answer.choice)
+    else return destination
+  }
+}
 
 /** Without a connection this opens Google's window, so call it directly from the click. */
 async function save(original = props.breakdown) {
@@ -54,22 +102,23 @@ async function save(original = props.breakdown) {
   }
   missingVideo.value = false
   message.value = ''
-  const account = target.account.emailAddress || target.account.displayName || 'the connected account'
-  if (!await ask({
-    title: 'Save to Google Drive?',
-    message: 'Save “' + snapshot.title + '” to ' + account + '? The browser copy will be removed only after the save succeeds. Your source video stays on this device.',
-    action: 'Save to Drive',
-  }, target.signal) || target.signal.aborted) return
-  if (!stored(original)) return flash('This Breakdown was deleted, so it was not saved to Drive.', 8000)
   attempt = new AbortController()
   const signal = AbortSignal.any([attempt.signal, target.signal])
   busy.value = true
-  message.value = 'Preparing save…'
+  let sending = false
   try {
-    const result = await saveLocal(target, snapshot, file, signal, text => { message.value = text })
+    const destination = await confirmPlace(target, snapshot, signal)
+    message.value = ''
+    if (!destination || signal.aborted) return
+    if (!stored(original)) return flash('This Breakdown was deleted, so it was not saved to Drive.', 8000)
+    message.value = 'Preparing save…'
+    sending = true
+    const result = await saveLocal(target, snapshot, file, signal, text => { message.value = text }, destination)
     signal.throwIfAborted()
     target.documents.remember(result.file, result.plan)
-    target.added(result.file)
+    // The tiles can miss any folder on the way: made now, by an earlier try, or by hand and just chosen.
+    result.folders.forEach((folder, i) => { if (i) target.added(folder, result.folders.slice(0, i)) })
+    target.added(result.file, result.folders)
     const removed = await removeSavedLocal(original, snapshot, () =>
       !signal.aborted && target === workspace.value && file === getLocalVideo(original.id)?.file)
     // A copy deleted elsewhere during the upload needs no removal.
@@ -82,7 +131,9 @@ async function save(original = props.breakdown) {
     message.value = ''
     await saved(result.file)
   } catch (cause) {
-    message.value = (cause instanceof UserFacingError ? cause.message : 'Save interrupted. Check Drive and retry.')
+    // Cancelled while choosing the folder. Nothing was sent.
+    if (!sending && signal.aborted) message.value = ''
+    else message.value = (cause instanceof UserFacingError ? cause.message : 'Save interrupted. Check Drive and retry.')
       + (stored(original) ? ' Browser copy kept.' : '')
   } finally {
     busy.value = false

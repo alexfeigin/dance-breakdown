@@ -1,6 +1,6 @@
 # Local persistence
 
-How Local Breakdowns, the Move Library and the Pending Save survive reloads,
+How Local Breakdowns, Local Folders, the Move Library and the Pending Save survive reloads,
 failures, resets and edits in several tabs. Code:
 [`localRecords.ts`](../../src/lib/localRecords.ts) (the format, the migration and
 the rules for combining edits), [`localStore.ts`](../../src/lib/localStore.ts)
@@ -17,22 +17,25 @@ every saved Breakdown, so a change here is a migration.
   - `breakdown:<id>` and `move:<id>`: one record per Breakdown and per Move
     Library entry, `{ revision, history, position, value }`. Unknown fields and
     keys are kept.
+  - `folder:<id>`: the same kind of record for each [Local Folder](#folders), with the value `{ id, path }`.
   - `records`: marks the migration as done, what was taken from the old lists, and
     the revisions last stored for each tab (`stored`).
   - `plans` (the Breakdowns) and `library`: the lists older versions read and
     write. This version reads them and never changes them, except on reset.
 - localStorage `wcs-sequence-planner:pending:<tab>`: one tab's Pending Save,
-  JSON `{ plans, library, changes, kept }`. `changes` names the edited items and
+  JSON `{ plans, library, folders, changes, kept }`. One without `folders` is still read. `changes` names the edited items and
   the revisions they were based on, and `kept` the revisions of the others. If
-  everything doesn't fit, `plans` and `library` hold only the edited items.
+  everything doesn't fit, `plans`, `library` and `folders` hold only the edited items.
 - localStorage `wcs-sequence-planner:pending`: a Pending Save from an older
   version, `{ plans, library }` with everything and no revisions.
-- localStorage `wcs-sequence-planner:settings` (preferences) and
+- localStorage `wcs-sequence-planner:settings` (preferences), `wcs-sequence-planner:folder`
+  (the Local Folder shown last, also removed by a reset) and
   `wcs-sequence-planner:drive:…` (Drive folder IDs, see
   [Drive Workspace](drive-workspace.md)). The prefixes live in
   [`storageKeys.ts`](../../src/lib/storageKeys.ts).
 - Backups (`transfer.ts`) keep the `app: 'wcs-sequence-planner'` envelope and
-  `plans` field so that every backup ever exported still imports.
+  `plans` field so that every backup ever exported still imports. `folders` lists the paths of all
+  Local Folders, and each Breakdown has its own `folder`.
 
 ## Desired behaviour
 
@@ -85,7 +88,7 @@ every saved Breakdown, so a change here is a migration.
 
 **Copies from Drive**
 - [Save locally](drive-documents.md#saving-a-copy) adds an ordinary Local Breakdown
-  with fresh IDs, a unique URL and the Video’s file name.
+  with fresh IDs, a unique URL, its [folder](#folders) and the Video’s file name.
 - The recording is downloaded before anything is stored. Success is reported
   only after IndexedDB accepts the write. Until then autosave and the Pending
   Save never see the copy, so a failed one cannot return after a reload.
@@ -101,7 +104,7 @@ every saved Breakdown, so a change here is a migration.
   is gone, and the player asks for that file like any other local recording.
 
 **Reset**
-- Reset deletes Local Breakdowns, the Move Library, the Pending Save and
+- Reset deletes Local Breakdowns, Local Folders, the Move Library, the Pending Save and
   preferences. It keeps Drive folder IDs and ends the Drive session, like
   Disconnect: the remembered connection, listings and previews are forgotten
   before the page reloads. Local players release cached Drive recordings first,
@@ -111,6 +114,32 @@ every saved Breakdown, so a change here is a migration.
 - Other open tabs drop what they had not edited. A tab running an older version
   cannot bring the deleted items back by saving its list, only items edited there
   since.
+
+## Folders
+
+Local Breakdowns can be in Local Folders ([#36](https://github.com/alexfeigin/dance-breakdown/issues/36)). Code:
+[`folders.ts`](../../src/lib/folders.ts) (paths and names), [`store.ts`](../../src/composables/store.ts)
+(creating and moving) and [`LocalLibrary.vue`](../../src/components/LocalLibrary.vue).
+
+- **A path is a list of names** in the Breakdown's `folder` field, from the top level down, so a name may
+  contain a slash. The field is left out at the top level. Old data has none and opens there.
+- **Every folder has a record**, not only empty ones. The transaction that stores a path adds the
+  missing records, so a folder stays when its last Breakdown is moved, deleted or saved to Drive.
+  Folders can't be deleted yet.
+- **Names** that differ only in capitals or surrounding spaces are one folder. Creating a second one, or
+  moving a folder to where its name is taken, is refused.
+- **Moving** changes neither the content, the time of the last edit nor the URL. Moving a folder moves
+  everything in it.
+- **The open folder** is remembered in this browser. It is shown again after opening a Breakdown and after a reload, as far as
+  it still exists. **Create locally** and **Duplicate** use the folder on screen and the original's folder.
+- **Search** covers every folder and names the one each result is in.
+- **Import** reuses folders that exist here and creates the others. An old backup, a single Breakdown and a damaged
+  path open at the top level.
+- **A single export and the `.breakdown` file in Drive** never contain the path.
+- **Save to Google Drive** uses [the same path there](drive-documents.md#destination-folder). **Save locally** keeps the
+  path of a Breakdown the user owns. One owned by someone else, outside the library or in a folder that Drive
+  won't show goes to the top level. If the path can't be read because of the connection, nothing is saved.
+- Videos on this browser have no library and no folders.
 
 ## Several tabs
 
@@ -124,7 +153,8 @@ and to Breakdowns and Move Library entries one at a time.
 | Another tab changed it, no unsaved edits here | This tab shows the newer version. Following it is not an edit. |
 | Both tabs changed it | The stored version stays. This tab's edits become a [conflicting copy](../../GLOSSARY.md), and the user is told. |
 | Deleted in one tab, edited in the other | The edited version is kept. |
-| Only the URL changed in one of them | Both changes are combined. |
+| Only the URL or the folder changed in one of them | Both changes are combined. If both moved it, the later save decides. |
+| Both tabs created the same folder | One folder. |
 
 - A conflicting copy has new Breakdown and Segment IDs, the title “… (conflicting
   copy)” and a unique URL. A tab that was editing continues on the copy: the
@@ -143,7 +173,7 @@ in one transaction. If it is interrupted, nothing was written and the next load
 starts over. Tabs still running an older version keep writing the lists. Their
 new edits are taken on load and when a tab becomes visible. An item edited in both
 versions becomes a conflicting copy, which the old tab's later edits then follow.
-Deletions there are not followed, because a stale list looks the same. A Pending
+They know no folders, so an edit from one leaves the Breakdown where it is. Deletions there are not followed, because a stale list looks the same. A Pending
 Save in the old format wins over the list, but one older than what is stored
 becomes a conflicting copy.
 
@@ -172,6 +202,8 @@ adapter and store against an in-memory transaction store, and
 [`e2e/local.spec.ts`](../../e2e/local.spec.ts) tests the visible workflows.
 [`localTabs.test.ts`](../../src/lib/__tests__/localTabs.test.ts) opens several tabs
 over the same storage for each rule above, the migration and Pending Saves.
+[`localFolders.test.ts`](../../src/lib/__tests__/localFolders.test.ts) and
+[`e2e/folders.spec.ts`](../../e2e/folders.spec.ts) cover folders.
 [`e2e/tabs.spec.ts`](../../e2e/tabs.spec.ts) repeats the main ones with real tabs and
 real IndexedDB.
 Test names describe the scenario, so search them for words such as `pending`,

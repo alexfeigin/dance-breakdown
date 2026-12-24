@@ -63,9 +63,9 @@ for (const withVideo of [true, false]) {
     await expect(page.getByRole('button', { name: 'Edit breakdown' })).toBeVisible()
     expect(downloads).toBe(withVideo ? 0 : 1)
     await page.getByText('All Breakdowns').click()
-    await expect(page.locator('.page > .grid .card-link')).toHaveCount(1)
+    await expect(page.locator('.local .grid .card-link')).toHaveCount(1)
     await page.reload()
-    await expect(page.locator('.page > .grid .card-link')).toHaveCount(1)
+    await expect(page.locator('.local .grid .card-link')).toHaveCount(1)
     const fresh = await browser.newContext({ baseURL, viewport: page.viewportSize() })
     try {
       const other = await fresh.newPage()
