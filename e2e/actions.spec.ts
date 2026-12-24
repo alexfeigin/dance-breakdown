@@ -269,6 +269,19 @@ test('the Drive handout shows unsaved edits, follows Drive, needs no video and r
   await expect(page.locator('.sheet')).toHaveCount(0)
 })
 
+test('Drive’s answer decides whether a tile opens the editor, not the listing', async ({ page }) => {
+  const { doc } = await connect(page, [], false)
+  await expect(tile(page, 'Viewer')).toContainText('1 pattern')
+  doc('Editor').capabilities!.canEdit = false
+  doc('Viewer').capabilities!.canEdit = true
+  await tile(page, 'Editor').locator('.card-link').click()
+  await expect(page.getByText('View only')).toBeVisible()
+  await expect(page.locator('main.watch')).toBeVisible()
+  await home(page)
+  await tile(page, 'Viewer').locator('.card-link').click()
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Viewer')
+})
+
 test('local tiles and new Breakdowns open the editor', async ({ page }) => {
   await seedStorage(page, { plans: [{ ...lesson('Local'), description: 'About this lesson' }], library: [] })
   await page.goto('')
