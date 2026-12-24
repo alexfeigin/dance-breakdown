@@ -50,7 +50,7 @@ Lessons from the #15 review:
   agent shares the checkout, coordinate before committing there.
 - **Out-of-scope findings become issues, not comment text.** The owner called
   notes left only in a PR comment "where good comments go to die". See
-  [the bar](../../../docs/agents/bar.md) for where deferrals go.
+  [the bar](../../../docs/agents/bar.md) for where they go.
 
 Lessons from the #27 review:
 

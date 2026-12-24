@@ -20,11 +20,12 @@ File issues only into the user's own repo. Never file into `mattpocock/skills` (
 
 ## One deliverable per issue
 
-Owner decision, 24 December 2026, after #37 held several deliverables and stayed open once its first PR had merged.
+Owner decision, 24 December 2026.
 
-- An issue has one deliverable, and closes when that is delivered.
-- If a ticket holds several, raise the split with the owner before starting work. Give each deliverable its own issue under the same parent, and update the order there if it has one.
-- Work left over at the end means the issue isn't done, or should have been split. Don't leave it open for "a second PR".
+- An issue has one deliverable. It closes only when everything it asks for is delivered.
+- **Only the owner can move work out of an issue**, before or after work starts. If it holds several deliverables, or part of it can't be delivered, ask.
+- **To split**, before the original closes: create an issue under the same parent with the moved requirements, link the two, add the new one to the parent's order if it has one, and remove what moved from the original.
+- **Before closing**, check the issue and its comments against what was merged. If anything is missing, it stays open and isn't done.
 
 ## Pull requests as a triage surface
 

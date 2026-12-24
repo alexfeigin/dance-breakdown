@@ -91,7 +91,9 @@ commits, comments and screenshots. Without the file, ask for what you need.
   If the owner has written anything that isn't settled, hold the merge and answer
   it first.
 - **Then clean up for the next agent:**
-  - The ticket is closed by hand, with a link to the PR, and marked done in the
+  - Everything the ticket asks for is
+    [delivered](../../../docs/agents/issue-tracker.md#one-deliverable-per-issue).
+    Then the ticket is closed by hand, with a link to the PR, and marked done in the
     parent's order if it has one.
   - The clone is on the updated base branch with a clean tree, and this
     ticket's local and remote branches and worktrees are gone.
@@ -104,8 +106,9 @@ commits, comments and screenshots. Without the file, ask for what you need.
 - If there is no PR yet, watch for it with the loop in
   [`shortcuts.md`](../../../docs/agents/shortcuts.md). Start when it is open and
   not a draft.
-- Judge against [the bar](../../../docs/agents/bar.md) and the ticket. How to
-  make passes converge: the `dance-breakdown-review-passes` skill.
+- Judge against [the bar](../../../docs/agents/bar.md) and every requirement in
+  the ticket. A missing one blocks. How to make passes converge: the
+  `dance-breakdown-review-passes` skill.
 - End each pass by saying either what blocks, or that nothing blocks on the
   commit you name. The second is the clearance to merge.
 - After clearing it, keep watching until the PR is merged, in case a new commit
@@ -116,8 +119,8 @@ commits, comments and screenshots. Without the file, ask for what you need.
 Most tickets are defined well enough to finish without this. Either agent may
 halt when only the owner can settle something:
 
-- the ticket holds several deliverables, or leaves open a product choice that
-  would be costly to change later
+- the ticket holds several deliverables, or part of it can't be delivered
+- the ticket leaves open a product choice that would be costly to change later
 - a finding is still disputed after both sides have shown evidence
 - a step needs the owner's sign-in, approval or device
 - the next step risks real data or can't be undone

@@ -15,7 +15,7 @@ here as history. Nothing in this document needs it.
 2. Read [the glossary](../GLOSSARY.md), [ADR 0001](adr/0001-store-videos-independently.md)
    and the [two-account report](https://github.com/alexfeigin/dance-breakdown/issues/1#issuecomment-7897135831).
    [#1](https://github.com/alexfeigin/dance-breakdown/issues/1) holds the full MVP
-   requirements. [#2](https://github.com/alexfeigin/dance-breakdown/issues/2) holds deferred work.
+   requirements. [#2](https://github.com/alexfeigin/dance-breakdown/issues/2) holds ideas for after the MVP.
 3. Check the current queue with the GitHub CLI. The parent also carries
    `ready-for-agent`, so select unblocked children.
 

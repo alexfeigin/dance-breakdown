@@ -6,8 +6,7 @@ description: What this repo expects between picking up a tracker ticket and a re
 # Ticket to PR
 
 - **Tracker**: [`docs/agents/issue-tracker.md`](../../../docs/agents/issue-tracker.md).
-  A ticket is startable when its GitHub blockers are closed. Parents such as #1
-  carry the full requirements, and #2 collects deferred work.
+  Parents such as #1 carry requirements that apply to every ticket under them.
 - **The base branch may not be `master`.** During the Drive MVP, `master`
   lagged behind the `drive-key-setup` integration branch that #10 targeted.
 - **The local tree is not the PR.** In #10 it held an uncommitted `probe/`,
