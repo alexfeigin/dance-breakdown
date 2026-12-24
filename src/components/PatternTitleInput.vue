@@ -152,7 +152,7 @@ input.title {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 10px 30px #25312e20;
+  box-shadow: var(--shadow);
   padding: 5px;
 }
 ul { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; }

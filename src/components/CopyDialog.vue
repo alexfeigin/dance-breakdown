@@ -25,7 +25,7 @@ defineExpose({ show })
     <textarea ref="output" :value="text" readonly aria-label="Complete Breakdown" style="height: 50vh" />
     <div class="dialog-actions">
       <button type="button" @click="selectAll">Select all</button>
-      <button type="button" @click="dialog?.close()">Done</button>
+      <button type="button" class="primary" @click="dialog?.close()">Done</button>
     </div>
   </dialog>
 </template>

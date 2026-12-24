@@ -82,6 +82,7 @@ every saved Breakdown, so a change here is a migration.
 **Confirmation and Drive saves**
 - Local deletion, reset and damaged Pending Save discard use an in-app
   dialog. Cancel receives focus first. Escape cancels without deleting data.
+  If one of them or an import fails, the same kind of dialog says so and what to do.
 - A [private save](drive-documents.md) removes only the matching Local
   Breakdown in a read-write IndexedDB transaction. A Pending Save, a changed
   revision in either tab or a failed transaction keeps the browser copy.

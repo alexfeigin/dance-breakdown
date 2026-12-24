@@ -35,7 +35,8 @@ it('keeps stronger rights and changes or revokes a single file only', async () =
 it('reports the denied second grant and retries only missing work', async () => {
   const { drive, doc, video, signal, write } = setup()
   drive.deniedShares.add(video.id)
-  expect(await share(drive, doc, video, email, 'writer', signal)).toMatch(/Editor granted.*Video: Access unconfirmed/)
+  expect(await share(drive, doc, video, email, 'writer', signal))
+    .toEqual({ text: expect.stringMatching(/Editor granted.*Video: Access unconfirmed/), complete: false })
   drive.deniedShares.clear()
   await share(drive, doc, video, email, 'writer', signal)
   expect(write.mock.calls.map(([file]) => file.id)).toEqual(['doc', 'video', 'video'])
@@ -44,7 +45,7 @@ it('reports the denied second grant and retries only missing work', async () => 
 
 it('does not silently fall back to document only or share after a failed read or expired grant', async () => {
   const { drive, doc, video, signal, write, controller } = setup()
-  const both = () => share(drive, doc, video, email, 'reader', signal)
+  const both = async () => (await share(drive, doc, video, email, 'reader', signal)).text
   video.capabilities = {}
   await expect(both()).resolves.toContain('No change attempted')
   video.capabilities.canShare = true
@@ -102,8 +103,9 @@ it('reads back an uncertain first grant and preserves stronger video access unde
     drive.grants.set(doc.id, [{ ...viewer, emailAddress: 'testperson@gmail.com' }])
     throw new Error('Response lost')
   })
-  await expect(share(drive, doc, video, address, 'reader', signal)).resolves.toContain('unconfirmed')
-  await expect(share(drive, doc, video, address, 'reader', signal)).resolves.toContain('Video: Existing access kept')
+  expect((await share(drive, doc, video, address, 'reader', signal)).text).toContain('unconfirmed')
+  expect(await share(drive, doc, video, address, 'reader', signal))
+    .toEqual({ text: expect.stringContaining('Video: Existing access kept'), complete: true })
   expect(write).toHaveBeenCalledOnce()
 })
 
@@ -117,8 +119,9 @@ it('reports a rejected silent invitation without retry advice or a video grant',
   })
   vi.stubGlobal('fetch', fetch)
   try {
-    const result = await share(googleDrive('test', signal), doc, video, email, 'reader', signal)
+    const { text: result, complete } = await share(googleDrive('test', signal), doc, video, email, 'reader', signal)
     expect(result).toMatch(/rejected.*Google Account.*Video: No change attempted/)
+    expect(complete).toBe(false)
     expect(result).not.toMatch(/unconfirmed|retry|reach your workspace/i)
     expect(fetch.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1)
   } finally { vi.unstubAllGlobals() }
@@ -164,14 +167,14 @@ it('rechecks a delayed document listing before sharing the video', async () => {
     if (ref.id === doc.id && ++docs === 2) return []
     return read(ref)
   })
-  await expect(share(drive, doc, video, email, 'reader', signal)).resolves.toContain('Video: Viewer granted')
+  expect((await share(drive, doc, video, email, 'reader', signal)).text).toContain('Video: Viewer granted')
   expect(write).toHaveBeenCalledTimes(2)
 })
 
 it('never attempts the video when a new document grant stays absent', async () => {
   const { drive, doc, video, signal, write } = setup()
   vi.spyOn(drive, 'permissions').mockResolvedValue([])
-  await expect(share(drive, doc, video, email, 'reader', signal)).resolves.toContain('Video: No change attempted')
+  expect((await share(drive, doc, video, email, 'reader', signal)).text).toContain('Video: No change attempted')
   expect(write.mock.calls.map(([file]) => file.id)).toEqual([doc.id])
 })
 
