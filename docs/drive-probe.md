@@ -110,7 +110,8 @@ Desktop Chrome with two approved accounts. Results come from the probe, the app'
 | Restricted access | The recipient and a signed-out window both received 404 before sharing. After document sharing, Picker restored the document alone. | None |
 | Separate authorization | The recipient had to select the video in Picker separately, in the probe and in the app. | None |
 | Roles and partial failure | Capabilities differed per file as granted. The app reported a granted document and an unconfirmed video separately. After revocation, playback was blocked and the notes stayed. | A live denied permission write on the second file |
-| Public and key-required links | Not run | [#28](https://github.com/alexfeigin/dance-breakdown/issues/28) |
+| Public links | Readable signed out, each file on its own. See [signed-out viewing](#signed-out-viewing--2026-12-24). | The same reads from the published address |
+| Links that need a resource key | Not run. New files didn't need a key. Not part of the MVP. | None planned |
 
 The [#27 live review](https://github.com/alexfeigin/dance-breakdown/pull/27#issuecomment-7945623402) also recorded how Drive
 reports inherited access on My Drive files:
@@ -130,8 +131,9 @@ reports inherited access on My Drive files:
   that tests cover with a fake Drive only.
 - **iPhone Safari and Android:** follow the [physical device protocol](drive-video-checks.md#physical-device-protocol).
   The probe collected no phone measurements.
-- **Signed-out and key-required reads:** [#28](https://github.com/alexfeigin/dance-breakdown/issues/28).
-  The probe could read signed out. The app cannot, because every Drive request it makes
+- **Signed-out reads from the published address:** they passed on localhost only. The
+  released site has its own browser key ([#39](https://github.com/alexfeigin/dance-breakdown/issues/39)).
+  The app itself can't read signed out, because every Drive request it makes
   carries a sign-in token. To repeat such a read, send this from a page on the origin
   the browser key allows, without an `Authorization` header:
 
@@ -238,3 +240,42 @@ together keep the list in a browser test.
 
 Not run live: Disconnect and reconnect, and a second browser on one account. Access was removed
 and the file moved to trash.
+
+## Signed-out viewing · 2026-12-24
+
+One disposable Breakdown and its synthetic 127 kB MP4, created by the app. Checks for
+[#28](https://github.com/alexfeigin/dance-breakdown/issues/28). Signed out means a fresh
+Chrome context with no Google session. Its API reads came from a page on localhost
+port 5174, with the browser key and no `Authorization` header. Sharing was changed in
+Drive's own dialog, always as Viewer.
+
+| Sharing | API, signed out | Drive link, signed out |
+| --- | --- | --- |
+| Both Restricted | 404 for both files | Google's sign-in page for both |
+| Only the Breakdown public | Breakdown 200 with the whole file. Video 404 | Breakdown opened. Video asked for sign-in |
+| Both public | 200 for both. The first 64 KiB of the video returned 206 | Both opened |
+| Video Restricted again | Video 404, Breakdown still 200 | Video asked for sign-in |
+| Both Restricted again | 404 for both | Google's sign-in page for both |
+
+Each change showed on the next read, a few seconds later.
+
+- **What Drive shows:** a public Breakdown opens as raw JSON, so a signed-out visitor
+  gets the notes as code. The video opens in Drive's player. Pressing play there was not tried.
+- **The app, signed out:** it asked for sign-in at every step and offered the Drive link.
+- **The app, signed in without an individual grant:** both files were public, yet the app got
+  a 404 for the Breakdown. Picker offered both files at once. Selecting both opened the
+  Breakdown as **View only** and loaded the video.
+- **Cached video after access was removed:** the open page dropped the video and kept the notes.
+  A reload did the same, while the downloaded bytes were still on disk. After the Breakdown
+  was restricted too, the page hid its notes, and the list showed no tile for it.
+- **Resource keys:** neither file had one, and both opened without one. Drive reported
+  `securityUpdateEligible: false` and `securityUpdateEnabled: true` for both, so the second flag
+  alone doesn't mean a key is needed.
+
+**Can signed-out viewing work on a static host?** Drive allows it from a browser page without
+a backend, with the key that Picker already needs. The app would need a separate read-only path
+without a sign-in token. Not tested: the published address, a large video, and Drive's limits
+under many visitors. Recommendation for [#39](https://github.com/alexfeigin/dance-breakdown/issues/39):
+release without it. The owner decides there, and [#69](https://github.com/alexfeigin/dance-breakdown/issues/69) holds the work.
+
+Both files were set back to Restricted and moved to trash.
