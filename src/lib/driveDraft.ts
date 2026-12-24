@@ -1,7 +1,9 @@
 import { readDocument } from './driveDocuments'
+import { newId } from './ids'
 import { drivePrefix } from './storageKeys'
 import { exportBreakdown } from './transfer'
 import type { Breakdown } from './types'
+import { UserFacingError } from './userFacingError'
 
 /**
  * A new document this draft is being saved to with **Keep both**. It stays with the
@@ -20,23 +22,75 @@ function validCopy(copy: Partial<DraftCopy> | undefined): copy is DraftCopy {
   return typeof copy?.id === 'string' && Array.isArray(copy.hashes) && !!copy.ids && typeof copy.ids === 'object'
 }
 
-const draftKey = (account: string, id: string) => drivePrefix + 'draft:' + JSON.stringify([account, id])
+const sharedKey = (account: string, id: string) => drivePrefix + 'draft:' + JSON.stringify([account, id])
 
-/** Whether edits are waiting in this browser. Storage that can't be read may hold some. */
+function keys(account: string, id: string) {
+  const shared = sharedKey(account, id)
+  return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)
+    .filter(key => key === shared || key.startsWith(shared + ':')).sort()
+}
+
+/** Whether edits are waiting in this browser, from any tab. Storage that can't be read may hold some. */
 export function hasDraft(account: string, id: string) {
   try {
-    return localStorage.getItem(draftKey(account, id)) !== null
+    return keys(account, id).length > 0
   } catch {
     return true
   }
 }
 
+/** Keep a version in an entry of its own, for the next tab that takes drafts. */
+export function storeDraft(account: string, id: string, plan: Breakdown, baseHash?: string) {
+  openEntry(sharedKey(account, id) + ':' + newId()).replace(plan, baseHash)
+}
+
+export class DraftStorageFull extends UserFacingError {
+  constructor(cause: unknown) {
+    super('Unsaved edits are waiting in this browser, but its storage is full. Free some space, then reopen this Breakdown.', { cause })
+  }
+}
+
+export type DriveDraft = ReturnType<typeof openEntry>
+
+/** One entry for every tab, for browsers in which several tabs can edit. */
+export const driveDraft = (account: string, id: string) => openEntry(sharedKey(account, id))
+
+/** Whatever draft there is, without taking it over. */
+export const peekDraft = (account: string, id: string) => openEntry(keys(account, id)[0] ?? sharedKey(account, id))
+
+/**
+ * The stored draft, moved to an entry that only this owner writes. A tab that lost
+ * its lease while frozen can therefore never overwrite or delete its successor's
+ * draft. What it still had to store stays in an entry of its own. When there are
+ * several, take one that continues `current`, the revision in Drive, or the newest.
+ */
+export function takeDraft(account: string, id: string, owner: string, current?: string) {
+  const shared = sharedKey(account, id)
+  const own = () => shared + ':' + newId()
+  const found = keys(account, id).map(key => ({ key, entry: openEntry(key) })).filter(({ entry }) => entry.plan)
+  const continues = ({ baseHash, sentHash }: DriveDraft) => !!current && [baseHash, sentHash].includes(current)
+  found.sort((a, b) => Number(continues(b.entry)) - Number(continues(a.entry)) || b.entry.plan!.updatedAt - a.entry.plan!.updatedAt)
+  const key = shared + ':' + owner
+  const from = found[0]?.key
+  if (from && from !== key) {
+    try {
+      localStorage.setItem(key, localStorage.getItem(from)!)
+    } catch (cause) {
+      // Continuing in the old entry could overwrite what its owner still stores there.
+      throw new DraftStorageFull(cause)
+    }
+    localStorage.removeItem(from)
+  }
+  return openEntry(key, own)
+}
+
 // Synchronous so closing the tab during the debounce needs no final async write.
 // Only replace or retire the exact entry this editor last read or wrote.
-export function driveDraft(account: string, id: string) {
-  const key = draftKey(account, id)
+function openEntry(key: string, elsewhere?: () => string) {
   let previous = localStorage.getItem(key)
   const plan = previous === null ? undefined : readDocument(previous)
+  /** The Breakdown this entry last held, also after another tab took it over. */
+  let last = plan && JSON.stringify(plan)
 
   const { baseHash, sentHash, copy } = previous === null ? {} : JSON.parse(previous)
 
@@ -51,13 +105,28 @@ export function driveDraft(account: string, id: string) {
     /** Stored with the next `replace`. */
     copy: validCopy(copy) ? copy : undefined as DraftCopy | undefined,
     replace(next?: Breakdown, baseHash?: string, sentHash?: string) {
-      if (!current()) return false
+      const mine = current()
+      const content = next && JSON.stringify(next)
+      if (!mine) {
+        if (!elsewhere) return false
+        // Another tab took the draft over. It is theirs now, and edits made since start a new one.
+        if (content === undefined || content === last) return true
+        // So is its unconfirmed second document.
+        entry.copy = undefined
+      }
+      const old = mine && previous !== null ? key : undefined
       if (next) {
         const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash, copy: entry.copy })
-        localStorage.setItem(key, text)
+        // A new key for every version. A tab that is just taking this draft over removes
+        // only the version it read, never one stored a moment later.
+        const to = elsewhere?.() ?? key
+        localStorage.setItem(to, text)
+        if (old !== undefined && old !== to) localStorage.removeItem(old)
+        key = to
         previous = text
-      } else if (previous !== null) {
-        localStorage.removeItem(key)
+        last = content
+      } else {
+        if (old !== undefined) localStorage.removeItem(old)
         previous = null
       }
       return true

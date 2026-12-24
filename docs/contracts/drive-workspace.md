@@ -127,6 +127,9 @@ Local and Drive Breakdowns offer the same actions, names and order
   the Breakdown for this account, Duplicate, Export, Share and Delete stop and say so. They would
   leave the edits out, or orphan them. Delete checks again after its confirmation. Draft storage
   that can't be read counts as a draft.
+- **Another tab is editing.** **Open** and, after its confirmation, **Delete** take
+  [editing](drive-documents.md#one-editing-tab) from that tab, which saves first. If it can't
+  hand over, or its save changed the Breakdown, nothing is deleted.
 - **Delete** goes ahead only if Drive still has the revision that the tile shows. Otherwise it
   updates the tile and asks the user to check it first. It moves the file to Drive trash under the
   [same checks as the editor](drive-documents.md#changing-videos-deleting-and-retiming), then

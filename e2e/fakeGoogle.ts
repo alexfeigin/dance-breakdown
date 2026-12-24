@@ -4,6 +4,8 @@ import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 
 interface Account {
   drive: FakeDrive; email: string; gate?: Promise<void>; answered: number
+  /** Content that Drive has taken waits here for its answer. */
+  saveGate?: Promise<void>; savesWaiting?: number
   /** Files that answer 404 unless the request carries this resource key. Drive's answers never include it. */
   requiredKeys?: Record<string, string>
 }
@@ -55,7 +57,12 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
       const data = new Blob([new Uint8Array(put.request().postDataBuffer()!)], { type: put.request().headers()['content-type'] })
       const create = metadata.parents && { parent: metadata.parents[0], name: metadata.name }
       const file = await drive.upload({ id, create, data }, new AbortController().signal)
-      await put.fulfill({ json: file })
+      const { saveGate } = accounts[token]
+      if (!saveGate) return put.fulfill({ json: file })
+      accounts[token].savesWaiting = (accounts[token].savesWaiting ?? 0) + 1
+      await saveGate
+      // The page may have given up on it.
+      await put.fulfill({ json: file }).catch(() => {})
     }, { times: 1 })
     await route.fulfill({ status: 200, headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } })
   })
@@ -188,4 +195,11 @@ export function hold(target: Account) {
   let release!: () => void
   target.gate = new Promise(resolve => { release = resolve })
   return () => { target.gate = undefined; release() }
+}
+
+/** Drive takes every save, but its answers wait until released. `savesWaiting` counts them. */
+export function holdSaves(target: Account) {
+  let release!: () => void
+  target.saveGate = new Promise(resolve => { release = resolve })
+  return () => { target.saveGate = undefined; release() }
 }

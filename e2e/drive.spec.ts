@@ -371,6 +371,7 @@ test('a downgraded writer can cancel discard, then discard and follow Drive upda
   await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
   await panel(page).locator('.card-link').click()
   await page.getByText('Edit breakdown').click()
+  await expect(page.getByLabel('Breakdown title')).toBeVisible()
   file.capabilities!.canEdit = false
   await page.getByLabel('Breakdown title').fill('Unsaved')
   await expect(page.getByText('View only', { exact: true })).toBeVisible()

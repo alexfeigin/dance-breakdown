@@ -19,6 +19,8 @@ glossary drift took two passes.
 Each kind of write has one owner:
 - Local Breakdowns, the Move Library and the Pending Save: `localStore`, by the
   rules in `localRecords`
+- drafts of Drive Breakdowns: `driveDraft`, called by `driveSync` while its tab holds
+  the lease from `driveEditing`
 - preferences: `settings`
 - Drive Workspace folders and their cached IDs: `discoverWorkspace`
 - folders created or moved inside a library: `driveLibrary`

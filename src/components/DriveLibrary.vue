@@ -13,6 +13,7 @@ import type { BreakdownAction } from '../lib/breakdownActions'
 import { matchesSearch } from '../lib/breakdownSearch'
 import { downloadText } from '../lib/browser'
 import { hasDraft } from '../lib/driveDraft'
+import { leasedWorkspace, leaseName, leasesSupported, requestLease } from '../lib/editLease'
 import { fileSlug } from '../lib/markdown'
 import { exportBreakdown } from '../lib/transfer'
 import type { DriveReference } from '../lib/types'
@@ -270,9 +271,16 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
 
 async function remove(file: DriveFile, video: DriveReference | object | null) {
   if (!await confirmTrash(file, signal)) return
-  // Another tab can start editing while the dialog is open.
-  checkDraft(file)
-  await trashBreakdown(target, file, signal)
+  // As in the editor, a tab that is editing saves and hands over first, or refuses.
+  const lease = leasesSupported()
+    ? await requestLease(leaseName(target.account.permissionId, file.id), async () => 'busy', signal) : undefined
+  try {
+    // Another tab can have started editing while the dialog was open, or left its edits behind just now.
+    checkDraft(file)
+    await trashBreakdown(leasedWorkspace(target, lease), file, signal)
+  } finally {
+    lease?.release()
+  }
   // A listing requested before the deletion must not bring the tile back.
   latest++
   refreshing.value = false
