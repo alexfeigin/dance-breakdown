@@ -7,6 +7,7 @@ export interface DriveView {
   editable: boolean
   canDelete: boolean
   needsSave: boolean
+  saving: boolean
   chooseVideo(): void
   /** The handout of what is on screen, including unsaved edits. */
   print(): void

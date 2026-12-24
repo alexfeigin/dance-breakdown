@@ -3,6 +3,7 @@ import { discoverWorkspace, DriveError } from '../drive'
 import { createInDrive } from '../driveCreate'
 import { openDocument, saveEdits, saveLocal } from '../driveDocuments'
 import { makeBreakdown } from '../seed'
+import { UserFacingError } from '../userFacingError'
 import { FakeDrive } from './fakeDrive'
 
 const never = () => Promise.reject(new Error('No notice expected'))
@@ -197,6 +198,63 @@ describe('Create in Drive', () => {
       return true
     })
     expect(names).toEqual(['Breakdowns', 'Lessons'])
+  })
+
+  async function withVideos() {
+    const target = await connect()
+    const [first, second] = await Promise.all(['one', 'two'].map(name => target.drive.upload({
+      id: name, create: { parent: target.videos.id, name: name + '.mp4' }, data: new Blob([name], { type: 'video/mp4' }),
+    }, target.signal)))
+    return { target, path: [target.breakdowns], first, second }
+  }
+
+  it('makes a Breakdown that references the given Video from its only write', async () => {
+    const { target, path, first } = await withVideos()
+    first.resourceKey = 'key'
+    const upload = vi.spyOn(target.drive, 'upload')
+    const { file } = (await createInDrive(target, path, never, first))!
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(file.parents).toEqual([target.breakdowns.id])
+    expect((await openDocument(target.drive, file, target.signal)).plan.video).toEqual({ kind: 'drive', id: 'one', resourceKey: 'key' })
+  })
+
+  it('keeps the Video’s key when Drive leaves it out', async () => {
+    const { target, path, first } = await withVideos()
+    const { metadata } = target.drive
+    vi.spyOn(target.drive, 'metadata').mockImplementation(ref => metadata.call(target.drive, ref.id === 'one' ? { id: 'one' } : ref))
+    expect((await createInDrive(target, path, never, { id: first.id, resourceKey: 'key' }))!.plan.video).toMatchObject({ resourceKey: 'key' })
+  })
+
+  it.each([true, false])('never continues an unconfirmed Breakdown for another Video, or without one (landed: %s)', async landed => {
+    const { target, path, first, second } = await withVideos()
+    const upload = loseAnswer(target.drive, landed)
+    await expect(createInDrive(target, path, never, first)).rejects.toThrow('fetch')
+    const { id } = upload.mock.calls[0][0]
+    const other = (await createInDrive(target, path, never, second))!
+    const plain = (await createInDrive(target, path, never))!
+    expect([other.plan.video, plain.plan.video]).toEqual([expect.objectContaining({ id: 'two' }), null])
+    const again = (await createInDrive(target, path, never, first))!
+    expect(again.file.id).toBe(id)
+    expect((await openDocument(target.drive, again.file, target.signal)).plan.video).toMatchObject({ id: 'one' })
+    expect(target.documents()).toHaveLength(3)
+  })
+
+  it('keeps overlapping requests for two Videos apart', async () => {
+    const { target, path, first, second } = await withVideos()
+    const created = await Promise.all([first, second].map(video => createInDrive(target, path, never, video)))
+    expect(created.map(item => item!.plan.video)).toEqual([expect.objectContaining({ id: 'one' }), expect.objectContaining({ id: 'two' })])
+  })
+
+  it.each([
+    ['trashed', { trashed: true }], ['not downloadable', { capabilities: { canDownload: false } }],
+    ['too large', { size: '300000000' }], ['not a video', { mimeType: 'text/plain' }],
+  ])('creates nothing for a Video that is %s by now', async (_, change) => {
+    const { target, path, first } = await withVideos()
+    const listed = { ...first }
+    Object.assign(first, change)
+    const upload = vi.spyOn(target.drive, 'upload')
+    await expect(createInDrive(target, path, never, listed)).rejects.toThrow(UserFacingError)
+    expect(upload).not.toHaveBeenCalled()
   })
 
   it('leaves Save to Google Drive refusing a shared folder', async () => {

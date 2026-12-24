@@ -147,6 +147,7 @@ const view: DriveView = {
   get editable() { return editable.value },
   get canDelete() { return !!documentFile.value?.capabilities?.canTrash },
   get needsSave() { return dirty.value || saving.value },
+  get saving() { return saving.value },
   chooseVideo() { choosing.value = true },
   print() {
     const { query } = router.currentRoute.value
