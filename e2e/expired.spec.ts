@@ -37,13 +37,14 @@ async function start(page: Page, expiresIn = 2 * minute) {
   await page.clock.install()
   const a = await dancer('a', 'Routine')
   const b = await dancer('b', 'Practice')
-  await fakeDriveApi(page, { a, b })
+  const accounts: Record<string, typeof a> = { a, b }
+  await fakeDriveApi(page, accounts)
   await page.goto('')
   await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'a', expiresIn })
   await expect(cards(page)).toHaveText(['Routine', 'Routine shared'])
   await expect(section(page).getByText('Loading preview…')).toHaveCount(0)
-  return { a, b }
+  return accounts
 }
 const expire = (page: Page) => page.clock.fastForward('02:01')
 
@@ -239,4 +240,34 @@ test('an open Breakdown offers Reconnect and brings back its unsaved edits, also
     await expect(page.getByRole('heading', { name: title })).toBeVisible()
     await expect(page.getByText('Synced', { exact: true })).toBeVisible()
   }
+})
+
+test('a token that Google rejects during a save keeps the edit, and Reconnect saves it', async ({ page }) => {
+  const accounts = await start(page, 3600)
+  const { a } = accounts
+  await tile(page, 'Routine').click()
+  await page.getByText('Edit breakdown').click()
+  await expect(page.getByText('Synced', { exact: true })).toBeVisible()
+  // The save starts 700 ms after the edit.
+  await page.getByLabel('Breakdown title').fill('Edited meanwhile')
+  delete accounts.a
+  await expect(page.getByText('Your unsaved edits are kept in this browser.')).toBeVisible()
+  await expect(page.getByText(/expired/)).toHaveCount(0)
+  accounts.a = a
+  await reconnect(page).click()
+  await answerSignIn(page, { token: 'a', expiresIn: 3600 })
+  await expect(page.getByRole('heading', { name: 'Edited meanwhile' })).toBeVisible()
+  await expect(page.getByText('Synced', { exact: true })).toBeVisible()
+  expect(await a.drive.contents.get('a-Routine')!.text()).toContain('Edited meanwhile')
+})
+
+test('on an open Breakdown that still has a connection, closing Google’s window says so', async ({ page }) => {
+  await start(page, 3600)
+  await tile(page, 'Routine').click()
+  await expect(page.getByText('Synced', { exact: true })).toBeVisible()
+  await page.route('https://www.googleapis.com/**', route => route.abort())
+  await page.clock.runFor(4000)
+  await reconnect(page).click()
+  await answerSignIn(page, 'closed')
+  await expect(page.getByText('Google sign-in closed or was blocked. Allow pop-ups and retry.')).toBeVisible()
 })
