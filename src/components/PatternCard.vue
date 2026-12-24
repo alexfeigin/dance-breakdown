@@ -2,7 +2,7 @@
 import { computed, nextTick, reactive, ref } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faArrowDown, faArrowUp, faBookmark, faCopy, faEllipsis, faPen, faPlay, faPlus, faRepeat, faTrashCan, faXmark,
+  faArrowDown, faArrowUp, faBookmark, faClock, faCopy, faEllipsis, faGripVertical, faPen, faPlay, faPlus, faRepeat, faTrashCan, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 import type { Pattern } from '../lib/types'
 import { formatTime, parseTime } from '../lib/time'
@@ -88,7 +88,7 @@ defineExpose({
 <template>
   <article class="pattern panel" :class="{ looping }" :data-pattern-id="pattern.id">
     <div class="pattern-heading">
-      <span class="drag-handle" title="Drag to reorder" aria-hidden="true">⠿</span>
+      <span class="drag-handle" title="Drag to reorder" aria-hidden="true"><FontAwesomeIcon :icon="faGripVertical" /></span>
       <span class="num">{{ index + 1 }}</span>
       <PatternTitleInput
         ref="titleInput"
@@ -107,7 +107,7 @@ defineExpose({
         @keydown.esc.prevent="editingTime = false"
         @blur="commitTime"
       />
-      <span v-else class="time-tools">
+      <span v-else class="time-tools" :class="{ timed: pattern.timestamp != null }">
         <button
           v-if="hasVideo && pattern.timestamp != null"
           type="button"
@@ -136,7 +136,7 @@ defineExpose({
           :aria-label="pattern.timestamp != null ? 'Edit time' : 'Add a video time'"
           @click="editTime"
         >
-          <FontAwesomeIcon :icon="faPen" />
+          <FontAwesomeIcon :icon="pattern.timestamp != null ? faPen : faClock" />
         </button>
         <button
           v-if="pattern.timestamp != null"
@@ -155,7 +155,7 @@ defineExpose({
         <button type="button" :disabled="index === total - 1" @click="emit('move', 1)"><FontAwesomeIcon :icon="faArrowDown" fixed-width /> Move down</button>
         <button type="button" @click="emit('insertBelow')"><FontAwesomeIcon :icon="faPlus" fixed-width /> Insert blank below</button>
         <button type="button" @click="emit('duplicate')"><FontAwesomeIcon :icon="faCopy" fixed-width /> Duplicate pattern</button>
-        <button type="button" @click="emit('saveToLibrary')"><FontAwesomeIcon :icon="faBookmark" fixed-width /> Save to library</button>
+        <button type="button" @click="emit('saveToLibrary')"><FontAwesomeIcon :icon="faBookmark" fixed-width /> Save to Move Library</button>
         <div class="menu-divider" />
         <button type="button" class="danger" @click="emit('remove')"><FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete pattern</button>
       </DropMenu>
@@ -215,7 +215,7 @@ defineExpose({
   flex: 0 0 24px;
   color: var(--muted);
   cursor: grab;
-  font-size: 23px;
+  font-size: 16px;
   line-height: 1;
   user-select: none;
   border-radius: 6px;
@@ -278,8 +278,8 @@ defineExpose({
   .num { width: 26px; height: 26px; flex-basis: 26px; }
   /* The time controls take their own line under the name, lined up with it. */
   .pattern-heading { flex-wrap: wrap; }
-  .time-tools { order: 1; flex-basis: 100%; padding-left: 55px; }
-  .time-input { order: 1; margin-left: 55px; }
+  .time-tools.timed { order: 1; flex-basis: 100%; padding-left: 55px; }
+  .time-input { order: 1; margin-left: 55px; margin-right: calc(100% - 147px); }
   .roles.two { grid-template-columns: 1fr; }
 }
 </style>

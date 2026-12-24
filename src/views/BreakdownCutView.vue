@@ -158,10 +158,10 @@ function back() {
     <header class="cut-bar">
       <span class="title"><FontAwesomeIcon :icon="faScissors" /> <span class="wide-only">Cutting times</span><span v-if="progress" class="muted"><span class="wide-only"> · </span>{{ progress }}</span></span>
       <span class="bar-tools">
-        <button type="button" class="small" :disabled="!ready" :aria-label="playing ? 'Pause' : 'Play'" @click="videoPanel?.togglePlay()">
+        <button v-if="breakdown?.video" type="button" class="small" :disabled="!ready" :aria-label="playing ? 'Pause' : 'Play'" @click="videoPanel?.togglePlay()">
           <FontAwesomeIcon :icon="playing ? faPause : faPlay" /> <span class="wide-only">{{ playing ? 'Pause' : 'Play' }}</span>
         </button>
-        <button type="button" class="small" :disabled="!session?.undo.length" title="Undo the last cut (Backspace)" aria-label="Undo the last cut" @click="doUndo">
+        <button v-if="breakdown?.video" type="button" class="small" :disabled="!session?.undo.length" title="Undo the last cut (Backspace)" aria-label="Undo the last cut" @click="doUndo">
           <FontAwesomeIcon :icon="faRotateLeft" /> <span class="wide-only">Undo</span>
         </button>
         <button v-if="session && !session.adding" type="button" class="small" title="Keep this pattern's time and move on" @click="doSkip">Skip</button>
@@ -173,7 +173,8 @@ function back() {
       This Breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your Breakdowns</RouterLink>
     </div></div>
     <div v-else-if="!breakdown.video" class="missing"><div class="empty-state">
-      This Breakdown has no video to cut. <button type="button" class="small" @click="back">Back to the editor</button>
+      <p>This Breakdown has no video to cut.</p>
+      <button type="button" class="small" @click="back">Back to the editor</button>
     </div></div>
 
     <div v-else class="cut-body">
@@ -237,6 +238,7 @@ function back() {
 .title .muted { font-weight: 500; }
 .bar-tools { display: flex; gap: 6px; flex: 0 0 auto; }
 .missing { padding: 24px; }
+.missing p { margin: 0 0 12px; }
 
 /* Portrait: video on top, cut area under it. */
 .cut-body {

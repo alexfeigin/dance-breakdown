@@ -112,47 +112,26 @@ function edit() {
 
   <main v-else class="watch page">
     <header class="watch-head">
-      <div class="heading">
-        <h1>{{ breakdown.title || 'Untitled Breakdown' }}</h1>
-        <p v-if="breakdown.description">{{ breakdown.description }}</p>
-        <p v-if="songLine(breakdown)" class="muted song">{{ songLine(breakdown) }}</p>
-      </div>
+      <h1>{{ breakdown.title || 'Untitled Breakdown' }}</h1>
       <button v-if="!drive || drive.editable" type="button" class="small" @click="edit"><FontAwesomeIcon :icon="faPen" /> Edit Breakdown</button>
+      <div v-if="songLine(breakdown) || breakdown.description" class="about">
+        <p v-if="songLine(breakdown)" class="song">{{ songLine(breakdown) }}</p>
+        <p v-if="breakdown.description" class="muted">{{ breakdown.description }}</p>
+      </div>
     </header>
 
     <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" read-only class="watch-video" />
     <div v-else class="empty-state no-video">
-      This Breakdown has no video. {{ !drive || drive.editable
-        ? 'Add one in the editor to have the notes follow along; until then, step through the patterns below.' : 'Step through the patterns below.' }}
+      This Breakdown has no video. {{ !drive || drive.editable ? 'Add one in the editor and the notes follow along.' : '' }}
+      {{ !patterns.length ? '' : !drive || drive.editable ? 'Until then, step through the patterns below.' : 'Step through the patterns below.' }}
     </div>
 
     <div v-if="!patterns.length" class="empty-state">This Breakdown has no patterns yet.</div>
 
     <template v-else-if="shown && shownIndex != null">
       <div class="status-row" aria-live="polite">
-        <span class="state">
-          <template v-if="ready && playing">
-            <FontAwesomeIcon :icon="faPlay" class="state-icon" />
-            {{ upcoming ? 'Up next' : 'Now playing' }}
-          </template>
-          <template v-else-if="ready">
-            <FontAwesomeIcon :icon="faPause" class="state-icon" />
-            {{ following ? (upcoming ? 'Paused · up next' : 'Paused') : 'Browsing' }}
-          </template>
-          <template v-else>Pattern</template>
-          <span class="muted">· {{ shownIndex + 1 }} of {{ patterns.length }}</span>
-        </span>
+        <!-- First, so that they stay in place while the buttons on the right come and go. -->
         <span class="nav">
-          <button
-            v-if="ready && !following && shown.timestamp != null"
-            type="button"
-            class="small"
-            title="Play the video from this pattern"
-            @click="playShown"
-          >
-            <FontAwesomeIcon :icon="faPlay" /> Play from here
-          </button>
-          <button v-if="ready && !following" type="button" class="small" @click="browsed = null">Back to video</button>
           <button
             type="button"
             class="small icon-btn"
@@ -174,9 +153,33 @@ function edit() {
             <FontAwesomeIcon :icon="faChevronRight" />
           </button>
         </span>
+        <span class="state">
+          <template v-if="ready && playing">
+            <FontAwesomeIcon :icon="faPlay" class="state-icon" />
+            {{ upcoming ? 'Up next' : 'Now playing' }}
+          </template>
+          <template v-else-if="ready">
+            <FontAwesomeIcon :icon="faPause" class="state-icon" />
+            {{ following ? (upcoming ? 'Paused · up next' : 'Paused') : 'Browsing' }}
+          </template>
+          <template v-else>Pattern</template>
+          <span class="muted">· {{ shownIndex + 1 }} of {{ patterns.length }}</span>
+        </span>
+        <span v-if="ready && !following" class="nav browsing-actions">
+          <button
+            v-if="shown.timestamp != null"
+            type="button"
+            class="small"
+            title="Play the video from this pattern"
+            @click="playShown"
+          >
+            <FontAwesomeIcon :icon="faPlay" /> Play from here
+          </button>
+          <button type="button" class="small" @click="browsed = null">Back to video</button>
+        </span>
       </div>
 
-      <div class="progress" :class="{ hidden: progress == null || !following }" aria-hidden="true">
+      <div v-if="breakdown.video" class="progress" :class="{ hidden: progress == null || !following }" aria-hidden="true">
         <div class="bar" :style="{ width: `${(progress ?? 0) * 100}%` }" />
       </div>
 
@@ -230,20 +233,24 @@ function edit() {
 
 <style scoped>
 .watch { max-width: 960px; display: grid; gap: 12px; }
-.watch-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.heading { min-width: 0; }
-.watch-head h1 { font-size: clamp(20px, 3vw, 26px); margin: 0; line-height: 1.25; }
-.song { margin: 2px 0 0; font-size: 14px; font-weight: 600; }
+.watch-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 16px; }
+.watch-head h1 { overflow-wrap: anywhere; text-wrap: balance; font-size: clamp(20px, 3vw, 26px); margin: 0; line-height: 1.25; }
+.about { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.about p { margin: 0; max-width: 70ch; }
+.about p + p { margin-top: 4px; }
+.about .muted { font-size: 15px; }
+.song { font-size: 14px; font-weight: 600; }
 /* Keep the card in view under the video. */
 .watch-video :deep(video) { max-height: 44vh; }
 .watch-video :deep(.yt-wrap) { max-height: 44vh; width: 100%; }
 .no-video { padding: 18px 20px; }
 
-.status-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.status-row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: 4px; }
 .state { font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
 .state .muted { font-weight: 500; }
 .state-icon { font-size: 11px; color: var(--accent); }
 .nav { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.browsing-actions { margin-left: auto; }
 .icon-btn { width: 32px; height: 32px; padding-left: 0; padding-right: 0; }
 
 .progress { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: -4px; }

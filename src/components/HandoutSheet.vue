@@ -123,6 +123,11 @@ li { margin: 2px 0; }
 .image .role { padding: 0 12px; }
 .image .role + .role { border-left: 1px solid var(--line); }
 .image .role strong { color: var(--accent); font-size: 13px; }
+/* On a phone's screen, more room for the text. Paper and images keep their margins. */
+@media screen and (max-width: 600px) {
+  .sheet:not(.image) { padding: 20px 18px; }
+  .sheet:not(.image) h1 { line-height: 1.25; }
+}
 @media print {
   .sheet { border: 0; padding: 0; }
   .n { background: none; border: 1px solid #999; }

@@ -161,7 +161,7 @@ async function importFile(event: Event) {
     // What was imported may be in any folder.
     showFolder([])
     const parts = [`${result.breakdowns} ${result.breakdowns === 1 ? 'Breakdown' : 'Breakdowns'}`]
-    if (result.library) parts.push(`${result.library} library ${result.library === 1 ? 'pattern' : 'patterns'}`)
+    if (result.library) parts.push(`${result.library} Move Library ${result.library === 1 ? 'pattern' : 'patterns'}`)
     flash('Imported ' + parts.join(' and '), 3500)
   } catch (error) {
     void tell('Couldn’t import the file', error instanceof SyntaxError ? 'That file isn’t valid JSON.' : (error as Error).message)
@@ -179,7 +179,6 @@ async function clearVideos() {
     <div class="toolbar">
       <h1>Breakdowns</h1>
       <div class="actions">
-        <input v-if="search || state.breakdowns.length + driveTiles > 3" v-model="search" type="search" placeholder="Search Breakdowns…" aria-label="Search Breakdowns" />
         <DropMenu label="Backup" align="right">
           <label class="btn">
             <FontAwesomeIcon :icon="faUpload" fixed-width /> Import a Breakdown or backup (.json)…
@@ -195,8 +194,9 @@ async function clearVideos() {
         <button v-if="!workspace && !lapsed" type="button" :disabled="connecting" @click="connect">
           <FontAwesomeIcon :icon="faCloud" /> {{ connecting ? 'Connecting…' : 'Google Drive' }}
         </button>
-        <button v-if="connecting && !workspace && !lapsed" type="button" class="quiet" @click="cancel">Cancel connection</button>
+        <button v-if="connecting && !workspace && !lapsed" type="button" class="quiet" aria-label="Cancel connection" @click="cancel">Cancel</button>
       </div>
+      <input v-if="search || state.breakdowns.length + driveTiles > 3" v-model="search" type="search" placeholder="Search Breakdowns…" aria-label="Search Breakdowns" />
     </div>
 
     <!-- Beside tiles it floats, so that nothing on screen moves and it shows wherever the user clicked. -->
@@ -241,6 +241,7 @@ async function clearVideos() {
 </template>
 
 <style scoped>
+.toolbar > h1 { margin-right: auto; }
 .drive { margin: 18px 0 28px; overflow-wrap: anywhere; }
 
 h2 { font-size: 18px; }
@@ -261,8 +262,8 @@ h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .account span { overflow: hidden; text-overflow: ellipsis; }
 .account :deep(.menu-label) { text-transform: none; letter-spacing: 0; font-size: 13px; }
 @media (max-width: 600px) {
-  /* The search takes its own line, so that the buttons stay together. */
-  .toolbar .actions:has(input[type='search']) { width: 100%; }
+  /* The buttons stay beside the title, and the search takes its own line. */
+  .toolbar { gap: 12px; }
   .toolbar input[type='search'] { flex: 1 1 100%; }
 }
 @media (max-width: 500px) {

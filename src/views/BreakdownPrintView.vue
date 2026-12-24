@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faArrowLeft } from '@fortawesome/free-solid-svg-icons'
+import { faArrowLeft, faCheck } from '@fortawesome/free-solid-svg-icons'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { toBlob } from 'html-to-image'
@@ -142,12 +142,19 @@ const canShareFiles =
   navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] })
 
 /* ---------- the parts dialog ---------- */
+/** The part after the one on the clipboard. It has the main button, so the order is easy to follow. */
+const nextPart = computed(() => canCopyImages ? images.value[images.value.findIndex(p => p.copied) + 1] : undefined)
 const dialog = ref<HTMLDialogElement>()
+
+/** Marks through the ref, so the buttons follow. Only one part is on the clipboard. */
+function markCopied(number: number) {
+  images.value.forEach(p => (p.copied = p.number === number))
+}
 
 async function copyPart(part: ImagePart) {
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': part.blob })])
-    images.value.forEach(p => (p.copied = p === part))
+    markCopied(part.number)
     flash(`Part ${part.number} copied. Paste it into WhatsApp`, 3500)
   } catch {
     void tell('Couldn’t copy the image', 'Use Download instead.')
@@ -164,7 +171,7 @@ async function copyImage() {
     // treating the write as part of the click.
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': parts.then(p => p[0].blob) })])
     const all = await parts
-    all[0].copied = true
+    markCopied(1)
     if (all.length === 1) flash('Image copied. Paste it into WhatsApp', 3500)
     else dialog.value?.showModal()
   } catch {
@@ -259,8 +266,9 @@ async function downloadImages() {
             <span class="muted">{{ part.label }}</span>
           </div>
           <div class="part-actions">
-            <button v-if="canCopyImages" type="button" :class="part.copied ? '' : 'primary'" @click="copyPart(part)">
-              {{ part.copied ? 'Copied ✓' : 'Copy' }}
+            <button v-if="canCopyImages" type="button" :class="{ primary: part === nextPart }" @click="copyPart(part)">
+              <template v-if="part.copied"><FontAwesomeIcon :icon="faCheck" /> Copied</template>
+              <template v-else>Copy</template>
             </button>
             <button type="button" class="small quiet" @click="download(part)">Download</button>
           </div>
@@ -269,7 +277,7 @@ async function downloadImages() {
       <div class="dialog-actions">
         <button v-if="canShareFiles" type="button" @click="shareImages">Share all…</button>
         <button type="button" @click="downloadImages">Download all</button>
-        <button type="button" class="primary" @click="dialog?.close()">Done</button>
+        <button type="button" :class="{ primary: !nextPart }" @click="dialog?.close()">Done</button>
       </div>
     </dialog>
   </div>
