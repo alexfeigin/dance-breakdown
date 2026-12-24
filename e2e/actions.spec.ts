@@ -36,7 +36,7 @@ async function connect(page: Page, local: Breakdown[] = [], video = true) {
   await fakeDriveApi(page, { me })
   if (local.length) await seedStorage(page, { plans: local, library: [] })
   await page.goto('')
-  await page.getByText('Open from Google Drive').click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'me', expiresIn: 3600 })
   await expect(page.locator('.drive .card-link h2')).toHaveText(['Owner', 'Editor', 'Viewer'])
   const doc = (id: string) => drive.files.find(item => item.id === id)!

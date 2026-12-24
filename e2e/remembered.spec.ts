@@ -32,7 +32,7 @@ function countDownloads(page: Page) {
   return downloads
 }
 async function connect(page: Page, token: string) {
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token, expiresIn: 3600 })
 }
 
@@ -49,7 +49,7 @@ test('a reload shows the same tiles and previews before Drive answers, and downl
   await page.reload()
   await expect(cards(page)).toHaveText(['Routine', 'Warmup'])
   await expect(page.getByText('Loading preview…')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Open from Google Drive' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Google Drive', exact: true })).toHaveCount(0)
   release()
 
   // Revalidation finds a document deleted elsewhere and drops only that tile.
@@ -64,7 +64,7 @@ test('a reload shows the same tiles and previews before Drive answers, and downl
   expect(downloads).toEqual([])
 })
 
-test('a rejected token hides the remembered tiles and leaves only the expiry message', async ({ page }) => {
+test('a rejected token keeps the remembered tiles with Reconnect and no message', async ({ page }) => {
   const a = await owner('a', ['Routine'])
   const accounts: Record<string, typeof a> = { a }
   await fakeDriveApi(page, accounts)
@@ -73,8 +73,9 @@ test('a rejected token hides the remembered tiles and leaves only the expiry mes
   await expect(cards(page)).toHaveText(['Routine'])
   delete accounts.a
   await page.reload()
-  await expect(page.locator('.page > [role="alert"]')).toHaveText('Drive access expired. Reconnect to continue. You can still work locally.')
-  await expect(page.locator('section.drive')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
+  await expect(cards(page)).toHaveText(['Routine'])
+  await expect(page.locator('.notice > *')).toHaveCount(0)
 })
 
 test('switching accounts never shows one account’s tiles under the other, and each keeps its own', async ({ page }) => {

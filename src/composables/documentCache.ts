@@ -2,6 +2,7 @@ import { isDocument } from '../lib/driveLibrary'
 import { shallowReactive } from 'vue'
 import type { ConnectedWorkspace, DriveFile } from '../lib/drive'
 import { openDocument } from '../lib/driveDocuments'
+import { GrantExpired } from '../lib/driveResponse'
 import type { Breakdown, DriveReference } from '../lib/types'
 import type { CachedDocument, driveViewWriter } from '../lib/driveViewCache'
 
@@ -12,6 +13,7 @@ type Snapshot = Awaited<ReturnType<typeof openDocument>>
 /**
  * One cache per grant. Only confirmed, read-only snapshots belong here. It
  * starts from the previews remembered for this account and keeps them in step.
+ * After the grant ends its previews stay readable, for the tiles left on screen.
  */
 export function createDocumentCache(
   workspace: ConnectedWorkspace, remembered: CachedDocument[] = [], store?: ReturnType<typeof driveViewWriter>,
@@ -63,7 +65,8 @@ export function createDocumentCache(
         return result
       })
       .catch(error => {
-        if (pending.get(ref.id) === request) keep(ref.id, null)
+        // A rejected token says nothing about this document. Its preview stays for the reconnect.
+        if (pending.get(ref.id) === request && !(error instanceof GrantExpired)) keep(ref.id, null)
         throw error
       })
       .finally(() => {
@@ -92,13 +95,14 @@ export function createDocumentCache(
     if (warming === current) warming = undefined
   }
 
-  const timer = setInterval(warm, refreshInterval)
-  signal.addEventListener('abort', () => {
-    clearInterval(timer)
-    pending.clear()
-    entries.clear()
-  }, { once: true })
-  void warm()
+  if (!signal.aborted) {
+    const timer = setInterval(warm, refreshInterval)
+    signal.addEventListener('abort', () => {
+      clearInterval(timer)
+      pending.clear()
+    }, { once: true })
+    void warm()
+  }
   function show(files: DriveFile[]) {
     if (visible === files) return
     visible = files

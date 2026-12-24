@@ -161,7 +161,7 @@ it('stops a save when the grant expires and fails closed on uncertain acknowledg
   expect(drive.contents.size).toBe(1)
 })
 
-it('shares a pending preview, keeps a newer save and drops the cache on grant expiry', async () => {
+it('shares a pending preview, keeps a newer save, and after grant expiry only shows what it had', async () => {
   const target = await connect()
   const { drive, signal } = target
   const plan = makeBreakdown({ title: 'Initial' })
@@ -185,7 +185,11 @@ it('shares a pending preview, keeps a newer save and drops the cache on grant ex
   } finally {
     target.controller.abort()
   }
-  expect(cache.preview(file.id)).toBeUndefined()
+  // The tiles stay on screen, but nothing is read or remembered any more.
+  expect(cache.preview(file.id)?.title).toBe('Later revision')
+  cache.remember(file, makeBreakdown({ title: 'Too late' }))
+  expect(cache.preview(file.id)?.title).toBe('Later revision')
+  expect(() => cache.read(file)).toThrow()
 })
 
 it('cancels an in-flight Videos listing without ending the Drive grant or requesting the next page', async () => {
