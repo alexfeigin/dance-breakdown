@@ -262,7 +262,8 @@ readable during the access check. The preview of a document someone else owns st
 until Drive confirms access. That depends on the owner in the preview itself, so it holds
 even if the shared list doesn't name the document. Save to Google Drive seeds this preview
 with the confirmed document, including the uploaded video’s Drive reference. This means a document trashed elsewhere can briefly
-remain visible until Drive replies. Failed checks hide the snapshot. Editing
+remain visible until Drive replies. Failed checks hide the snapshot on this page. After a transient
+failure its [tile keeps the preview](drive-workspace.md#drive-cards). Editing
 and video download wait for confirmation. Matching SHA-256 skips the second
 JSON download. Changed or unknown checksums require a fresh read. The editor
 uses a separate copy so refreshes never replace unsaved edits. Requests
