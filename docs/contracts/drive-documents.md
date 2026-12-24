@@ -45,8 +45,8 @@ editor with its title selected ([#49](https://github.com/alexfeigin/dance-breakd
 [`driveCreate.ts`](../../src/lib/driveCreate.ts). [Where the button shows](drive-workspace.md#create).
 
 **Create Breakdown** on a tile in Videos does the same for that Video ([#53](https://github.com/alexfeigin/dance-breakdown/issues/53)).
-The new Breakdown goes to the top of the Breakdowns folder and references the Video from its first and only write. Right before
-that write the Video is read again: it must still be a downloadable video within the size limit, or nothing is created. The Video's access is unchanged.
+The new Breakdown goes to the top of the Breakdowns folder and references the Video from its first and only write. Before
+any notice and that write, the Video is read again: it must still be a downloadable video within the size limit, or nothing is created. The Video's access is unchanged.
 
 - **The only new document allowed in a shared folder.** If the folder, or one around it up to Breakdowns, is shared or
   someone else's, a notice names it first, with **Create** and **Cancel**. Nothing is created before the answer.
