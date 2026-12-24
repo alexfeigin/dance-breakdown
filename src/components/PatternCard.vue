@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faPen, faPlay, faRepeat, faXmark } from '@fortawesome/free-solid-svg-icons'
+import {
+  faArrowDown, faArrowUp, faBookmark, faCopy, faEllipsis, faPen, faPlay, faPlus, faRepeat, faTrashCan, faXmark,
+} from '@fortawesome/free-solid-svg-icons'
 import type { Pattern } from '../lib/types'
 import { formatTime, parseTime } from '../lib/time'
 import AutoTextarea from './AutoTextarea.vue'
@@ -147,15 +149,15 @@ defineExpose({
           <FontAwesomeIcon :icon="faXmark" />
         </button>
       </span>
-      <DropMenu compact title="Pattern actions">
-        <template #label>⋯</template>
-        <button type="button" :disabled="index === 0" @click="emit('move', -1)">↑ Move up</button>
-        <button type="button" :disabled="index === total - 1" @click="emit('move', 1)">↓ Move down</button>
-        <button type="button" @click="emit('insertBelow')">+ Insert blank below</button>
-        <button type="button" @click="emit('duplicate')">Duplicate pattern</button>
-        <button type="button" @click="emit('saveToLibrary')">Save to library</button>
+      <DropMenu compact quiet title="Pattern actions">
+        <template #label><FontAwesomeIcon :icon="faEllipsis" /></template>
+        <button type="button" :disabled="index === 0" @click="emit('move', -1)"><FontAwesomeIcon :icon="faArrowUp" fixed-width /> Move up</button>
+        <button type="button" :disabled="index === total - 1" @click="emit('move', 1)"><FontAwesomeIcon :icon="faArrowDown" fixed-width /> Move down</button>
+        <button type="button" @click="emit('insertBelow')"><FontAwesomeIcon :icon="faPlus" fixed-width /> Insert blank below</button>
+        <button type="button" @click="emit('duplicate')"><FontAwesomeIcon :icon="faCopy" fixed-width /> Duplicate pattern</button>
+        <button type="button" @click="emit('saveToLibrary')"><FontAwesomeIcon :icon="faBookmark" fixed-width /> Save to library</button>
         <div class="menu-divider" />
-        <button type="button" class="danger" @click="emit('remove')">Delete pattern</button>
+        <button type="button" class="danger" @click="emit('remove')"><FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete pattern</button>
       </DropMenu>
     </div>
 
@@ -211,7 +213,7 @@ defineExpose({
   align-self: stretch;
   width: 24px;
   flex: 0 0 24px;
-  color: #86928a;
+  color: var(--muted);
   cursor: grab;
   font-size: 23px;
   line-height: 1;
@@ -219,7 +221,7 @@ defineExpose({
   border-radius: 6px;
   touch-action: none;
 }
-.drag-handle:hover { background: #eff3ef; color: var(--accent); }
+.drag-handle:hover { background: var(--hover); color: var(--accent); }
 .drag-handle:active { cursor: grabbing; }
 .num {
   width: 30px;

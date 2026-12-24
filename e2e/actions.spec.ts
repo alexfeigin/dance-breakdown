@@ -446,6 +446,7 @@ test('a local Breakdown deleted in another tab is not saved, and one deleted dur
   await removeThere('First')
   await confirm.click()
   await expect(page.getByText('This Breakdown was deleted, so it was not saved to Drive.')).toBeVisible()
+  await page.getByRole('dialog', { name: 'Not saved to Google Drive' }).getByRole('button', { name: 'OK' }).click()
   expect(saved()).toEqual([])
 
   let release!: () => void

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons'
 
 withDefaults(defineProps<{ align?: 'left' | 'right'; label?: string; title?: string; compact?: boolean; quiet?: boolean }>(), {
   align: 'right',
@@ -115,7 +117,7 @@ onBeforeUnmount(() => {
 <template>
   <details ref="root" class="menu" :class="{ 'icon-menu': compact, quiet }" @toggle="open = !!root?.open">
     <summary :title="title" :aria-label="title">
-      <slot name="label">{{ label }} <span aria-hidden="true">▾</span></slot>
+      <slot name="label">{{ label }} <FontAwesomeIcon :icon="faChevronDown" class="caret" /></slot>
     </summary>
     <div
       ref="panel"
@@ -152,10 +154,11 @@ summary {
   white-space: nowrap;
 }
 summary::-webkit-details-marker { display: none; }
+.caret { font-size: 10px; }
 summary:hover, .menu[open] summary { border-color: var(--focus); }
 summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.icon-menu summary { font-size: 21px; padding: 3px 10px; height: 34px; line-height: 1; min-width: 34px; }
-.quiet summary { border: 0; color: var(--muted); background: transparent; font-size: 17px; }
+.icon-menu summary { font-size: 17px; padding: 3px 10px; height: 34px; line-height: 1; min-width: 34px; }
+.quiet summary { border: 0; color: var(--muted); background: transparent; }
 .quiet summary:hover, .quiet[open] summary { background: var(--accent-soft); }
 .menu-panel {
   position: absolute;
@@ -163,9 +166,10 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   z-index: 30;
   background: var(--paper);
   border: 1px solid var(--line);
-  box-shadow: 0 10px 30px #25312e20;
+  box-shadow: var(--shadow);
   border-radius: 10px;
   padding: 5px;
+  width: max-content;
   min-width: 220px;
   max-width: calc(100vw - 16px);
   max-height: min(70vh, 520px);
@@ -174,7 +178,7 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .menu-panel.above { top: auto; bottom: calc(100% + 6px); }
 .menu-panel.right { right: 0; }
 .menu-panel.left { left: 0; }
-.menu-panel :deep(button) {
+.menu-panel :deep(button), .menu-panel :deep(label.btn) {
   display: flex;
   justify-content: flex-start;
   width: 100%;
@@ -185,9 +189,12 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   white-space: normal;
   border-radius: 6px;
   font-weight: 500;
+  gap: 9px;
   background: transparent;
 }
-.menu-panel :deep(button:hover:not(:disabled)) { background: var(--hover); }
+/* Labels wrap, icons keep their size. */
+.menu-panel :deep(svg) { flex: none; }
+.menu-panel :deep(button:hover:not(:disabled)), .menu-panel :deep(label.btn:hover) { background: var(--hover); }
 .menu-panel :deep(button.danger) { color: var(--danger); }
 .menu-panel :deep(.menu-label) {
   color: var(--muted);
@@ -197,9 +204,12 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
   padding: 8px 10px 3px;
   font-weight: 650;
 }
+.menu-panel :deep(.menu-note) { margin: 6px 10px 4px; max-width: 250px; font-size: 12px; color: var(--muted); }
 .menu-panel :deep(.menu-divider) { border-top: 1px solid var(--line); margin: 3px 4px; }
 .menu-panel :deep(a.menu-link) {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 9px;
   padding: 8px 10px;
   border-radius: 6px;
   font-size: 14px;
@@ -208,7 +218,7 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .menu-panel :deep(a.menu-link:hover) { background: var(--hover); }
 @media (max-width: 600px) {
   summary { padding: 7px 10px; font-size: 13px; }
-  .icon-menu summary { padding: 3px 9px; font-size: 21px; }
+  .icon-menu summary { padding: 3px 9px; font-size: 17px; }
   .menu-panel { min-width: min(200px, calc(100vw - 16px)); }
 }
 </style>

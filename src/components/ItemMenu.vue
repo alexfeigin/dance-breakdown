@@ -11,13 +11,9 @@ defineEmits<{ move: [] }>()
 <template>
   <DropMenu compact quiet :title="'Actions for ' + name">
     <template #label><FontAwesomeIcon :icon="faEllipsis" /></template>
-    <p v-if="note" class="note">{{ note }}</p>
+    <p v-if="note" class="menu-note">{{ note }}</p>
     <button :disabled="busy" @click="$emit('move')">
-      <FontAwesomeIcon :icon="faFolderTree" /> Move to folder
+      <FontAwesomeIcon :icon="faFolderTree" fixed-width /> Move to folder
     </button>
   </DropMenu>
 </template>
-
-<style scoped>
-.note { margin: 6px 10px 4px; font-size: 12px; color: var(--muted); }
-</style>

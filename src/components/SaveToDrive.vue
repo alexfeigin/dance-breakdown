@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { askChoice } from '../composables/confirmation'
+import AppMessage from './AppMessage.vue'
+import { askChoice, tell } from '../composables/confirmation'
 import { driveSession, type Workspace } from '../composables/drive'
 import { getLocalVideo, releaseLocalVideo } from '../composables/localVideos'
-import { flash } from '../composables/flash'
 import { removeSavedLocal, saveStatus, state } from '../composables/store'
 import { children, type DriveFile } from '../lib/drive'
 import { saveLocal } from '../lib/driveDocuments'
@@ -24,6 +24,8 @@ const busy = ref(false)
 const message = ref('')
 const choosing = ref(false)
 const missingVideo = ref(false)
+/** What a `message` that stays says. By default, that the browser copy is still here, and why. */
+const outcome = ref<'error' | 'warning'>('warning')
 let attempt: AbortController | undefined
 onMounted(driveSession.prepare)
 onBeforeUnmount(() => attempt?.abort())
@@ -81,6 +83,7 @@ async function confirmPlace(target: Workspace, { title, folder: path = [] }: Bre
 /** Without a connection this opens Google's window, so call it directly from the click. */
 async function save(original = props.breakdown) {
   if (!original || busy.value || !stored(original)) return
+  outcome.value = 'warning'
   const target = workspace.value
   if (!target) {
     message.value = ''
@@ -110,7 +113,7 @@ async function save(original = props.breakdown) {
     const destination = await confirmPlace(target, snapshot, signal)
     message.value = ''
     if (!destination || signal.aborted) return
-    if (!stored(original)) return flash('This Breakdown was deleted, so it was not saved to Drive.', 8000)
+    if (!stored(original)) return void tell('Not saved to Google Drive', 'This Breakdown was deleted, so it was not saved to Drive.')
     message.value = 'Preparing save…'
     sending = true
     const result = await saveLocal(target, snapshot, file, signal, text => { message.value = text }, destination)
@@ -133,16 +136,23 @@ async function save(original = props.breakdown) {
   } catch (cause) {
     // Cancelled while choosing the folder. Nothing was sent.
     if (!sending && signal.aborted) message.value = ''
-    else message.value = (cause instanceof UserFacingError ? cause.message : 'Save interrupted. Check Drive and retry.')
+    else {
+      // The user stopped it, but Drive may have part of it.
+      outcome.value = attempt.signal.aborted ? 'warning' : 'error'
+      message.value = (cause instanceof UserFacingError ? cause.message : 'Save interrupted. Check Drive and retry.')
       + (stored(original) ? ' Browser copy kept.' : '')
+    }
   } finally {
     busy.value = false
   }
 }
 function dismiss() {
   message.value = ''
+  outcome.value = 'warning'
   choosing.value = missingVideo.value = false
 }
+const tone = computed(() => busy.value ? 'busy' : message.value ? outcome.value
+  : connecting.value ? 'busy' : !props.listed && error.value ? 'error' : 'info')
 /** There is something to show or decide. */
 const active = computed(() => busy.value || choosing.value || !!message.value)
 defineExpose({ save, active, busy })
@@ -153,7 +163,12 @@ defineExpose({ save, active, busy })
   <button v-if="busy" @click="attempt?.abort()">Cancel upload</button>
   <button v-else-if="connecting" @click="cancel">Cancel sign-in</button>
   <button v-else-if="message || (listed && choosing)" @click="dismiss">{{ missingVideo || !message ? 'Cancel' : 'Dismiss' }}</button>
-  <span v-if="message || choosing" role="status">
+  <AppMessage v-if="message || choosing" class="outcome" :tone="tone" role="status">
     {{ message || (!listed && (error || info)) || (workspace ? 'Connected. Select Save to Google Drive to continue.' : connecting ? 'Connecting…' : 'Connect to Google Drive to continue.') }}
-  </span>
+  </AppMessage>
 </template>
+
+<style scoped>
+/* Under the row of buttons it belongs to. */
+.outcome { order: 1; flex-basis: 100%; margin: 0; }
+</style>

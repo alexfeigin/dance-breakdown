@@ -50,7 +50,7 @@ defineExpose({ show })
         Made from the title when the Breakdown is first named, and kept when the title changes. Spaces
         become underscores; other characters that can’t go in a URL are dropped.
       </p>
-      <label class="field-label" for="slug-input">URL name</label>
+      <label class="field" for="slug-input">URL name</label>
       <div class="row">
         <input
           id="slug-input"
@@ -65,7 +65,7 @@ defineExpose({ show })
         <button type="button" class="small" title="Make it from the current title" @click="fromTitle">From title</button>
       </div>
       <p id="slug-preview" class="preview">{{ preview }}</p>
-      <p id="slug-error" class="error" role="alert">{{ error }}</p>
+      <p id="slug-error" class="field-error" role="alert">{{ error }}</p>
       <div class="dialog-actions">
         <button type="button" @click="dialog?.close()">Cancel</button>
         <button type="submit" class="primary" :disabled="Boolean(error)">Save</button>
@@ -76,11 +76,9 @@ defineExpose({ show })
 
 <style scoped>
 .slug-dialog { width: min(560px, calc(100vw - 32px)); }
-.intro { margin: 0 0 14px; font-size: 14px; }
-.field-label { display: block; font-size: 13px; font-weight: 650; margin-bottom: 4px; }
 .row { display: flex; gap: 8px; }
-.row input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+.row input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .row input[aria-invalid='true'] { border-color: var(--danger); }
 .preview { margin: 8px 0 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.error { margin: 4px 0 0; min-height: 1.4em; font-size: 13px; color: var(--danger); font-weight: 600; }
+.field-error { min-height: 1.4em; }
 </style>

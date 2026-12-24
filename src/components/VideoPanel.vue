@@ -4,7 +4,8 @@ import { useDriveView } from '../composables/driveView'
 import type { Breakdown } from '../lib/types'
 import { formatTime } from '../lib/time'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faPlay, faRepeat } from '@fortawesome/free-solid-svg-icons'
+import { faBackward, faForward, faPlay, faRepeat, faRightLeft } from '@fortawesome/free-solid-svg-icons'
+import AppMessage from './AppMessage.vue'
 import { loadYouTubeApi, type YTPlayer } from '../lib/youtubeApi'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 
@@ -246,8 +247,8 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
       </div>
     </div>
     <div class="tools">
-      <button type="button" class="small" :disabled="!ready" @click="nudge(-5)">↶ 5s</button>
-      <button type="button" class="small" :disabled="!ready" @click="nudge(5)">5s ↷</button>
+      <button type="button" class="small" :disabled="!ready" aria-label="Back 5 seconds" @click="nudge(-5)"><FontAwesomeIcon :icon="faBackward" /> 5s</button>
+      <button type="button" class="small" :disabled="!ready" aria-label="Forward 5 seconds" @click="nudge(5)">5s <FontAwesomeIcon :icon="faForward" /></button>
       <button type="button" class="small" :disabled="!ready" @click="seek(0)">Restart</button>
       <label class="speed">
         Speed
@@ -256,7 +257,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
         </select>
       </label>
       <button type="button" class="small" :aria-pressed="mirrored" title="Flip horizontally, like a studio mirror" @click="mirrored = !mirrored">
-        ⇋ Mirror
+        <FontAwesomeIcon :icon="faRightLeft" /> Mirror
       </button>
       <button v-if="!readOnly" type="button" class="small" @click="closeVideo">Close video</button>
       <slot name="tools" />
@@ -270,9 +271,9 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
       </span>
       <button type="button" class="small" @click="clearLoop">{{ loop.once ? 'Keep playing' : 'Stop loop' }}</button>
     </div>
-    <div class="caption">
-      <template v-if="error">{{ error }}</template>
-      <template v-else-if="local">{{ local.name }} · {{ drive ? 'Playing from Drive' : 'local playback' }}</template>
+    <AppMessage v-if="error" tone="error" class="problem">{{ error }}</AppMessage>
+    <div v-else class="caption">
+      <template v-if="local">{{ local.name }} · {{ drive ? 'Playing from Drive' : 'local playback' }}</template>
       <template v-else-if="breakdown.video?.kind === 'youtube'">
         <a :href="breakdown.video.url" target="_blank" rel="noopener">{{ breakdown.video.url }}</a>
       </template>
@@ -304,6 +305,7 @@ video { width: 100%; display: block; max-height: 65vh; }
   border-radius: 8px;
   font-size: 13px;
 }
+.problem { margin: 0 12px 12px; }
 .caption { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; padding: 0 12px 12px; }
 @media (max-width: 850px) { video { max-height: 50vh; } }
 </style>

@@ -25,6 +25,7 @@ import { createNotice } from '../composables/createNotice'
 import { flash } from '../composables/flash'
 import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
+import AppMessage from './AppMessage.vue'
 import DriveThumbnail from './DriveThumbnail.vue'
 import DriveRecent from './DriveRecent.vue'
 import ItemMenu from './ItemMenu.vue'
@@ -61,6 +62,13 @@ const moving = shallowRef<{ item: DriveFile; from: DriveFile[] }>()
 const busy = ref(false)
 const refreshing = ref(false)
 const message = ref('')
+/** What was asked for happened, but `message` says what didn't go with it. */
+const partly = ref(false)
+watch(message, () => { partly.value = false }, { flush: 'sync' })
+function warn(text: string) {
+  message.value = text
+  partly.value = true
+}
 const creating = ref(false)
 const recent = target.recent
 const locked = computed(() => busy.value || !!props.lapsed)
@@ -242,7 +250,7 @@ defineExpose({ start, canStart, starting, locked })
 async function move() {
   const choice = moving.value!
   const moved = await moveItem(drive, choice.from, choice.item, path.value, signal, warning => {
-    if (!signal.aborted) message.value = warning
+    if (!signal.aborted) warn(warning)
   })
   signal.throwIfAborted()
   target.moved(moved, choice.from.at(-1)!, folder.value)
@@ -346,7 +354,7 @@ const sharing = shallowRef<{ file: DriveFile; video?: DriveReference }>()
 const copying = shallowRef<DriveFile>()
 // A tile has no Picker choice or link to take a Video's key from, only the Breakdown.
 const videoKeys = { picked: [] }
-const alert = ref<HTMLElement>()
+const alert = ref<InstanceType<typeof AppMessage>>()
 
 /** Rights as last listed. Drive decides again when an action runs. */
 function hiddenActions({ capabilities }: DriveFile, movable: boolean) {
@@ -396,7 +404,7 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
     }
   }, action === 'delete' ? 'Change unconfirmed. Check Drive before retrying.' : undefined)
   await nextTick()
-  if (message.value) alert.value?.scrollIntoView({ block: 'nearest' })
+  if (message.value) (alert.value?.$el as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' })
 }
 
 async function remove(file: DriveFile, video: DriveReference | object | null) {
@@ -418,7 +426,7 @@ async function remove(file: DriveFile, video: DriveReference | object | null) {
   flash('Breakdown moved to trash.', 8000)
   if (!video || !('id' in video)) return
   const problem = await offerUnusedVideo(target, video, signal)
-  if (problem) message.value = 'Breakdown moved to trash. ' + problem
+  if (problem) warn('Breakdown moved to trash. ' + problem)
 }
 
 function startMove(item: DriveFile) {
@@ -449,32 +457,32 @@ function openLibrary(root: DriveFile) {
         <FontAwesomeIcon :icon="faClockRotateLeft" /> Recent
       </button>
     </div>
-    <p v-if="notice" role="alert">{{ notice }}</p>
+    <AppMessage v-if="notice" tone="warning" class="notice-row">{{ notice }}</AppMessage>
     <template v-if="showRecent">
-      <p v-if="recentMessage" class="muted" role="status">{{ recentMessage }}</p>
+      <AppMessage v-if="recentMessage" tone="warning" role="status" class="notice-row">{{ recentMessage }}</AppMessage>
       <DriveRecent :files="shownRecent" :opening="opening" />
-      <p v-if="!recent.length" class="muted">No recent Breakdowns available.</p>
-      <p v-else-if="!shownRecent.length" class="muted" role="status">No recent Breakdowns match “{{ search }}”.</p>
+      <p v-if="!recent.length" class="empty-state">No recent Breakdowns available.</p>
+      <p v-else-if="!shownRecent.length" class="empty-state" role="status">No recent Breakdowns match “{{ search }}”.</p>
     </template>
     <template v-else>
       <MoveBar v-if="moving" :name="moving.item.name" :busy="busy" :allowed="!!canCreate && moving.from.at(-1)?.id !== folder.id"
         :notice="moveNotice || undefined" @move="run(move)" @cancel="moving = undefined" />
       <div class="tools">
-        <button v-if="!selecting && !moving && documents" :disabled="locked" class="open" @click="run(pick)">
+        <button v-if="!selecting && !moving && documents" :disabled="locked" class="quiet open" @click="run(pick)">
           <FontAwesomeIcon :icon="faFolderOpen" /> Open another Breakdown
         </button>
         <strong v-else-if="selecting">Your {{ videos.name }} folder</strong>
         <div class="icons">
-          <button v-if="!selecting && canCreate" title="New folder" aria-label="New folder" :disabled="locked"
+          <button v-if="!selecting && canCreate" class="quiet icon-only" title="New folder" aria-label="New folder" :disabled="locked"
             @click="creating = !creating"><FontAwesomeIcon :icon="faFolderPlus" /></button>
-          <button title="Refresh" aria-label="Refresh" :disabled="locked" @click="reload">
+          <button class="quiet icon-only" title="Refresh" aria-label="Refresh" :disabled="locked" @click="reload">
             <FontAwesomeIcon :icon="faRotateRight" :spin="busy || refreshing" />
           </button>
         </div>
       </div>
       <FolderTrail v-if="path.length > 1 || moving" label="Drive folders" :parts="trail" @open="navigate(path.slice(0, $event + 1))" />
       <FolderForm v-if="creating" :busy="busy" @create="run(() => create($event))" @cancel="creating = false" />
-      <p v-if="message" ref="alert" role="alert">{{ message }}</p>
+      <AppMessage v-if="message" :tone="partly ? 'warning' : 'error'" ref="alert">{{ message }}</AppMessage>
       <p v-if="searching && !moving" class="muted" role="status">
         {{ shownItems.length + (showShared ? shownShared.length : 0) ? 'Searching' : 'Nothing matches “' + search + '” in' }}
         “{{ folder.name }}”{{ showShared && sharedFiles.length ? ' and Shared with you' : '' }}. Folders inside it aren’t searched.
@@ -487,7 +495,7 @@ function openLibrary(root: DriveFile) {
         <li v-for="draft in unfinished" :key="draft.doc.id" class="panel">
           <span><strong>{{ draft.title || 'Untitled' }}</strong> <span class="muted">{{ draft.doc.hashes.length ? 'Not confirmed in Drive' : 'Not in Drive yet' }}</span></span>
           <button class="small" :disabled="locked" :aria-label="'Open ' + (draft.title || 'Untitled')" @click="editNew(draft.doc.id)">Open</button>
-          <button class="small ghost" :disabled="locked" :aria-label="'Discard ' + (draft.title || 'Untitled')" @click="run(() => discard(draft))">Discard</button>
+          <button class="small quiet" :disabled="locked" :aria-label="'Discard ' + (draft.title || 'Untitled')" @click="run(() => discard(draft))">Discard</button>
         </li>
       </ul>
       <ul v-if="folders.length" class="folders">
@@ -502,7 +510,7 @@ function openLibrary(root: DriveFile) {
             :file-name="file.name" :breakdown="preview(file)" :detail="itemDetails.get(file.id)">
             <BreakdownMenu place="drive" :name="file.name" :busy="locked" :note="menuNote" :hidden="hiddenActions(file, true)" @choose="act($event, file)" />
           </BreakdownCard>
-          <li v-else-if="selecting" class="panel tile">
+          <li v-else-if="selecting" class="tile">
             <button class="file" :disabled="busy || exceedsVideoLimit(Number(file.size))" @click="emit('select', file)">
               <DriveThumbnail :file="file" compact />
               <span>{{ file.name }}<small v-if="exceedsVideoLimit(Number(file.size))">Over {{ videoLimitLabel }}</small></span>
@@ -527,7 +535,7 @@ function openLibrary(root: DriveFile) {
           </li>
         </template>
       </ul>
-      <p v-else-if="!items.length && !folders.length && !busy && !message && !moving" class="muted">
+      <p v-else-if="!items.length && !folders.length && !busy && !message && !moving" class="empty-state">
         <template v-if="selecting">No videos here yet. Upload one or browse Drive.</template>
         <template v-else>
           No files in your Drive folder “{{ folder.name }}” yet.
@@ -539,7 +547,7 @@ function openLibrary(root: DriveFile) {
       </p>
       <section v-if="showShared && (shownShared.length || sharedMessage)" class="shared">
         <h3><FontAwesomeIcon :icon="faUserGroup" /> Shared with you</h3>
-        <p v-if="sharedMessage" class="muted" role="status">{{ sharedMessage }}</p>
+        <AppMessage v-if="sharedMessage" tone="warning" role="status">{{ sharedMessage }}</AppMessage>
         <ul class="grid">
           <BreakdownCard v-for="file in shownShared" :key="file.id" :to="address(file, 'shared')" :opening="isOpening(file, 'shared')"
             :file-name="file.name" :breakdown="preview(file)" :detail="sharedDetails.get(file.id)">
@@ -555,17 +563,16 @@ function openLibrary(root: DriveFile) {
 .shared h3 { display: flex; align-items: center; gap: 9px; margin: 24px 0 12px; font-size: 17px; }
 .shared h3 svg { color: var(--accent); }
 .library { min-width: 0; overflow-wrap: anywhere; }
-.tabs, .tools, .icons, .tile { display: flex; align-items: center; }
+.tabs, .tools, .icons { display: flex; align-items: center; }
 .tabs { gap: 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.tabs button, .tools button, .file { background: transparent; border: 0; color: var(--accent); }
+.tabs button { background: transparent; border: 0; }
+.notice-row { margin-top: 12px; }
 .tabs button { padding: 12px 2px; border-radius: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
 .tabs [aria-pressed="true"] { color: var(--accent-dark); border-color: var(--accent); }
-.tabs button:hover, .tools button:hover, button.file:hover { background: var(--accent-soft); }
+.tabs button:hover { background: var(--accent-soft); }
 .tools { margin: 5px 0; font-size: 14px; }
 .tools .open { padding-left: 2px; }
 .icons { margin-left: auto; }
-.icons button { padding: 0; width: 40px; height: 40px; font-size: 16px; }
-.tile { padding-right: 5px; }
 .grid, .folders { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
 .videos { grid-template-columns: repeat(auto-fill, minmax(min(225px, 100%), 1fr)); }
 .video-footer { display: flex; align-items: center; gap: 8px; padding: 6px 5px 6px 12px; border-top: 1px solid var(--line); }
@@ -577,11 +584,10 @@ function openLibrary(root: DriveFile) {
 .unfinished li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 14px; }
 .unfinished li > span { flex: 1; min-width: 0; }
 .unfinished .muted { display: inline-block; }
-.tile { min-width: 0; border-radius: 9px; background: var(--paper); border: 1px solid var(--line); }
-.file { flex: 1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; justify-content: flex-start; white-space: normal; font-size: 14px; font-weight: 600; color: var(--ink); min-width: 0; }
+.video-tile .file { display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-size: 14px; font-weight: 600; }
+.video-tile .file svg { color: var(--accent); font-size: 17px; }
 .file small { display: block; color: var(--danger); }
-.file svg { color: var(--accent); font-size: 17px; }
-[role="alert"] { color: var(--danger); }
+.empty-state { margin: 14px 0; }
 @media (max-width: 500px) {
   .tabs { gap: 10px; }
   .tabs button { font-size: 13px; }

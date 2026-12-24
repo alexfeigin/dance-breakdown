@@ -43,6 +43,25 @@ can mean lost access, so it is not proof that a file is gone. Only
 `UserFacingError` messages reach the screen. A failed read never leads to a
 write.
 
+## One style for controls and messages
+
+Shared styles live in [`styles.css`](src/styles.css). A component adds layout, not
+another kind of button, tile or dialog.
+
+- **Buttons:** plain, `primary` for the main action of a place, `quiet` beside those,
+  with `danger-text` or `destructive` when something is removed. `icon-only` needs an
+  `aria-label`, and `link` looks like one.
+- **Messages:** [`AppMessage`](src/components/AppMessage.vue). Its tone follows what
+  happened, never the wording: `error` when it didn't work, `warning` when the user should
+  know or decide, `info` for an outcome, `busy` for progress. An expired connection is none
+  of these, because it happens every day.
+- **One wrong field:** `field-error` beside it.
+- **Stopped by the user:** never an `error`. Say what may be left behind.
+- **A failure with no place on the page:** `tell`, never the browser's own `alert`. The header's
+  short `flash` is for confirmations and for a fallback or a hint that needs no answer.
+- **Nothing to show:** `empty-state`, with the next step if there is one.
+- **Menus:** every action has an icon. Lists of the user's own names have none.
+
 ## Asynchronous lifetimes
 
 Each asynchronous result belongs to the lifetime that started it: an attempt,

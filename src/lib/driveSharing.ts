@@ -100,33 +100,37 @@ export async function grantAtLeast(drive: Drive, file: DriveFile, email: string,
 
 // Each attempt checks both files before the first write. After an uncertain
 // response the next attempt reads again, including any successful first grant.
+/** `unsure`: part of it was not done, or not confirmed. `nothing`: Drive refused, so nothing changed. */
+export interface ShareResult { text: string; done: 'all' | 'unsure' | 'nothing' }
+
 export async function share(drive: Drive, doc: DriveFile, video: DriveFile | undefined, email: string,
   role: 'reader' | 'writer', signal: AbortSignal) {
+  const outcome = (text: string, done: ShareResult['done'] = 'unsure'): ShareResult => ({ text, done })
   let documentResult
   try {
     if (video) await writable(drive, video, signal)
     documentResult = await grantAtLeast(drive, doc, email, role, signal)
   } catch (error) {
     signal.throwIfAborted()
-    if (error instanceof InvitationRejected) return 'Breakdown: ' + error.message + (video ? ' Video: No change attempted.' : '')
+    if (error instanceof InvitationRejected) return outcome('Breakdown: ' + error.message + (video ? ' Video: No change attempted.' : ''), 'nothing')
     const reason = error instanceof DriveError ? error.message : 'Check Drive before retrying.'
-    return 'Breakdown: Access unconfirmed. ' + (video ? 'Video: No change attempted. ' : '') + reason
+    return outcome('Breakdown: Access unconfirmed. ' + (video ? 'Video: No change attempted. ' : '') + reason)
   }
-  if (!video) return 'Breakdown: ' + documentResult + '.'
+  if (!video) return outcome('Breakdown: ' + documentResult + '.', 'all')
   let videoResult
   try {
     let current = await writable(drive, doc, signal)
     if (!matching(current.permissions, email)) current = await writable(drive, doc, signal)
     if (!matching(current.permissions, email)) {
-      return 'Breakdown: ' + documentResult + '. Video: No change attempted. Check the Breakdown grant in Drive before retrying.'
+      return outcome('Breakdown: ' + documentResult + '. Video: No change attempted. Check the Breakdown grant in Drive before retrying.')
     }
     videoResult = await grantAtLeast(drive, video, email, 'reader', signal)
   } catch (error) {
     signal.throwIfAborted()
-    if (error instanceof InvitationRejected) return 'Breakdown: ' + documentResult + '. Video: ' + error.message
-    videoResult = 'Access unconfirmed. Check Drive or retry sharing'
+    if (error instanceof InvitationRejected) return outcome('Breakdown: ' + documentResult + '. Video: ' + error.message)
+    return outcome('Breakdown: ' + documentResult + '. Video: Access unconfirmed. Check Drive or retry sharing.')
   }
-  return 'Breakdown: ' + documentResult + '. Video: ' + videoResult + '.'
+  return outcome('Breakdown: ' + documentResult + '. Video: ' + videoResult + '.', 'all')
 }
 
 function exactGrant(p: Permission): Grant | undefined {

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faArrowLeft } from '@fortawesome/free-solid-svg-icons'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { toBlob } from 'html-to-image'
@@ -8,6 +10,7 @@ import type { Breakdown } from '../lib/types'
 import { fileSlug } from '../lib/markdown'
 import { partRange, splitIntoParts } from '../lib/splitParts'
 import { flash } from '../composables/flash'
+import { tell } from '../composables/confirmation'
 import HandoutSheet from '../components/HandoutSheet.vue'
 
 const props = defineProps<{ id: string }>()
@@ -147,7 +150,7 @@ async function copyPart(part: ImagePart) {
     images.value.forEach(p => (p.copied = p === part))
     flash(`Part ${part.number} copied. Paste it into WhatsApp`, 3500)
   } catch {
-    flash('Couldn’t copy here. Use Download instead')
+    void tell('Couldn’t copy the image', 'Use Download instead.')
   }
 }
 
@@ -173,7 +176,7 @@ async function copyImage() {
         flash('Couldn’t copy here, so the image was downloaded instead', 4000)
       }
     } catch {
-      flash('Couldn’t create the image')
+      void tell('Couldn’t create the image', 'Try again, or use Print instead.')
     }
   } finally {
     busy.value = false
@@ -186,7 +189,7 @@ async function shareImages() {
     const files = (await prepare()).map(p => new File([p.blob], p.fileName, { type: 'image/png' }))
     await navigator.share({ files, title: breakdown.value?.title })
   } catch (error) {
-    if ((error as Error).name !== 'AbortError') flash('Sharing failed')
+    if ((error as Error).name !== 'AbortError') void tell('Couldn’t share the images', 'Use Download PNG instead, and send the files yourself.')
   } finally {
     busy.value = false
   }
@@ -200,7 +203,7 @@ async function downloadImages() {
       await new Promise(r => setTimeout(r, 250)) // browsers drop rapid-fire downloads
     }
   } catch {
-    flash('Couldn’t create the image')
+    void tell('Couldn’t create the image', 'Try again, or use Print instead.')
   } finally {
     busy.value = false
   }
@@ -210,7 +213,7 @@ async function downloadImages() {
 <template>
   <div class="page print-page">
     <div class="no-print bar">
-      <RouterLink v-if="breakdown" :to="back">← Back to {{ drive ? 'Breakdown' : 'editor' }}</RouterLink>
+      <RouterLink v-if="breakdown" :to="back" class="back"><FontAwesomeIcon :icon="faArrowLeft" /> Back to {{ drive ? 'Breakdown' : 'editor' }}</RouterLink>
       <div v-if="breakdown" class="bar-actions">
         <button type="button" class="primary" :disabled="busy" @click="copyImage">
           {{ busy ? 'Creating image…' : 'Copy image' }}
@@ -220,7 +223,7 @@ async function downloadImages() {
         <button type="button" @click="print">Print</button>
       </div>
     </div>
-    <div v-if="!breakdown" class="empty-state">This Breakdown doesn’t exist. <RouterLink to="/">Back to Breakdowns</RouterLink></div>
+    <div v-if="!breakdown" class="empty-state">This Breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your Breakdowns</RouterLink></div>
     <HandoutSheet v-else :breakdown="breakdown" />
 
     <!-- Off-screen render area for images. -->
@@ -259,7 +262,7 @@ async function downloadImages() {
             <button v-if="canCopyImages" type="button" :class="part.copied ? '' : 'primary'" @click="copyPart(part)">
               {{ part.copied ? 'Copied ✓' : 'Copy' }}
             </button>
-            <button type="button" class="ghost small" @click="download(part)">Download</button>
+            <button type="button" class="small quiet" @click="download(part)">Download</button>
           </div>
         </li>
       </ol>
@@ -275,10 +278,12 @@ async function downloadImages() {
 <style scoped>
 .print-page { max-width: 820px; }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.back { font-weight: 600; font-size: 14px; text-decoration: none; }
+.back svg { margin-right: 5px; }
 .bar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .stage { position: fixed; left: -10000px; top: 0; pointer-events: none; }
 .parts-dialog { width: min(94vw, 560px); }
-.intro { margin-top: 0; font-size: 14px; color: var(--muted); }
+.intro { color: var(--muted); }
 .intro strong { color: var(--ink); font-weight: 600; }
 .parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-height: 60vh; overflow-y: auto; }
 .parts li {
@@ -287,7 +292,7 @@ async function downloadImages() {
   gap: 12px;
   padding: 8px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
 }
 .parts li.copied { border-color: var(--focus); background: #f6faf7; }
 .parts img { width: 64px; height: 84px; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 4px; flex: 0 0 auto; background: #fff; }
