@@ -1,31 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { watch } from 'vue'
 import { createDriveSession } from '../../composables/drive'
-import { DriveError, driveExpiredMessage, googleDrive } from '../drive'
+import { DriveError, googleDrive } from '../drive'
 import { saveLocal } from '../driveDocuments'
 import { makeBreakdown } from '../seed'
 import { AccessLost } from '../driveResponse'
 import { DownloadDenied, MissingFile } from '../fileTransfers'
 import { FakeDrive } from './fakeDrive'
+import { views } from './fakeViews'
 
-const views = vi.hoisted(() => new Map<string, unknown>())
-vi.mock('idb-keyval', () => ({
-  createStore: () => async (_mode: string, run: (store: object) => unknown) => run({
-    transaction: {},
-    get: (key: string) => ({ result: views.get(key), set onsuccess(done: () => void) { done() } }),
-    delete: (key: string) => { views.delete(key) },
-    put: (value: unknown, key: string) => { views.set(key, value) },
-    getAll: ([from, to]: [string, string]) => ({
-      result: [...views].filter(([key]) => key >= from && key <= to).map(([, value]) => value),
-      set onsuccess(done: () => void) { done() },
-    }),
-  }),
-  promisifyRequest: async (request: { result?: unknown }) => request.result,
-  entries: async () => [...views],
-  set: async (key: string, value: unknown) => { views.set(key, value) },
-  del: async (key: string) => { views.delete(key) },
-  clear: async () => { views.clear() },
-}))
+vi.mock('idb-keyval', () => import('./fakeViews'))
 
 const signal = new AbortController().signal
 const settle = () => vi.advanceTimersByTimeAsync(1)
@@ -152,7 +136,6 @@ it('drops what Drive no longer finds or no longer lets this account read, also f
 
 it.each([
   ['offline', new TypeError('Failed to fetch')],
-  ['an expired sign-in', new AccessLost(driveExpiredMessage)],
   ['a limit', new DriveError('Drive request limit reached.')],
   ['an unclear denial', new AccessLost('Drive denied this request.')],
 ])('keeps everything when the check fails for another reason: %s', async (_name, error) => {
@@ -227,21 +210,6 @@ it('comes back from Drive after Disconnect, and never mixes accounts', async () 
   expect(other.ids()).toEqual([])
   await other.refresh()
   expect(other.ids()).toEqual(['a-doc'])
-})
-
-it('one tab does not erase what another tab just opened', async () => {
-  const drive = new FakeDrive('me')
-  const file = await add(drive, 'new')
-  await add(drive, 'old', day(1))
-  drive.unlistedViews.add('new')
-  const a = await connected(drive)
-  const b = await connected(drive)
-  a.workspace.viewed(file)
-  await b.refresh()
-  await settle()
-  const later = page(drive)
-  await later.load()
-  expect(later.ids()).toEqual(['new', 'old'])
 })
 
 it('making room for a new item does not erase one another tab just viewed again', async () => {

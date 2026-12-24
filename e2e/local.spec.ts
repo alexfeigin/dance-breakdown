@@ -144,13 +144,19 @@ test('with IndexedDB failing, a valid pending save stays intact and its backup i
   }
 })
 
-test('reset clears local work but keeps Drive folder IDs, and a backup restores it', async ({ page }) => {
+test('reset clears local work but keeps Drive folder IDs, and a backup restores it with its folders', async ({ page }) => {
   const driveKey = driveKeyPrefix + 'account-a:root:Dance Breakdown'
   await seedStorage(page, {
-    plans: [legacyPlan], library: legacyLibrary,
+    plans: [{ ...legacyPlan, folder: ['Lessons'] }], library: legacyLibrary,
     local: { [driveKey]: 'folder-a', 'wcs-sequence-planner:settings': '{"autoCapitalize":false}' },
   })
   await page.goto('')
+  const folder = (name: string) => page.locator('.local .folders').getByRole('button', { name, exact: true })
+  await page.locator('.local').getByRole('button', { name: 'New folder' }).click()
+  await page.getByLabel('Folder name').fill('Empty')
+  await page.keyboard.press('Enter')
+  await expect(folder('Empty')).toBeVisible()
+  await folder('Lessons').click()
   await expect(page.locator('.breakdown-card h2')).toHaveText(['Footwork Variations'])
 
   await openMenu(page, 'Backup')
@@ -162,6 +168,7 @@ test('reset clears local work but keeps Drive folder IDs, and a backup restores 
 
   await expect(page.getByText('No Local Breakdowns yet.')).toBeVisible()
   await expect(page.locator('.breakdown-card')).toHaveCount(0)
+  await expect(page.locator('.local .folders')).toHaveCount(0)
   expect(await storedItem(page, driveKey)).toBe('folder-a')
   expect(await storedItem(page, 'wcs-sequence-planner:settings')).toBeNull()
   await page.goto('#/library')
@@ -170,6 +177,8 @@ test('reset clears local work but keeps Drive folder IDs, and a backup restores 
 
   await page.goto('')
   await importFile(page, 'backup.json', backup)
+  await expect(folder('Empty')).toBeVisible()
+  await folder('Lessons').click()
   await expect(page.locator('.breakdown-card h2')).toHaveText(['Footwork Variations'])
   await page.locator('.breakdown-card a').click()
   await expect(page.getByRole('combobox', { name: 'Pattern 2 name' })).toHaveValue('my own name for this bit')
