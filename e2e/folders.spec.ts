@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { downloadFrom, expect, importFile, openMenu, readDownload, seedStorage, test } from './fixtures'
-import { account, answerSignIn, fakeDriveApi, installFakePicker, pickerWindows } from './fakeGoogle'
+import { account, answerSignIn, fakeDriveApi, hold, installFakePicker, pickerWindows } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { exportBreakdown } from '../src/lib/transfer'
 
@@ -214,7 +214,7 @@ test('several folders with one name are told apart by what is in them', async ({
   await start()
   await choose(page, 'Turn', 'Save to Google Drive')
   await expect(dialog(page).getByRole('button', { name: 'Use this folder' })).toBeDisabled()
-  await expect(dialog(page).getByLabel(/Empty/)).toBeVisible()
+  await expect(dialog(page).getByLabel(/Nothing in it that this app can see/)).toBeVisible()
   await dialog(page).getByLabel(/Old class/).check()
   await dialog(page).getByRole('button', { name: 'Use this folder' }).click()
   await dialog(page).getByRole('button', { name: 'Save to Drive' }).click()
@@ -234,6 +234,32 @@ test('a shared folder is not used, and the confirmation says why', async ({ page
   await expect(titles(page, '.drive')).toHaveText(['Turn'])
   expect(named('Turn.breakdown')).toMatchObject([{ parents: [docs.id] }])
   expect(named('Footwork')).toEqual([])
+})
+
+test('while a Breakdown is saved its folder cannot move, and cancelling the lookup says nothing was wrong', async ({ page }) => {
+  const { me, drive, start } = await connect(page)
+  await start()
+  const release = hold(me)
+  await choose(page, 'Turn', 'Save to Google Drive')
+  await expect(page.locator('.save-row')).toContainText('Checking your folders in Drive…')
+  await page.getByRole('button', { name: 'Cancel upload' }).click()
+  await expect(page.locator('.save-row')).toBeHidden()
+  release()
+
+  let go!: () => void
+  const gate = new Promise<void>(resolve => { go = resolve })
+  const upload = drive.upload.bind(drive)
+  drive.upload = async (...args) => { await gate; return upload(...args) }
+  await choose(page, 'Turn', 'Save to Google Drive')
+  await dialog(page).getByRole('button', { name: 'Save to Drive' }).click()
+  await expect(page.getByText('Saving Breakdown…')).toBeVisible()
+  await trail(page).getByText('On this browser').click()
+  await local(page).getByLabel('Actions for Lessons').click()
+  await expect(local(page).getByRole('button', { name: 'Move to folder' })).toBeDisabled()
+  await expect(local(page).getByText('A Breakdown in it is being saved to Google Drive.')).toBeVisible()
+  go()
+  await expect(page.locator('.save-row')).toBeHidden()
+  await expect(local(page).getByRole('button', { name: 'Move to folder' })).toBeEnabled()
 })
 
 test('a listing that fails keeps the browser copy and creates nothing', async ({ page }) => {

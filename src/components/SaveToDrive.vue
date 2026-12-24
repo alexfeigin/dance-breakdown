@@ -37,7 +37,7 @@ const quoted = (names: string[]) => names.map(name => '“' + name + '”').join
 /** Several folders look the same, so say what is in each. */
 async function contents(target: Workspace, folder: DriveFile, signal: AbortSignal) {
   const names = (await children(target.drive, folder.id, signal)).map(file => file.name.replace(/\.breakdown$/, ''))
-  return !names.length ? 'Empty' : names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '')
+  return !names.length ? 'Nothing in it that this app can see' : names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '')
 }
 
 function describe({ path, found, missing, shared }: Destination, title: string, account: string) {
@@ -105,12 +105,14 @@ async function save(original = props.breakdown) {
   attempt = new AbortController()
   const signal = AbortSignal.any([attempt.signal, target.signal])
   busy.value = true
+  let sending = false
   try {
     const destination = await confirmPlace(target, snapshot, signal)
     message.value = ''
     if (!destination || signal.aborted) return
     if (!stored(original)) return flash('This Breakdown was deleted, so it was not saved to Drive.', 8000)
     message.value = 'Preparing save…'
+    sending = true
     const result = await saveLocal(target, snapshot, file, signal, text => { message.value = text }, destination)
     signal.throwIfAborted()
     target.documents.remember(result.file, result.plan)
@@ -129,7 +131,9 @@ async function save(original = props.breakdown) {
     message.value = ''
     await saved(result.file)
   } catch (cause) {
-    message.value = (cause instanceof UserFacingError ? cause.message : 'Save interrupted. Check Drive and retry.')
+    // Cancelled while choosing the folder. Nothing was sent.
+    if (!sending && signal.aborted) message.value = ''
+    else message.value = (cause instanceof UserFacingError ? cause.message : 'Save interrupted. Check Drive and retry.')
       + (stored(original) ? ' Browser copy kept.' : '')
   } finally {
     busy.value = false

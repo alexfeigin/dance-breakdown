@@ -6,7 +6,7 @@ import { openFolder, showFolder } from '../composables/localFolder'
 import { createFolder, existingFolder, foldersIn, moveBreakdown, moveFolder, routeKey, state } from '../composables/store'
 import type { BreakdownAction } from '../lib/breakdownActions'
 import { matchesSearch } from '../lib/breakdownSearch'
-import { pathLabel, samePath, type FolderPath } from '../lib/folders'
+import { isInside, pathLabel, samePath, type FolderPath } from '../lib/folders'
 import type { Breakdown } from '../lib/types'
 import { UserFacingError } from '../lib/userFacingError'
 import BreakdownCard from './BreakdownCard.vue'
@@ -73,6 +73,8 @@ function act(action: BreakdownAction, breakdown: Breakdown) {
   if (action === 'move') start({ name: breakdown.title || 'Untitled breakdown', from: breakdown.folder ?? [], breakdown })
   else emit('choose', action, breakdown)
 }
+/** Moving the folder would move a Breakdown that is being saved. */
+const saving = (path: FolderPath) => state.breakdowns.some(item => item.folder && isInside(item.folder, path) && props.unavailable(item)?.move)
 /** Another tab can delete or move the item meanwhile, and a save to Drive removes it. */
 const gone = computed(() => {
   const item = moving.value
@@ -102,7 +104,8 @@ watch(gone, now => { if (now) moving.value = undefined })
     <ul v-if="!searching && folders.length" class="folders">
       <FolderTile v-for="path in folders" :key="JSON.stringify(path)" :name="path.at(-1)!"
         :disabled="!!moving && 'folder' in moving && samePath(moving.folder, path)" @open="open(path)">
-        <ItemMenu v-if="!moving" :name="path.at(-1)!" :busy="false" @move="start({ name: path.at(-1)!, from: openFolder, folder: path })" />
+        <ItemMenu v-if="!moving" :name="path.at(-1)!" :busy="saving(path)"
+          :note="saving(path) ? 'A Breakdown in it is being saved to Google Drive.' : undefined" @move="start({ name: path.at(-1)!, from: openFolder, folder: path })" />
       </FolderTile>
     </ul>
     <template v-if="!moving">

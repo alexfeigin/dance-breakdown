@@ -1,20 +1,16 @@
 import { settingsKey } from '../lib/storageKeys'
-import { validPath } from '../lib/folders'
 import { reactive, watch } from 'vue'
 
 /** Per-browser UI preferences (not part of breakdown backups). */
 interface Settings {
   /** Capitalise sentences and a lone "i" when leaving a notes field. */
   autoCapitalize: boolean
-  /** The local folder that was open last. */
-  folder: string[]
 }
 
 function load(): Settings {
-  const defaults: Settings = { autoCapitalize: true, folder: [] }
+  const defaults: Settings = { autoCapitalize: true }
   try {
-    const saved = { ...defaults, ...JSON.parse(localStorage.getItem(settingsKey) ?? '{}') }
-    return validPath(saved.folder) ? saved : { ...saved, folder: [] }
+    return { ...defaults, ...JSON.parse(localStorage.getItem(settingsKey) ?? '{}') }
   } catch {
     return defaults
   }

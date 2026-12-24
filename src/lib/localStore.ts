@@ -7,7 +7,7 @@ import {
   validList,
   type Change, type Kind, type StoredRecord,
 } from './localRecords'
-import { databaseName, pendingKey, settingsKey } from './storageKeys'
+import { databaseName, openFolderKey, pendingKey, settingsKey } from './storageKeys'
 import type { Breakdown, LibraryEntry } from './types'
 
 export interface LocalData {
@@ -551,6 +551,7 @@ export function browserLocalStore(events: LocalEvents) {
       pendingKeys().forEach(key => localStorage.removeItem(key))
       ownPending = undefined
       localStorage.removeItem(settingsKey)
+      localStorage.removeItem(openFolderKey)
     },
   }
 }

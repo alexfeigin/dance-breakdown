@@ -63,7 +63,7 @@ A folder with exactly that name comes first, then one that differs only in capit
   The choice must be directly inside the folder found so far. Its name may differ.
 - **Looked up again after the confirmation**, before a video is sent and again before the document. If the
   confirmed folder was moved, trashed or shared, or the choice became ambiguous, the save stops.
-- **Folders are created last**, one save at a time per account, across tabs. Each save looks again once it is its
+- **Folders are created last**, after checking the document and that the folder they go in is private, one save at a time per account, across tabs. Each save looks again once it is its
   turn, so a retry, a lost response or a second save finds the folder made before. A request to create a folder isn't
   cancelled with the save. The lookup after it waits for the answer.
 - A Breakdown at the top level needs no lookup.
