@@ -221,3 +221,26 @@ test('a switch in another tab changes Recent here too, and a failed switch after
   await expect(page.locator('section.drive')).toContainText('other@example.test')
   await expect(page.getByText(/Routine|dancer@example/)).toHaveCount(0)
 })
+
+test('a first sign-in that fails shows nothing of the account another tab connected meanwhile', async ({ page, context }) => {
+  const me = await dancer()
+  const other = await dancer('other', 'Practice')
+  const second = await context.newPage()
+  await installFakeSignIn(second)
+  for (const tab of [page, second]) await fakeDriveApi(tab, { dancer: me, other })
+  await page.goto('')
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
+  await second.goto('')
+  await connect(second, 'other')
+  await open(second, 'Practice')
+  await recentTab(second).click()
+  await expect(recentItems(second)).toHaveText([/Practice/])
+
+  await page.route('**/drive/v3/about**', route => route.abort())
+  await answerSignIn(page, { token: 'dancer', expiresIn: 3600 })
+  await expect(page.getByRole('alert')).toContainText('Check your connection')
+  await expect(page.getByRole('button', { name: 'Google Drive', exact: true })).toBeEnabled()
+  // The other account's list would be read from storage after the message shows.
+  await page.waitForTimeout(300)
+  await expect(page.locator('section.drive')).toHaveCount(0)
+})
