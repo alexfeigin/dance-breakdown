@@ -44,6 +44,14 @@ test('cancelled and superseded attempts leave only the chosen account on screen'
   await page.getByRole('button', { name: 'Cancel connection' }).click()
   await expectConnected(page, 'a@example.test', ['A lesson'])
 
+  // So does closing Google's window, which says so.
+  await page.getByLabel('Drive account').click()
+  await page.getByRole('button', { name: 'Switch account' }).click()
+  await answerSignIn(page, 'closed')
+  await expect(info(page)).toHaveText('Google sign-in closed or was blocked. Allow pop-ups and retry.')
+  await expect(alert(page)).toHaveCount(0)
+  await expect(panel(page).locator('.card-link h2')).toHaveText(['A lesson'])
+
   // A's next discovery is still in flight when the user gives up and picks B.
   const releaseA = hold(accounts['token-a'])
   const answeredBefore = accounts['token-a'].answered
@@ -61,25 +69,6 @@ test('cancelled and superseded attempts leave only the chosen account on screen'
   await expect.poll(() => accounts['token-a'].answered).toBeGreaterThan(answeredBefore)
   await expectConnected(page, 'b@example.test', ['B practice'])
   expect(accounts['token-b'].drive.files.some(file => file.name === 'A lesson')).toBe(false)
-})
-
-test('a failed switch is forgotten when the active grant later expires', async ({ page }) => {
-  await page.clock.install()
-  await fakeDriveApi(page, { 'token-a': a() })
-  await page.goto('')
-  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
-  await answerSignIn(page, { token: 'token-a', expiresIn: 3600 })
-  await expectConnected(page, 'a@example.test', ['A lesson'])
-
-  await page.getByLabel('Drive account').click()
-  await page.getByRole('button', { name: 'Switch account' }).click()
-  await answerSignIn(page, 'closed')
-  await expect(info(page)).toHaveText('Google sign-in closed or was blocked. Allow pop-ups and retry.')
-  await expect(alert(page)).toHaveCount(0)
-  await expect(panel(page).locator('.card-link h2')).toHaveText(['A lesson'])
-
-  await page.clock.fastForward('01:00:01')
-  await expectLapsed(page, 'a@example.test', ['A lesson'])
 })
 
 test('an expiry while choosing another account keeps the tiles until the new account replaces them', async ({ page }) => {

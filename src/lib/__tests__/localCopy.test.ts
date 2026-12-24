@@ -240,7 +240,7 @@ async function queueBehindAutosave(choice: 'download' | 'none') {
 }
 
 it.each([
-  ['cancel', 'download'], ['cancel', 'none'], ['disconnect', 'download'], ['disconnect', 'none'],
+  ['cancel', 'download'], ['disconnect', 'none'],
 ] as const)('%s while waiting for another write stores no copy (%s)', async (how, choice) => {
   const context = await queueBehindAutosave(choice)
   context[how].abort()

@@ -64,20 +64,6 @@ test('a reload shows the same tiles and previews before Drive answers, and downl
   expect(downloads).toEqual([])
 })
 
-test('a rejected token keeps the remembered tiles with Reconnect and no message', async ({ page }) => {
-  const a = await owner('a', ['Routine'])
-  const accounts: Record<string, typeof a> = { a }
-  await fakeDriveApi(page, accounts)
-  await page.goto('')
-  await connect(page, 'a')
-  await expect(cards(page)).toHaveText(['Routine'])
-  delete accounts.a
-  await page.reload()
-  await expect(page.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
-  await expect(cards(page)).toHaveText(['Routine'])
-  await expect(page.locator('.notice > *')).toHaveCount(0)
-})
-
 test('switching accounts never shows one account’s tiles under the other, and each keeps its own', async ({ page }) => {
   const a = await owner('a', ['A routine'])
   const b = await owner('b', ['B routine'])
@@ -129,24 +115,6 @@ test('Disconnect forgets the remembered view, even with writes still queued', as
   await connect(page, 'a')
   await expect(cards(page)).toHaveText(['Routine', 'Warmup', 'Cooldown'])
   await expect.poll(() => downloads.length).toBe(3)
-})
-
-test('when the Drive view database is blocked, Drive still connects and a reload still restores the connection', async ({ page }) => {
-  // Only the remembered-view database fails. Blocking all of IndexedDB stops local storage, a separate case.
-  await page.addInitScript(() => {
-    const open = IDBFactory.prototype.open
-    IDBFactory.prototype.open = function (name: string, version?: number) {
-      if (name === 'dance-breakdown-drive') throw new DOMException('Blocked by the test', 'UnknownError')
-      return open.call(this, name, version)
-    }
-  })
-  const a = await owner('a', ['Routine'])
-  await fakeDriveApi(page, { a })
-  await page.goto('')
-  await connect(page, 'a')
-  await expect(cards(page)).toHaveText(['Routine'])
-  await page.reload()
-  await expect(cards(page)).toHaveText(['Routine'])
 })
 
 const tab = (page: Page, name: string) => page.getByRole('button', { name, exact: true })

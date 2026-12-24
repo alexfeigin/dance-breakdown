@@ -300,10 +300,11 @@ cover pending read reuse, a late response after a save, grant expiry, a
 root listing replaced by a save, and which failures keep or drop a preview.
 
 [Remembered-view browser tests](../../e2e/remembered.spec.ts) cover a reload
-before Drive answers, zero downloads for unchanged documents, a rejected token,
-account switching, Disconnect with writes still queued, a blocked database,
-instant tab and folder switching with late answers, the last folder after a
+before Drive answers, zero downloads for unchanged documents,
+account switching, Disconnect with writes still queued, instant tab and folder switching with late answers, the last folder after a
 reload, a move updating the source listing and Refresh waiting for Drive.
+A remembered token that Drive rejects is covered in [`drive.spec.ts`](../../e2e/drive.spec.ts),
+and a blocked database in [`expired.spec.ts`](../../e2e/expired.spec.ts).
 
 [Tile browser tests](../../e2e/tiles.spec.ts) cover creating from a video, tiles that look the same and footers.
 [Unit tests](../../src/lib/__tests__/lookalikes.test.ts) cover what tells tiles apart.
@@ -316,7 +317,7 @@ out of a shared folder. They also check immediate display during a delayed
 listing and reconciliation with a rename.
 [Recent unit tests](../../src/lib/__tests__/recentBreakdowns.test.ts) cover list lag,
 lost access against other failures, accounts, tabs, expiry and offline reloads.
-[Recent browser tests](../../e2e/recent.spec.ts) cover the same journeys, a second
+[Recent browser tests](../../e2e/recent.spec.ts) cover the main journeys, a second
 browser and counting one view per open.
 [Picker tests](../../src/lib/__tests__/googlePicker.test.ts) cover cancellation,
 expiry, resource keys and a mismatched linked file.

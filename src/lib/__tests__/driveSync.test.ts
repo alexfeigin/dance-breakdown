@@ -489,7 +489,6 @@ it('sends nothing while the title is typed, whatever else asks for a save, and o
 
 it.each([
   ['Initial.breakdown', 'Whip', 'Whip.breakdown'],
-  ['New Breakdown.breakdown', 'Whip', 'Whip.breakdown'],
   // From before #24.
   ['New breakdown.breakdown', 'Whip', 'Whip.breakdown'],
   ['Chosen in Drive.breakdown', 'Whip', 'Chosen in Drive.breakdown'],

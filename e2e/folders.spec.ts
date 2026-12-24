@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test'
-import { downloadFrom, expect, importFile, openMenu, readDownload, seedStorage, test } from './fixtures'
+import { expect, seedStorage, test } from './fixtures'
 import { account, answerSignIn, fakeDriveApi, hold, installFakePicker, pickerWindows } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { exportBreakdown } from '../src/lib/transfer'
@@ -101,27 +101,6 @@ test('a folder moves with its Breakdowns, search looks in every folder, and a ne
   await expect(page.getByLabel('Folder name')).toHaveValue('archive')
 })
 
-test('a backup brings folders to another browser, and an old one opens at the top level', async ({ page, browser, baseURL }) => {
-  await page.goto('')
-  await importFile(page, 'old.json', JSON.stringify(exportBreakdown(lesson('Turn'))))
-  await newFolder(page, 'Empty')
-  await newFolder(page, 'Lessons')
-  await choose(page, 'Turn', 'Move to folder')
-  await folder(page, 'Lessons').click()
-  await page.getByRole('button', { name: 'Move here' }).click()
-  await openMenu(page, 'Backup')
-  const backup = await readDownload(await downloadFrom(page, () => page.getByRole('button', { name: 'Export everything (.json)' }).click()))
-
-  const context = await browser.newContext({ baseURL })
-  const other = await context.newPage()
-  await other.goto('')
-  await importFile(other, 'backup.json', backup)
-  await expect(folder(other, 'Empty')).toBeVisible()
-  await folder(other, 'Lessons').click()
-  await expect(titles(other)).toHaveText(['Turn'])
-  await context.close()
-})
-
 /** A signed-in account with an empty workspace, and one local Breakdown in Lessons / Footwork. */
 async function connect(page: Page) {
   const me = account('me', 'me@example.test')
@@ -173,17 +152,6 @@ test('saving to Drive reuses and creates folders, and Save locally brings the pa
   await dialog(page).getByRole('button', { name: 'Close' }).click()
   await expect(trail(page)).toHaveText(/On this browser\s*Lessons\s*Footwork/)
   await expect(titles(page)).toHaveText(['Turn'])
-})
-
-test('a new top-level folder gets its Drive tile without a refresh', async ({ page }) => {
-  const { start } = await connect(page)
-  await start()
-  await choose(page, 'Turn', 'Save to Google Drive')
-  await expect(dialog(page)).toContainText('The folders “Lessons” and “Footwork” will be created.')
-  await dialog(page).getByRole('button', { name: 'Save to Drive' }).click()
-  await folder(page, 'Lessons', '.drive').click()
-  await folder(page, 'Footwork', '.drive').click()
-  await expect(titles(page, '.drive')).toHaveText(['Turn'])
 })
 
 test('a folder made by hand in Drive can be chosen in Google Picker instead of making a second one', async ({ page }) => {

@@ -503,7 +503,7 @@ test('foreground checks preserve checksumless playback until the recording chang
 test('an oversized linked video leaves annotations and external playback available without fetching media', async ({ page }) => {
   const plan = sample()
   plan.video = { kind: 'drive', id: 'movie' }
-  const { video } = await connect(page, plan)
+  const { doc, video } = await connect(page, plan)
   video.size = '250000001'
   let downloads = 0
   page.on('request', request => {
@@ -519,6 +519,15 @@ test('an oversized linked video leaves annotations and external playback availab
   await expect(page.getByText(/Choose a smaller video/)).toHaveCount(0)
   await page.getByText('Edit Breakdown').click()
   await expect(page.getByLabel('Breakdown title')).toBeEditable()
+
+  // A reader has the same way to the video, and nothing to retry.
+  doc.capabilities!.canEdit = false
+  await page.reload()
+  await expect(page.getByText('View only')).toBeVisible()
+  await expect(page.getByText(/250 MB limit.*Open it in Drive/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open video in Drive' })).toHaveAttribute('href', /movie/)
+  await expect(page.getByRole('button', { name: /Retry video|Retry without caching|Authorize video/ })).toHaveCount(0)
+  await expect(page.getByText('Left', { exact: true })).toBeVisible()
   expect(downloads).toBe(0)
 })
 
@@ -566,18 +575,4 @@ test('adding an oversized Drive video leaves the editor ready to choose again', 
   await expect(page.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
   await expect(page.getByText('Add video')).toBeEnabled()
   expect(drive.contents.get(doc.id)).toBe(original)
-})
-
-test('a reader can open an oversized video in Drive without editor or retry prompts', async ({ page }) => {
-  const plan = sample()
-  plan.video = { kind: 'drive', id: 'movie' }
-  const { doc, video } = await connect(page, plan)
-  doc.capabilities!.canEdit = false
-  video.size = '250000001'
-  await viewFrom(page.locator('.drive .card-link'))
-  await expect(page.getByText('View only')).toBeVisible()
-  await expect(page.getByText(/250 MB limit.*Open it in Drive/)).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open video in Drive' })).toHaveAttribute('href', /movie/)
-  await expect(page.getByRole('button', { name: /Retry video|Retry without caching|Authorize video/ })).toHaveCount(0)
-  await expect(page.getByText('Left', { exact: true })).toBeVisible()
 })

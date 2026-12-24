@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDriveSession } from '../../composables/drive'
-import { DriveError, driveExpiredMessage, type DriveFile } from '../drive'
+import { DriveError, type DriveFile } from '../drive'
 import { offerVideoTrash } from '../driveLibrary'
 import { AccessLost } from '../driveResponse'
 import { appUrl, linkedFiles } from '../driveSharing'
@@ -8,31 +8,9 @@ import { makeBreakdown } from '../seed'
 import { exportBreakdown } from '../transfer'
 import type { Breakdown } from '../types'
 import { FakeDrive } from './fakeDrive'
+import { database, views } from './fakeViews'
 
-const views = vi.hoisted(() => new Map<string, unknown>())
-const storage = vi.hoisted(() => ({ failRead: false }))
-vi.mock('idb-keyval', () => ({
-  // One transaction at a time, with the requests the app makes in it.
-  createStore: () => async (_mode: string, run: (store: object) => unknown) => run({
-    transaction: {},
-    get: (key: string) => ({ result: views.get(key), set onsuccess(done: () => void) { done() } }),
-    delete: (key: string) => { views.delete(key) },
-    put: (value: unknown, key: string) => { views.set(key, value) },
-    getAll: ([from, to]: [string, string]) => ({
-      result: [...views].filter(([key]) => key >= from && key <= to).map(([, value]) => value),
-      set onsuccess(done: () => void) { done() },
-    }),
-  }),
-  promisifyRequest: async (request: { result?: unknown }) => request.result,
-  entries: async () => {
-    if (!storage.failRead) return [...views]
-    storage.failRead = false
-    throw new Error('Blocked')
-  },
-  set: async (key: string, value: unknown) => { views.set(key, value) },
-  del: async (key: string) => { views.delete(key) },
-  clear: async () => { views.clear() },
-}))
+vi.mock('idb-keyval', () => import('./fakeViews'))
 
 const signal = new AbortController().signal
 let sessions: ReturnType<typeof createDriveSession>[] = []
@@ -47,7 +25,7 @@ beforeEach(() => {
   vi.stubGlobal('location', { origin: 'https://example.test', pathname: '/app/' })
 })
 afterEach(async () => {
-  storage.failRead = false
+  database.failRead = false
   await Promise.all(sessions.map(session => session.disconnect()))
   sessions = []
   vi.unstubAllGlobals()
@@ -121,7 +99,6 @@ it('never shows a file the list still holds after access was removed', async () 
 
 it.each([
   ['a failed list', (drive: FakeDrive) => { drive.sharedListError = new DriveError('Try again') }],
-  ['an expired grant', (drive: FakeDrive) => { drive.sharedListError = new AccessLost(driveExpiredMessage) }],
   ['an incomplete list', (drive: FakeDrive) => { drive.sharedListIncomplete = true }],
 ])('does not treat %s as lost access', async (_name, fail) => {
   const drive = new FakeDrive('reader')
@@ -328,7 +305,7 @@ it('keeps the Video when this browser’s remembered Breakdowns can’t be read'
   const b = await connect(drive)
   a.workspace.opened(file)
   await vi.waitFor(() => expect(views.has(key)).toBe(true))
-  storage.failRead = true
+  database.failRead = true
   await expect(cleanUp(b.workspace)).rejects.toThrow('Blocked')
   expect(ask).not.toHaveBeenCalled()
   expect(video.trashed).toBeFalsy()

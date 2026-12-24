@@ -40,7 +40,6 @@ export class FakeDrive implements Drive {
   views = new Map<string, string>()
   viewWrites: string[] = []
   viewError?: DriveError
-  viewedListError?: DriveError
   /** Files whose newest view is missing from Drive's list for now. */
   unlistedViews = new Set<string>()
 
@@ -58,7 +57,6 @@ export class FakeDrive implements Drive {
 
   async listViewed(pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['listViewed']> {
     attempt?.throwIfAborted()
-    if (this.viewedListError) throw this.viewedListError
     const files = this.files.filter(file => file.mimeType !== folderType && !file.mimeType.startsWith('video/'))
       .map(file => this.unlistedViews.has(file.id) ? file : this.withView(file))
       .sort((a, b) => (b.viewedByMeTime ?? '').localeCompare(a.viewedByMeTime ?? ''))

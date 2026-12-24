@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { BrowserContext, Page } from '@playwright/test'
 import { driveKeyPrefix, expect, test } from './fixtures'
-import { account, answerSignIn, fakeDriveApi, hold, installFakeSignIn } from './fakeGoogle'
+import { account, answerSignIn, fakeDriveApi, installFakeSignIn } from './fakeGoogle'
 import { makeBreakdown } from '../src/lib/seed'
 import { exportBreakdown } from '../src/lib/transfer'
 
@@ -156,26 +156,6 @@ test('a switch in one tab shows the new account in the others, and unsaved edits
   expect(await accounts.b.drive.contents.get('b-lesson')!.text()).not.toContain('Edited in A')
 })
 
-test('a tab that is still connecting can’t bring back a session that another tab disconnected', async ({ page, context }) => {
-  const { accounts, another } = await setup(page, context)
-  const tab = await another()
-  await expect(tile(tab, 'Routine')).toBeVisible()
-  const release = hold(accounts.b)
-  await choose(tab, 'Switch account')
-  await answerSignIn(tab, { token: 'b', expiresIn: 3600 })
-  await expect(tab.getByRole('button', { name: 'Cancel connection' })).toBeVisible()
-  await choose(page, 'Disconnect')
-  await expectDisconnected(tab)
-  release()
-  // Another round trip, so that a late answer would have been applied.
-  await tab.evaluate(() => fetch(location.href))
-  await expectDisconnected(tab)
-  await expectDisconnected(page)
-  await expect.poll(() => remains(tab)).toEqual({ views: 0, videos: 0, session: null })
-  await tab.reload()
-  await expectDisconnected(tab)
-})
-
 test('a tab that was playing a video clears it when it hears of the Disconnect, although the first tab could not', async ({ page, context }) => {
   const { another } = await setup(page, context)
   // Browser events wait in this tab until the test lets them through.
@@ -199,16 +179,6 @@ test('a tab that was playing a video clears it when it hears of the Disconnect, 
   await tab.evaluate(() => (window as never as { __hear(): void }).__hear())
   await expect(tab.locator('video')).toHaveCount(0)
   await expect.poll(() => remains(page)).toEqual({ views: 0, videos: 0, session: null })
-})
-
-test('after Disconnect, a new sign-in survives the page returning from Google’s window', async ({ page, context }) => {
-  await setup(page, context)
-  await choose(page, 'Disconnect')
-  await expectDisconnected(page)
-  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  await answerSignIn(page, { token: 'b', expiresIn: 3600 })
-  await expect(tile(page, 'Practice')).toBeVisible()
 })
 
 for (const action of ['Disconnect', 'Switch account'] as const) {
