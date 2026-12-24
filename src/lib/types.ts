@@ -24,6 +24,11 @@ export interface Breakdown {
    * that (it can be edited by hand). Unique, ignoring case. Null until named: the URL uses `id`.
    */
   slug: string | null
+  /**
+   * The folder of a Local Breakdown, from the top level down. Left out at the top level. It belongs to
+   * this browser: a Drive document or a single exported Breakdown never contains it.
+   */
+  folder?: string[]
   title: string
   description: string
   /** The song the sequence is choreographed to, e.g. "Leave the Door Open – Silk Sonic". */

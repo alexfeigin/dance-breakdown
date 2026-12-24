@@ -106,7 +106,7 @@ describe('import / export', () => {
   it('round-trips a full backup with fresh ids', () => {
     const breakdowns = legacySampleBreakdowns()
     const library = seedLibrary()
-    const result = parseImport(JSON.parse(JSON.stringify(exportBackup(breakdowns, library))))
+    const result = parseImport(JSON.parse(JSON.stringify(exportBackup(breakdowns, library, []))))
     expect(result.breakdowns).toHaveLength(1)
     expect(result.breakdowns[0].title).toBe(breakdowns[0].title)
     expect(result.breakdowns[0].patterns.map(p => p.notes)).toEqual(breakdowns[0].patterns.map(p => p.notes))

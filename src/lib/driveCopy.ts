@@ -1,9 +1,10 @@
 import { DriveError, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
 import { AccessLost } from './driveResponse'
 import {
-  checkDestination, checkFolder, checkPrivate, confirmed, CreatedFileShared, documentFile, openDocument, saveEdits,
+  checkDestination, checkPrivate, confirmed, CreatedFileShared, documentFile, openDocument, saveEdits,
 } from './driveDocuments'
 import type { DraftCopy } from './driveDraft'
+import { checkFolder } from './driveFolders'
 import { videoReference, type VideoKeys } from './driveLibrary'
 import { MissingFile, TrashedFile } from './fileTransfers'
 import { newId } from './ids'

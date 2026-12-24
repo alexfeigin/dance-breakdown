@@ -1,17 +1,18 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
+import { samePath, validPath, type LocalFolder } from './folders'
 import { newId } from './ids'
 import { seedLibrary } from './seed'
 import { isNamed, sameSlug, slugify, uniqueSlug } from './slug'
 import type { Breakdown, LibraryEntry } from './types'
 
 /*
- * The format of Local Breakdowns and Move Library entries in IndexedDB, and the
- * rules for combining edits from several tabs (ADR 0003). Everything here is
+ * The format of Local Breakdowns, their folders and Move Library entries in IndexedDB, and
+ * the rules for combining edits from several tabs (ADR 0003). Everything here is
  * synchronous and works on the contents of one transaction.
  */
 
-/** One stored item. Fields this version doesn't know, such as a folder path (#36), are kept. */
+/** One stored item. Fields this version doesn't know are kept. */
 export interface StoredRecord<T> {
   revision: string
   /** Revisions this one replaced, newest last. */
@@ -72,7 +73,14 @@ const suffix = ' (conflicting copy)'
 export const conflictTitle = (title: string) => title.endsWith(suffix) ? title : (title || 'Untitled') + suffix
 
 const text = (value: unknown) => typeof value === 'string'
-const withoutSlug = (value: Breakdown | undefined) => value && fingerprint({ ...value, slug: null })
+/** Where an item is found: its URL and folder. They change independently of its content. */
+const nowhere = { slug: null, folder: null }
+const content = (value: Breakdown | undefined) => value && fingerprint({ ...value, ...nowhere })
+function setFolder(value: Breakdown, folder: string[] | undefined) {
+  if (folder?.length) value.folder = [...folder]
+  else delete value.folder
+  return value
+}
 const withSlug = (value: Breakdown) => value.slug || !isNamed(value.title) ? value : { ...value, slug: slugify(value.title) || 'breakdown' }
 const slugs = (values: Breakdown[]) => values.flatMap(value => value.slug ? [value.slug] : [])
 
@@ -83,6 +91,7 @@ export const breakdownKind: Kind<Breakdown> = {
   valid(value): value is Breakdown {
     const plan = value as Breakdown
     return text(plan?.id) && text(plan.title) && text(plan.description)
+      && (plan.folder === undefined || validPath(plan.folder))
       && (plan.slug == null || text(plan.slug)) && (plan.song == null || text(plan.song))
       && Array.isArray(plan.patterns) && plan.patterns.every(segment =>
         text(segment?.id) && text(segment.title) && text(segment.notes) && text(segment.leaders)
@@ -99,12 +108,13 @@ export const breakdownKind: Kind<Breakdown> = {
       return { ...value, slug }
     })
   },
-  // A URL can be set or changed in one tab while the content changes in another.
+  // The URL or the folder can change in one tab while the content changes in another.
   combine(base, ours, theirs) {
     if (!base) return undefined
     const slug = ours.slug === base.slug ? theirs.slug : ours.slug
-    if (withoutSlug(theirs) === withoutSlug(base)) return { ...ours, slug }
-    if (withoutSlug(ours) === withoutSlug(base)) return { ...theirs, slug }
+    const folder = same(ours.folder, base.folder) ? theirs.folder : ours.folder
+    if (content(theirs) === content(base)) return setFolder({ ...ours, slug }, folder)
+    if (content(ours) === content(base)) return setFolder({ ...theirs, slug }, folder)
     return undefined
   },
   copy: (value, id) => withSlug({
@@ -122,8 +132,11 @@ export const breakdownKind: Kind<Breakdown> = {
     if (live.slug === sent.slug) live.slug = copy.slug
     live.id = copy.id
   },
-  // Only the URL can differ from what was sent.
-  follow(live, sent, stored) { if (live.slug === sent.slug) live.slug = stored.slug },
+  // Only the URL and the folder can differ from what was sent.
+  follow(live, sent, stored) {
+    if (live.slug === sent.slug) live.slug = stored.slug
+    if (same(live.folder, sent.folder)) setFolder(live, stored.folder)
+  },
   updatedAt: value => value.updatedAt ?? 0,
 }
 
@@ -143,6 +156,24 @@ export const libraryKind: Kind<LibraryEntry> = {
     const name = value.name.trim().toLowerCase()
     return isNew && others.some(other => other.name.trim().toLowerCase() === name) ? undefined : value
   },
+  rekey(live, _sent, copy) { live.id = copy.id },
+  follow() {},
+  updatedAt: () => 0,
+}
+
+export const folderKind: Kind<LocalFolder> = {
+  prefix: 'folder:',
+  newestFirst: false,
+  valid(value): value is LocalFolder {
+    const folder = value as LocalFolder
+    return text(folder?.id) && validPath(folder.path) && folder.path.length > 0
+  },
+  normalize: value => value,
+  prepare: values => values,
+  // Moved in two tabs. The Breakdowns in it follow the same rule, one at a time.
+  combine: (_base, ours) => ours,
+  copy: (value, id) => ({ ...value, id }),
+  fit: (value, others, isNew) => isNew && others.some(other => samePath(other.path, value.path)) ? undefined : value,
   rekey(live, _sent, copy) { live.id = copy.id },
   follow() {},
   updatedAt: () => 0,
@@ -215,7 +246,7 @@ export class Records<T extends Item> {
     if (combined) {
       if (same(stored.value, combined)) return undefined
       const fitted = this.kind.fit(combined, this.others(id), false) ?? combined
-      const ours = same({ ...combined, slug: null }, { ...value, slug: null })
+      const ours = same({ ...combined, ...nowhere }, { ...value, ...nowhere })
       // This tab hasn't seen content it didn't write. A revision of its own would say it had.
       if (ours) this.put(fitted, stored.position, revision, lineage)
       else this.put(fitted, stored.position, newId(), [...lineage, revision])
@@ -295,17 +326,20 @@ function importList<T extends Item>(records: Records<T>, list: T[], imported: Im
     let { target, revision } = known
     const stored = records.get(target)
     const value = target === id ? original : kind.copy(original, target)
+    // Older versions know no folders, so their lists say nothing about them.
+    const { folder } = (stored?.value ?? {}) as Partial<Breakdown>
+    const placed = (item: T) => folder ? { ...item, folder } : item
     const fit = (item: T) => kind.fit(item, records.others(item.id), false)!
     if (!stored) revision = records.add(fit(value))
-    else if (same({ ...stored.value, slug: null }, { ...value, slug: null })) revision = stored.revision
+    else if (same({ ...stored.value, ...nowhere }, { ...value, ...nowhere })) revision = stored.revision
     else if (stored.revision === revision && kind.updatedAt(value) >= kind.updatedAt(stored.value)) {
       revision = newId()
       const slug = (value as Partial<Breakdown>).slug ?? (stored.value as Partial<Breakdown>).slug
-      records.put(fit(slug ? { ...value, slug } : value), stored.position, revision)
+      records.put(fit(placed(slug ? { ...value, slug } : value)), stored.position, revision)
     } else {
       // Edited here too, or older than what is stored. Keep both.
       target = newId()
-      const copy = kind.fit(kind.copy(original, target), records.others(target), true)
+      const copy = kind.fit(placed(kind.copy(original, target)), records.others(target), true)
       if (copy) {
         revision = newId()
         records.put(copy, stored.position, revision)
@@ -357,6 +391,20 @@ export function importOldLists(values: Map<string, unknown>, { pending, seed }: 
   }
   if (!existing || !same(marker, next)) values.set(markerKey, next)
   return copies
+}
+
+/** Give every folder of a stored Breakdown a record, so it stays when the Breakdown leaves. */
+export function keepFolders(values: Map<string, unknown>) {
+  const folders = new Records(folderKind, values)
+  const known = folders.all().map(record => record.value.path)
+  for (const { value } of new Records(breakdownKind, values).all()) {
+    value.folder?.forEach((_, i, path) => {
+      const part = path.slice(0, i + 1)
+      if (known.some(item => samePath(item, part))) return
+      known.push(part)
+      folders.add({ id: newId(), path: part })
+    })
+  }
 }
 
 /** Give Breakdowns that never left the editor a URL. One that may still be open for naming is left alone. */

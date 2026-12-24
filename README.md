@@ -12,8 +12,9 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
 - **Multiple breakdowns**, each with a title, description, optional video, and a list
   of patterns. Create, duplicate, search, delete.
   Clicking a tile opens View mode, with **Edit breakdown** one click away. Its ⋯ menu has the same actions
-  on this browser and in Google Drive: Open (the editor), View mode, Printable handout, Duplicate, Export and Delete.
-  Drive adds Share and Move to folder, and this browser adds Save to Google Drive.
+  on this browser and in Google Drive: Open (the editor), View mode, Printable handout, Duplicate, Export, Move to folder and Delete.
+  Drive adds Share, and this browser adds Save to Google Drive.
+- **Folders** for Breakdowns in this browser and in Google Drive. Saving to Drive keeps the same path and reuses the folders there.
   Each one gets a readable URL from its name the first time it is named (`#/breakdown/Footwork_Variations`:
   spaces become underscores, other non-URL characters are dropped). Renaming keeps the URL;
   *More → Edit URL…* changes it, refusing one another breakdown already uses. Old id links and links from the app's earlier `#/plan/…` URLs still work.
