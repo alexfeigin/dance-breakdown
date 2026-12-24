@@ -293,7 +293,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
 <template>
   <div v-if="!breakdown" class="page">
     <div class="empty-state">
-      This breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your breakdowns</RouterLink>
+      This Breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your Breakdowns</RouterLink>
     </div>
   </div>
 
@@ -335,7 +335,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             class="description"
             :min-height="36"
             tidy
-            placeholder="What is this breakdown for? A lesson, feedback for a student, learning a routine…"
+            placeholder="What is this Breakdown for? A lesson, feedback for a student, learning a routine…"
             aria-label="Breakdown description"
             @blur="showDescription = false"
           />

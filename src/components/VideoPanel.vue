@@ -236,7 +236,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
       <div v-else-if="youtubeId" class="yt-wrap"><div ref="ytHost" class="yt-host" /></div>
       <div v-else-if="breakdown.video?.kind === 'local'" class="reopen">
         <p>
-          This breakdown uses <strong>{{ breakdown.video.fileName }}</strong>. Local videos stay on your device, so it needs to
+          This Breakdown uses <strong>{{ breakdown.video.fileName }}</strong>. Local videos stay on your device, so it needs to
           be re-opened after a reload.
         </p>
         <label class="btn primary">

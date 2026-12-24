@@ -89,7 +89,7 @@ test('a folder moves with its Breakdowns, search looks in every folder, and a ne
   await page.getByRole('button', { name: 'Create on this browser' }).click()
   await expect(page.getByLabel('Breakdown title')).toBeFocused()
   await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
-  await expect(titles(page)).toHaveText(['New breakdown'])
+  await expect(titles(page)).toHaveText(['New Breakdown'])
   await expect(trail(page)).toContainText('Archive')
 
   // A name that is taken is refused, and what was typed stays.

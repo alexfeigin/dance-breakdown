@@ -67,7 +67,7 @@ function restoreDefaults() {
       <li v-for="entry in entries" :key="entry.id" class="entry panel">
         <div class="row">
           <input v-model="entry.name" class="name" type="text" aria-label="Pattern name" />
-          <span v-if="usage.get(entry.name.trim().toLowerCase())" class="badge" title="Times used across your breakdowns">
+          <span v-if="usage.get(entry.name.trim().toLowerCase())" class="badge" title="Times used across your Breakdowns">
             used {{ usage.get(entry.name.trim().toLowerCase()) }}×
           </span>
           <button type="button" class="small ghost danger-text" :aria-label="`Remove ${entry.name}`" @click="remove(entry)">

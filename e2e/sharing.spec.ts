@@ -391,7 +391,7 @@ test('an unavailable video requires explicit document-only sharing and a replace
   await expect(dialog.getByText(/reader@example.test/)).toBeVisible()
   expect(await drive.permissions(video)).toEqual([])
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-  await page.getByText('Edit breakdown').click()
+  await page.getByText('Edit Breakdown').click()
   await page.getByText('Change video').click()
   await page.getByLabel('Upload video').setInputFiles({
     name: 'practice.webm', mimeType: 'video/webm', buffer: await readFile('e2e/practice.webm'),

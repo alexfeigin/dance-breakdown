@@ -170,10 +170,10 @@ function back() {
     </header>
 
     <div v-if="!breakdown" class="missing">
-      This breakdown doesn’t exist. <RouterLink to="/">Back to breakdowns</RouterLink>
+      This Breakdown doesn’t exist. <RouterLink to="/">Back to Breakdowns</RouterLink>
     </div>
     <div v-else-if="!breakdown.video" class="missing">
-      This breakdown has no video to cut. <button type="button" class="small" @click="back">Back to the editor</button>
+      This Breakdown has no video to cut. <button type="button" class="small" @click="back">Back to the editor</button>
     </div>
 
     <div v-else class="cut-body">

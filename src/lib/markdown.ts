@@ -12,7 +12,7 @@ function bulletLines(text: string): string {
 
 /** Markdown rendition of a breakdown; matches the original mockup's "Copy full plan" format. */
 export function formatBreakdown(breakdown: Breakdown): string {
-  const head = ['# ' + (breakdown.title.trim() || 'Untitled breakdown')]
+  const head = ['# ' + (breakdown.title.trim() || 'Untitled Breakdown')]
   const song = songLine(breakdown)
   if (song) head.push(song)
   if (breakdown.description.trim()) head.push(breakdown.description.trim())

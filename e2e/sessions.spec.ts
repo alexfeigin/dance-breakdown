@@ -73,7 +73,7 @@ async function setup(page: Page, context: BrowserContext) {
 /** An edit in this tab that Drive doesn't take. */
 async function editOffline(tab: Page) {
   await expect(tab.locator('video')).toBeVisible()
-  await tab.getByRole('button', { name: 'Edit breakdown' }).click()
+  await tab.getByRole('button', { name: 'Edit Breakdown' }).click()
   await tab.route('**/upload/drive/v3/**', route => route.abort('internetdisconnected'))
   await tab.getByLabel('Breakdown title').fill('Edited in A')
   await tab.getByLabel('Breakdown title').blur()

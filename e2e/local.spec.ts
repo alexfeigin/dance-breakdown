@@ -33,7 +33,7 @@ const newerPending = JSON.stringify({
 
 test('a fresh browser starts empty, keeps working offline and keeps its edits', async ({ page, context }) => {
   await page.goto('')
-  await expect(page.getByText('No local breakdowns yet.')).toBeVisible()
+  await expect(page.getByText('No Local Breakdowns yet.')).toBeVisible()
   await expect(page.locator('.breakdown-card')).toHaveCount(0)
 
   await context.setOffline(true)
@@ -66,14 +66,14 @@ test('recovers legacy data and a newer pending save through old links, the Move 
   await expect(page.getByRole('combobox', { name: /^Pattern \d name$/ })).toHaveCount(3)
   await expect(page.getByRole('combobox', { name: 'Pattern 2 name' })).toHaveValue('my own name for this bit')
   await expect(page.locator('.time-chip')).toHaveText(['00:06.00', '00:08.75', '00:17.25'])
-  await expect(page.getByText('This breakdown uses lesson.mp4.')).toBeVisible()
+  await expect(page.getByText('This Breakdown uses lesson.mp4.')).toBeVisible()
 
   // Recovery wrote the pending save to IndexedDB, then removed it.
   await expect(status(page)).toHaveText('Saved on this browser')
   expect(await storedItem(page, pendingKey)).toBeNull()
 
   await page.getByLabel('Re-open video').setInputFiles({ name: 'lesson-take-2.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a real video') })
-  await expect(page.getByText('This breakdown uses')).toHaveCount(0)
+  await expect(page.getByText('This Breakdown uses')).toHaveCount(0)
 
   await page.goto('#/library')
   await expect(page.locator('.entry .name')).toHaveCount(2)
@@ -94,7 +94,7 @@ test('recovers legacy data and a newer pending save through old links, the Move 
 
   await page.reload()
   await expect(page.getByLabel('Breakdown title')).toHaveValue('Footwork Variations (edited)')
-  await expect(page.getByText('This breakdown uses lesson-take-2.mp4.')).toBeVisible()
+  await expect(page.getByText('This Breakdown uses lesson-take-2.mp4.')).toBeVisible()
 })
 
 type LegacySegment = LegacyBreakdown['patterns'][number]
@@ -138,7 +138,7 @@ test('with IndexedDB failing, a valid pending save stays intact and its backup i
     await importFile(other, 'pending-backup.json', backup)
     await expect(other.locator('.breakdown-card h2')).toHaveText(['Footwork Variations (edited)'])
     await other.locator('.breakdown-card a').click()
-    await other.getByRole('button', { name: 'Edit breakdown' }).click()
+    await other.getByRole('button', { name: 'Edit Breakdown' }).click()
     await expect(other.getByRole('combobox', { name: 'Pattern 3 name' })).toHaveValue('Free spin')
   } finally {
     await elsewhere.close()
@@ -161,7 +161,7 @@ test('reset clears local work but keeps Drive folder IDs, and a backup restores 
   await page.getByRole('button', { name: 'Reset local data' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Reset local data' }).click()
 
-  await expect(page.getByText('No local breakdowns yet.')).toBeVisible()
+  await expect(page.getByText('No Local Breakdowns yet.')).toBeVisible()
   await expect(page.locator('.breakdown-card')).toHaveCount(0)
   expect(await storedItem(page, driveKey)).toBe('folder-a')
   expect(await storedItem(page, 'wcs-sequence-planner:settings')).toBeNull()
@@ -173,7 +173,7 @@ test('reset clears local work but keeps Drive folder IDs, and a backup restores 
   await importFile(page, 'backup.json', backup)
   await expect(page.locator('.breakdown-card h2')).toHaveText(['Footwork Variations'])
   await page.locator('.breakdown-card a').click()
-  await page.getByRole('button', { name: 'Edit breakdown' }).click()
+  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
   await expect(page.getByRole('combobox', { name: 'Pattern 2 name' })).toHaveValue('my own name for this bit')
   await expect(page.locator('.time-chip')).toHaveText(['00:06.00', '00:08.75'])
 })
@@ -189,9 +189,9 @@ test('cancel deletion from the list, then delete in the editor using the app dia
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await page.locator('.card-link').click()
-  await page.getByRole('button', { name: 'Edit breakdown' }).click()
+  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
   await openMenu(page, 'More')
   await page.getByText('Delete Breakdown').click()
   await dialog.getByRole('button', { name: 'Delete Breakdown' }).click()
-  await expect(page.getByText('No local breakdowns yet.')).toBeVisible()
+  await expect(page.getByText('No Local Breakdowns yet.')).toBeVisible()
 })

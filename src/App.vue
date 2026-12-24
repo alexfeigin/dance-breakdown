@@ -97,7 +97,7 @@ watchEffect(() => {
       </span>
     </div>
   </header>
-  <div v-if="!state.loaded" class="page muted">Loading your breakdowns…</div>
+  <div v-if="!state.loaded" class="page muted">Loading your Breakdowns…</div>
   <div v-else-if="readFailed" class="page" role="alert">
     <h1>Couldn’t read your local data</h1>
     <template v-if="pendingSaveRecovery?.data">

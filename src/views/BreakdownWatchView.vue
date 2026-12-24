@@ -106,27 +106,27 @@ function edit() {
 <template>
   <div v-if="!breakdown" class="page">
     <div class="empty-state">
-      This breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your breakdowns</RouterLink>
+      This Breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your Breakdowns</RouterLink>
     </div>
   </div>
 
   <main v-else class="watch page">
     <header class="watch-head">
       <div class="heading">
-        <h1>{{ breakdown.title || 'Untitled breakdown' }}</h1>
+        <h1>{{ breakdown.title || 'Untitled Breakdown' }}</h1>
         <p v-if="breakdown.description">{{ breakdown.description }}</p>
         <p v-if="songLine(breakdown)" class="muted song">{{ songLine(breakdown) }}</p>
       </div>
-      <button v-if="!drive || drive.editable" type="button" class="small" @click="edit"><FontAwesomeIcon :icon="faPen" /> Edit breakdown</button>
+      <button v-if="!drive || drive.editable" type="button" class="small" @click="edit"><FontAwesomeIcon :icon="faPen" /> Edit Breakdown</button>
     </header>
 
     <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" read-only class="watch-video" />
     <div v-else class="panel no-video muted">
-      This breakdown has no video. Add one in the editor to have the notes follow along; until then, step through
+      This Breakdown has no video. Add one in the editor to have the notes follow along; until then, step through
       the patterns below.
     </div>
 
-    <div v-if="!patterns.length" class="empty-state">This breakdown has no patterns yet.</div>
+    <div v-if="!patterns.length" class="empty-state">This Breakdown has no patterns yet.</div>
 
     <template v-else-if="shown && shownIndex != null">
       <div class="status-row" aria-live="polite">
