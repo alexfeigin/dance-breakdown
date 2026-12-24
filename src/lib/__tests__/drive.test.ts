@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDriveSession } from '../../composables/drive'
 import { authorize } from '../googleAuth'
-import { discoverWorkspace, DriveError, driveExpiredMessage, FolderUnavailable, googleDrive } from '../drive'
+import { discoverWorkspace, DriveError, FolderUnavailable, googleDrive } from '../drive'
 import { FakeDrive } from './fakeDrive'
 
 beforeEach(() => {
@@ -78,7 +78,8 @@ it('ignores late account results and keeps the previous workspace on denial unti
   expect(session.error.value).toBe('Denied')
   await vi.advanceTimersByTimeAsync(10000)
   expect(session.workspace.value).toBeUndefined()
-  expect(session.error.value).toBe(driveExpiredMessage)
+  expect(session.lapsed.value?.account).toBe('b')
+  expect(session.error.value).toBe('')
 })
 
 it('reports missing configuration without opening a popup', async () => {
@@ -106,7 +107,9 @@ it.each(['denied', 'blocked'])('handles a %s Google popup before calling Drive',
   try {
     const session = createDriveSession(undefined, api)
     await session.connect()
-    expect(session.error.value).toContain(outcome)
+    // A closed or blocked window is not an error.
+    expect(outcome === 'denied' ? session.error.value : session.info.value).toContain(outcome)
+    expect(outcome === 'denied' ? session.info.value : session.error.value).toBe('')
     expect(api).not.toHaveBeenCalled()
   } finally {
     vi.unstubAllEnvs()
@@ -298,7 +301,8 @@ it.each(['cancel', 'denied', 'connected'])('handles expiry in the chooser follow
     expect(session.error.value).toBe('')
   } else {
     expect(session.workspace.value).toBeUndefined()
-    expect(session.error.value).toBe(outcome === 'denied' ? `${driveExpiredMessage} Denied` : driveExpiredMessage)
+    expect(session.lapsed.value?.account).toBe('a')
+    expect(session.error.value).toBe(outcome === 'denied' ? 'Denied' : '')
   }
   session.disconnect()
 })

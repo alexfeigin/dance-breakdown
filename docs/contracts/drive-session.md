@@ -12,8 +12,8 @@ two without a written contract.
 
 - **The active grant** is the access token in use. It owns the visible
   workspace and an expiry timer. Only one grant is active.
-- **The pending attempt** is a click on **Open from Google Drive** or **Switch
-  account** that has not finished: first the account chooser, then discovery.
+- **The pending attempt** is a click on **Google Drive**, **Reconnect**, a Drive tile or
+  **Switch account** that has not finished: first the account chooser, then discovery.
 
 While the user chooses another account, the active grant stays alive and its
 workspace stays on screen. When the attempt's grant arrives, the old grant
@@ -29,30 +29,52 @@ superseded attempt changes nothing.
 - **The account chooser** opens inside the click. If Google's script is not
   loaded yet, the app loads it and asks for another click. It never opens a
   popup after waiting.
-- **A grant arrives**: the previous grant ends, the expired flag clears, and a
-  timer is set from `expires_in`.
+- **A grant arrives**: the previous grant ends, and a timer is set from `expires_in`.
 - **Discovery succeeds**: the workspace is shown, unless the attempt was
   superseded.
-- **The attempt fails** (chooser closed, access denied, Drive error): the
-  message is shown. A grant from this attempt ends. The previous grant
+- **The attempt fails** (access denied, Drive error): the message is shown as an
+  alert. A Google window that was closed or blocked is not an error, so that message
+  is a neutral status. A grant from this attempt ends. The previous grant
   survives if the attempt failed before its grant arrived.
 - **Cancel** abandons the pending attempt and clears its messages. The active
-  grant survives, unless it belongs to the cancelled attempt. An expiry that
-  already happened stays visible.
+  grant survives, unless it belongs to the cancelled attempt.
 - **Disconnect** ends both lifetimes and all messages.
-- **Without a workspace**, the [Recent list](drive-workspace.md#recent)
-  stays on screen (`lapsed`), if it has items. It belongs to the account this tab showed last or,
-  before it shows one, the one remembered when the page loaded. With neither, nothing shows and
-  sign-in opens the chooser, even if another tab has connected since. Otherwise connecting asks
-  Google for that account.
-  A new workspace or Disconnect removes it.
-- **The active grant expires**:
-  - while its own discovery runs: the attempt is cancelled;
-  - while another attempt is choosing: the workspace disappears and the attempt
-    continues. Cancelling or failing it then shows the expiry, followed by the
-    failure if there is one;
-  - with no attempt: the workspace disappears and only the expiry message
-    shows. Messages from earlier attempts are cleared.
+- **The active grant expires**. Its timer ends it, and so does Google rejecting the token,
+  or the page returning to the screen after its time, because timers stand still while a
+  computer sleeps. Then:
+  - while its own discovery runs, the attempt is cancelled;
+  - while another attempt is choosing, that attempt continues;
+  - with no attempt, messages from earlier attempts are cleared.
+
+  An expiry happens several times a day, so there is no message about it. The
+  [lapsed workspace](#without-a-connection) shows it.
+
+## Without a connection
+
+`lapsed` holds the account this tab belongs to while it has no workspace
+([#37](https://github.com/alexfeigin/dance-breakdown/issues/37)). That is the account this tab
+showed last or, before it shows one, the one the browser remembered when the page loaded.
+An account that another tab connects later is never shown here.
+
+- **What stays.** The Google Drive section, its folder, tab and tiles, with the account's email and
+  **Reconnect**. After an expiry it is the ended workspace itself, so nothing on
+  screen moves. After a reload it is built from the
+  [remembered view](drive-workspace.md#remembered-across-reloads), again after every
+  further reload. If there is no remembered view, the email and **Reconnect** show alone.
+- **It can't act.** The signal of a lapsed workspace has ended, so its requests reject, and
+  its writer stores nothing. It is never put in `workspace`, which means "connected".
+  What needs Drive is disabled. Folders visited before can still be browsed.
+- **Reconnect** suggests the account to Google, without the chooser. **Switch account** always shows
+  the chooser. The same account returns to the folder and tab on screen.
+- **Clicking a tile** opens Google's window from that click, and then the Breakdown, which
+  [checks access again](drive-documents.md#opening). The tile stays if the window is closed or
+  blocked, or on **Cancel**. Only the tile clicked last opens, only if the user is still on
+  the page, and only for the account the tile belongs to.
+- **A different account** replaces everything. Nothing of the first account stays or opens.
+- **A new workspace or Disconnect** removes it. Without a remembered account, the page offers
+  **Google Drive**, which shows the chooser.
+- **An open Drive Breakdown** [hides its content](drive-documents.md#autosave-and-recovery), says
+  where its unsaved edits are, and has the same **Reconnect**.
 
 ## Remembered connection
 
@@ -67,11 +89,10 @@ calls it.
 - **A page loads**: a token with more than a minute left starts a restore
   attempt with no popup. It follows the same rules as any attempt, so
   **Switch account** or **Cancel** during it behave as above. A token past
-  that point is forgotten and the expiry message shows.
+  that point is forgotten.
 - **The grant ends** (expiry, a newer grant, a failed or cancelled discovery,
   a rejected restore): the token is forgotten. The account's ID is kept to find its
-  remembered Recent list, and its email as a hint. **Open from Google Drive** then asks Google for that account
-  without the chooser. **Switch account** always shows the chooser.
+  remembered view, and its email as a hint for **Reconnect**.
 - **Disconnect** forgets the token, the account and the hint. It also attempts to remove
   [unused cached videos](drive-documents.md#reusing-a-drive-video).
 - Storage that cannot be read or written only means the session is not
@@ -89,14 +110,14 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
 - Each tab has its own session after loading. A Disconnect or account switch
   in one tab reaches other open tabs only when they reload.
 - The rules live in six variables (`attempt`, `active`, `connecting`,
-  `expired`, `failure`, `info`). An explicit state model was suggested in
+  `lapsed`, `failure`, `info`). An explicit state model was suggested in
   review and deferred. Consider it before #4 adds document operations to the
   session.
 - A connected workspace holds its Drive client and the active grant's signal.
   [Document operations](drive-documents.md) also observe their own cancellation
   signal for UI updates and video playback. The shared
   [JSON cache](drive-workspace.md#drive-cards) belongs to the grant. Replacing
-  the grant aborts both discovery and transfers and clears the cache.
+  the grant aborts both discovery and transfers. The cache of an ended grant can only be read.
 - The grant also holds the library's shared Breakdowns, known documents, Recent list and last
   folder path, written only by `Workspace` methods. Google Picker receives the
   access token. It is dismissed when the grant ends, which
@@ -109,7 +130,8 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
 [`drive.test.ts`](../../src/lib/__tests__/drive.test.ts) tests the session
 through `createDriveSession` and sign-in through `authorize`,
 [`rememberedSession.test.ts`](../../src/lib/__tests__/rememberedSession.test.ts)
-tests restoring and forgetting the remembered connection, and
+tests restoring and forgetting the remembered connection,
+[`e2e/expired.spec.ts`](../../e2e/expired.spec.ts) tests what stays without a connection, and
 [`e2e/drive.spec.ts`](../../e2e/drive.spec.ts) tests it in the browser. Test
 names describe the scenario, so search them for words such as `expiry`,
 `cancel` or `late`.

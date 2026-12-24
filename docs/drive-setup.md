@@ -55,12 +55,12 @@ npm run dev -- --mode drive --host localhost --port 5174 --strictPort
 ```
 
 Open <http://localhost:5174/>. This loads the settings for development. Choose
-**Open from Google Drive** and select a test account. Allow pop-ups for this
+**Google Drive** and select a test account. Allow pop-ups for this
 origin. The app uses `drive.file` to find or create **Dance Breakdown** in
 My Drive and its **Videos** and **Breakdowns** folders. Check the account
 and file list, then use **Switch account** to reconnect. The connection
 survives reloads and browser restarts until the token expires, after which
-**Open from Google Drive** reconnects the same account. **Disconnect**
+**Reconnect** reconnects the same account. **Disconnect**
 clears the app session and the remembered account. It leaves the Google grant
 and Drive files intact.
 Only files authorized for this app are visible. Open a .breakdown to view its contents. To test a private save, create a
@@ -88,7 +88,7 @@ to be verified. Confirm file creation and a working Google request separately.
 
 - Only Vite's `drive` mode loads this file. The ordinary build works without Google.
   The default Pages publisher does not provide `VITE_DRIVE_CLIENT`. On that
-  build, **Open from Google Drive** explains that Drive is unconfigured.
+  build, **Google Drive** explains that Drive is unconfigured.
   To enable workspace discovery on a static host, set `VITE_DRIVE_CLIENT`
   at build time and register the host's exact HTTPS origin (without a subpath)
   in the OAuth web client. Run `npm run build` and serve `dist/` at the desired

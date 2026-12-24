@@ -27,7 +27,7 @@ async function connect(page: Page, plan = sample()) {
     data: new Blob([new Uint8Array(await readFile('e2e/practice.webm'))], { type: 'video/webm' }) }, signal)
   await fakeDriveApi(page, { owner, other: account('other', 'other@example.test') })
   await page.goto('')
-  await page.getByText('Open from Google Drive').click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
   await expect(page.locator('.card-link h2')).toHaveText('Routine')
   return { owner, drive, doc, video, plan }
