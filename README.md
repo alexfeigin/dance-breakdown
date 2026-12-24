@@ -22,12 +22,12 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
   duplicate or delete (with *Undo removal*). Notes, leader and follower fields stay hidden
   until you add them. *Compact view* collapses the cards to their titles.
 - **Move Library**: reusable pattern names (no notes: notes belong to each Breakdown), used by the
-  *+ Add pattern* menu (searchable; typing an unknown name creates it). *Save to library*
+  *+ Add pattern* menu (searchable; typing an unknown name creates it). *Save to Move Library*
   from any card.
 - **Video**: a local file (played in the browser, never uploaded) or a YouTube link.
   ±5s, restart, speed, and *Mirror* (flips the picture like a studio mirror).
   - **Timestamps** (to hundredths, `mm:ss.cc`): set them with *Cut times* below, or with the
-    pen beside a pattern's name to type one (the × next to it clears it).
+    clock (or pen) beside a pattern's name to type one (the × next to it clears it).
   - The time chip plays just that pattern once (to 1.25 seconds past the next one), then pauses.
   - The repeat icon left of it loops the pattern the same way, so you see the transition; click it again to stop.
   - **Cut times** (under the video) opens a full-window cut screen: the video, plus a big area to

@@ -75,7 +75,7 @@ function onBlur() {
   open.value = false
   if (model.value !== valueAtFocus && isNew.value) {
     const entry = addLibraryEntry(model.value)
-    if (entry) flash(`Added “${entry.name}” to your library`)
+    if (entry) flash(`Added “${entry.name}” to your Move Library`)
   }
 }
 
@@ -122,7 +122,7 @@ defineExpose({
         </li>
       </ul>
       <p v-if="isNew" class="hint">
-        “{{ model.trim() }}” isn’t in your library yet. It will be added when you leave the field.
+        “{{ model.trim() }}” isn’t in your Move Library yet. It will be added when you leave the field.
       </p>
     </div>
   </div>
