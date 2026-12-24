@@ -70,7 +70,7 @@ test('local and Drive tiles list the same actions, on screen and by keyboard', a
     await expect(summary).toBeFocused()
   }
   const common = ['Open', 'View mode', 'Printable handout', 'Duplicate', 'Export (.json)', 'Delete']
-  const extras = { Local: ['Save to Google Drive'], Owner: ['Share', 'Move to folder'] }
+  const extras = { Local: ['Save to Google Drive', 'Move to folder'], Owner: ['Share', 'Move to folder'] }
   for (const [title, own] of Object.entries(extras)) {
     expect(shown[title].filter(label => !own.includes(label))).toEqual(common)
     expect(shown[title].filter(label => own.includes(label))).toEqual(own)
@@ -290,7 +290,7 @@ test('save a local tile to Drive, signing in first and keeping one whose video i
   await page.locator('.save-row').getByRole('button', { name: 'Save to Google Drive' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
   await expect(page.locator('.drive .card-link h2')).toHaveText(['Ready'])
-  await expect(page.locator('.page > .grid .card-link h2')).toHaveText(['Needs video'])
+  await expect(page.locator('.local .grid .card-link h2')).toHaveText(['Needs video'])
   await expect(page.locator('.save-row')).toBeHidden()
 
   await choose(page, 'Needs video', 'Save to Google Drive')
@@ -421,7 +421,7 @@ test('deleting a local Breakdown ends its pending save, and one being saved cann
   await expect(tile(page, 'Slow').getByRole('button', { name: 'Delete' })).toContainText('It is being saved to Google Drive.')
   release()
   await expect(page.locator('.drive .card-link h2')).toHaveText(['Slow'])
-  await expect(page.locator('.page > .grid .card-link')).toHaveCount(0)
+  await expect(page.locator('.local .grid .card-link')).toHaveCount(0)
   expect(me.drive.files.filter(item => item.name.endsWith('.breakdown')).map(item => item.name)).toEqual(['Slow.breakdown'])
 })
 
@@ -435,7 +435,7 @@ test('a local Breakdown deleted in another tab is not saved, and one deleted dur
   const removeThere = async (title: string) => {
     await choose(other, title, 'Delete')
     await other.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' }).click()
-    await expect(page.locator('.page > .grid').getByRole('heading', { name: title })).toHaveCount(0)
+    await expect(page.locator('.local .grid').getByRole('heading', { name: title })).toHaveCount(0)
   }
   const saved = () => drive.files.filter(item => ['First.breakdown', 'Second.breakdown'].includes(item.name)).map(item => item.name)
   await choose(page, 'First', 'Save to Google Drive')
@@ -474,7 +474,7 @@ test('a local Breakdown edited in another tab during its upload is kept, and the
   await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
   await expect(page.getByText('Saving Breakdown…')).toBeVisible()
   await other.getByLabel('Breakdown title').fill('Edited there')
-  const local = page.locator('.page > .grid')
+  const local = page.locator('.local .grid')
   await expect(local.getByRole('heading', { name: 'Edited there' })).toBeVisible()
   release()
   await expect(page.getByText('The browser copy was kept because it changed')).toBeVisible()

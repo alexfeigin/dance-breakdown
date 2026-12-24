@@ -114,8 +114,8 @@ unsaved edits, video bytes or credentials.
 Local and Drive Breakdowns offer the same actions, names and order
 ([#35](https://github.com/alexfeigin/dance-breakdown/issues/35)), from one definition in
 [`breakdownActions.ts`](../../src/lib/breakdownActions.ts): **Open**, **View mode**,
-**Printable handout**, **Duplicate**, **Export** and **Delete**. Drive adds **Share** and
-**Move to folder**. This browser adds **Save to Google Drive**.
+**Printable handout**, **Duplicate**, **Export**, **Move to folder** and **Delete**. Drive adds **Share**.
+This browser adds **Save to Google Drive**. Folders, **New folder** and moving use the same controls on both sides.
 
 - **Clicking a tile** opens View mode on both sides. **Open** goes to the editor. In Drive it
   asks for the editor once: a reload or a copied address opens View mode.
@@ -139,11 +139,11 @@ Local and Drive Breakdowns offer the same actions, names and order
 - **Save to Google Drive** follows the [private save](drive-documents.md#saving). It shows its
   progress above the local tiles. A local video that must be re-opened is re-opened in the editor.
   Deleting the Breakdown, here or in another tab, ends a save that hasn't started uploading. Its
-  tile can't delete it during the upload.
+  tile can't delete or move it during the save. New folders and the document appear in the Drive tiles at once.
 
 ### Search
 
-One box appears with four or more Breakdowns on screen. It covers all local Breakdowns, the open
+One box appears with four or more Breakdowns on screen. It covers all local Breakdowns, in every folder, the open
 Drive folder or Recent, and Shared with you at the top level. Folders inside the open one aren't searched,
 and the page says so. A Drive file whose preview isn't loaded matches by file name only.
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { pickFiles } from '../googlePicker'
+import { pickFiles, pickFolder } from '../googlePicker'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -70,4 +70,36 @@ it('offers linked files in one window and accepts any of them, but nothing else'
   const single = await open(['doc'])
   expect(single.enableFeature).not.toHaveBeenCalled()
   single.respond({ action: 'cancel' })
+})
+
+it('offers only folders directly inside the given one', async () => {
+  const calls: Record<string, unknown> = {}
+  let respond!: (response: object) => void
+  class PickerBuilder {
+    setOAuthToken() { return this }
+    setDeveloperKey() { return this }
+    setAppId() { return this }
+    addView() { return this }
+    setCallback(fn: typeof respond) { respond = fn; return this }
+    build() { return { setVisible: vi.fn(), dispose: vi.fn() } }
+  }
+  class DocsView {
+    setIncludeFolders(value: boolean) { calls.include = value; return this }
+    setSelectFolderEnabled(value: boolean) { calls.select = value; return this }
+    setMimeTypes(value: string) { calls.types = value; return this }
+    setParent(value: string) { calls.parent = value; return this }
+  }
+  vi.stubEnv('VITE_DRIVE_KEY', 'test')
+  vi.stubEnv('VITE_DRIVE_PROJECT', 'test')
+  vi.stubGlobal('google', { picker: { PickerBuilder, DocsView, Feature: {} } })
+  const { signal } = new AbortController()
+  const chosen = pickFolder('test', signal, 'breakdowns')
+  await Promise.resolve()
+  respond({ action: 'picked', docs: [{ id: 'lessons' }] })
+  expect(await chosen).toMatchObject({ id: 'lessons' })
+  expect(calls).toEqual({ include: true, select: true, types: 'application/vnd.google-apps.folder', parent: 'breakdowns' })
+  const cancelled = pickFolder('test', signal, 'breakdowns')
+  await Promise.resolve()
+  respond({ action: 'cancel' })
+  expect(await cancelled).toBeUndefined()
 })

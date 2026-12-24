@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from 'vue-router'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faFolder } from '@fortawesome/free-solid-svg-icons'
 import type { Breakdown } from '../lib/types'
 
 defineProps<{
   to: RouteLocationRaw
   fileName?: string
+  /** Where it is, when tiles from several folders are shown together. */
+  folder?: string
   /** Undefined while loading, null when the preview could not be read. */
   breakdown?: Breakdown | null
   /** It opens as soon as Drive is connected again. */
@@ -28,6 +32,7 @@ function relative(ts: number): string {
   <li class="breakdown-card panel">
     <RouterLink :to="to" class="card-link" :aria-busy="opening || breakdown === undefined">
       <h2>{{ breakdown?.title || fileName || 'Untitled breakdown' }}</h2>
+      <p v-if="folder" class="filename"><FontAwesomeIcon :icon="faFolder" /> {{ folder }}</p>
       <template v-if="breakdown">
         <p v-if="fileName && breakdown.title && fileName !== breakdown.title && fileName !== breakdown.title + '.breakdown'" class="filename">{{ fileName }}</p>
         <p v-if="breakdown.song || breakdown.bpm" class="song" :title="breakdown.song">

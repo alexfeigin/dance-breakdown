@@ -38,6 +38,44 @@ remains separate and creates fresh IDs. It does not restore Drive links.
   The retained copy stays independent. Saving its changes creates a new
   Drive document. To update the first file, open it from the Drive list.
 
+### Destination folder
+
+A Local Breakdown goes to the same path under Breakdowns as its [Local Folder](local-persistence.md#folders).
+Code: [`driveFolders.ts`](../../src/lib/driveFolders.ts), and the confirmation in
+[`SaveToDrive.vue`](../../src/components/SaveToDrive.vue).
+
+**An existing folder is always reused.** Each part of the path is looked up in the folder found before it.
+A folder with exactly that name comes first, then one that differs only in capitals or surrounding spaces.
+
+| Found | Result |
+| --- | --- |
+| One | It is used. |
+| None, in a complete listing | It is created, after the confirmation named it. |
+| Several | The user picks one. Each is shown with some of its contents. |
+| The listing failed or is incomplete | The save stops. Nothing is created and the browser copy stays. |
+| One that is shared or someone else's | The save goes to Breakdowns, and the confirmation says why. The user can move it afterwards. |
+
+- **Folders made by hand in Drive are invisible.** With `drive.file` the app sees only what it created or the user
+  selected. Checked on live Drive on 24 December 2026: a folder made in Drive's own page, inside Breakdowns, was
+  missing from the app's listing. After selecting it in Google Picker it was listed, and the app could create folders in it.
+  Folders that the user made inside that one stay invisible until they are selected too. So when a folder
+  would be created, the confirmation offers **Choose an existing folder**, which opens Picker there.
+  The choice must be directly inside the folder found so far. Its name may differ.
+- **Looked up again after the confirmation**, before a video is sent and again before the document. If the
+  confirmed folder was moved, trashed or shared, or the choice became ambiguous, the save stops.
+- **Folders are created last**, one save at a time per account, across tabs. Each save looks again once it is its
+  turn, so a retry, a lost response or a second save finds the folder made before. A request to create a folder isn't
+  cancelled with the save. The lookup after it waits for the answer.
+- A Breakdown at the top level needs no lookup.
+
+Known limits: other browsers and devices can create the same folder at the same moment. So can two tabs without Web
+Locks (Safari before 15.4). A connection lost while Drive creates a folder leaves a short time in which a retry could miss it.
+The document's reservation includes its folder. If its answer was lost and the user then confirms another destination, the earlier
+document stays where it is.
+
+[Destination tests](../../src/lib/__tests__/driveFolders.test.ts) cover each row, retries, lost responses, pages,
+cancelling and two saves at once. [Browser tests](../../e2e/folders.spec.ts) cover the confirmation and Picker.
+
 ## Autosave and recovery
 
 In one browser, [one tab at a time edits](#one-editing-tab) a Drive Breakdown.
@@ -294,7 +332,7 @@ another decision. The source document, Video and permissions are never written.
 | **Save a copy to my Drive** | copy and download on the document | A private document in Breakdowns, titled “… (copy)”. |
 | · **Use the original video** | download on the Video | The same Video Reference. The dialog warns that access can be lost. |
 | · **Copy the video too** | copy and download on the Video, a checksum and at most 250 MB | Drive duplicates the file into Videos. The dialog states the size and account first. |
-| **Save locally** | download on the document | A Local Breakdown ([details](local-persistence.md)). |
+| **Save locally** | download on the document | A Local Breakdown ([details](local-persistence.md)), in the [same folder](local-persistence.md#folders) if the user owns the original. |
 | · **Download the video** | download on the Video, at most 250 MB | Plays in this session and goes to the browser's downloads. |
 | · **Save without the video** | nothing | Notes and Cuts only, for either destination. |
 

@@ -1,5 +1,6 @@
 import { confirmCopySource, CopySourceChanged, isRecording, readCopySource, type CopySource, type VideoChoice } from '../lib/driveCopy'
 import { DriveError, type ConnectedWorkspace } from '../lib/drive'
+import { folderPathOf } from '../lib/driveFolders'
 import { downloadVideo } from '../lib/driveVideo'
 import { copyContent } from '../lib/seed'
 import { setLocalVideo } from './localVideos'
@@ -8,18 +9,20 @@ import { addLocalCopy } from './store'
 /**
  * Save a Drive Breakdown as a Local Breakdown. The recording comes first, so a
  * failed download leaves nothing behind. Its bytes stay readable without the
- * grant that downloaded them, until the local player releases them.
+ * grant that downloaded them, until the local player releases them. The user's
+ * own Breakdown keeps its folder.
  */
 export async function saveLocally(
-  target: Pick<ConnectedWorkspace, 'drive' | 'account' | 'signal'>, source: CopySource, choice: VideoChoice,
+  target: Pick<ConnectedWorkspace, 'drive' | 'account' | 'signal' | 'breakdowns'>, source: CopySource, choice: VideoChoice,
   signal: AbortSignal, report: (message: string) => void, persist = true,
 ) {
   signal = AbortSignal.any([target.signal, signal])
   signal.throwIfAborted()
   report('Checking access…')
   const { file: document, plan, video } = await confirmCopySource(target.drive, source, choice, signal)
-  if (plan.video?.kind !== 'drive') return addLocalCopy(copyContent(plan), signal)
-  if (choice === 'none') return addLocalCopy(copyContent(plan, { video: null }), signal)
+  const folder = await folderPathOf(target, document, signal)
+  if (plan.video?.kind !== 'drive') return addLocalCopy(copyContent(plan, { folder }), signal)
+  if (choice === 'none') return addLocalCopy(copyContent(plan, { video: null, folder }), signal)
   if (choice !== 'download') throw new DriveError('Choose what to do with the video.')
 
   const transfer = new AbortController()
@@ -35,7 +38,7 @@ export async function saveLocally(
     signal.throwIfAborted()
     const file = new File([result.data], result.name, { type: result.data.type })
     report('Saving in this browser…')
-    const copy = await addLocalCopy(copyContent(plan, { video: { kind: 'local', fileName: file.name } }), signal)
+    const copy = await addLocalCopy(copyContent(plan, { video: { kind: 'local', fileName: file.name }, folder }), signal)
     if (setLocalVideo(copy.id, file, release)) release = undefined
     return copy
   } finally {

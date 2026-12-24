@@ -1,4 +1,5 @@
 import type { LibraryEntry, Pattern, Breakdown, VideoRef } from './types'
+import { validPath, type LocalFolder } from './folders'
 import { newId } from './ids'
 import { makePattern, makeBreakdown } from './seed'
 import { canonicalYouTubeUrl, parseYouTube } from './youtube'
@@ -15,9 +16,11 @@ export interface BackupFile {
   exportedAt: string
   plans: Breakdown[]
   library?: LibraryEntry[]
+  /** The folders of Local Breakdowns, with the empty ones. Each Breakdown also names its own. */
+  folders?: string[][]
 }
 
-export function exportBackup(breakdowns: Breakdown[], library: LibraryEntry[]): BackupFile {
+export function exportBackup(breakdowns: Breakdown[], library: LibraryEntry[], folders: LocalFolder[]): BackupFile {
   return {
     app: 'wcs-sequence-planner',
     schemaVersion: SCHEMA_VERSION,
@@ -25,7 +28,13 @@ export function exportBackup(breakdowns: Breakdown[], library: LibraryEntry[]): 
     exportedAt: new Date().toISOString(),
     plans: breakdowns,
     library,
+    folders: folders.map(folder => folder.path),
   }
+}
+
+/** A Breakdown without the folder it has in this browser. */
+export function withoutFolder({ folder: _, ...breakdown }: Breakdown): Breakdown {
+  return breakdown
 }
 
 export function exportBreakdown(breakdown: Breakdown): BackupFile {
@@ -34,13 +43,14 @@ export function exportBreakdown(breakdown: Breakdown): BackupFile {
     schemaVersion: SCHEMA_VERSION,
     kind: 'plan',
     exportedAt: new Date().toISOString(),
-    plans: [breakdown],
+    plans: [withoutFolder(breakdown)],
   }
 }
 
 export interface ImportResult {
   breakdowns: Breakdown[]
   library: LibraryEntry[]
+  folders: string[][]
 }
 
 const str = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback)
@@ -76,12 +86,16 @@ export function normalizeBpm(value: unknown): number | null {
   return typeof n === 'number' && Number.isFinite(n) && n >= 20 && n <= 300 ? Math.round(n) : null
 }
 
+/** A damaged path means the top level. It never costs the Breakdown. */
+const toPath = (raw: unknown) => validPath(raw) ? raw.map(name => name.trim()) : []
+
 function toBreakdown(raw: unknown): Breakdown | null {
   if (!isObject(raw) || !Array.isArray(raw.patterns)) return null
   const patterns = raw.patterns.map(toPattern)
   if (patterns.some(p => p === null)) return null
   const breakdown = makeBreakdown({
     slug: slugify(str(raw.slug)) || null,
+    folder: toPath(raw.folder),
     title: str(raw.title, 'Imported breakdown'),
     description: str(raw.description),
     song: str(raw.song),
@@ -110,6 +124,7 @@ export function parseImport(data: unknown): ImportResult {
     return {
       breakdowns: [makeBreakdown({ title: 'Imported breakdown', patterns: patterns as Pattern[] })],
       library: [],
+      folders: [],
     }
   }
   if (!isObject(data) || data.app !== 'wcs-sequence-planner') throw new Error('This file is not a Dance Breakdown export.')
@@ -122,5 +137,6 @@ export function parseImport(data: unknown): ImportResult {
   const library = (Array.isArray(data.library) ? data.library : [])
     .map(toLibraryEntry)
     .filter((e): e is LibraryEntry => e !== null)
-  return { breakdowns: breakdowns as Breakdown[], library }
+  const folders = (Array.isArray(data.folders) ? data.folders : []).map(toPath).filter(path => path.length)
+  return { breakdowns: breakdowns as Breakdown[], library, folders }
 }

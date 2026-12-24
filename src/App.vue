@@ -13,7 +13,7 @@ const reload = () => location.reload()
 function downloadPendingBackup() {
   const data = pendingSaveRecovery.value?.data
   if (!data) return
-  const backup = exportBackup(data.breakdowns, data.library)
+  const backup = exportBackup(data.breakdowns, data.library, data.folders)
   downloadText('pending-backup.json', JSON.stringify(backup, null, 2), 'application/json')
 }
 

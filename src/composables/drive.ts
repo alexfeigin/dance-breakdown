@@ -8,7 +8,7 @@ import { ask } from './confirmation'
 import { GrantExpired } from '../lib/driveResponse'
 import { authorize, prepareGoogle, SignInClosed } from '../lib/googleAuth'
 import { UserFacingError } from '../lib/userFacingError'
-import { pickFiles } from '../lib/googlePicker'
+import { pickFiles, pickFolder } from '../lib/googlePicker'
 import { forgetSession, forgetToken, rememberedAccount, rememberedHint, rememberedToken, rememberGrant } from '../lib/rememberedGrant'
 import type { DriveReference } from '../lib/types'
 import { driveViewWriter, loadDriveView, newestFirst, readRecent, readShared, wipeDriveViews, type CachedDocument, type CachedFolder, type CachedRecent, type CachedShared } from '../lib/driveViewCache'
@@ -21,6 +21,8 @@ export type Workspace = ConnectedWorkspace & {
   documents: ReturnType<typeof createDocumentCache>
   /** Google Picker: the files selected, or none when it is cancelled. */
   pick(signal: AbortSignal, linkedIds?: readonly string[]): ReturnType<typeof pickFiles>
+  /** Google Picker for a folder directly inside `parent`, or nothing when it is cancelled. */
+  pickFolder(signal: AbortSignal, parent: string): ReturnType<typeof pickFolder>
   /** Breakdowns shared with this account, as last listed by Drive or opened here. */
   readonly shared: Readonly<ShallowRef<readonly DriveFile[]>>
   /** Brings `shared` up to date with Drive. Rejects, changing nothing, when Drive's list can't be read in full. */
@@ -59,8 +61,8 @@ export type Workspace = ConnectedWorkspace & {
   viewed(file: DriveFile): void
   /** Opening failed. If Drive's answer was about the file, it leaves `recent`. */
   openFailed(id: string, cause: unknown): void
-  /** A new document in the Breakdowns folder. */
-  added(file: DriveFile): void
+  /** A new document, or a folder made for it, in the last folder of `path`. Without a path that is Breakdowns. */
+  added(file: DriveFile, path?: readonly DriveFile[]): void
   /** An item that left the folder it was listed in for another one. */
   moved(item: DriveFile, from: DriveFile, to: DriveFile): void
   /** A document moved to Drive trash. */
@@ -83,7 +85,7 @@ export interface Lapsed { account: string; email?: string; view?: Workspace }
 type Discovered = Awaited<ReturnType<typeof discoverWorkspace>>
 
 function library(
-  connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick'>,
+  connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick' | 'pickFolder'>,
   cached: { shared: CachedShared[]; recent: CachedRecent[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
   store: ReturnType<typeof driveViewWriter>,
 ): Workspace {
@@ -323,8 +325,13 @@ function library(
       setRecent(result.values())
       if (failure) throw failure
     },
-    added(file: DriveFile) {
-      setRoot([file, ...state.files.filter(item => item.id !== file.id)])
+    added(file: DriveFile, path: readonly DriveFile[] = [state.breakdowns]) {
+      const files = this.remembered(path)
+      if (isDocument(file)) state.known.set(file.id, file)
+      const next = files && [file, ...files.filter(item => item.id !== file.id)]
+      if (next && path.length === 1) setRoot(next)
+      // A folder never visited loads from Drive when it is opened.
+      else if (next) keepFolder([...path], next)
       state.listing.value++
     },
     moved(item: DriveFile, from: DriveFile, to: DriveFile) {
@@ -389,7 +396,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     if (lapsed.value !== current || cached.listing?.account.permissionId !== account) return
     const signal = AbortSignal.abort()
     lapsed.value = { ...current, view: library({ ...cached.listing, drive: googleDrive('', signal), signal },
-      { pick: () => Promise.reject(signal.reason) }, cached, driveViewWriter(account, () => false)) }
+      { pick: () => Promise.reject(signal.reason), pickFolder: () => Promise.reject(signal.reason) }, cached, driveViewWriter(account, () => false)) }
   }
   function show(next: Workspace) {
     lapsed.value = undefined
@@ -490,6 +497,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       })
       const extra = {
         pick: (attempt: AbortSignal, linkedIds?: readonly string[]) => pickFiles(grant.token, AbortSignal.any([signal, attempt]), linkedIds),
+        pickFolder: (attempt: AbortSignal, parent: string) => pickFolder(grant.token, AbortSignal.any([signal, attempt]), parent),
       }
       const writer = (account: string) => driveViewWriter(account, () => !signal.aborted && active === controller)
       if (grant.account) {
