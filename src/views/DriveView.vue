@@ -466,7 +466,14 @@ async function resolveDraft(action: 'discard' | 'overwrite') {
       }
       sync.unavailable(target.account.permissionId, props.fileId, current)
     }
+    const sent = unconfirmed()
     await askToResolve(target, action)
+    if (sent && absent.value && !dirty.value) {
+      // Its ID may belong to a file that stays in Drive. Nothing typed after this may go there.
+      finishDocument(target.account.permissionId, props.fileId)
+      await router.replace('/')
+      return
+    }
     if (!documentFile.value && !dirty.value && hasDraft(target.account.permissionId, props.fileId)) {
       sync.unavailable(target.account.permissionId, props.fileId)
     }
@@ -484,7 +491,7 @@ function askToResolve(target: NonNullable<typeof workspace.value>, action: 'disc
     title: label + '?',
     message: overwrite
       ? 'This replaces the entire Drive Breakdown with your draft. Changes made elsewhere, including notes and video links, will be lost. Keep both saves them side by side.'
-      : unconfirmed() ? 'This removes it from this browser. It was sent to Google Drive without an answer. If it arrived, it stays there, and you can delete it from your library.'
+      : unconfirmed() ? 'This removes it from this browser. It was sent to Google Drive without an answer. If it arrived, it stays there, and Refresh in your library shows it.'
         : absent.value ? 'It isn’t in Google Drive yet, so this removes everything you entered. This can’t be undone.'
           : 'This removes your unsaved edits from this browser. The Drive copy stays unchanged.',
     action: label, destructive: true,

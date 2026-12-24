@@ -65,7 +65,8 @@ opens, the Video is read again: it must still be a downloadable video within the
   everything sent. After closing the tab, the library of that account lists it above the folders as **Not in Drive yet**, with **Open** and
   **Discard**. Discard doesn't take over from a tab that is editing it, because that tab would save it first. An expired sign-in or another account works as for any draft. Opened again, it is saved like any draft.
 - **Once something was sent without an answer**, the page and the library say **Not confirmed in Drive** instead. Discard then looks for the file
-  first and says whether it is in Drive, where it stays, or that it may still arrive.
+  first and says whether it is in Drive, where it stays, or that it may still arrive. **Discard draft** in the editor then returns to the library,
+  so nothing typed later can replace that file.
 - **Going on in a second tab** waits for the first to hand over. If that created the file, the second opens it as an ordinary document.
 - **A lost response never makes a second document.** Once something was sent, the next save looks at the reserved ID first:
 

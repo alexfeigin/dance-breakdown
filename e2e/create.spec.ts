@@ -2,6 +2,7 @@ import type { Page, Route } from '@playwright/test'
 import { expect, seedStorage, test } from './fixtures'
 import { account, answerSignIn, fakeDriveApi, hold, holdSaves, installFakeSignIn } from './fakeGoogle'
 import { readDocument } from '../src/lib/driveDocuments'
+import type { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 import { makeBreakdown } from '../src/lib/seed'
 
 const email = 'a.rather.long.address.for.a.dance.teacher@example.test'
@@ -457,24 +458,29 @@ for (const from of ['its address', 'the library']) {
   })
 }
 
+/** Drive takes every new file, or not, and its answer is always lost. */
+async function loseSaves(page: Page, drive: FakeDrive, landed: boolean) {
+  await page.route('https://www.googleapis.com/session/**', async route => {
+    if (landed) {
+      const id = route.request().url().split('/').pop()!
+      const data = new Blob([route.request().postData()!], { type: 'application/json' })
+      const parent = drive.files.find(file => file.name === 'Breakdowns')!.id
+      await drive.upload({ id, create: { parent, name: 'Sugar.breakdown' }, data }, new AbortController().signal)
+    }
+    await route.abort()
+  })
+  // The fake registers its own route for the session, which would come first.
+  await page.route(uploads, route => route.fulfill({ status: 200, headers: {
+    Location: 'https://www.googleapis.com/session/' + route.request().postDataJSON().id, 'Access-Control-Expose-Headers': 'Location',
+  } }))
+}
+
 for (const landed of [true, false]) {
   test('leaving and discarding after a lost answer says what is known ' + (landed ? '(Drive had it)' : '(it never arrived)'), async ({ page }) => {
     const { drive, created } = await connect(page)
     await create(page).click()
     await expectNew(page)
-    await page.route('https://www.googleapis.com/session/**', async route => {
-      if (landed) {
-        const id = route.request().url().split('/').pop()!
-        const data = new Blob([route.request().postData()!], { type: 'application/json' })
-        const parent = drive.files.find(file => file.name === 'Breakdowns')!.id
-        await drive.upload({ id, create: { parent, name: 'Sugar.breakdown' }, data }, new AbortController().signal)
-      }
-      await route.abort()
-    })
-    // The fake registers its own route for the session, which would come first.
-    await page.route(uploads, route => route.fulfill({ status: 200, headers: {
-      Location: 'https://www.googleapis.com/session/' + route.request().postDataJSON().id, 'Access-Control-Expose-Headers': 'Location',
-    } }))
+    await loseSaves(page, drive, landed)
     await page.keyboard.type('Sugar\n')
     await expect(page.getByText('Save unconfirmed.')).toBeVisible()
     await expect(page.getByText('Not confirmed in Drive')).toBeVisible()
@@ -488,6 +494,37 @@ for (const landed of [true, false]) {
     await expect(page.locator('.unfinished li')).toHaveCount(0)
     await expect(tiles(page)).toHaveText(landed ? ['Sugar'] : [])
     expect(created()).toHaveLength(landed ? 1 : 0)
+  })
+}
+
+for (const landed of [true, false]) {
+  test('Discard draft in the editor after a lost answer never touches that file again ' + (landed ? '(Drive had it)' : '(it never arrived)'), async ({ page }) => {
+    const { drive, created } = await connect(page)
+    await create(page).click()
+    await expectNew(page)
+    const address = page.url()
+    await loseSaves(page, drive, landed)
+    await page.keyboard.type('Sugar\n')
+    await expect(page.getByText('Not confirmed in Drive')).toBeVisible()
+    await page.getByRole('button', { name: 'Discard draft' }).click()
+    await expect(dialog(page)).toContainText('If it arrived, it stays there')
+    await dialog(page).getByRole('button', { name: 'Discard draft' }).click()
+    // There is nothing to go on typing in.
+    await expect(create(page)).toBeEnabled()
+    await expect(page).toHaveURL(/#\/$/)
+    await expect(page.locator('.unfinished li')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await expect(tiles(page)).toHaveText(landed ? ['Sugar'] : [])
+    // The old address is the file, or nothing. It isn't a new Breakdown any more.
+    await page.goto(address)
+    if (landed) await expect(page.getByRole('heading', { name: 'Sugar' })).toBeVisible()
+    else await expect(create(page)).toBeEnabled()
+    // The next one has an ID of its own.
+    await page.goto('#/')
+    await create(page).click()
+    await expectNew(page)
+    expect(page.url()).not.toBe(address)
+    expect(created().map(file => file.name)).toEqual(landed ? ['Sugar.breakdown'] : [])
   })
 }
 
