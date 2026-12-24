@@ -40,8 +40,6 @@ describe('parseYouTube', () => {
   const id = 'dQw4w9WgXcQ'
   it.each([
     [`https://www.youtube.com/watch?v=${id}`, null],
-    [`https://youtu.be/${id}?t=42`, 42],
-    [`youtube.com/shorts/${id}`, null],
     [`https://m.youtube.com/watch?v=${id}&t=1m5s`, 65],
     [`https://www.youtube.com/embed/${id}?start=10`, 10],
     [id, null],

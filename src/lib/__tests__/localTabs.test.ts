@@ -749,6 +749,9 @@ it('takes edits from a tab running the old version without restoring what was de
     await a.look()
   }
   expect(a.titles().sort()).toEqual(['Added in the old tab', 'Turn, new tab', 'Turn, old tab 3 (conflicting copy)'])
+  // A page that opens takes the old tab's edits too.
+  db.set('plans', [added, { ...oldPlan, title: 'Turn, old tab 4', updatedAt: oldPlan.updatedAt += 1 }, oldOther])
+  expect((await open()).titles().sort()).toEqual(['Added in the old tab', 'Turn, new tab', 'Turn, old tab 4 (conflicting copy)'])
   // A list from before those edits brings nothing back.
   db.set('plans', [oldOther])
   expect((await open()).titles()).toHaveLength(3)
