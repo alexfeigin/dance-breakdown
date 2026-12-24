@@ -1,6 +1,7 @@
 import { nextTick, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import { openDocument } from '../lib/driveDocuments'
 import { hasDraft } from '../lib/driveDraft'
+import { MissingFile } from '../lib/fileTransfers'
 import { AccessLost } from '../lib/driveResponse'
 import { leaseName, LeaseRefused, leasesSupported, requestLease, tryLease, type EditLease } from '../lib/editLease'
 import type { Workspace } from './drive'
@@ -107,7 +108,7 @@ export function useDriveEditing(sync: Sync, page: Page) {
       // every save checks the revision in Drive first.
       const limit = AbortSignal.any([signal, got.signal, AbortSignal.timeout(10_000)])
       const remote = await openDocument(target.drive, file, limit, sync.snapshot()).catch(cause => {
-        if (cause instanceof AccessLost) throw cause
+        if (cause instanceof AccessLost && !(sync.absent.value && cause instanceof MissingFile)) throw cause
         return undefined
       })
       signal.throwIfAborted()
@@ -122,6 +123,14 @@ export function useDriveEditing(sync: Sync, page: Page) {
       else notice.value = cause instanceof LeaseRefused ? cause.message : 'Could not start editing. Try again.'
       return false
     }
+  }
+
+  /** The lease for a Breakdown that has no file yet. Throws `LeaseRefused` if another tab keeps it. */
+  async function forNew(target: Workspace, signal: AbortSignal) {
+    if (!exclusive || lease.value) return lease.value
+    const got = await requestLease(nameFor(target), asked, signal)
+    hold(got)
+    return got
   }
 
   /** The lease, if a stored draft waits for a tab and no other tab is editing. */
@@ -175,5 +184,5 @@ export function useDriveEditing(sync: Sync, page: Page) {
     release()
   })
 
-  return { exclusive, lease, moved, waiting, frozen, notice, claim, draftWaits, forDraft, release, cancel: () => attempt?.abort() }
+  return { exclusive, lease, moved, waiting, frozen, notice, claim, draftWaits, forNew, forDraft, release, cancel: () => attempt?.abort() }
 }

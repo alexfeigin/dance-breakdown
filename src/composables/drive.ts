@@ -68,6 +68,8 @@ export type Workspace = ConnectedWorkspace & {
   added(file: DriveFile, path?: readonly DriveFile[]): void
   /** An item that left the folder it was listed in for another one. */
   moved(item: DriveFile, from: DriveFile, to: DriveFile): void
+  /** A document whose file has a new name. */
+  renamed(file: DriveFile): void
   /** A document moved to Drive trash. */
   removed(id: string): void
   /** Folders and root listing confirmed by discovery after a remembered view was shown. */
@@ -350,6 +352,18 @@ function library(
       if (from.id === state.breakdowns.id) setRoot(state.files.filter(file => file.id !== item.id))
       withoutItem(item.id, from.id)
       left.get(item.id)!.delete(to.id)
+    },
+    renamed(file: DriveFile) {
+      const named = <T extends DriveFile>(item: T) => item.id === file.id ? { ...item, name: file.name } : item
+      const has = (files: readonly DriveFile[]) => files.some(item => item.id === file.id)
+      const known = state.known.get(file.id)
+      if (known) state.known.set(file.id, { ...known, ...file })
+      if (has(state.files)) setRoot(state.files.map(named))
+      for (const folder of folders.values()) if (has(folder.files)) keepFolder(folder.path, folder.files.map(named))
+      if (has(recent.value)) setRecent(recent.value.map(named))
+      const borrowed = findShared(file.id)
+      if (borrowed) keepShared(named(borrowed))
+      state.listing.value++
     },
     removed(id: string) {
       withoutItem(id)

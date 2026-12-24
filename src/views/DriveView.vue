@@ -6,6 +6,8 @@ import { driveSession } from '../composables/drive'
 import { driveViewKey, type DriveView, type Mode } from '../composables/driveView'
 import { AccessLost } from '../lib/driveResponse'
 import { openDocument } from '../lib/driveDocuments'
+import { createNotice } from '../composables/createNotice'
+import { finishDocument, newDocument, type Created } from '../lib/driveCreate'
 import { MissingFile } from '../lib/fileTransfers'
 import { restriction } from '../lib/driveCopy'
 import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '../lib/driveVideo'
@@ -23,7 +25,7 @@ import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
 import { driveUrl, linkedFiles } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
-import { changeVideo, videoReference, type VideoKeys } from '../lib/driveLibrary'
+import { changeVideo, chosenVideo, videoReference, type VideoKeys } from '../lib/driveLibrary'
 import { confirmTrash, offerUnusedVideo, trashBreakdown } from '../composables/driveDelete'
 import type { Breakdown, DriveReference, YouTubeVideo } from '../lib/types'
 import { VideoTooLarge } from '../lib/videoSize'
@@ -75,7 +77,7 @@ const sync = useDriveSync((before, after) => {
     void loadVideo()
   }
 }, leasesSupported())
-const { conflict, deciding, keeping, unavailableDraft } = sync
+const { absent, conflict, deciding, keeping, unavailableDraft } = sync
 const { plan, file: documentFile, editable, dirty, owner, durable, saving, save, failure, warning, refreshError } = sync
 const recovery = computed(() => !documentFile.value && !opening.value && !dirty.value && !unavailableDraft.value)
 watch(documentFile, file => {
@@ -85,6 +87,27 @@ watch(documentFile, file => {
     release()
   }
 })
+watch(documentFile, (file, before) => {
+  if (file && before && file.id === before.id && file.name !== before.name) workspace.value?.renamed(file)
+}, { flush: 'sync' })
+/** Drive has the file of a new Breakdown now. */
+function created({ file, path, exposed }: Created) {
+  const target = workspace.value!
+  const account = target.account.permissionId
+  finishDocument(account, file.id)
+  if (path.length) target.added(file, path)
+  target.opened(file)
+  viewedBy.add(account)
+  target.viewed(file)
+  if (exposed) {
+    createNotice.value = { account, fileId: file.id,
+      text: 'The folder of “' + file.name + '” is shared, so other people may see this Breakdown. You can move or delete it in your library.' }
+  }
+  // While leaving, this would cancel the way out.
+  if (!leaving) void dropQuery('new')
+}
+const exposed = computed(() => createNotice.value?.fileId === props.fileId
+  && createNotice.value.account === workspace.value?.account.permissionId ? createNotice.value.text : '')
 watch(editable, allowed => {
   if (!allowed) {
     choosing.value = false
@@ -122,6 +145,8 @@ const editing = useDriveEditing(sync, {
   busy: () => managing.value,
   idle: () => mode.value === 'view' && !dirty.value && !saving.value && !managing.value && !opening.value && !resolving.value,
   stopped() {
+    // Its draft says that it is new, until the other tab creates it.
+    if (absent.value && hasDraft(owner.value, props.fileId)) finishDocument(owner.value, props.fileId)
     choosing.value = false
     mode.value = 'view'
     if (!documentFile.value && workspace.value && !opening.value) void open()
@@ -146,7 +171,9 @@ const view: DriveView = {
   get plan() { return plan.value! },
   get editable() { return editable.value },
   get canDelete() { return !!documentFile.value?.capabilities?.canTrash },
-  get needsSave() { return dirty.value || saving.value },
+  get needsSave() { return dirty.value || saving.value || !!absent.value },
+  get isNew() { return !!absent.value },
+  editingTitle(typing) { (typing ? sync.pause : sync.resume)() },
   get saving() { return saving.value },
   chooseVideo() { choosing.value = true },
   print() {
@@ -179,14 +206,16 @@ function startCopy() {
 /** **Open** in a tile's menu asks for the editor, once. A reload or a copied address opens View mode. */
 let editRequested = !!router.currentRoute.value.query.edit
 /** A new Breakdown also starts in its title. */
-let titleRequested = editRequested && !!router.currentRoute.value.query.new
+let titleRequested = false
+async function dropQuery(...names: string[]) {
+  const query = { ...router.currentRoute.value.query }
+  for (const name of names) delete query[name]
+  await router.replace({ query })
+}
 async function startEditing() {
   if (!editRequested) return
   editRequested = false
-  const query = { ...router.currentRoute.value.query }
-  delete query.edit
-  delete query.new
-  await router.replace({ query })
+  await dropQuery('edit', 'new')
   if (documentFile.value) view.navigate('edit')
 }
 
@@ -198,13 +227,21 @@ function release() {
   if (video.value) URL.revokeObjectURL(video.value.url)
   video.value = undefined
 }
-function confirmLeave() {
-  return !dirty.value || ask({
+let leaving = false
+async function confirmLeave() {
+  if (!dirty.value) return true
+  leaving = true
+  // The title is often the last thing typed. Its save has only just begun.
+  if (workspace.value && !wrongAccount.value && !failure.value && !conflict.value) await sync.settle(5000)
+  const left = !dirty.value || await ask({
     title: 'Leave with unsaved Drive edits?',
-    message: durable.value ? 'Reopen this Breakdown with the same account in this browser to retry saving.'
+    message: durable.value ? absent.value ? 'It isn’t in Google Drive yet. You can go on with it from the Google Drive section in this browser.'
+      : 'Reopen this Breakdown with the same account in this browser to retry saving.'
       : 'These edits could not be stored. Leaving will lose them.',
     action: 'Leave', destructive: !durable.value,
   })
+  leaving = left
+  return left
 }
 function warn(event: BeforeUnloadEvent) {
   if (dirty.value && !durable.value) event.preventDefault()
@@ -303,6 +340,32 @@ const kept = ref<{ id: string; title: string }>()
 const viewedBy = new Set<string>()
 /** Accounts that had this Breakdown in their library before Drive stopped finding it. */
 const lostBy = new Set<string>()
+/** A Breakdown that Drive has no file for yet. The first save with input creates it, from this page. */
+async function openNew(target: NonNullable<typeof workspace.value>, { doc, file, plan: initial }: NonNullable<ReturnType<typeof newDocument>>, signal: AbortSignal) {
+  opening.value = true
+  status.value = ''
+  mode.value = 'view'
+  try {
+    const got = await editing.forNew(target, signal)
+    signal.throwIfAborted()
+    sync.start(target, signal, { file, plan: initial }, got, {
+      doc, created,
+      confirmShared: folder => ask({
+        title: 'Create in a shared folder?', action: 'Create',
+        message: 'People with access to “' + folder.name + '” will be able to see this Breakdown.',
+      }, signal),
+    })
+    titleRequested = editRequested && !dirty.value
+    editRequested = false
+    await dropQuery('edit')
+    view.navigate('edit')
+    void loadVideo()
+  } catch (cause) {
+    if (!signal.aborted) status.value = cause instanceof UserFacingError ? cause.message : 'Could not open this Breakdown. Retry.'
+  } finally {
+    if (!signal.aborted) opening.value = false
+  }
+}
 async function open(selection?: DriveReference) {
   copying.value = false
   sharing.value = undefined
@@ -317,6 +380,8 @@ async function open(selection?: DriveReference) {
   opening.value = false
   if (!target || wrongAccount.value) return
   const signal = AbortSignal.any([target.signal, lifetime.signal])
+  const begun = newDocument(target.account.permissionId, props.fileId)
+  if (begun) return openNew(target, begun, signal)
   opening.value = true
   mediaStatus.value = ''
   mediaFailed.value = undefined
@@ -355,6 +420,11 @@ async function open(selection?: DriveReference) {
     void loadVideo()
   } catch (cause) {
     if (signal.aborted) return
+    // Begun and left without input. Nothing was ever created.
+    if (cause instanceof MissingFile && router.currentRoute.value.query.new && !hasDraft(account, props.fileId)) {
+      void router.replace('/')
+      return
+    }
     sync.unavailable(account, props.fileId)
     target.openFailed(props.fileId, cause)
     // Drive gives the same 404 for a link that was never approved, so say this only about a known Breakdown.
@@ -451,10 +521,42 @@ async function authorize(kind: 'video' | 'document', browse = false) {
 }
 
 type Management = DriveReference | File | YouTubeVideo | 'picker' | 'delete' | null
+/** The Video of a new Breakdown is an edit like any other, so the first save has it. */
+async function changeNew(action: Management) {
+  const target = workspace.value
+  if (!target || !editable.value || saving.value || managing.value || wrongAccount.value || action === 'delete') return
+  const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
+  managing.value = true
+  choosing.value = false
+  status.value = ''
+  try {
+    if (action === 'picker') {
+      const [choice] = await target.pick(signal)
+      if (!choice) return
+      action = choice
+    }
+    const video = await chosenVideo(target, action, signal, text => {
+      if (!signal.aborted) status.value = text
+    })
+    signal.throwIfAborted()
+    release()
+    plan.value!.video = video
+    position = video?.kind === 'youtube' ? parseYouTube(video.url)?.start ?? 0 : 0
+    videoRevision.value++
+    status.value = ''
+    void loadVideo()
+  } catch (cause) {
+    if (!signal.aborted) status.value = cause instanceof UserFacingError ? cause.message : 'Could not add the video. Try again.'
+  } finally {
+    managing.value = false
+    if (signal.aborted) status.value = ''
+  }
+}
 const manage = (action: Management) => editing.claim(() => change(action))
 async function change(action: Management) {
   const file = documentFile.value
   const target = workspace.value && leasedWorkspace(workspace.value, lease.value)
+  if (absent.value) return changeNew(action)
   if (!target || !file || !editable.value || dirty.value || saving.value || managing.value || wrongAccount.value) return
   const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
   // Trashing the file would leave them without a tile to open them from.
@@ -548,6 +650,7 @@ async function change(action: Management) {
       <span role="status">{{ failure || refreshError || status }}</span>
       <span v-if="warning" role="alert">{{ warning }}</span>
       <span v-if="notice" role="alert">{{ notice }}</span>
+      <span v-if="exposed" role="alert">{{ exposed }}</span>
       <template v-if="waiting">
         <span role="status">Starting to edit…</span>
         <button class="quiet" @click="editing.cancel()">Cancel</button>
@@ -566,7 +669,7 @@ async function change(action: Management) {
       <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" class="quiet" :disabled="connecting" @click="connect">Reconnect</button>
       <span v-if="error" role="alert">{{ error }}</span>
       <span v-else-if="info" role="status">{{ info }}</span>
-      <strong v-if="dirty || unavailableDraft">Unsaved edits</strong>
+      <strong v-if="(dirty && !absent) || unavailableDraft">Unsaved edits</strong>
       <span v-if="conflict && documentFile && !keeping" role="alert">
         This Breakdown also changed in Drive. Both versions are safe: yours {{ durable ? 'in this browser' : 'in this tab' }}, the other in Drive.
       </span>
@@ -585,16 +688,17 @@ async function change(action: Management) {
       <template v-if="documentFile">
         <span v-if="!editable" class="muted"><FontAwesomeIcon :icon="faEye" /> View only</span>
         <span v-if="saving" role="status">Saving…</span>
+        <span v-else-if="absent" role="status" class="muted">Not in Drive yet</span>
         <span v-else-if="editable && !dirty && !refreshError && !managing" role="status" class="synced"><FontAwesomeIcon :icon="faCheck" /> Synced</span>
         <button v-if="dirty && !editable" @click="refresh">Retry access</button>
         <button v-if="editable && conflict" :disabled="saving || deciding" @click="resolveDraft('overwrite')">Replace Drive copy</button>
         <button v-else-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="editing.claim(save)">
           <FontAwesomeIcon :icon="faFloppyDisk" /> {{ failure ? 'Retry save' : 'Save changes' }}
         </button>
-        <button v-if="!printing" class="share" :disabled="dirty || saving || managing" @click="sync.invalidateRead(); sharing = 'share'">
+        <button v-if="!printing" class="share" :disabled="dirty || saving || managing || !!absent" @click="sync.invalidateRead(); sharing = 'share'">
           <FontAwesomeIcon :icon="faShareNodes" /> Share
         </button>
-        <button v-if="!printing" class="share" :disabled="dirty || saving || managing" :title="dirty ? 'Save changes first' : undefined"
+        <button v-if="!printing" class="share" :disabled="dirty || saving || managing || !!absent" :title="dirty || absent ? 'Save changes first' : undefined"
           @click="startCopy">
           <FontAwesomeIcon :icon="faCopy" /> Save a copy
         </button>
@@ -626,7 +730,7 @@ async function change(action: Management) {
     :document="documentFile" :video="linked" :video-keys="videoKeys" :replacement="sharing === 'replacement'" @close="sharing = undefined; refresh()" />
   <SaveCopy v-if="copying && workspace && documentFile && plan && !wrongAccount" :workspace="workspace"
     :document="documentFile" :video-keys="videoKeys" :persist="persisted" @close="copying = false; refresh()" />
-  <DriveVideoDialog v-if="choosing && workspace && editable && !dirty && !wrongAccount"
+  <DriveVideoDialog v-if="choosing && workspace && editable && (!dirty || absent) && !wrongAccount"
     :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
   <div :inert="managing || keeping || frozen" style="display: contents" @error.capture="playbackError">
     <component :is="printing ? BreakdownPrintView : screens[mode]" :key="videoRevision"

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { watch } from 'vue'
 import { createDriveSession } from '../../composables/drive'
 import { DriveError, driveExpiredMessage, googleDrive } from '../drive'
-import { createInDrive } from '../driveCreate'
+import { saveLocal } from '../driveDocuments'
+import { makeBreakdown } from '../seed'
 import { AccessLost } from '../driveResponse'
 import { DownloadDenied, MissingFile } from '../fileTransfers'
 import { FakeDrive } from './fakeDrive'
@@ -519,8 +520,8 @@ it('keeps a new item when a listing requested before it answers late', async () 
   const { breakdowns } = target
   const folder = drive.seedFolder(breakdowns.id, 'Lessons', true)
   const late = target.asking()
-  const { file, path } = (await createInDrive(target, [breakdowns], async () => false))!
-  target.added(file, path)
+  const { file } = await saveLocal(target, makeBreakdown(), undefined, target.signal, vi.fn())
+  target.added(file, [breakdowns])
   expect(late(breakdowns, []).map(item => item.id)).toEqual([file.id])
   expect(late(folder, [])).toEqual([])
   expect(late(breakdowns, [file])).toEqual([file])

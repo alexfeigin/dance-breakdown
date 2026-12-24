@@ -13,9 +13,9 @@ import type { BreakdownAction } from '../lib/breakdownActions'
 import { tellApart } from '../lib/lookalikes'
 import { matchesSearch } from '../lib/breakdownSearch'
 import { downloadText } from '../lib/browser'
-import { hasDraft } from '../lib/driveDraft'
-import { leasedWorkspace, leaseName, leasesSupported, requestLease } from '../lib/editLease'
-import { createInDrive } from '../lib/driveCreate'
+import { hasDraft, newDrafts, takeDraft } from '../lib/driveDraft'
+import { leasedWorkspace, leaseName, leasesSupported, requestLease, tryLease } from '../lib/editLease'
+import { beginDocument, finishDocument } from '../lib/driveCreate'
 import { fileSlug } from '../lib/markdown'
 import { exportBreakdown } from '../lib/transfer'
 import type { DriveReference } from '../lib/types'
@@ -163,7 +163,6 @@ const canStart = computed(() => !props.selecting && !moving.value && !showRecent
 const starting = ref(false)
 /** The video that the new Breakdown is for. */
 const startingFor = ref<string>()
-const noticeShown = ref<HTMLElement>()
 const notice = computed(() => !props.selecting && createNotice.value?.account === target.account.permissionId ? createNotice.value.text : '')
 function dropNotice() {
   if (notice.value) createNotice.value = undefined
@@ -180,42 +179,49 @@ function start() {
 function startFor(video: DriveFile) {
   begin([breakdowns], withKey(video, target.known.get(video.id)))
 }
+/** Nothing is created in Drive yet. The editor does that, once there is something to save. */
 function begin(place: DriveFile[], video?: DriveFile) {
   if (locked.value) return
   dropNotice()
   starting.value = true
   startingFor.value = video?.id
-  const again = video ? 'Create Breakdown with “' + video.name + '”' : 'Create'
-  // The user can leave before this ends. The tile and the notice are there when they come back.
-  const tell = (text: string) => { createNotice.value = { account: target.account.permissionId, text } }
   void run(async () => {
-    try {
-      const created = await createInDrive(target, place, shared => ask({
-        title: 'Create in a shared folder?', action: 'Create',
-        message: 'People with access to “' + shared.name + '” will be able to see this Breakdown.',
-      }, signal), video)
-      if (!created) return
-      target.documents.remember(created.file, created.plan)
-      target.added(created.file, created.path)
-      if (created.exposed) {
-        tell('“' + created.path.at(-1)!.name + '” is now shared, so other people may see the new Breakdown in it. You can open, move or delete it there.')
-      } else if (!signal.aborted) {
-        await router.push({ name: 'drive', params: { fileId: created.file.id }, query: { edit: '1', new: '1' } })
-      }
-    } catch (cause) {
-      tell(target.signal.aborted
-        ? 'The connection ended before Drive confirmed the new Breakdown. Reconnect and choose ' + again + ' again to go on with the same one.'
-        : cause instanceof UserFacingError ? cause.message
-          : 'Could not confirm the new Breakdown. Choose ' + again + ' again to go on with the same one.')
-    }
-  }).finally(async () => {
+    const fileId = await beginDocument({ ...target, signal }, place, shared => ask({
+      title: 'Create in a shared folder?', action: 'Create',
+      message: 'People with access to “' + shared.name + '” will be able to see this Breakdown.',
+    }, signal), video)
+    if (fileId && !signal.aborted) await editNew(fileId)
+  }).finally(() => {
     starting.value = false
     startingFor.value = undefined
-    // `run` keeps the listing still meanwhile, so a tile added here isn't on it yet.
-    if (!signal.aborted && !props.selecting) files.value = target.remembered(path.value) ?? files.value
-    await nextTick()
-    noticeShown.value?.scrollIntoView({ block: 'nearest' })
   })
+}
+const editNew = (fileId: string) => router.push({ name: 'drive', params: { fileId }, query: { edit: '1', new: '1' } })
+
+/* ---------- Breakdowns with input that Drive never got, such as after closing the tab. They have no tile. ---------- */
+const drafts = shallowRef<ReturnType<typeof newDrafts>>([])
+const readDrafts = () => { drafts.value = props.selecting ? [] : newDrafts(target.account.permissionId) }
+readDrafts()
+window.addEventListener('storage', readDrafts)
+onBeforeUnmount(() => window.removeEventListener('storage', readDrafts))
+const unfinished = computed(() => moving.value || showRecent.value || !documents.value ? []
+  : drafts.value.filter(draft => !files.value.some(file => file.id === draft.id)))
+async function discard({ id, title }: { id: string; title: string }) {
+  const account = target.account.permissionId
+  if (!await ask({
+    title: 'Discard this Breakdown?', action: 'Discard', destructive: true,
+    message: '“' + (title || 'Untitled') + '” is only in this browser. This can’t be undone.',
+  }, signal)) return
+  // Asking the other tab to hand over would make it save this first.
+  const lease = leasesSupported() ? await tryLease(leaseName(account, id), async () => 'busy') : undefined
+  if (!lease && leasesSupported()) throw new UserFacingError('Another tab is editing this Breakdown. Discard the draft there.')
+  try {
+    while (hasDraft(account, id)) if (!takeDraft(account, id, lease?.id ?? 'discard').replace()) break
+    finishDocument(account, id)
+  } finally {
+    lease?.release()
+    readDrafts()
+  }
 }
 defineExpose({ start, canStart, starting, locked })
 
@@ -429,7 +435,7 @@ function openLibrary(root: DriveFile) {
         <FontAwesomeIcon :icon="faClockRotateLeft" /> Recent
       </button>
     </div>
-    <p v-if="notice" ref="noticeShown" role="alert">{{ notice }}</p>
+    <p v-if="notice" role="alert">{{ notice }}</p>
     <template v-if="showRecent">
       <p v-if="recentMessage" class="muted" role="status">{{ recentMessage }}</p>
       <DriveRecent :files="shownRecent" :opening="opening" />
@@ -459,10 +465,17 @@ function openLibrary(root: DriveFile) {
         {{ shownItems.length + (showShared ? shownShared.length : 0) ? 'Searching' : 'Nothing matches “' + search + '” in' }}
         “{{ folder.name }}”{{ showShared && sharedFiles.length ? ' and Shared with you' : '' }}. Folders inside it aren’t searched.
       </p>
-      <p v-if="busy" class="visually-hidden" role="status">{{ starting ? 'Creating Breakdown…' : 'Loading Drive files…' }}</p>
+      <p v-if="busy" class="visually-hidden" role="status">{{ starting ? 'Opening a new Breakdown…' : 'Loading Drive files…' }}</p>
       <p v-if="moving && !folders.length && moving.from.at(-1)?.id === folder.id && !busy" class="muted">
         {{ path.length > 1 ? 'Go up a level or create a new folder.' : 'Create a new folder to move this item into.' }}
       </p>
+      <ul v-if="unfinished.length" class="unfinished">
+        <li v-for="draft in unfinished" :key="draft.id" class="panel">
+          <span><strong>{{ draft.title || 'Untitled' }}</strong> <span class="muted">Not in Drive yet</span></span>
+          <button class="small" :disabled="locked" :aria-label="'Open ' + (draft.title || 'Untitled')" @click="editNew(draft.id)">Open</button>
+          <button class="small ghost" :disabled="locked" :aria-label="'Discard ' + (draft.title || 'Untitled')" @click="run(() => discard(draft))">Discard</button>
+        </li>
+      </ul>
       <ul v-if="folders.length" class="folders">
         <FolderTile v-for="file in folders" :key="file.id" :name="file.name"
           :disabled="busy || moving?.item.id === file.id || !visited([...path, file])" @open="navigate([...path, file])">
@@ -546,6 +559,10 @@ function openLibrary(root: DriveFile) {
 .video-footer small { color: var(--danger); font-size: 13px; }
 .start { color: var(--accent-dark); min-height: 34px; }
 .folders { margin-bottom: 14px; gap: 8px; }
+.unfinished { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+.unfinished li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 14px; }
+.unfinished li > span { flex: 1; min-width: 0; }
+.unfinished .muted { display: inline-block; }
 .tile { min-width: 0; border-radius: 9px; background: var(--paper); border: 1px solid var(--line); }
 .file { flex: 1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; justify-content: flex-start; white-space: normal; font-size: 14px; font-weight: 600; color: var(--ink); min-width: 0; }
 .file small { display: block; color: var(--danger); }

@@ -159,7 +159,8 @@ function loadYouTube() {
 }
 /** Why the video of a Drive Breakdown can't be changed yet. Its button shows this, and says it when it is used anyway. */
 const videoWaits = computed(() => {
-  if (!drive?.needsSave) return ''
+  // A new one gets its video with the first save.
+  if (!drive?.needsSave || (drive.isNew && !drive.saving)) return ''
   return drive.saving ? 'Saving. Try again in a moment.' : 'Save your edits first.'
 })
 function chooseDriveVideo() {
@@ -232,11 +233,13 @@ if (resumeAt > 0) {
 
 /* ---------- URL: made from the title the first time it is named, then kept ---------- */
 const slugDialog = ref<InstanceType<typeof SlugDialog>>()
-/** Called when the title field is left; the URL then switches over (see App.vue). */
-function lockSlug() {
+/** Called when the title field is left; the URL then switches over (see App.vue), or Drive gets the title. */
+function leaveTitle() {
+  // Switching to another window also blurs the field, but it stays the active one.
+  if (drive && document.activeElement !== titleInput.value?.el) drive.editingTitle(false)
   if (!drive && breakdown.value && nameSlug(breakdown.value)) flash('Breakdown URL set from its name')
 }
-onBeforeUnmount(() => !drive && breakdown.value && nameSlug(breakdown.value))
+onBeforeUnmount(() => drive ? drive.editingTitle(false) : breakdown.value && nameSlug(breakdown.value))
 
 /* ---------- export ---------- */
 const copyDialog = ref<InstanceType<typeof CopyDialog>>()
@@ -307,7 +310,8 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             aria-label="Breakdown title"
             placeholder="Breakdown title"
             @keydown.enter.prevent="titleInput?.el?.blur()"
-            @blur="lockSlug"
+            @focus="drive?.editingTitle(true)"
+            @blur="leaveTitle"
           />
           <div class="song-row">
             <span class="note" aria-hidden="true">♪</span>

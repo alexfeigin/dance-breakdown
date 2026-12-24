@@ -1,6 +1,6 @@
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { expect, seedStorage, test } from './fixtures'
-import { account, answerSignIn, fakeDriveApi, hold, holdSaves } from './fakeGoogle'
+import { account, answerSignIn, fakeDriveApi, hold, holdSaves, installFakeSignIn } from './fakeGoogle'
 import { readDocument } from '../src/lib/driveDocuments'
 import { makeBreakdown } from '../src/lib/seed'
 
@@ -18,6 +18,14 @@ async function signIn(page: Page, expiresIn = 3600) {
   await answerSignIn(page, { token: 'me', expiresIn })
   await expect(create(page)).toBeEnabled()
 }
+/** Another tab of this browser may still be connected by itself. */
+async function signInIfNeeded(page: Page, library = true) {
+  const button = page.getByRole('button', { name: /^(Google Drive|Reconnect)$/ })
+  await expect(button.or(library ? create(page) : title(page)).first()).toBeVisible()
+  if (!await button.isVisible()) return
+  await button.click()
+  await answerSignIn(page, { token: 'me', expiresIn: 3600 })
+}
 /** An account with an empty private folder and a shared one. */
 async function connect(page: Page) {
   const me = account('me', email)
@@ -34,211 +42,388 @@ async function connect(page: Page) {
   return { me, drive, docs, lessons, partner,
     created: () => drive.files.filter(file => file.name.endsWith('.breakdown') && !file.trashed) }
 }
-/** The new Breakdown is in the editor and typing replaces its title. */
+/** The new Breakdown is in the editor and typing replaces its title. Drive has nothing yet. */
 async function expectNew(page: Page) {
   await expect(title(page)).toHaveValue('New breakdown')
   await expect(title(page)).toBeFocused()
-  await expect(page).toHaveURL(/#\/drive\/[\w-]+$/)
+  await expect(page).toHaveURL(/#\/drive\/[\w-]+\?new=1$/)
+  await expect(page.getByText('Not in Drive yet')).toBeVisible()
 }
+const synced = (page: Page) => expect(page.getByText('Synced', { exact: true })).toBeVisible()
+/** Everything sent to Drive that would create or change a file. Recording a view doesn't. */
+function writes(page: Page) {
+  const sent: string[] = []
+  page.on('request', request => {
+    if (request.url().includes('googleapis.com/') && request.method() !== 'GET' && !request.postData()?.includes('viewedByMeTime')) sent.push(request.method())
+  })
+  return sent
+}
+const uploads = 'https://www.googleapis.com/upload/drive/v3/**'
 
-test('create in Breakdowns, name it, and find its tile after returning and reloading', async ({ page }) => {
+test('nothing is in Drive until the title is left, then one file with that name', async ({ page }) => {
   const { drive, docs, created } = await connect(page)
   await expect(page.getByRole('button', { name: 'Create locally' })).toHaveCount(0)
+  const sent = writes(page)
   await create(page).dblclick()
   await expectNew(page)
-  await page.keyboard.type('Sugar push')
-  await expect(page.getByText('Synced')).toBeVisible()
-  await expect.poll(async () => readDocument(await drive.contents.get(created()[0].id)!.text()).title).toBe('Sugar push')
+  await page.keyboard.type('Sugar')
+  // Longer than the pause that saves other edits, and than a poll.
+  await page.waitForTimeout(3500)
+  await page.keyboard.type(' push')
+  // Another window in front takes the focus from the page, but the title isn't left.
+  await title(page).evaluate(input => input.dispatchEvent(new FocusEvent('blur')))
+  await page.waitForTimeout(1000)
+  expect(sent).toEqual([])
+  expect(created()).toEqual([])
+  await page.keyboard.press('Enter')
+  await synced(page)
+  await expect(page).toHaveURL(/#\/drive\/[\w-]+$/)
   expect(created()).toHaveLength(1)
-  expect(created()[0]).toMatchObject({ parents: [docs.id], shared: false })
+  expect(created()[0]).toMatchObject({ name: 'Sugar push.breakdown', parents: [docs.id], shared: false })
+  expect(readDocument(await drive.contents.get(created()[0].id)!.text()).title).toBe('Sugar push')
+
+  // The next title renames it, again only when the title is left.
+  const before = sent.length
+  await title(page).fill('Whip')
+  await page.waitForTimeout(1500)
+  expect(sent).toHaveLength(before)
+  await page.getByLabel('Song', { exact: true }).click()
+  await synced(page)
+  expect(created().map(file => file.name)).toEqual(['Whip.breakdown'])
 
   // Only the click asked for the editor.
   await page.reload()
   await expect(page.locator('main.watch')).toBeVisible()
   await home(page)
-  await expect(tiles(page)).toHaveText(['Sugar push'])
+  await expect(tiles(page)).toHaveText(['Whip'])
+  await expect(page.getByLabel('Actions for Whip.breakdown')).toBeVisible()
   // Nothing was put on this browser.
   await expect(page.locator('.local .card-link')).toHaveCount(0)
 })
 
-test('an empty private subfolder offers Create and puts it there without a notice', async ({ page }) => {
+test('leaving without input creates nothing and leaves nothing behind', async ({ page }) => {
+  const { created } = await connect(page)
+  const sent = writes(page)
+  await create(page).click()
+  await expectNew(page)
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(1000)
+  await home(page)
+  await expect(create(page)).toBeEnabled()
+  await expect(page.locator('.unfinished')).toHaveCount(0)
+  // A reload has nothing to go back to.
+  await create(page).click()
+  await expectNew(page)
+  await page.reload()
+  await expect(create(page)).toBeEnabled()
+  await expect(page).toHaveURL(/#\/$/)
+  expect(sent).toEqual([])
+  expect(created()).toEqual([])
+})
+
+test('typing a title and going straight to the library saves it without a question', async ({ page }) => {
+  const { me, created } = await connect(page)
+  await create(page).click()
+  await expectNew(page)
+  await page.keyboard.type('Sugar push')
+  const release = holdSaves(me)
+  await page.getByText('All Breakdowns').click()
+  await expect.poll(() => me.savesWaiting).toBe(1)
+  release()
+  await expect(tiles(page)).toHaveText(['Sugar push'])
+  await expect(page).toHaveURL(/#\/$/)
+  await expect(dialog(page)).toHaveCount(0)
+  expect(created().map(file => file.name)).toEqual(['Sugar push.breakdown'])
+  // The same for the next title. The menu has the new name without Refresh.
+  await tiles(page).click()
+  await page.getByRole('button', { name: 'Edit breakdown' }).click()
+  await title(page).fill('Whip')
+  await page.getByText('All Breakdowns').click()
+  await expect(tiles(page)).toHaveText(['Whip'])
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.getByLabel('Actions for Whip.breakdown')).toBeVisible()
+})
+
+test('typing goes on in the next field while the file is created', async ({ page }) => {
+  const { me, drive, created } = await connect(page)
+  const release = holdSaves(me)
+  await create(page).click()
+  await expectNew(page)
+  await page.keyboard.type('Sugar push')
+  const song = page.getByLabel('Song', { exact: true })
+  await song.click()
+  await page.keyboard.type('Some ')
+  await expect.poll(() => me.savesWaiting).toBe(1)
+  release()
+  await expect(page).toHaveURL(/#\/drive\/[\w-]+$/)
+  await expect(song).toBeFocused()
+  await page.keyboard.type('song')
+  await expect(song).toHaveValue('Some song')
+  await synced(page)
+  await expect.poll(async () => readDocument(await drive.contents.get(created()[0].id)!.text()).song).toBe('Some song')
+  expect(created()).toHaveLength(1)
+})
+
+test('an empty private subfolder offers Create, and another edit than the title also creates the file there', async ({ page }) => {
   const { lessons, created } = await connect(page)
   await folder(page, 'Lessons').click()
   await expect(page.getByText('No files in your Drive folder “Lessons” yet. Choose Create to start a Breakdown here.')).toBeVisible()
   await create(page).click()
   await expectNew(page)
   await expect(dialog(page)).toHaveCount(0)
-  expect(created().map(file => file.parents)).toEqual([[lessons.id]])
+  await page.getByLabel('Song', { exact: true }).fill('A song')
+  await synced(page)
+  expect(created()).toMatchObject([{ name: 'New breakdown.breakdown', parents: [lessons.id] }])
+  await title(page).fill('Sugar push')
   await home(page)
   await expect(page.getByRole('navigation', { name: 'Drive folders' })).toContainText('Lessons')
-  await expect(tiles(page)).toHaveText(['New breakdown'])
+  await expect(tiles(page)).toHaveText(['Sugar push'])
+  expect(created().map(file => file.name)).toEqual(['Sugar push.breakdown'])
 })
 
-test('a shared folder shows who will see it, with Cancel and Create', async ({ page }) => {
+test('a video chosen for a new Breakdown is in the file from the start', async ({ page }) => {
+  await page.route(/youtube(-nocookie)?\.com/, route => route.fulfill({ contentType: 'text/javascript', body: '' }))
+  const { drive, created } = await connect(page)
+  await create(page).click()
+  await expectNew(page)
+  await page.getByRole('button', { name: 'Add video' }).click()
+  await dialog(page).getByLabel('YouTube link').fill('https://youtu.be/dQw4w9WgXcQ')
+  const sent = writes(page)
+  await dialog(page).getByRole('button', { name: 'Use link' }).click()
+  await synced(page)
+  expect(sent).toEqual(['POST', 'PUT'])
+  expect(created()).toHaveLength(1)
+  expect(readDocument(await drive.contents.get(created()[0].id)!.text()).video).toMatchObject({ kind: 'youtube' })
+})
+
+test('a shared folder shows who will see it, with Cancel and Create, before the editor', async ({ page }) => {
   const { partner, created } = await connect(page)
   await folder(page, 'With partner').click()
   await create(page).click()
   await expect(dialog(page)).toContainText('People with access to “With partner” will be able to see this Breakdown.')
   await dialog(page).getByRole('button', { name: 'Cancel' }).click()
   await expect(create(page)).toBeEnabled()
-  expect(created()).toHaveLength(0)
   await create(page).click()
   await dialog(page).getByRole('button', { name: 'Create', exact: true }).click()
   await expectNew(page)
-  expect(created().map(file => file.parents)).toEqual([[partner.id]])
+  expect(created()).toHaveLength(0)
+  await page.keyboard.type('Sugar push\n')
+  await synced(page)
+  await expect(dialog(page)).toHaveCount(0)
+  expect(created()).toMatchObject([{ name: 'Sugar push.breakdown', parents: [partner.id] }])
 })
 
-test('a folder shared after it was shown gets the notice before anything is created', async ({ page }) => {
+test('a folder shared after it was shown gets the notice, and leaving is a no', async ({ page }) => {
   const { lessons, created } = await connect(page)
   await folder(page, 'Lessons').click()
   await expect(create(page)).toBeEnabled()
   lessons.shared = true
   await create(page).click()
   await expect(dialog(page)).toContainText('“Lessons”')
-  expect(created()).toHaveLength(0)
-  // Leaving the page is a no.
   await page.goto('#/library')
   await expect(dialog(page)).toHaveCount(0)
   expect(created()).toHaveLength(0)
 })
 
-test('after a lost response, Create goes on with the same Breakdown', async ({ page }) => {
-  const { me, created } = await connect(page)
-  const release = holdSaves(me)
-  // Drive takes it, and the connection drops before the answer.
-  await page.evaluate(() => {
-    const { send } = XMLHttpRequest.prototype
-    XMLHttpRequest.prototype.send = function (body) {
-      XMLHttpRequest.prototype.send = send
-      ;(window as never as { __upload: XMLHttpRequest }).__upload = this
-      send.call(this, body)
-    }
-  })
-  await create(page).click()
-  await expect.poll(() => me.savesWaiting).toBe(1)
-  await page.evaluate(() => (window as never as { __upload: XMLHttpRequest }).__upload.dispatchEvent(new ProgressEvent('error')))
-  await expect(page.getByRole('alert')).toHaveText('Could not confirm the new Breakdown. Choose Create again to go on with the same one.')
-  release()
-  const [first] = created()
+test('a folder shared while the title is typed gets the notice before anything is created', async ({ page }) => {
+  const { lessons, created } = await connect(page)
+  await folder(page, 'Lessons').click()
   await create(page).click()
   await expectNew(page)
-  expect(created()).toEqual([first])
-  await expect(page).toHaveURL(new RegExp(first.id + '$'))
-})
-
-test('a request that never arrived is repeated', async ({ page }) => {
-  const { created } = await connect(page)
-  await page.route('https://www.googleapis.com/upload/drive/v3/**', route => route.abort(), { times: 1 })
-  await create(page).click()
-  await expect(page.getByRole('alert')).toContainText('Could not confirm the new Breakdown')
+  await page.keyboard.type('Sugar push')
+  lessons.shared = true
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toContainText('“Lessons”')
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByText('Not saved to Drive, because others can see the folder.')).toBeVisible()
+  // Going on doesn't bring the question back.
+  await page.getByLabel('Song', { exact: true }).fill('A song')
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await page.waitForTimeout(1500)
+  await expect(dialog(page)).toHaveCount(0)
   expect(created()).toHaveLength(0)
-  await create(page).click()
-  await expectNew(page)
-  expect(created()).toHaveLength(1)
-})
-
-test('leaving before Drive answers keeps the user where they went, and the tile appears', async ({ page }) => {
-  const { me, created } = await connect(page)
-  const release = holdSaves(me)
-  await create(page).click()
-  await expect.poll(() => me.savesWaiting).toBe(1)
-  await expect(create(page)).toBeDisabled()
-  await page.getByRole('link', { name: 'Library', exact: true }).click()
-  release()
-  await home(page)
-  await expect(tiles(page)).toHaveText(['New breakdown'])
-  await expect(page).toHaveURL(/#\/$/)
-  expect(created()).toHaveLength(1)
-  // That one is finished. Create makes another.
-  await create(page).click()
-  await expectNew(page)
-  expect(created()).toHaveLength(2)
-})
-
-const library = (page: Page) => page.getByRole('link', { name: 'Library', exact: true }).click()
-
-test('after leaving and coming back while a shared folder is checked, Create still shows the notice', async ({ page }) => {
-  const { me, partner, created } = await connect(page)
-  await folder(page, 'With partner').click()
-  await expect(create(page)).toBeEnabled()
-  const open = hold(me)
-  await create(page).click()
-  await library(page)
-  await home(page)
-  await create(page).click()
-  open()
-  await expect(dialog(page)).toContainText('“With partner”')
-  expect(created()).toHaveLength(0)
+  await page.getByRole('button', { name: 'Retry save' }).click()
   await dialog(page).getByRole('button', { name: 'Create', exact: true }).click()
-  await expectNew(page)
-  expect(created().map(file => file.parents)).toEqual([[partner.id]])
+  await synced(page)
+  expect(created().map(file => file.name)).toEqual(['Sugar push.breakdown'])
 })
 
-for (const left of [true, false]) {
-  test('a folder shared during the upload is reported with the tile, ' + (left ? 'also after leaving' : 'without opening it'), async ({ page }) => {
-    const { me, lessons, created } = await connect(page)
-    await folder(page, 'Lessons').click()
-    await expect(create(page)).toBeEnabled()
-    const release = holdSaves(me)
-    // The folder was checked by now.
-    await page.route('https://www.googleapis.com/upload/drive/v3/**', route => {
-      lessons.shared = true
-      return route.fallback()
-    }, { times: 1 })
+test('a folder shared during the upload is reported in the editor', async ({ page }) => {
+  const { lessons, created } = await connect(page)
+  await folder(page, 'Lessons').click()
+  await create(page).click()
+  await expectNew(page)
+  // The folder was checked by now.
+  await page.route(uploads, route => {
+    lessons.shared = true
+    return route.fallback()
+  }, { times: 1 })
+  await page.keyboard.type('Sugar push\n')
+  await expect(page.getByRole('alert')).toContainText('The folder of “Sugar push.breakdown” is shared, so other people may see this Breakdown')
+  expect(created()).toHaveLength(1)
+  // Going on in the library ends it.
+  await home(page)
+  await expect(page.getByRole('alert')).toContainText('is shared')
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+for (const landed of [true, false]) {
+  test('after a lost answer, the same file gets the latest ' + (landed ? '(Drive had it)' : '(it never arrived)'), async ({ page }) => {
+    const { me, created } = await connect(page)
     await create(page).click()
-    await expect.poll(() => me.savesWaiting).toBe(1)
-    if (left) await library(page)
-    release()
-    if (left) {
-      await expect(page.getByRole('alert')).toHaveCount(0)
-      await home(page)
+    await expectNew(page)
+    if (landed) {
+      const release = holdSaves(me)
+      // Drive takes it, and the connection drops before the answer.
+      await page.evaluate(() => {
+        const { send } = XMLHttpRequest.prototype
+        XMLHttpRequest.prototype.send = function (body) {
+          XMLHttpRequest.prototype.send = send
+          ;(window as never as { __upload: XMLHttpRequest }).__upload = this
+          send.call(this, body)
+        }
+      })
+      await page.keyboard.type('Sugar\n')
+      await expect.poll(() => me.savesWaiting).toBe(1)
+      await page.evaluate(() => (window as never as { __upload: XMLHttpRequest }).__upload.dispatchEvent(new ProgressEvent('error')))
+      await expect(page.getByText('Save unconfirmed.')).toBeVisible()
+      release()
+    } else {
+      await page.route(uploads, route => route.abort(), { times: 1 })
+      await page.keyboard.type('Sugar\n')
+      await expect(page.getByText('Save unconfirmed.')).toBeVisible()
     }
-    await expect(page.getByRole('alert')).toContainText('“Lessons” is now shared, so other people may see the new Breakdown')
-    await expect(tiles(page)).toHaveText(['New breakdown'])
-    await expect(page).toHaveURL(/#\/$/)
-    expect(created()).toHaveLength(1)
-    // It was said once. Going on in the library ends it.
-    await page.getByRole('button', { name: 'Refresh' }).click()
-    await expect(page.getByRole('alert')).toHaveCount(0)
-    await expect(tiles(page)).toHaveText(['New breakdown'])
+    expect(created()).toHaveLength(landed ? 1 : 0)
+    await title(page).fill('Sugar push')
+    await title(page).press('Enter')
+    await synced(page)
+    expect(created().map(file => file.name)).toEqual(['Sugar push.breakdown'])
   })
 }
 
-test('a lost answer after leaving is reported on return', async ({ page }) => {
+test('after closing the tab, the library offers what was typed, to open or discard', async ({ page, context }) => {
   const { me, created } = await connect(page)
-  const open = hold(me)
-  await page.route('https://www.googleapis.com/upload/drive/v3/**', route => route.abort(), { times: 1 })
-  await create(page).click()
-  await library(page)
-  const failed = page.waitForEvent('requestfailed', request => request.url().includes('/upload/'))
-  open()
-  await failed
-  await home(page)
-  await expect(page.getByRole('alert')).toContainText('Could not confirm the new Breakdown')
-  await create(page).click()
-  await expectNew(page)
+  const reopen = async () => {
+    const next = await context.newPage()
+    await installFakeSignIn(next)
+    await fakeDriveApi(next, { me })
+    await next.goto('')
+    await signInIfNeeded(next)
+    return next
+  }
+  async function leaveBehind(tab: Page, text: string) {
+    await create(tab).click()
+    await expectNew(tab)
+    await tab.keyboard.type(text)
+    await tab.waitForTimeout(100)
+    await tab.close()
+  }
+  await leaveBehind(page, 'Sugar push')
+  expect(created()).toHaveLength(0)
+  let next = await reopen()
+  const row = (tab: Page) => tab.locator('.unfinished li')
+  await expect(row(next)).toContainText('Sugar push')
+  await expect(row(next)).toContainText('Not in Drive yet')
+  expect(await next.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  await next.getByRole('button', { name: 'Open Sugar push' }).click()
+  await expect(title(next)).toHaveValue('Sugar push')
+  await synced(next)
+  expect(created().map(file => file.name)).toEqual(['Sugar push.breakdown'])
+  await home(next)
+  await expect(tiles(next)).toHaveText(['Sugar push'])
+  await expect(row(next)).toHaveCount(0)
+
+  await leaveBehind(next, 'Not wanted')
+  next = await reopen()
+  await next.getByRole('button', { name: 'Discard Not wanted' }).click()
+  await expect(dialog(next)).toContainText('“Not wanted” is only in this browser')
+  await dialog(next).getByRole('button', { name: 'Discard' }).click()
+  await expect(row(next)).toHaveCount(0)
+  await next.reload()
+  await expect(tiles(next)).toHaveText(['Sugar push'])
+  await expect(row(next)).toHaveCount(0)
   expect(created()).toHaveLength(1)
-  await home(page)
-  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('a sign-in that expires while creating says so, and Create goes on after Reconnect', async ({ page }) => {
-  await page.clock.install()
+test('Discard in the library leaves a Breakdown alone that another tab is typing', async ({ page, context }) => {
   const { me, created } = await connect(page)
-  const release = holdSaves(me)
-  await create(page).click()
-  await expect.poll(() => me.savesWaiting).toBe(1)
-  await page.clock.fastForward(3_600_000)
-  await expect(page.getByRole('alert')).toContainText('Reconnect and choose Create again')
-  release()
-  await expect(page).toHaveURL(/#\/$/)
-  await page.getByRole('button', { name: 'Reconnect' }).click()
-  await answerSignIn(page, { token: 'me', expiresIn: 3600 })
-  await expect(page.getByRole('alert')).toHaveCount(0)
-  const [first] = created()
   await create(page).click()
   await expectNew(page)
-  expect(created()).toEqual([first])
+  await page.keyboard.type('Sugar push')
+  const sent = writes(page)
+  const other = await context.newPage()
+  await installFakeSignIn(other)
+  await fakeDriveApi(other, { me })
+  await other.goto('')
+  await signInIfNeeded(other)
+  await other.getByRole('button', { name: 'Discard Sugar push' }).click()
+  await dialog(other).getByRole('button', { name: 'Discard' }).click()
+  await expect(other.getByText('Another tab is editing this Breakdown. Discard the draft there.')).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(sent).toEqual([])
+  expect(created()).toHaveLength(0)
+  await expect(title(page)).toHaveValue('Sugar push')
+  await title(page).press('Enter')
+  await synced(page)
+  expect(created()).toHaveLength(1)
+  // The other library lists it no longer as unsaved.
+  await expect(other.locator('.unfinished li')).toHaveCount(0)
+})
+
+test('a sign-in that expires while the title is typed keeps it, and Reconnect goes on', async ({ page }) => {
+  await page.clock.install()
+  const { created } = await connect(page)
+  await create(page).click()
+  await expectNew(page)
+  await page.keyboard.type('Sugar push')
+  await page.clock.fastForward(3_600_000)
+  await expect(page.getByText('Your unsaved edits are kept in this browser.')).toBeVisible()
+  expect(created()).toHaveLength(0)
+  await page.getByRole('button', { name: 'Reconnect' }).click()
+  await answerSignIn(page, { token: 'me', expiresIn: 3600 })
+  await expect(title(page)).toHaveValue('Sugar push')
+  await page.clock.runFor(1000)
+  await synced(page)
+  expect(created().map(file => file.name)).toEqual(['Sugar push.breakdown'])
+})
+
+test('coming back online with the title in use sends nothing', async ({ page }) => {
+  const { created } = await connect(page)
+  await create(page).click()
+  await expectNew(page)
+  await page.keyboard.type('Sug')
+  const sent = writes(page)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await page.waitForTimeout(1500)
+  expect(sent).toEqual([])
+  expect(created()).toHaveLength(0)
+})
+
+test('a new Breakdown that another tab goes on with is created once, and opens in both', async ({ page, context }) => {
+  const { me, created } = await connect(page)
+  await create(page).click()
+  await expectNew(page)
+  await page.keyboard.type('Sugar push')
+  const offline = (route: Route) => route.abort()
+  await page.route(uploads, offline)
+  const other = await context.newPage()
+  await installFakeSignIn(other)
+  await fakeDriveApi(other, { me })
+  await other.goto(page.url())
+  await signInIfNeeded(other, false)
+  await expect(page.getByText('Editing moved to another tab.')).toBeVisible({ timeout: 10_000 })
+  await expect(title(other)).toHaveValue('Sugar push')
+  await synced(other)
+  expect(created()).toHaveLength(1)
+  await page.unroute(uploads, offline)
+  await page.getByRole('button', { name: 'Edit here' }).click()
+  await expect(title(page)).toHaveValue('Sugar push')
+  await synced(page)
+  await title(page).fill('Whip')
+  await title(page).press('Enter')
+  await synced(page)
+  expect(created().map(file => file.name)).toEqual(['Whip.breakdown'])
 })
 
 test('Create shows only where a new Breakdown has a place, and fits beside both headings', async ({ page }) => {
@@ -258,11 +443,12 @@ test('Create shows only where a new Breakdown has a place, and fits beside both 
   await page.getByRole('button', { name: 'Breakdowns', exact: true }).click()
   await create(page).click()
   await expectNew(page)
+  await page.keyboard.type('Sugar push')
   await home(page)
   await page.getByRole('button', { name: 'Recent on Drive' }).click()
   await expect(create(page)).toHaveCount(0)
   await page.getByRole('button', { name: 'Breakdowns', exact: true }).click()
-  await page.getByLabel('Actions for New breakdown.breakdown').click()
+  await page.getByLabel('Actions for Sugar push.breakdown').click()
   await page.getByRole('button', { name: 'Move to folder' }).click()
   await expect(create(page)).toHaveCount(0)
   await page.getByRole('button', { name: 'Cancel' }).click()
