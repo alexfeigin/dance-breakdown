@@ -6,7 +6,7 @@ import { isPrivate } from './driveFolders'
 import { checkPath, usableVideo, withKey } from './driveLibrary'
 import { MissingFile } from './fileTransfers'
 import { makeBreakdown } from './seed'
-import { DEFAULT_TITLE } from './slug'
+import { DEFAULT_TITLE, isNamed } from './slug'
 import type { Breakdown, DriveReference } from './types'
 
 /*
@@ -91,7 +91,7 @@ export const finishDocument = (account: string, id: string) => { begun.delete(ke
 
 /** Whether the user entered anything. The title it starts with and the Video it began with don't count. */
 export function hasInput({ title, description, song, bpm, video, patterns }: Breakdown, doc: NewDocument) {
-  return !['', DEFAULT_TITLE].includes(title.trim()) || !!description.trim() || !!song.trim() || bpm !== null || !!patterns.length
+  return isNamed(title) || !!description.trim() || !!song.trim() || bpm !== null || !!patterns.length
     || (video?.kind === 'drive' ? video.id : video?.kind) !== doc.video
 }
 

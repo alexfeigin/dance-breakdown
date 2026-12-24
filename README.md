@@ -9,19 +9,19 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
 
 ## Features
 
-- **Multiple breakdowns**, each with a title, description, optional video, and a list
+- **Multiple Breakdowns**, each with a title, description, optional video, and a list
   of patterns. Create, duplicate, search, delete.
-  Clicking a tile opens View mode, with **Edit breakdown** one click away. Its ⋯ menu has the same actions
+  Clicking a tile opens View mode, with **Edit Breakdown** one click away. Its ⋯ menu has the same actions
   on this browser and in Google Drive: Open (the editor), View mode, Printable handout, Duplicate, Export, Move to folder and Delete.
   Drive adds Share, and this browser adds Save to Google Drive.
 - **Folders** for Breakdowns in this browser and in Google Drive. Saving to Drive keeps the same path and reuses the folders there.
   Each one gets a readable URL from its name the first time it is named (`#/breakdown/Footwork_Variations`:
   spaces become underscores, other non-URL characters are dropped). Renaming keeps the URL;
-  *More → Edit URL…* changes it, refusing one another breakdown already uses. Old id links and links from the app's earlier `#/plan/…` URLs still work.
+  *More → Edit URL…* changes it, refusing one another Breakdown already uses. Old id links and links from the app's earlier `#/plan/…` URLs still work.
 - **Pattern cards**: drag (mouse or touch) or use the ⋯ menu to reorder, insert,
   duplicate or delete (with *Undo removal*). Notes, leader and follower fields stay hidden
   until you add them. *Compact view* collapses the cards to their titles.
-- **Move Library**: reusable pattern names (no notes: notes belong to each breakdown), used by the
+- **Move Library**: reusable pattern names (no notes: notes belong to each Breakdown), used by the
   *+ Add pattern* menu (searchable; typing an unknown name creates it). *Save to library*
   from any card.
 - **Video**: a local file (played in the browser, never uploaded) or a YouTube link.
@@ -37,15 +37,15 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
     the cut time, and on phones that support it, it also vibrates. The screen shows which two patterns you're
     cutting between, starts at the first pattern without a time, has undo and skip, and ends after
     the last pattern.
-    On an empty breakdown each cut adds a blank pattern starting there instead (press *Done* at the end),
+    On an empty Breakdown each cut adds a blank pattern starting there instead (press *Done* at the end),
     so you can time a whole video first, at any speed, and name the patterns later.
-  - A local file can't be stored, so after a reload the breakdown asks you to re-open it.
+  - A local file can't be stored, so after a reload the Breakdown asks you to re-open it.
   - **Space** plays/pauses the video from anywhere on the page, except while typing in a field.
 - **View mode** (*View* in the editor): the video with the current pattern's card under it.
   While the video plays, the card follows the pattern times; pause to step through every
   pattern's notes (‹ ›, arrow keys, or the numbered row) and *Play from here*.
 - **Export**: copy as Markdown (the same format as the mockup), download `.md`, a printable
-  handout view, and JSON export/import of one breakdown or a full backup.
+  handout view, and JSON export/import of one Breakdown or a full backup.
   - Import also accepts the mockup's saved data. To get it, open the mockup page, run
     `copy(localStorage.getItem('wcs-footwork-lesson-notes-v1'))` in the browser console,
     paste the result into a `.json` file, and import that file.
@@ -54,7 +54,7 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
 IndexedDB. Optional **Google Drive** connects to your account and
 lists the Breakdowns and videos in the Drive workspace, next to those on this browser. Its own
 **Create** starts a Breakdown in the open Drive folder. Use
-**Backup → Export everything** to move breakdowns between devices or browsers.
+**Backup → Export everything** to move Breakdowns between devices or browsers.
 
 Known limitation: editing in two tabs at once means the tab that saves last wins.
 
@@ -125,5 +125,5 @@ src/
   lib/            pure logic: types, markdown export, time & YouTube parsing, import/export, seed data
   composables/    reactive store + IndexedDB persistence, local-video registry, status flash
   components/     PatternCard, VideoPanel, DropMenu, AutoTextarea, CopyDialog
-  views/          breakdowns list, breakdown editor, view mode, cut screen, print handout, Move Library
+  views/          Breakdowns list, Breakdown editor, view mode, cut screen, print handout, Move Library
 ```

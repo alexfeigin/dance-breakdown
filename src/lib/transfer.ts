@@ -96,7 +96,7 @@ function toBreakdown(raw: unknown): Breakdown | null {
   const breakdown = makeBreakdown({
     slug: slugify(str(raw.slug)) || null,
     folder: toPath(raw.folder),
-    title: str(raw.title, 'Imported breakdown'),
+    title: str(raw.title, 'Imported Breakdown'),
     description: str(raw.description),
     song: str(raw.song),
     bpm: normalizeBpm(raw.bpm),
@@ -120,9 +120,9 @@ function toLibraryEntry(raw: unknown): LibraryEntry | null {
 export function parseImport(data: unknown): ImportResult {
   if (Array.isArray(data)) {
     const patterns = data.map(toPattern)
-    if (!data.length || patterns.some(p => p === null)) throw new Error('This file is not a recognised breakdown.')
+    if (!data.length || patterns.some(p => p === null)) throw new Error('This file is not a recognised Breakdown.')
     return {
-      breakdowns: [makeBreakdown({ title: 'Imported breakdown', patterns: patterns as Pattern[] })],
+      breakdowns: [makeBreakdown({ title: 'Imported Breakdown', patterns: patterns as Pattern[] })],
       library: [],
       folders: [],
     }
@@ -133,7 +133,7 @@ export function parseImport(data: unknown): ImportResult {
   }
   const rawBreakdowns = Array.isArray(data.plans) ? data.plans : []
   const breakdowns = rawBreakdowns.map(toBreakdown)
-  if (breakdowns.some(p => p === null)) throw new Error('One of the breakdowns in this file is damaged.')
+  if (breakdowns.some(p => p === null)) throw new Error('One of the Breakdowns in this file is damaged.')
   const library = (Array.isArray(data.library) ? data.library : [])
     .map(toLibraryEntry)
     .filter((e): e is LibraryEntry => e !== null)

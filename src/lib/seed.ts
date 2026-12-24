@@ -20,7 +20,7 @@ export function makeBreakdown(fields: Partial<Omit<Breakdown, 'id' | 'createdAt'
     id: newId(),
     slug: fields.slug ?? null,
     ...(fields.folder?.length && { folder: [...fields.folder] }),
-    title: fields.title ?? 'Untitled breakdown',
+    title: fields.title ?? 'Untitled Breakdown',
     description: fields.description ?? '',
     song: fields.song ?? '',
     bpm: fields.bpm ?? null,

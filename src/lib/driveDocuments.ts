@@ -3,7 +3,7 @@ import { children, DriveError, type DriveFile, type Drive, type ConnectedWorkspa
 import { checkFolder, confirmDestination, openDestination, type Destination } from './driveFolders'
 import { DownloadDenied, MissingFile, TrashedFile } from './fileTransfers'
 import { exportBreakdown, normalizeBpm, SCHEMA_VERSION, withoutFolder } from './transfer'
-import { DEFAULT_TITLE } from './slug'
+import { DEFAULT_TITLES } from './slug'
 import type { Breakdown, DriveReference, VideoRef } from './types'
 import { canonicalYouTubeUrl, parseYouTube } from './youtube'
 
@@ -95,7 +95,7 @@ export const fileName = (title: string) => (title.trim() || 'Untitled') + '.brea
 
 /** The name a file gets with its new title, or nothing to keep it. Someone who renamed the file in Drive chose its name. */
 function newName(current: string, before: string | undefined, title: string) {
-  const named = [DEFAULT_TITLE, ...(before === undefined ? [] : [before])].some(old => current === fileName(old))
+  const named = [...DEFAULT_TITLES, ...(before === undefined ? [] : [before])].some(old => current === fileName(old))
   return named && current !== fileName(title) ? fileName(title) : undefined
 }
 

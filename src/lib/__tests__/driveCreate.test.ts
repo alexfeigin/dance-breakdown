@@ -83,8 +83,8 @@ describe('Create in Drive', () => {
   it('counts everything the user can enter as input, but not what it began with', async () => {
     const target = await connect()
     const { doc } = (await begin(target, [target.breakdowns]))!
-    const input = (change: object, of = doc) => hasInput(makeBreakdown({ title: 'New breakdown', ...change }), of)
-    expect([{}, { title: ' ' }, { description: ' ' }].map(change => input(change))).toEqual([false, false, false])
+    const input = (change: object, of = doc) => hasInput(makeBreakdown({ title: 'New Breakdown', ...change }), of)
+    expect([{}, { title: ' ' }, { title: 'New breakdown' }, { description: ' ' }].map(change => input(change))).toEqual(Array(4).fill(false))
     const video = { kind: 'drive' as const, id: 'one' }
     expect([{ title: 'A' }, { description: 'A' }, { song: 'A' }, { bpm: 90 }, { patterns: [makePattern()] }, { video }]
       .map(change => input(change))).toEqual(Array(6).fill(true))
@@ -244,7 +244,7 @@ describe('Create in Drive', () => {
     video.resourceKey = 'key'
     const upload = vi.spyOn(target.drive, 'upload')
     const begun = (await begin(target, path, never, video))!
-    expect(hasInput({ ...begun.plan, title: 'New breakdown' }, begun.doc)).toBe(false)
+    expect(hasInput({ ...begun.plan, title: 'New Breakdown' }, begun.doc)).toBe(false)
     const { file } = (await begun.save())!
     expect(upload).toHaveBeenCalledTimes(1)
     expect((await openDocument(target.drive, file, target.signal)).plan.video).toEqual({ kind: 'drive', id: 'one', resourceKey: 'key' })
