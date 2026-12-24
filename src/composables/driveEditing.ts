@@ -134,6 +134,14 @@ export function useDriveEditing(sync: Sync, page: Page) {
     return got
   }
 
+  /** With nothing unsaved here, whether another draft still waits. If so, bring it up and say so. */
+  function draftWaits() {
+    if (sync.dirty.value || !hasDraft(sync.owner.value, page.fileId)) return false
+    if (lease.value) sync.claim(lease.value)
+    notice.value = 'This Breakdown has other unsaved edits in this browser. Save or discard them before deleting it.'
+    return true
+  }
+
   /** Pick up a draft that a tab left behind after this one was opened. */
   async function recover() {
     const target = page.workspace.value
@@ -167,5 +175,5 @@ export function useDriveEditing(sync: Sync, page: Page) {
     release()
   })
 
-  return { exclusive, lease, moved, waiting, frozen, notice, claim, forDraft, release, cancel: () => attempt?.abort() }
+  return { exclusive, lease, moved, waiting, frozen, notice, claim, draftWaits, forDraft, release, cancel: () => attempt?.abort() }
 }

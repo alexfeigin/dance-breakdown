@@ -143,8 +143,8 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
 - **Keeping it.** The lease ends when the tab is in View with nothing unsaved, and
   when the tab closes. The [handout](#handout) keeps it for the editor underneath.
 - **Handing over.** Asked by another tab, the editing tab stops input and has five
-  seconds to finish its save or try once. Then it returns to View and offers
-  **Edit here**. Edits that weren't saved are in the stored draft, with their base,
+  seconds to finish its save or try once. Then it returns to View, withdraws an open
+  confirmation that would change the Breakdown, and offers **Edit here**. Edits that weren't saved are in the stored draft, with their base,
   and the next tab continues them.
 - **Refusing.** If the edits are neither saved nor stored, or a video change or
   deletion is running, the tab keeps editing and both tabs say so.
@@ -161,14 +161,16 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
   briefly needs room for a second copy. Without it, the earlier entry stays as it was.
   A tab that can't take a draft over says so and doesn't edit.
 - **Several drafts** come up one at a time in View. One that doesn't continue the
-  revision in Drive is a conflict and is never uploaded unasked.
+  revision in Drive is a conflict and is never uploaded unasked. The editor's **Delete**
+  stops while another draft waits and brings it up, as a tile stops for any draft.
 - Without Web Locks, every tab can edit and they share one draft entry. An entry that
   another tab changed is not replaced, but that comparison is not atomic.
 
 **Known limit.** A request that has already left can't be recalled, and Drive has no
 conditional write. If the previous tab's upload lands after the next tab's newer save,
-it replaces it. The next tab recognizes that upload while it stays open, and brings the
-newer version back as a draft in conflict.
+it replaces it. The next tab recognizes that upload while the Breakdown stays open and
+connected there, on a refresh or when it starts editing again, and brings the newer
+version back as a draft in conflict.
 
 [Lease tests](../../src/lib/__tests__/editLease.test.ts) cover handover, refusal, silence,
 closing and cancelling. [Draft tests](../../src/lib/__tests__/exclusiveSync.test.ts) cover

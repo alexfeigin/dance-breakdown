@@ -425,6 +425,8 @@ async function change(action: Management) {
   const target = workspace.value && leasedWorkspace(workspace.value, lease.value)
   if (!target || !file || !editable.value || dirty.value || saving.value || managing.value || wrongAccount.value) return
   const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
+  // Trashing the file would leave them without a tile to open them from.
+  if (action === 'delete' && editing.draftWaits()) return
   sync.invalidateRead()
   const original: Breakdown = JSON.parse(JSON.stringify(plan.value))
   const old = original.video
@@ -441,6 +443,8 @@ async function change(action: Management) {
     const label = action ? 'Save video' : 'Detach video'
     const description = 'Save this change to “' + file.name + '”? Cuts and notes stay in place. Video access is unchanged.'
     if (!await (deleting ? confirmTrash(file, signal) : ask({ title: label + '?', message: description, action: label }, signal))) return
+    // A tab that woke up meanwhile can have stored its edits.
+    if (deleting && editing.draftWaits()) return
     status.value = 'Updating Breakdown…'
     if (action === 'delete') {
       await trashBreakdown(target, file, signal)
