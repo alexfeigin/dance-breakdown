@@ -9,6 +9,7 @@ import { matchesSearch } from '../lib/breakdownSearch'
 import { isInside, pathLabel, samePath, type FolderPath } from '../lib/folders'
 import type { Breakdown } from '../lib/types'
 import { UserFacingError } from '../lib/userFacingError'
+import AppMessage from './AppMessage.vue'
 import BreakdownCard from './BreakdownCard.vue'
 import CreateButton from './CreateButton.vue'
 import BreakdownMenu from './BreakdownMenu.vue'
@@ -91,7 +92,7 @@ watch(gone, now => { if (now) moving.value = undefined })
     <div class="heading">
       <h2><FontAwesomeIcon :icon="faLaptop" /> On this browser</h2>
       <CreateButton v-if="canStart" place="on this browser" @click="emit('create')" />
-      <button v-if="!searching" class="new-folder" title="New folder" aria-label="New folder" @click="creating = !creating; message = ''">
+      <button v-if="!searching" class="quiet icon-only new-folder" title="New folder" aria-label="New folder" @click="creating = !creating; message = ''">
         <FontAwesomeIcon :icon="faFolderPlus" />
       </button>
     </div>
@@ -101,7 +102,7 @@ watch(gone, now => { if (now) moving.value = undefined })
       <FolderTrail v-if="openFolder.length || moving" label="Local folders" :parts="trail" @open="open(openFolder.slice(0, $event))" />
       <FolderForm v-if="creating" @create="create" @cancel="creating = false" />
     </template>
-    <p v-if="message" role="alert">{{ message }}</p>
+    <AppMessage v-if="message" tone="error">{{ message }}</AppMessage>
     <p v-if="moving && !folders.length && samePath(moving.from, openFolder)" class="muted">
       {{ openFolder.length ? 'Go up a level or create a new folder.' : 'Create a new folder to move this item into.' }}
     </p>
@@ -117,7 +118,7 @@ watch(gone, now => { if (now) moving.value = undefined })
       <div v-else-if="!state.breakdowns.length && !openFolder.length" class="empty-state">
         No Local Breakdowns yet. Create one or import a JSON file from Backup.
       </div>
-      <p v-else-if="!shown.length && !folders.length" class="muted">Nothing in “{{ openFolder.at(-1) }}” yet.</p>
+      <div v-else-if="!shown.length && !folders.length" class="empty-state">Nothing in “{{ openFolder.at(-1) }}” yet.</div>
       <ul class="grid">
         <BreakdownCard v-for="breakdown in shown" :key="breakdown.id" :breakdown="breakdown"
           :folder="searching && breakdown.folder ? pathLabel(breakdown.folder) : undefined"
@@ -135,10 +136,8 @@ watch(gone, now => { if (now) moving.value = undefined })
 .heading { display: flex; align-items: center; gap: 10px; }
 h2 { font-size: 18px; }
 h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
-.new-folder { margin-left: auto; padding: 0; width: 40px; height: 40px; font-size: 16px; background: transparent; border: 0; color: var(--accent); }
-.new-folder:hover { background: var(--accent-soft); }
+.new-folder { margin-left: auto; }
 .grid, .folders { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
 .folders { margin-bottom: 14px; gap: 8px; }
 .empty-state { margin-bottom: 16px; }
-[role="alert"] { color: var(--danger); }
 </style>

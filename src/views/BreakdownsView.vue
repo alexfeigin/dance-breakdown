@@ -10,13 +10,14 @@ import { fileSlug } from '../lib/markdown'
 import { clearVideoCache } from '../lib/videoCache'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faCloud, faChevronDown, faRightFromBracket, faUserGroup, faRotateRight, faXmark } from '@fortawesome/free-solid-svg-icons'
+import { faCloud, faChevronDown, faRightFromBracket, faUserGroup, faRotateRight, faXmark, faBroom, faDownload, faTrashCan, faUpload } from '@fortawesome/free-solid-svg-icons'
+import AppMessage from '../components/AppMessage.vue'
 import DriveLibrary from '../components/DriveLibrary.vue'
 import CreateButton from '../components/CreateButton.vue'
 import LocalLibrary from '../components/LocalLibrary.vue'
 import DropMenu from '../components/DropMenu.vue'
 import SaveToDrive from '../components/SaveToDrive.vue'
-import { ask, confirmDelete } from '../composables/confirmation'
+import { ask, confirmDelete, tell } from '../composables/confirmation'
 import { releaseLocalVideo, releaseLocalVideos } from '../composables/localVideos'
 import { driveSession } from '../composables/drive'
 import { openFolder, showFolder } from '../composables/localFolder'
@@ -137,7 +138,7 @@ async function resetEverything() {
     await disconnect()
     location.reload()
   } catch {
-    alert('Could not reset local data. Export a backup and check browser storage before retrying.')
+    void tell('Couldn’t reset local data', 'Export a backup and check browser storage before retrying.')
   }
 }
 async function importFile(event: Event) {
@@ -153,12 +154,13 @@ async function importFile(event: Event) {
     if (result.library) parts.push(`${result.library} library ${result.library === 1 ? 'pattern' : 'patterns'}`)
     flash('Imported ' + parts.join(' and '), 3500)
   } catch (error) {
-    alert(error instanceof SyntaxError ? 'That file isn’t valid JSON.' : (error as Error).message)
+    void tell('Couldn’t import the file', error instanceof SyntaxError ? 'That file isn’t valid JSON.' : (error as Error).message)
   }
 }
 
 async function clearVideos() {
-  flash(await clearVideoCache() ? 'Video cache cleared' : 'Some videos are in use or storage is unavailable. Close other tabs and retry.')
+  if (await clearVideoCache()) flash('Video cache cleared')
+  else void tell('Couldn’t clear the video cache', 'Some videos are in use or storage is unavailable. Close other tabs and retry.')
 }
 </script>
 
@@ -169,30 +171,30 @@ async function clearVideos() {
       <div class="actions">
         <input v-if="search || state.breakdowns.length + driveTiles > 3" v-model="search" type="search" placeholder="Search Breakdowns…" aria-label="Search Breakdowns" />
         <DropMenu label="Backup" align="right">
-          <label class="btn file-option">
-            Import a Breakdown or backup (.json)…
+          <label class="btn">
+            <FontAwesomeIcon :icon="faUpload" fixed-width /> Import a Breakdown or backup (.json)…
             <input class="visually-hidden" type="file" accept="application/json,.json" @change="importFile" />
           </label>
-          <button type="button" :disabled="!state.breakdowns.length && !state.folders.length" @click="exportAll">Export everything (.json)</button>
-          <p class="hint">Backups include Local Breakdowns, their folders and the Move Library. Drive files stay in Drive.</p>
+          <button type="button" :disabled="!state.breakdowns.length && !state.folders.length" @click="exportAll"><FontAwesomeIcon :icon="faDownload" fixed-width /> Export everything (.json)</button>
+          <p class="menu-note">Backups include Local Breakdowns, their folders and the Move Library. Drive files stay in Drive.</p>
           <div class="menu-divider" />
           <button type="button" class="danger" @click="resetEverything">
-            Reset local data
+            <FontAwesomeIcon :icon="faTrashCan" fixed-width /> Reset local data
           </button>
         </DropMenu>
         <button v-if="!workspace && !lapsed" type="button" :disabled="connecting" @click="connect">
           <FontAwesomeIcon :icon="faCloud" /> {{ connecting ? 'Connecting…' : 'Google Drive' }}
         </button>
+        <button v-if="connecting && !workspace && !lapsed" type="button" class="quiet" @click="cancel">Cancel connection</button>
       </div>
     </div>
 
     <!-- Beside tiles it floats, so that nothing on screen moves and it shows wherever the user clicked. -->
     <div v-if="error || info" class="notice" :class="{ floating: workspace || lapsed }">
-      <p v-if="error" role="alert">{{ error }} You can still work locally.</p>
-      <p v-else role="status">{{ info }}</p>
-      <button v-if="workspace || lapsed" class="ghost" aria-label="Dismiss" @click="cancel"><FontAwesomeIcon :icon="faXmark" /></button>
+      <AppMessage v-if="error" tone="error">{{ error }} You can still work locally.</AppMessage>
+      <AppMessage v-else>{{ info }}</AppMessage>
+      <button v-if="workspace || lapsed" class="quiet icon-only" aria-label="Dismiss" @click="cancel"><FontAwesomeIcon :icon="faXmark" /></button>
     </div>
-    <button v-if="connecting && !workspace && !lapsed" class="small" @click="cancel">Cancel connection</button>
     <section v-if="workspace || lapsed" class="drive" @click.capture="openTile">
       <div class="actions">
         <h2><FontAwesomeIcon :icon="faCloud" /> Google Drive</h2>
@@ -205,9 +207,9 @@ async function clearVideos() {
               <FontAwesomeIcon :icon="faChevronDown" />
             </template>
             <div class="menu-label">{{ workspace ? 'Connected to Google Drive' : 'Not connected' }}</div>
-            <button @click="switchAccount"><FontAwesomeIcon :icon="faUserGroup" /> Switch account</button>
-            <button @click="clearVideos">Clear video cache</button>
-            <button @click="disconnect"><FontAwesomeIcon :icon="faRightFromBracket" /> Disconnect</button>
+            <button @click="switchAccount"><FontAwesomeIcon :icon="faUserGroup" fixed-width /> Switch account</button>
+            <button @click="clearVideos"><FontAwesomeIcon :icon="faBroom" fixed-width /> Clear video cache</button>
+            <button @click="disconnect"><FontAwesomeIcon :icon="faRightFromBracket" fixed-width /> Disconnect</button>
           </DropMenu>
           <button v-if="connecting || !workspace" type="button" :aria-label="connecting ? 'Cancel connection' : undefined" @click="toggleConnection">
             <template v-if="connecting"><FontAwesomeIcon :icon="faRotateRight" spin /> Cancel</template>
@@ -241,24 +243,21 @@ h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .account { min-width: 0; flex-shrink: 1; }
 .floating {
   position: fixed; z-index: 35; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
-  display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 28px); padding: 8px 8px 8px 16px;
-  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 10px 30px #25312e20; font-size: 14px;
+  display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100vw - 28px); padding: 6px;
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
 }
-.floating p { margin: 0; }
-.floating button { border: 0; }
+.floating .message { margin: 0; border: 0; background: transparent; }
 .account :deep(summary) { background: transparent; border-color: transparent; color: var(--accent); padding-inline: 5px; }
 .account span { overflow: hidden; text-overflow: ellipsis; }
 .account :deep(.menu-label) { text-transform: none; letter-spacing: 0; font-size: 13px; }
-[role="alert"] { color: var(--danger); }
-.toolbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+@media (max-width: 600px) {
+  /* The search takes its own line, so that the buttons stay together. */
+  .toolbar .actions:has(input[type='search']) { width: 100%; }
+  .toolbar input[type='search'] { flex: 1 1 100%; }
+}
 @media (max-width: 500px) {
   /* Reconnect and Cancel need this place. */
   .yields { display: none; }
 }
-h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
-.actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.file-option { width: 100%; justify-content: flex-start; border: 0; font-weight: 500; padding: 8px 10px; }
-.file-option:hover { background: var(--hover); }
-.hint { font-size: 12px; color: var(--muted); margin: 6px 10px 4px; max-width: 250px; white-space: normal; }
-.save-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 18px; margin-bottom: 16px; overflow-wrap: anywhere; }
+.save-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 18px; margin-bottom: 16px; overflow-wrap: anywhere; scroll-margin-top: 70px; }
 </style>

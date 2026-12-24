@@ -2,15 +2,16 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faArrowUpRightFromSquare, faChevronDown, faCircleInfo, faCircleNotch, faEnvelope, faFileLines, faFilm,
-  faLink, faRotateRight, faShareNodes, faTriangleExclamation, faUserMinus, faUserPlus, faXmark,
+  faArrowUpRightFromSquare, faChevronDown, faFileLines, faFilm,
+  faLink, faRotateRight, faShareNodes, faUserMinus, faUserPlus, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
+import AppMessage from './AppMessage.vue'
 import type { Workspace } from '../composables/drive'
 import { DriveError, type DriveFile } from '../lib/drive'
 import { videoReference, type VideoKeys } from '../lib/driveLibrary'
 import type { DriveReference } from '../lib/types'
 import { InvitationRejected, type Permission } from '../lib/fileTransfers'
-import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access } from '../lib/driveSharing'
+import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access, type ShareResult } from '../lib/driveSharing'
 import { UserFacingError } from '../lib/userFacingError'
 
 const props = defineProps<{ workspace: Workspace; document: DriveFile; video?: DriveReference; videoKeys: VideoKeys; replacement: boolean }>()
@@ -28,6 +29,9 @@ const email = ref('')
 const role = ref<'reader' | 'writer'>('reader')
 const busy = ref(false)
 const result = ref('')
+/** How much of what was asked for `result` reports. */
+const done = ref<ShareResult['done']>('all')
+const tones = { all: 'info', unsure: 'warning', nothing: 'error' } as const
 const warning = ref('')
 const includeVideo = ref(true)
 const displayedVideo = ref(props.video?.id)
@@ -62,20 +66,31 @@ async function load() {
   if (!canShareVideo.value) warning.value = 'Video sharing unavailable. The recipient may need to request access.'
 }
 
-async function run(action?: () => Promise<string>) {
+async function run(action?: () => Promise<string | ShareResult>) {
   if (busy.value) return
   expanded.value = undefined
   busy.value = true
   result.value = ''
+  done.value = 'all'
   if (action) {
-    try { result.value = await action() }
-    catch (error) {
+    try {
+      const outcome = await action()
+      if (typeof outcome === 'string') result.value = outcome
+      else {
+        result.value = outcome.text
+        done.value = outcome.done
+      }
+    } catch (error) {
+      done.value = error instanceof InvitationRejected ? 'nothing' : 'unsure'
       result.value = error instanceof InvitationRejected ? error.message
         : (error instanceof UserFacingError ? error.message + ' ' : '') + 'Change unconfirmed. Check access before retrying.'
     }
   }
   try { if (!signal.aborted) await load() }
   catch (error) {
+    // Nothing else to report means that checking was all there was to do.
+    if (!result.value) done.value = 'nothing'
+    else if (done.value === 'all') done.value = 'unsure'
     result.value += ' ' + (error instanceof UserFacingError ? error.message : 'Unable to check permissions. Retry or open Drive.')
   } finally { busy.value = false }
 }
@@ -114,8 +129,12 @@ async function copy() {
   link.value.select()
   try {
     await navigator.clipboard.writeText(link.value.value)
+    done.value = 'all'
     result.value = 'App link copied. Access unchanged.'
-  } catch { result.value = 'Copy the selected link manually.' }
+  } catch {
+    done.value = 'all'
+    result.value = 'Copy the selected link manually.'
+  }
 }
 
 onMounted(() => {
@@ -135,21 +154,18 @@ onBeforeUnmount(() => {
         <FontAwesomeIcon :icon="replacement ? faFilm : faShareNodes" />
         {{ replacement ? 'Share the new video?' : 'Share Breakdown' }}
       </h2>
-      <button class="quiet close" aria-label="Close" @click="emit('close')"><FontAwesomeIcon :icon="faXmark" /></button>
+      <button class="quiet icon-only" aria-label="Close" @click="emit('close')"><FontAwesomeIcon :icon="faXmark" /></button>
     </header>
     <p v-if="replacement && !result">Video access is unchanged. Choose who should see the new recording below.</p>
-    <p v-if="busy" class="notice" role="status"><FontAwesomeIcon :icon="faCircleNotch" spin /> Checking Drive…</p>
-    <p v-if="result" class="notice" role="status"><FontAwesomeIcon :icon="faCircleInfo" /> {{ result }}</p>
-    <p v-if="warning" class="notice warning" role="alert"><FontAwesomeIcon :icon="faTriangleExclamation" /> {{ warning }}</p>
+    <AppMessage v-if="busy" tone="busy">Checking Drive…</AppMessage>
+    <AppMessage v-if="result" :tone="tones[done]" role="status">{{ result }}</AppMessage>
+    <AppMessage v-if="warning" tone="warning">{{ warning }}</AppMessage>
     <template v-if="doc">
       <form v-if="doc.file.capabilities?.canShare" @submit.prevent="invite">
         <div class="fields">
           <label>
             Email
-            <span class="email">
-              <FontAwesomeIcon :icon="faEnvelope" />
-              <input v-model="email" type="email" placeholder="name@example.com" required :disabled="busy" />
-            </span>
+            <input v-model="email" type="email" placeholder="name@example.com" required :disabled="busy" />
           </label>
           <label>
             Role
@@ -201,7 +217,7 @@ onBeforeUnmount(() => {
           </div>
           <small v-if="inheritedOnly(p)">Inherited · Manage in Drive</small>
           <div v-if="expanded === p" class="actions">
-            <button class="quiet remove" :disabled="busy" @click="manage(entry.file, p)">
+            <button class="quiet danger-text" :disabled="busy" @click="manage(entry.file, p)">
               <FontAwesomeIcon :icon="faUserMinus" /> Remove access
             </button>
             <button v-if="p.type === 'user' && (entry === doc || p.role === 'writer')" class="quiet"
@@ -227,52 +243,24 @@ onBeforeUnmount(() => {
 <style scoped>
 dialog {
   width: min(560px, 94vw);
-  max-height: 92dvh;
-  padding: 18px 24px 10px;
-  border: 0;
-  border-radius: 18px;
-  box-shadow: 0 16px 60px #172e2840;
-  overflow-wrap: anywhere;
-  font-size: 14px;
 }
-header, footer, .invite, .person, h2, h3, .link, .actions {
+footer, .invite, .person, h3, .link, .actions {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-header, footer, .person { justify-content: space-between; }
-h2 { margin: 0; line-height: 1.25; }
-h2 svg, h3 > svg { color: var(--accent); flex-shrink: 0; }
-.quiet { background: transparent; color: var(--accent); border: 0; min-height: 36px; padding: 6px 8px; font-size: 13px; }
-.quiet:hover:enabled { background: var(--accent-soft); }
-.close { font-size: 18px; width: 38px; color: var(--muted); margin-right: -8px; }
-.notice { display: flex; gap: 9px; color: var(--accent-dark); background: var(--accent-soft); padding: 10px 12px; border-radius: 8px; }
-.notice svg { margin-top: 3px; }
-.warning { background: #fff4df; color: #81480c; }
+footer, .person { justify-content: space-between; }
+h3 > svg { color: var(--accent); flex-shrink: 0; }
+.quiet:not(.icon-only) { min-height: 36px; padding: 6px 8px; font-size: 13px; }
 .fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; margin-top: 16px; }
 .fields label { font-size: 13px; font-weight: 600; }
-.email { position: relative; display: block; }
-.email svg { position: absolute; left: 12px; top: 15px; color: var(--muted); pointer-events: none; }
-.email input, select {
-  display: block;
-  width: 100%;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 400;
-  color: var(--ink);
-  margin-top: 5px;
-  height: 44px;
-  border: 1px solid #becbc3;
-  border-radius: 9px;
-  background: var(--paper);
-}
-.email input { padding: 0 10px 0 34px; }
+.fields input, .fields select { display: block; width: 100%; height: 42px; margin-top: 5px; font-weight: 400; }
 .invite { margin: 12px 0 16px; }
 .invite label { display: flex; gap: 8px; align-items: center; line-height: 1.35; min-height: 38px; cursor: pointer; }
 .invite small { display: block; }
-.invite input { width: 17px; height: 17px; margin: 0; flex-shrink: 0; accent-color: var(--accent); }
+.invite input { margin: 0; }
 .primary { margin-left: auto; min-height: 42px; }
-.link { background: var(--accent-soft); padding: 3px 5px 3px 12px; border-radius: 9px; }
+.link { background: var(--accent-soft); padding: 3px 5px 3px 12px; border-radius: 8px; }
 .link input { background: transparent; color: var(--accent-dark); border: 0; min-width: 0; flex: 1; font: inherit; text-overflow: ellipsis; }
 .link button:hover:enabled { background: var(--paper); }
 .hint, small { color: var(--muted); font-size: 13px; }
@@ -292,18 +280,13 @@ h3 a { margin-left: auto; text-align: right; font-weight: 500; }
 .role-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .actions { justify-content: flex-start; flex-wrap: wrap; gap: 0 6px; margin-left: -8px; }
 .offer { margin-left: -8px; }
-.remove { color: var(--danger); }
-.remove:hover:enabled { background: #fff1ef; }
 footer { padding-top: 6px; flex-wrap: wrap; }
 footer button { margin-right: -8px; }
 @media (max-width: 520px) {
-  dialog { padding: 12px 16px 8px; }
   .fields { margin-top: 10px; gap: 8px; }
   .invite { display: grid; gap: 6px; margin: 6px 0 12px; }
   .primary { width: 100%; }
-  .quiet { min-height: 40px; }
-  .email input { padding-left: 9px; }
-  .email svg { display: none; }
+  .quiet:not(.icon-only) { min-height: 40px; }
   .link input { font-size: 16px; }
   .hint { font-size: 12px; margin-bottom: 12px; }
 }

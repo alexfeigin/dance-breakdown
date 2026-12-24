@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
+import AppMessage from './AppMessage.vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faCircleCheck, faCircleInfo, faCircleNotch, faCopy, faDownload, faRotateRight, faXmark,
+  faCircleCheck, faCopy, faDownload, faRotateRight, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
+import { tell } from '../composables/confirmation'
 import { flash } from '../composables/flash'
 import { saveLocally } from '../composables/localCopy'
 import { getLocalVideo } from '../composables/localVideos'
@@ -35,6 +37,8 @@ const choice = ref<VideoChoice>()
 const busy = ref(false)
 const status = ref('')
 const problem = ref('')
+/** The user stopped the copy, so `problem` isn't an error. */
+const halted = ref(false)
 const persist = ref(props.persist)
 const done = shallowRef<{ message: string; route: RouteLocationRaw; localId?: string }>()
 
@@ -79,6 +83,7 @@ function review(next: CopySource) {
 async function load() {
   busy.value = true
   problem.value = ''
+  halted.value = false
   status.value = 'Checking Drive…'
   const signal = AbortSignal.any([target.signal, lifetime.signal])
   try {
@@ -102,6 +107,7 @@ async function save() {
   const report = (text: string) => { status.value = text }
   busy.value = true
   problem.value = ''
+  halted.value = false
   try {
     if (destination.value === 'drive') {
       const { file, plan, videoElsewhere } = await copyToDrive(target, from, policy, signal, report)
@@ -148,7 +154,8 @@ function fail(cause: unknown, stopped: boolean) {
     problem.value = known ? cause.message : (stopped || target.signal.aborted ? 'Copy stopped.' : 'Copy not confirmed.')
       + ' Drive may have finished part of it. Retry to continue the same copy.'
   } else problem.value = known ? cause.message : (stopped || target.signal.aborted ? 'Copy stopped.' : 'Copy failed. Check your connection and retry.') + ' Nothing was saved.'
-  if (!mounted) flash(problem.value, 8000)
+  halted.value = stopped
+  if (!mounted) void tell(stopped ? 'Copy stopped' : 'Couldn’t save the copy', problem.value)
 }
 
 function downloadAgain() {
@@ -182,7 +189,7 @@ onBeforeUnmount(() => {
   <dialog ref="dialog" aria-labelledby="save-copy" @cancel.prevent="dismiss" @keydown.stop>
     <header>
       <h2 id="save-copy"><FontAwesomeIcon :icon="done ? faCircleCheck : faCopy" /> {{ done ? 'Copy saved' : 'Save a copy' }}</h2>
-      <button class="quiet" aria-label="Close" @click="dismiss"><FontAwesomeIcon :icon="faXmark" /></button>
+      <button class="quiet icon-only" aria-label="Close" @click="dismiss"><FontAwesomeIcon :icon="faXmark" /></button>
     </header>
 
     <template v-if="done">
@@ -196,9 +203,9 @@ onBeforeUnmount(() => {
     <template v-else>
       <p>Your copy is private and separate. The original stays as it is.</p>
       <form v-if="source" @submit.prevent="save">
-        <fieldset :disabled="busy">
+        <fieldset class="choices" :disabled="busy">
           <legend>Save to</legend>
-          <label :class="{ denied: driveDenied }">
+          <label>
             <input type="radio" name="destination" :checked="destination === 'drive'" :disabled="!!driveDenied" @change="choose('drive')" />
             <span>My Drive<small>{{ driveDenied || 'In “' + target.breakdowns.name + '”, ' + account }}</small></span>
           </label>
@@ -207,16 +214,16 @@ onBeforeUnmount(() => {
             <span>This browser<small>Works without an account, on this device only.</small></span>
           </label>
         </fieldset>
-        <fieldset v-if="hasVideo" :disabled="busy">
+        <fieldset v-if="hasVideo" class="choices" :disabled="busy">
           <legend>Video</legend>
-          <label v-for="option in choices" :key="option.value" :class="{ denied: option.denied }">
+          <label v-for="option in choices" :key="option.value">
             <input v-model="choice" type="radio" name="video" :value="option.value" :disabled="!!option.denied" />
             <span>{{ option.label }}<small>{{ option.denied || option.detail }}</small></span>
           </label>
         </fieldset>
       </form>
-      <p v-if="problem" class="notice" role="alert"><FontAwesomeIcon :icon="faCircleInfo" /> {{ problem }}</p>
-      <p v-if="status" class="notice" role="status"><FontAwesomeIcon :icon="faCircleNotch" spin /> {{ status }}</p>
+      <AppMessage v-if="problem" :tone="halted ? 'warning' : 'error'">{{ problem }}</AppMessage>
+      <AppMessage v-if="status" tone="busy">{{ status }}</AppMessage>
       <div class="dialog-actions">
         <button v-if="!busy && (problem || source?.problem)" class="quiet" @click="load">
           <FontAwesomeIcon :icon="faRotateRight" /> Check again
@@ -231,20 +238,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-dialog { width: min(500px, 94vw); max-height: 92dvh; overflow-wrap: anywhere; font-size: 14px; }
-header { display: flex; align-items: center; justify-content: space-between; }
-h2 { margin: 0; }
-h2 svg { color: var(--accent); margin-right: 4px; }
-fieldset { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+dialog { width: min(500px, 94vw); }
 legend { font-weight: 650; font-size: 13px; color: var(--muted); padding: 0; margin-bottom: 4px; }
-label { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 8px; font-weight: 600; cursor: pointer; }
-label:has(input:checked) { background: var(--accent-soft); }
-label.denied { cursor: default; color: var(--muted); }
-input { width: 17px; height: 17px; margin: 2px 0 0; flex-shrink: 0; accent-color: var(--accent); }
-small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
-.notice { display: flex; gap: 9px; color: var(--accent-dark); background: var(--accent-soft); padding: 10px 12px; border-radius: 8px; }
-.notice svg { margin-top: 3px; flex-shrink: 0; }
-.quiet { background: transparent; color: var(--accent); border: 0; }
-.quiet:hover { background: var(--accent-soft); }
-.dialog-actions { flex-wrap: wrap; }
 </style>

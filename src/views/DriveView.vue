@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import { ask } from '../composables/confirmation'
+import { ask, tell } from '../composables/confirmation'
 import { driveSession } from '../composables/drive'
 import { driveViewKey, type DriveView, type Mode } from '../composables/driveView'
 import { AccessLost } from '../lib/driveResponse'
@@ -18,9 +18,10 @@ import { leasedWorkspace, leasesSupported } from '../lib/editLease'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faArrowLeft, faArrowUpRightFromSquare, faCheck, faCloud, faCopy, faEye, faFilm, faFloppyDisk,
+  faArrowLeft, faArrowUpRightFromSquare, faCheck, faCloud, faCopy, faEye, faFloppyDisk,
   faFolderOpen, faKey, faLock, faPen, faRotateRight, faShareNodes, faUserGroup,
 } from '@fortawesome/free-solid-svg-icons'
+import AppMessage from '../components/AppMessage.vue'
 import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
 import { driveUrl, linkedFiles } from '../lib/driveSharing'
@@ -48,6 +49,15 @@ const video = shallowRef<{ url: string; name: string; identity: PlayingVideo }>(
 const mediaStatus = ref('')
 const mediaFailed = ref<'access' | 'playback' | 'size'>()
 const status = ref('')
+/** Whether `status` says that something didn't work. */
+const failed = ref(false)
+watch(status, () => { failed.value = false }, { flush: 'sync' })
+function fail(message: string) {
+  status.value = message
+  failed.value = true
+}
+/** What **Keep both** said after the user cancelled it. That isn't an error. */
+const stopped = ref('')
 const choosing = ref(false)
 const sharing = ref<'share' | 'replacement'>()
 const copying = ref(false)
@@ -137,6 +147,10 @@ const disconnected = computed(() => {
   }
   return lapsed.value ? 'Reconnect to open this Breakdown.' : 'Connect to open this Drive Breakdown.'
 })
+/** What the bar says about the Breakdown itself. Progress and problems share `status`. */
+const news = computed(() => failure.value || refreshError.value || status.value)
+const newsTone = computed(() => failure.value ? failure.value === stopped.value ? 'info' : 'error' : refreshError.value ? 'warning'
+  : failed.value ? 'error' : opening.value || managing.value ? 'busy' : 'warning')
 const lifetime = new AbortController()
 let position = 0
 const editing = useDriveEditing(sync, {
@@ -377,7 +391,7 @@ async function openNew(target: NonNullable<typeof workspace.value>, { doc, file,
     view.navigate('edit')
     void loadVideo()
   } catch (cause) {
-    if (!signal.aborted) status.value = cause instanceof UserFacingError ? cause.message : 'Could not open this Breakdown. Retry.'
+    if (!signal.aborted) fail(cause instanceof UserFacingError ? cause.message : 'Could not open this Breakdown. Retry.')
   } finally {
     if (!signal.aborted) opening.value = false
   }
@@ -445,8 +459,8 @@ async function open(selection?: DriveReference) {
     target.openFailed(props.fileId, cause)
     // Drive gives the same 404 for a link that was never approved, so say this only about a known Breakdown.
     if (cause instanceof MissingFile && source) lostBy.add(account)
-    status.value = cause instanceof MissingFile && lostBy.has(account) ? 'This Breakdown is no longer available to you.'
-      : cause instanceof UserFacingError ? cause.message : 'Could not open this Breakdown. Check your connection and retry.'
+    fail(cause instanceof MissingFile && lostBy.has(account) ? 'This Breakdown is no longer available to you.'
+      : cause instanceof UserFacingError ? cause.message : 'Could not open this Breakdown. Check your connection and retry.')
   } finally {
     if (!signal.aborted) opening.value = false
   }
@@ -507,6 +521,7 @@ async function saveBoth() {
   if (!target || wrongAccount.value || managing.value) return
   keepAttempt = new AbortController()
   const result = await sync.keepBoth(AbortSignal.any([keepAttempt.signal, lifetime.signal]))
+  stopped.value = keepAttempt.signal.aborted ? failure.value : ''
   if (!result || target.signal.aborted) return
   if (result.file.parents?.includes(target.breakdowns.id)) target.added(result.file)
   else target.selected(result.file)
@@ -537,7 +552,7 @@ async function authorize(kind: 'video' | 'document', browse = false) {
   } catch (cause) {
     if (!signal.aborted) {
       const message = cause instanceof UserFacingError ? cause.message : 'Picker failed. Retry later.'
-      if (kind === 'document') status.value = message
+      if (kind === 'document') fail(message)
       else mediaStatus.value = message
     }
   } finally {
@@ -571,7 +586,7 @@ async function changeNew(action: Management) {
     status.value = ''
     void loadVideo()
   } catch (cause) {
-    if (!signal.aborted) status.value = cause instanceof UserFacingError ? cause.message : 'Could not add the video. Try again.'
+    if (!signal.aborted) fail(cause instanceof UserFacingError ? cause.message : 'Could not add the video. Try again.')
   } finally {
     managing.value = false
     if (signal.aborted) status.value = ''
@@ -636,17 +651,18 @@ async function change(action: Management) {
       flash(completed)
     }
     if (deleting && !signal.aborted) {
-      flash(status.value, 8000)
+      if (status.value === completed) flash(completed, 8000)
+      else void tell('Breakdown moved to trash', status.value.slice(completed.length + 1))
       await router.replace('/')
     }
   } catch (cause) {
     if (signal.aborted) return
     if (cause instanceof VideoTooLarge) {
       status.value = ''
-      flash(cause.message, 5000)
+      void tell('Couldn’t add the video', cause.message)
       return
     }
-    status.value = cause instanceof UserFacingError ? cause.message : 'Change unconfirmed. Check Drive before retrying.'
+    fail(cause instanceof UserFacingError ? cause.message : 'Change unconfirmed. Check Drive before retrying.')
   } finally {
     managing.value = false
     if (signal.aborted) status.value = ''
@@ -661,7 +677,7 @@ async function change(action: Management) {
       <FontAwesomeIcon :icon="workspace ? faLock : faCloud" /> Open Drive Breakdown
     </h2>
     <template v-if="!workspace || wrongAccount">
-      <span v-if="error || info" role="status">{{ error || info }}</span>
+      <AppMessage v-if="error || info" :tone="error ? 'error' : 'info'" role="status">{{ error || info }}</AppMessage>
       <span role="status">{{ disconnected }}</span>
       <button v-if="connecting" @click="cancel">Cancel sign-in</button>
       <button v-else-if="wrongAccount" class="primary" @click="switchAccount"><FontAwesomeIcon :icon="faUserGroup" /> Switch account</button>
@@ -672,16 +688,18 @@ async function change(action: Management) {
       <button v-else class="primary" @click="connect"><FontAwesomeIcon :icon="faCloud" /> Google Drive</button>
     </template>
     <template v-else>
-      <span role="status">{{ failure || refreshError || status }}</span>
-      <span v-if="warning" role="alert">{{ warning }}</span>
-      <span v-if="notice" role="alert">{{ notice }}</span>
-      <span v-if="exposed" role="alert">{{ exposed }}</span>
+      <!-- On its own page, right under the heading, it needs no box. -->
+      <span v-if="recovery" role="status">{{ news }}</span>
+      <AppMessage v-else-if="news" :tone="newsTone" role="status">{{ news }}</AppMessage>
+      <AppMessage v-if="warning" tone="warning">{{ warning }}</AppMessage>
+      <AppMessage v-if="notice" tone="warning">{{ notice }}</AppMessage>
+      <AppMessage v-if="exposed" tone="warning">{{ exposed }}</AppMessage>
       <template v-if="waiting">
-        <span role="status">Starting to edit…</span>
+        <AppMessage tone="busy">Starting to edit…</AppMessage>
         <button class="quiet" @click="editing.cancel()">Cancel</button>
       </template>
       <template v-else-if="moved && documentFile">
-        <span role="status">Editing moved to another tab.</span>
+        <AppMessage>Editing moved to another tab.</AppMessage>
         <button v-if="editable && !printing" @click="edit('edit', position)"><FontAwesomeIcon :icon="faPen" /> Edit here</button>
       </template>
       <template v-if="!documentFile && !opening && !managing">
@@ -692,12 +710,12 @@ async function change(action: Management) {
         <button class="quiet" @click="authorize('document', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
       </template>
       <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" class="quiet" :disabled="connecting" @click="connect">Reconnect</button>
-      <span v-if="error" role="alert">{{ error }}</span>
-      <span v-else-if="info" role="status">{{ info }}</span>
+      <AppMessage v-if="error" tone="error">{{ error }}</AppMessage>
+      <AppMessage v-else-if="info">{{ info }}</AppMessage>
       <strong v-if="(dirty && !absent) || unavailableDraft">Unsaved edits</strong>
-      <span v-if="conflict && documentFile && !keeping" role="alert">
+      <AppMessage v-if="conflict && documentFile && !keeping" tone="warning">
         This Breakdown also changed in Drive. Both versions are safe: yours {{ durable ? 'in this browser' : 'in this tab' }}, the other in Drive.
-      </span>
+      </AppMessage>
       <template v-if="conflict && documentFile">
         <button v-if="keeping" @click="keepAttempt?.abort()">Cancel</button>
         <button v-else class="primary" :disabled="!!keepDenied || saving || deciding" @click="keepBoth">
@@ -705,10 +723,10 @@ async function change(action: Management) {
         </button>
         <span v-if="keepDenied" class="hint">Keep both is unavailable. {{ keepDenied }}</span>
       </template>
-      <span v-if="kept" role="status">
+      <AppMessage v-if="kept">
         Both versions are saved. This is the one from Drive.
         <RouterLink :to="{ name: 'drive', params: { fileId: kept.id } }">Open “{{ kept.title }}”</RouterLink>
-      </span>
+      </AppMessage>
       <button v-if="dirty || unavailableDraft" :disabled="saving || deciding || opening" @click="resolveDraft('discard')">Discard draft</button>
       <template v-if="documentFile">
         <span v-if="!editable" class="muted"><FontAwesomeIcon :icon="faEye" /> View only</span>
@@ -720,15 +738,15 @@ async function change(action: Management) {
         <button v-else-if="editable && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="editing.claim(save)">
           <FontAwesomeIcon :icon="faFloppyDisk" /> {{ failure ? 'Retry save' : 'Save changes' }}
         </button>
-        <button v-if="!printing" class="share" :disabled="dirty || saving || managing || !!absent" @click="sync.invalidateRead(); sharing = 'share'">
+        <button v-if="!printing" :disabled="dirty || saving || managing || !!absent" @click="sync.invalidateRead(); sharing = 'share'">
           <FontAwesomeIcon :icon="faShareNodes" /> Share
         </button>
-        <button v-if="!printing" class="share" :disabled="dirty || saving || managing || !!absent" :title="dirty || absent ? 'Save changes first' : undefined"
+        <button v-if="!printing" :disabled="dirty || saving || managing || !!absent" :title="dirty || absent ? 'Save changes first' : undefined"
           @click="startCopy">
           <FontAwesomeIcon :icon="faCopy" /> Save a copy
         </button>
         <div v-if="mediaStatus && !printing" class="recording" :class="{ unavailable: mediaFailed }">
-          <span role="status"><FontAwesomeIcon v-if="mediaFailed" :icon="faFilm" /> {{ mediaStatus }}</span>
+          <AppMessage :tone="mediaFailed ? 'warning' : 'busy'" role="status">{{ mediaStatus }}</AppMessage>
           <a v-if="linked && mediaFailed !== 'access'" :href="driveLink" target="_blank" rel="noopener">Open video in Drive</a>
           <template v-if="linked && mediaFailed && mediaFailed !== 'size'">
             <a v-if="mediaFailed === 'access'" class="btn primary" :href="driveLink" target="_blank" rel="noopener">
@@ -767,11 +785,10 @@ async function change(action: Management) {
 .drive-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 24px; max-width: 1260px; margin: auto; font-size: 14px; }
 .drive-bar > a:first-child { text-decoration: none; font-weight: 600; margin-right: auto; }
 .drive-bar > a:first-child svg { margin-right: 5px; }
-.share { color: var(--accent-dark); border: 0; background: var(--accent-soft); min-height: 38px; }
-.share:hover { background: #dceade; }
 .synced { color: var(--accent); font-size: 13px; }
-.quiet { background: transparent; color: var(--accent); border: 0; padding: 8px; min-height: 38px; }
-.quiet:hover { background: var(--accent-soft); }
+.message { margin: 0; }
+/* A box gets its own line. Progress stays in the row, because it soon goes. */
+.message:not(.busy) { flex-basis: 100%; }
 .recovery { max-width: 500px; justify-content: center; text-align: center; gap: 8px; }
 .recovery > a:first-child { flex-basis: 100%; text-align: left; }
 .recovery h2 { flex-basis: 100%; margin: 8vh 0 0; font-size: 22px; }
@@ -781,18 +798,15 @@ async function change(action: Management) {
 .hint { color: var(--muted); }
 .direct svg { margin-left: 4px; font-size: 11px; }
 .recording { display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; }
-.unavailable { width: 100%; border-left: 3px solid var(--focus); padding: 6px 12px; }
-.unavailable span { flex-basis: 100%; }
-.unavailable span svg { color: var(--muted); margin-right: 5px; }
+.unavailable { width: 100%; }
 .drive-bar span:empty { display: none; }
 @media print {
   .drive-bar { display: none; }
 }
 @media (max-width: 600px) {
   .drive-bar { padding: 8px 14px; font-size: 13px; gap: 8px; }
-  .unavailable { padding: 4px 0 0 10px; gap: 4px; }
-  .unavailable .quiet { padding: 6px 4px; font-size: 12px; gap: 5px; }
-  .unavailable span { margin-bottom: 5px; }
+  .unavailable { gap: 4px; }
+  .unavailable .quiet { padding-inline: 6px; }
   .drive-bar strong { order: 1; font-size: 12px; }
 }
 </style>

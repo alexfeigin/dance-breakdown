@@ -8,7 +8,9 @@ import type { Pattern } from '../lib/types'
 import { makePattern } from '../lib/seed'
 import { fileSlug, formatBreakdown } from '../lib/markdown'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faEye, faScissors, faFilm, faTrashCan, faEllipsis, faFloppyDisk, faRotateRight } from '@fortawesome/free-solid-svg-icons'
+import {
+  faCheck, faCopy, faDownload, faEllipsis, faEye, faFileLines, faFilm, faFloppyDisk, faGear, faLink, faPlus, faPrint, faRotateRight, faScissors, faTrashCan, faUpload,
+} from '@fortawesome/free-solid-svg-icons'
 import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
 import { exportBreakdown, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
@@ -345,8 +347,8 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           <SaveToDrive v-if="!drive" :breakdown="breakdown" :saved="file => router.replace({ name: 'drive', params: { fileId: file.id } })" />
           <DropMenu v-if="!drive" ref="videoMenu" :label="videoLabel" align="right">
             <div class="menu-label">Local file</div>
-            <label class="btn file-option">
-              Open a video from this device…
+            <label class="btn">
+              <FontAwesomeIcon :icon="faUpload" fixed-width /> Open a video from this device…
               <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="openLocal" />
             </label>
             <div class="menu-divider" />
@@ -355,7 +357,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
               <input v-model="youtubeDraft" type="url" placeholder="Paste a YouTube link" aria-label="YouTube link" />
               <button type="submit" class="primary small" data-keep-open="1">Load</button>
             </form>
-            <p v-if="youtubeError" class="yt-error">{{ youtubeError }}</p>
+            <p v-if="youtubeError" class="field-error yt-error" role="alert">{{ youtubeError }}</p>
           </DropMenu>
 
           <!-- Not `disabled`: it stays focused through an autosave, and a tap on it explains the wait. -->
@@ -366,7 +368,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           </button>
           <span v-if="videoWaits" id="video-waits" hidden>{{ videoWaits }}</span>
           <DropMenu ref="addMenu" label="+ Add pattern" align="right">
-            <button type="button" @click="addPattern()">Blank pattern</button>
+            <button type="button" @click="addPattern()"><FontAwesomeIcon :icon="faPlus" fixed-width /> Blank pattern</button>
             <div class="menu-divider" />
             <div class="menu-label">From your library</div>
             <form class="search" @submit.prevent="addFromSearch">
@@ -379,7 +381,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
               + Add “{{ librarySearch.trim() }}”
             </button>
             <div class="menu-divider" />
-            <RouterLink class="menu-link" to="/library">Manage library →</RouterLink>
+            <RouterLink class="menu-link" to="/library"><FontAwesomeIcon :icon="faGear" fixed-width /> Manage library</RouterLink>
           </DropMenu>
 
           <button type="button" title="Watch the video with each pattern's notes following along" @click="openViewMode">
@@ -390,10 +392,10 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
 
           <DropMenu label="More" align="right" :compact="!!drive" :title="drive ? 'More' : undefined">
             <template v-if="drive" #label><FontAwesomeIcon :icon="faEllipsis" /><span class="visually-hidden">More</span></template>
-            <button type="button" @click="downloadMarkdown">Download Markdown (.md)</button>
-            <button type="button" @click="openHandout">Printable handout</button>
-            <button type="button" @click="downloadJson">Export Breakdown file (.json)</button>
-            <button v-if="!drive" type="button" @click="slugDialog?.show()">Edit URL…</button>
+            <button type="button" @click="downloadMarkdown"><FontAwesomeIcon :icon="faFileLines" fixed-width /> Download Markdown (.md)</button>
+            <button type="button" @click="openHandout"><FontAwesomeIcon :icon="faPrint" fixed-width /> Printable handout</button>
+            <button type="button" @click="downloadJson"><FontAwesomeIcon :icon="faDownload" fixed-width /> Export Breakdown file (.json)</button>
+            <button v-if="!drive" type="button" @click="slugDialog?.show()"><FontAwesomeIcon :icon="faLink" fixed-width /> Edit URL…</button>
             <div class="menu-divider" />
             <button
               type="button"
@@ -402,14 +404,14 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
               title="When you leave a notes field: capitalise each sentence and a lone “i”"
               @click="toggleAutoCapitalize"
             >
-              {{ settings.autoCapitalize ? '✓' : '　' }} Auto-capitalize notes
+              <FontAwesomeIcon :icon="faCheck" fixed-width :style="{ visibility: settings.autoCapitalize ? undefined : 'hidden' }" /> Auto-capitalize notes
             </button>
             <div class="menu-divider" />
-            <button type="button" :disabled="!breakdown.patterns.some(p => p.timestamp != null)" @click="clearCuts"><FontAwesomeIcon :icon="faScissors" /> Clear all Cuts</button>
-            <button type="button" :disabled="drive?.needsSave" :title="drive?.needsSave ? 'Save changes first' : undefined" @click="duplicateThisBreakdown">Duplicate Breakdown</button>
-            <button v-if="!drive" type="button" class="danger" @click="deleteThisBreakdown">Delete Breakdown</button>
+            <button type="button" :disabled="!breakdown.patterns.some(p => p.timestamp != null)" @click="clearCuts"><FontAwesomeIcon :icon="faScissors" fixed-width /> Clear all Cuts</button>
+            <button type="button" :disabled="drive?.needsSave" :title="drive?.needsSave ? 'Save changes first' : undefined" @click="duplicateThisBreakdown"><FontAwesomeIcon :icon="faCopy" fixed-width /> Duplicate Breakdown</button>
+            <button v-if="!drive" type="button" class="danger" @click="deleteThisBreakdown"><FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete Breakdown</button>
             <button v-if="drive?.canDelete" class="danger" :disabled="drive.needsSave" :title="drive.needsSave ? 'Save changes first' : undefined" @click="drive.deleteDocument()">
-              <FontAwesomeIcon :icon="faTrashCan" /> Delete Breakdown
+              <FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete Breakdown
             </button>
           </DropMenu>
         </div>
@@ -546,13 +548,11 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
 .add-description:hover { color: var(--accent); }
 .drive-video[aria-disabled='true'] { color: var(--muted); border-style: dashed; cursor: default; }
 .drive-video[aria-disabled='true']:hover { border-color: var(--line); }
-.actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; padding-top: 4px; }
-.file-option { width: 100%; justify-content: flex-start; border: 0; font-weight: 500; padding: 8px 10px; }
-.file-option:hover { background: var(--hover); }
+.actions { justify-content: flex-end; padding-top: 4px; }
 .yt-form, .search { display: flex; gap: 6px; padding: 4px 6px 6px; }
 .yt-form input, .search input { flex: 1; min-width: 0; font-size: 14px; }
 .yt-form button { width: auto !important; flex: 0 0 auto; background: var(--accent) !important; color: #fff; justify-content: center !important; }
-.yt-error { color: var(--danger); font-size: 13px; margin: 0 10px 6px; }
+.yt-error { margin: 0 10px 6px; }
 
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .workspace.with-video { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); align-items: start; }
@@ -578,7 +578,6 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
   .actions { gap: 7px; }
   .drive-actions { gap: 5px; }
   .drive-actions > button, .drive-actions :deep(summary) { padding-inline: 7px; }
-  .drive-actions :deep(.icon-menu summary) { font-size: 16px; }
   .actions :deep(.menu-panel) { left: 0; right: auto; }
 }
 </style>
