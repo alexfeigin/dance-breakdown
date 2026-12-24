@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeBreakdown, makePattern } from '../seed'
 import { exportBackup, exportBreakdown, parseImport } from '../transfer'
 import type { LocalFolder } from '../folders'
@@ -221,6 +221,41 @@ it('stores a copy from Drive in the folder it had there, reusing one from this b
   await settle()
   expect(copy.folder).toEqual(['lessons', 'Footwork'])
   expect((await open()).folders()).toEqual([['lessons'], ['lessons', 'Footwork']])
+})
+
+describe('a folder that came with a copy from Drive, before anything else is saved', () => {
+  async function copied(elsewhere = false) {
+    const tab = await open()
+    if (elsewhere) {
+      const other = await open()
+      other.createFolder([], 'Workshop')
+      await settle()
+      tab.page.use()
+    }
+    const copy = await tab.addLocalCopy(makeBreakdown({ title: 'Turn', folder: ['Workshop', 'Day 1'] }), new AbortController().signal)
+    kv.commit.mockClear()
+    await settle()
+    // Learning of the folders is not an edit.
+    expect(kv.commit).not.toHaveBeenCalled()
+    return { tab, copy }
+  }
+
+  it.each([false, true])('moves without leaving an empty one behind (another tab had made it: %s)', async elsewhere => {
+    const { tab } = await copied(elsewhere)
+    tab.createFolder([], 'Archive')
+    tab.moveFolder(['Workshop'], ['Archive'])
+    await settle()
+    const moved = [['Archive'], ['Archive', 'Workshop'], ['Archive', 'Workshop', 'Day 1']]
+    expect(tab.folders()).toEqual(moved)
+    expect((await open()).folders()).toEqual(moved)
+  })
+
+  it('stays on screen and in a backup when the copy is saved to Drive again', async () => {
+    const { tab, copy } = await copied()
+    expect(await tab.removeSavedLocal(copy, JSON.parse(JSON.stringify(copy)), () => true)).toBe(true)
+    expect(tab.folders()).toEqual([['Workshop'], ['Workshop', 'Day 1']])
+    expect(exportBackup([], [], tab.state.folders as LocalFolder[]).folders).toEqual([['Workshop'], ['Workshop', 'Day 1']])
+  })
 })
 
 it('duplicates into the same folder', async () => {
