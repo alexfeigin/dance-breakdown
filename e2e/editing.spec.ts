@@ -39,10 +39,10 @@ async function setup(first: Page, context: BrowserContext) {
       await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
     }
     await expect(page.locator('.drive-bar')).toBeVisible()
-    await expect(page.getByRole('heading', { level: 1 }).or(page.getByRole('button', { name: 'Edit breakdown' })).first()).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1 }).or(page.getByRole('button', { name: 'Edit Breakdown' })).first()).toBeVisible()
     return Object.assign(page, {
       puts,
-      edit: page.getByRole('button', { name: 'Edit breakdown' }),
+      edit: page.getByRole('button', { name: 'Edit Breakdown' }),
       heading: page.getByLabel('Breakdown title'),
       moved: page.getByText('Editing moved to another tab.'),
     })

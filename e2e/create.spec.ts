@@ -45,7 +45,7 @@ async function connect(page: Page) {
 }
 /** The new Breakdown is in the editor and typing replaces its title. Drive has nothing yet. */
 async function expectNew(page: Page) {
-  await expect(title(page)).toHaveValue('New breakdown')
+  await expect(title(page)).toHaveValue('New Breakdown')
   await expect(title(page)).toBeFocused()
   await expect(page).toHaveURL(/#\/drive\/[\w-]+\?new=1$/)
   await expect(page.getByText('Not in Drive yet')).toBeVisible()
@@ -137,7 +137,7 @@ test('typing a title and going straight to the library saves it without a questi
   expect(created().map(file => file.name)).toEqual(['Sugar push.breakdown'])
   // The same for the next title. The menu has the new name without Refresh.
   await tiles(page).click()
-  await page.getByRole('button', { name: 'Edit breakdown' }).click()
+  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
   await title(page).fill('Whip')
   await page.getByText('All Breakdowns').click()
   await expect(tiles(page)).toHaveText(['Whip'])
@@ -174,7 +174,7 @@ test('an empty private subfolder offers Create, and another edit than the title 
   await expect(dialog(page)).toHaveCount(0)
   await page.getByLabel('Song', { exact: true }).fill('A song')
   await synced(page)
-  expect(created()).toMatchObject([{ name: 'New breakdown.breakdown', parents: [lessons.id] }])
+  expect(created()).toMatchObject([{ name: 'New Breakdown.breakdown', parents: [lessons.id] }])
   await title(page).fill('Sugar push')
   await home(page)
   await expect(page.getByRole('navigation', { name: 'Drive folders' })).toContainText('Lessons')
@@ -446,7 +446,7 @@ for (const from of ['its address', 'the library']) {
     await expect(other).toHaveURL(/#\/drive\/[\w-]+$/)
     if (from === 'its address') {
       await expect(other.getByRole('heading', { name: 'Sugar push' })).toBeVisible()
-      await other.getByRole('button', { name: 'Edit breakdown' }).click()
+      await other.getByRole('button', { name: 'Edit Breakdown' }).click()
     }
     await expect(title(other)).toHaveValue('Sugar push')
     await title(other).fill('Whip')
@@ -587,5 +587,5 @@ test('a local Create names its folder, and hides when a search leaves the folder
   await createLocal(page).click()
   await expect(title(page)).toBeFocused()
   await home(page)
-  await expect(page.locator('.local .card-link h2').first()).toHaveText('New breakdown')
+  await expect(page.locator('.local .card-link h2').first()).toHaveText('New Breakdown')
 })

@@ -186,9 +186,9 @@ test('a warm card renders before access checks, reuses unchanged JSON and refres
   await card.click()
   await expect(page.getByRole('heading', { name: 'Initial' })).toBeVisible()
   await expect(page.getByText('Checking for updates…')).toBeVisible()
-  await expect(page.getByText('Edit breakdown')).toHaveCount(0)
+  await expect(page.getByText('Edit Breakdown')).toHaveCount(0)
   release()
-  await expect(page.getByText('Edit breakdown')).toBeVisible()
+  await expect(page.getByText('Edit Breakdown')).toBeVisible()
   expect(downloads).toBe(1)
   await page.getByText('All Breakdowns').click()
   await drive.upload({ id, data: data('Remote revision') }, signal)
@@ -208,7 +208,7 @@ test('a warm card renders before access checks, reuses unchanged JSON and refres
   await page.clock.fastForward('05:01')
   await checked
   await card.click()
-  await expect(page.getByText('Edit breakdown')).toBeVisible()
+  await expect(page.getByText('Edit Breakdown')).toBeVisible()
   expect(downloads).toBe(3)
   await page.getByText('All Breakdowns').click()
   file.capabilities!.canDownload = false
@@ -258,7 +258,7 @@ test('a tile keeps its preview while Drive fails, and opening it still waits for
 
   await card.getByRole('link').click()
   await expect(page.getByText('Drive could not reach your workspace. Try again.')).toBeVisible()
-  await expect(page.getByText(/Footwork|Practice notes|Edit breakdown/)).toHaveCount(0)
+  await expect(page.getByText(/Footwork|Practice notes|Edit Breakdown/)).toHaveCount(0)
   await page.getByText('All Breakdowns').click()
   await expect(card).toContainText('Practice notes')
 
@@ -268,7 +268,7 @@ test('a tile keeps its preview while Drive fails, and opening it still waits for
   down = false
   await retry.click()
   await expect(page.getByRole('heading', { name: 'Footwork' })).toBeVisible()
-  await expect(page.getByText('Edit breakdown')).toBeVisible()
+  await expect(page.getByText('Edit Breakdown')).toBeVisible()
   expect(downloads).toBe(1)
 })
 
@@ -288,9 +288,9 @@ for (const dirty of [false, true]) {
     await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
     await answerSignIn(page, { token: 'owner', expiresIn: 60 })
     await panel(page).locator('.card-link').click()
-    await expect(page.getByText('Edit breakdown')).toBeVisible()
+    await expect(page.getByText('Edit Breakdown')).toBeVisible()
     if (dirty) {
-      await page.getByText('Edit breakdown').click()
+      await page.getByText('Edit Breakdown').click()
       await page.getByLabel('Breakdown title').fill('Unsent title')
       await expect(page.getByText('Unsaved edits')).toBeVisible()
     }
@@ -389,7 +389,7 @@ test('offline closure protects the draft from another account opening the same f
   await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
   await panel(page).locator('.card-link').click()
-  await page.getByText('Edit breakdown').click()
+  await page.getByText('Edit Breakdown').click()
   await page.route('https://www.googleapis.com/**', route => route.abort('internetdisconnected'))
   await page.getByLabel('Breakdown title').fill('Offline title')
   await page.getByLabel('Breakdown title').blur()
@@ -429,7 +429,7 @@ test('a downgraded writer can cancel discard, then discard and follow Drive upda
   await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
   await panel(page).locator('.card-link').click()
-  await page.getByText('Edit breakdown').click()
+  await page.getByText('Edit Breakdown').click()
   await expect(page.getByLabel('Breakdown title')).toBeVisible()
   file.capabilities!.canEdit = false
   await page.getByLabel('Breakdown title').fill('Unsaved')

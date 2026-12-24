@@ -24,8 +24,9 @@ describe('uniqueSlug', () => {
 })
 
 describe('isNamed', () => {
-  it('does not count blank or the default title', () => {
+  it('does not count blank or the default title, also as it was spelled before #24', () => {
     expect(isNamed('  ')).toBe(false)
+    expect(isNamed('New Breakdown')).toBe(false)
     expect(isNamed('New breakdown')).toBe(false)
     expect(isNamed('Footwork')).toBe(true)
   })

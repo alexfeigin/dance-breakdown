@@ -15,7 +15,7 @@ const draft = ref('')
 const slug = computed(() => slugify(draft.value))
 const error = computed(() => {
   if (!slug.value) return 'Use at least one letter or digit.'
-  if (slugInUse(slug.value, props.breakdown)) return 'Another breakdown already uses this URL.'
+  if (slugInUse(slug.value, props.breakdown)) return 'Another Breakdown already uses this URL.'
   return ''
 })
 const unchanged = computed(() => slug.value === props.breakdown.slug)
@@ -47,7 +47,7 @@ defineExpose({ show })
     <form @submit.prevent="save">
       <h2 id="slug-heading">Breakdown URL</h2>
       <p class="muted intro">
-        Made from the title when the breakdown is first named, and kept when the title changes. Spaces
+        Made from the title when the Breakdown is first named, and kept when the title changes. Spaces
         become underscores; other characters that can’t go in a URL are dropped.
       </p>
       <label class="field-label" for="slug-input">URL name</label>

@@ -68,7 +68,7 @@ test('a reader reuses the recording in one copy, duplicates it in another, and o
 
   await dialog.getByRole('button', { name: 'Open copy' }).click()
   await expect(page.getByRole('heading', { name: 'Feedback (copy)' })).toBeVisible()
-  await page.getByText('Edit breakdown').click()
+  await page.getByText('Edit Breakdown').click()
   await page.getByLabel('Breakdown title').fill('My notes')
   await page.getByLabel('Breakdown title').blur()
   await expect(page.getByText('Synced', { exact: true })).toBeVisible()
@@ -102,7 +102,7 @@ test('a local copy reuses downloaded bytes, outlives Disconnect and asks for the
   await page.getByLabel('Drive account').click()
   await page.getByRole('button', { name: 'Disconnect' }).click()
   await page.locator('.card-link').filter({ hasText: 'Feedback' }).click()
-  await page.getByRole('button', { name: 'Edit breakdown' }).click()
+  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
   expect(await seeks(page)).toBe(true)
   await page.getByLabel('Breakdown title').fill('My notes')
   await page.getByLabel('Breakdown title').blur()

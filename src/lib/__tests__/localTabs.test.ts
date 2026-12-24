@@ -346,6 +346,14 @@ it('tells the user about a conflict once the page is visible again', async () =>
   expect(b.flashMessage.value).toContain('“B (conflicting copy)” has your edits')
 })
 
+it('gives a Breakdown that still has its default title no URL on load, also as it was spelled before #24', async () => {
+  db.set('plans', ['New Breakdown', 'New breakdown', 'Named'].map(title => ({ ...makeBreakdown({ title }), updatedAt: Date.now() - 120_000 })))
+  const tab = await open()
+  await settle()
+  expect(tab.titles()).toEqual(['New Breakdown', 'New breakdown', 'Named'])
+  expect(tab.state.breakdowns.map(item => item.slug)).toEqual([null, null, 'Named'])
+})
+
 it('two first visits at once share one starter Move Library', async () => {
   const [a, b] = [await open(), await open()]
   expect(new Set(a.names()).size).toBe(a.names().length)
