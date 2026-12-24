@@ -338,7 +338,8 @@ export async function addLocalCopy(copy: Breakdown, signal: AbortSignal): Promis
       const stored = await storage.add(copy)
       announce()
       // Before the next queued write compares the state.
-      state.breakdowns.unshift(stored)
+      state.breakdowns.unshift(stored.breakdown)
+      state.folders.push(...stored.folders)
       followed = true
       return state.breakdowns[0]
     })

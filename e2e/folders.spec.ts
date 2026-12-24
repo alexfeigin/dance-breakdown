@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { downloadFrom, expect, importFile, openMenu, readDownload, seedStorage, test } from './fixtures'
 import { account, answerSignIn, fakeDriveApi, hold, installFakePicker, pickerWindows } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
@@ -204,6 +204,31 @@ test('a folder made by hand in Drive can be chosen in Google Picker instead of m
   await expect(titles(page)).toHaveCount(0)
   expect(named('Lessons')).toHaveLength(1)
   expect(named('Footwork')).toMatchObject([{ parents: [lessons.id] }])
+  await folder(page, 'Lessons', '.drive').click()
+  await folder(page, 'Footwork', '.drive').click()
+  await expect(titles(page, '.drive')).toHaveText(['Turn'])
+})
+
+test('a retry shows the tile of a folder that the failed try had created', async ({ page }) => {
+  const { start, named } = await connect(page)
+  await start()
+  const uploads = 'https://www.googleapis.com/upload/drive/v3/**'
+  const refuse = (route: Route) => route.fulfill({ status: 500, json: {} })
+  await page.route(uploads, refuse)
+  await choose(page, 'Turn', 'Save to Google Drive')
+  await dialog(page).getByRole('button', { name: 'Save to Drive' }).click()
+  await expect(page.locator('.save-row')).toContainText('Browser copy kept.')
+  await page.unroute(uploads, refuse)
+  await page.locator('.save-row').getByRole('button', { name: 'Dismiss' }).click()
+  await choose(page, 'Turn', 'Save to Google Drive')
+  await expect(dialog(page)).not.toContainText('will be created')
+  await dialog(page).getByRole('button', { name: 'Save to Drive' }).click()
+  await expect(titles(page)).toHaveCount(0)
+  await expect(page.locator('.drive .folders .tile')).toHaveCount(1)
+  await folder(page, 'Lessons', '.drive').click()
+  await folder(page, 'Footwork', '.drive').click()
+  await expect(titles(page, '.drive')).toHaveText(['Turn'])
+  expect(named('Lessons')).toHaveLength(1)
 })
 
 test('several folders with one name are told apart by what is in them', async ({ page }) => {

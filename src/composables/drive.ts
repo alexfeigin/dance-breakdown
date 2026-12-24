@@ -1,6 +1,6 @@
 import { clearVideoCache } from '../lib/videoCache'
 import { ref, shallowRef, type Ref, type ShallowRef } from 'vue'
-import { discoverWorkspace, googleDrive, type DriveFile, type ConnectedWorkspace } from '../lib/drive'
+import { discoverWorkspace, folderType, googleDrive, type DriveFile, type ConnectedWorkspace } from '../lib/drive'
 import { isDocument, sharedDocuments, viewedDocuments, withKey } from '../lib/driveLibrary'
 import { cannotOpen, MissingFile, TrashedFile } from '../lib/fileTransfers'
 import { createDocumentCache } from './documentCache'
@@ -61,7 +61,10 @@ export type Workspace = ConnectedWorkspace & {
   viewed(file: DriveFile): void
   /** Opening failed. If Drive's answer was about the file, it leaves `recent`. */
   openFailed(id: string, cause: unknown): void
-  /** A new document, or a folder made for it, in the last folder of `path`. Without a path that is Breakdowns. */
+  /**
+   * A new document, or a folder on the way to it, in the last folder of `path`. Without a path that is
+   * Breakdowns. A folder that already has a tile keeps its place.
+   */
   added(file: DriveFile, path?: readonly DriveFile[]): void
   /** An item that left the folder it was listed in for another one. */
   moved(item: DriveFile, from: DriveFile, to: DriveFile): void
@@ -327,6 +330,7 @@ function library(
     },
     added(file: DriveFile, path: readonly DriveFile[] = [state.breakdowns]) {
       const files = this.remembered(path)
+      if (file.mimeType === folderType && files?.some(item => item.id === file.id)) return
       if (isDocument(file)) state.known.set(file.id, file)
       const next = files && [file, ...files.filter(item => item.id !== file.id)]
       if (next && path.length === 1) setRoot(next)

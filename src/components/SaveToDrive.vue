@@ -116,8 +116,8 @@ async function save(original = props.breakdown) {
     const result = await saveLocal(target, snapshot, file, signal, text => { message.value = text }, destination)
     signal.throwIfAborted()
     target.documents.remember(result.file, result.plan)
-    // Folders made for this save get their tiles too.
-    result.folders.forEach((folder, i) => { if (i >= destination.found.length) target.added(folder, result.folders.slice(0, i)) })
+    // The tiles can miss any folder on the way: made now, by an earlier try, or by hand and just chosen.
+    result.folders.forEach((folder, i) => { if (i) target.added(folder, result.folders.slice(0, i)) })
     target.added(result.file, result.folders)
     const removed = await removeSavedLocal(original, snapshot, () =>
       !signal.aborted && target === workspace.value && file === getLocalVideo(original.id)?.file)

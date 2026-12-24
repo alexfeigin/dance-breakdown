@@ -1,5 +1,5 @@
 import { toRaw } from 'vue'
-import type { LocalFolder } from './folders'
+import { isInside, type LocalFolder } from './folders'
 import { newId } from './ids'
 import { openKv } from './kv'
 import {
@@ -244,6 +244,10 @@ class Collection<T extends { id: string }> {
 
   track({ value, revision, position }: StoredRecord<T>, lineage: string[] = [], sent?: Track<T>['sent']) {
     this.tracks.set(value.id, { base: value, json: fingerprint(value), position, lineage: [revision, ...lineage], copyId: newId(), sent })
+  }
+
+  knows(id: string) {
+    return this.tracks.has(id)
   }
 
   untrack(id: string) {
@@ -516,17 +520,24 @@ export function browserLocalStore(events: LocalEvents) {
     },
     discardPendingSave,
 
-    /** Store a new Breakdown that isn't on screen yet. Returns it with a URL no other uses. */
-    async add(breakdown: Breakdown): Promise<Breakdown> {
+    /**
+     * Store a new Breakdown that isn't on screen yet. Returns it with a URL no other uses, and the
+     * records of its folders that this tab didn't have, made here or by another tab.
+     */
+    async add(breakdown: Breakdown): Promise<{ breakdown: Breakdown; folders: LocalFolder[] }> {
       const { result } = await transact(values => {
         if (!isMigrated(values)) importOldLists(values, { seed: false })
         const records = new Records(breakdownKind, values)
         records.add(breakdownKind.fit(plain(breakdown), records.others(breakdown.id), true)!)
         keepFolders(values)
-        return records.get(breakdown.id)!
+        const record = records.get(breakdown.id)!
+        const above = new Records(folderKind, values).all().filter(({ value }) => isInside(record.value.folder ?? [], value.path))
+        return { record, above }
       })
-      breakdowns.track(result)
-      return plain(result.value)
+      breakdowns.track(result.record)
+      const unknown = result.above.filter(({ value }) => !folders.knows(value.id))
+      unknown.forEach(record => folders.track(record))
+      return { breakdown: plain(result.record.value), folders: unknown.map(record => plain(record.value)) }
     },
 
     /** Delete a Breakdown only if it is still exactly `saved`, here and in storage. */

@@ -139,7 +139,7 @@ This browser adds **Save to Google Drive**. Folders, **New folder** and moving u
 - **Save to Google Drive** follows the [private save](drive-documents.md#saving). It shows its
   progress above the local tiles. A local video that must be re-opened is re-opened in the editor.
   Deleting the Breakdown, here or in another tab, ends a save that hasn't started uploading. Its
-  tile can't delete or move it during the save, and its folder can't be moved. New folders and the document appear in the Drive tiles at once.
+  tile can't delete or move it during the save, and its folder can't be moved. The document and every folder on its way appear in the Drive tiles at once, also a folder just chosen in Picker.
 
 ### Search
 
