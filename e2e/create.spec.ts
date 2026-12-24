@@ -137,7 +137,6 @@ test('typing a title and going straight to the library saves it without a questi
   expect(created().map(file => file.name)).toEqual(['Sugar push.breakdown'])
   // The same for the next title. The menu has the new name without Refresh.
   await tiles(page).click()
-  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
   await title(page).fill('Whip')
   await page.getByText('All Breakdowns').click()
   await expect(tiles(page)).toHaveText(['Whip'])

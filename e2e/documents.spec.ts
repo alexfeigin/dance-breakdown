@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { downloadFrom, expect, importFile, openMenu, readDownload, seedStorage, test } from './fixtures'
+import { downloadFrom, expect, importFile, openMenu, readDownload, seedStorage, test, viewFrom } from './fixtures'
 import { account, answerSignIn, fakeDriveApi, installFakeSignIn } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 
@@ -20,13 +20,11 @@ for (const withVideo of [true, false]) {
     await fakeDriveApi(page, { owner })
     await page.goto('')
     await page.locator('.card-link').click()
-    await page.getByRole('button', { name: 'Edit Breakdown' }).click()
     await openMenu(page, 'More')
     const backup = await downloadFrom(page, () => page.getByText('Export Breakdown file (.json)').click())
     await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
     await importFile(page, 'practice.json', await readDownload(backup))
     await page.locator('.card-link').first().click()
-    await page.getByRole('button', { name: 'Edit Breakdown' }).click()
     const save = page.getByRole('button', { name: 'Save to Google Drive' })
     await save.click()
     await answerSignIn(page, grant)
@@ -75,7 +73,7 @@ for (const withVideo of [true, false]) {
       await other.goto('')
       await other.getByRole('button', { name: 'Google Drive', exact: true }).click()
       await answerSignIn(other, grant)
-      await other.locator('.drive .card-link').click()
+      await viewFrom(other.locator('.drive .card-link'))
       await expect(other.getByText('Lead left')).toBeVisible()
       await expect(other.getByText('Follow right')).toBeVisible()
       await expect(other.locator('.card .time')).toHaveText(/0:00/)
@@ -99,7 +97,7 @@ for (const withVideo of [true, false]) {
         await other.getByText('Cut times').click()
         await other.getByText('Done', { exact: true }).click()
       }
-      await page.locator('.drive .card-link').click()
+      await viewFrom(page.locator('.drive .card-link'))
       await expect(page.getByText('Edit Breakdown')).toBeVisible()
       const player = withVideo ? await page.locator('video').elementHandle() : null
       const started = Date.now()
@@ -133,7 +131,6 @@ test('a concurrent local edit survives a successful Drive write and reload', asy
   await answerSignIn(page, grant)
   await expect(page.getByText(owner.email)).toBeVisible()
   await page.locator('.card-link').click()
-  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
 
   let resolve!: () => void
   const promise = new Promise<void>(release => { resolve = release })

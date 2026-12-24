@@ -11,7 +11,7 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
 
 - **Multiple Breakdowns**, each with a title, description, optional video, and a list
   of patterns. Create, duplicate, search, delete.
-  Clicking a tile opens View mode, with **Edit Breakdown** one click away. Its ⋯ menu has the same actions
+  Clicking a tile opens it for editing, or in View mode if you can only view it. Its ⋯ menu has the same actions
   on this browser and in Google Drive: Open (the editor), View mode, Printable handout, Duplicate, Export, Move to folder and Delete.
   Drive adds Share, and this browser adds Save to Google Drive.
 - **Folders** for Breakdowns in this browser and in Google Drive. Saving to Drive keeps the same path and reuses the folders there.

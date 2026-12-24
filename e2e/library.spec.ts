@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
-import { expect, openMenu, seedStorage, test, downloadFrom, readDownload } from './fixtures'
+import { expect, openMenu, seedStorage, test, downloadFrom, readDownload, viewFrom } from './fixtures'
 import { account, answerSignIn, fakeDriveApi, hold } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { exportBreakdown } from '../src/lib/transfer'
@@ -47,7 +47,7 @@ test('browse, create, move and reopen a renamed document, then switch accounts',
   doc.name = 'Renamed.breakdown'
   await page.getByRole('button', { name: 'Refresh' }).click()
   await expect(page.locator('.filename')).toHaveText(doc.name)
-  await page.locator('.card-link').click()
+  await viewFrom(page.locator('.card-link'))
   await expect(page.getByText('Edit Breakdown')).toBeVisible()
   await page.getByText('All Breakdowns').click()
   await expect(page.getByRole('button', { name: 'Recent on Drive' })).toBeVisible()
@@ -80,7 +80,6 @@ test('clear and retime a local video without losing annotations', async ({ page 
   await seedStorage(page, { plans: [{ ...plan, video: { kind: 'local', fileName: 'practice.webm' } }] })
   await page.goto('')
   await page.locator('.card-link').click()
-  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
   await page.getByLabel('Re-open video').setInputFiles('e2e/practice.webm')
   await retime(page)
   await openMenu(page, 'More')
@@ -95,7 +94,6 @@ test('attach from nested Videos, retime, detach, keep, relink and delete with se
   const { drive, doc, video, plan } = await connect(page)
   const dialog = page.getByRole('dialog')
   await page.locator('.card-link').click()
-  await page.getByText('Edit Breakdown').click()
   async function attach() {
     await page.getByText('Add video').click()
     await page.getByText('Practice', { exact: true }).click()
@@ -132,7 +130,7 @@ test('attach from nested Videos, retime, detach, keep, relink and delete with se
 
 test('a recent link waits for live access and hides revoked content', async ({ page }) => {
   const { owner, doc } = await connect(page)
-  await page.locator('.card-link').click()
+  await viewFrom(page.locator('.card-link'))
   await expect(page.getByText('Edit Breakdown')).toBeVisible()
   await page.getByText('All Breakdowns').click()
   await page.getByRole('button', { name: 'Recent on Drive' }).click()
@@ -154,7 +152,6 @@ test('upload a replacement and report failed trash separately from the confirmed
   const { drive, doc, video, plan } = await connect(page)
   const dialog = page.getByRole('dialog')
   await page.locator('.card-link').click()
-  await page.getByText('Edit Breakdown').click()
   await page.getByText('Add video').click()
   await page.getByText('Practice', { exact: true }).click()
   await page.getByText('Dance.webm', { exact: true }).click()
@@ -206,7 +203,6 @@ test('video selection is dismissible and leaves the Breakdown untouched', async 
   const { drive, doc } = await connect(page)
   const original = drive.contents.get(doc.id)
   await page.locator('.card-link').click()
-  await page.getByText('Edit Breakdown').click()
   await expect(page.getByRole('button', { name: 'Delete Breakdown' })).toHaveCount(0)
   const add = page.getByRole('button', { name: 'Add video' })
   await add.click()
@@ -259,7 +255,6 @@ test('Drive thumbnail loads without a video download, falls back on failure and 
   await expect(preview).toBeVisible()
   await page.getByRole('button', { name: 'Breakdowns', exact: true }).click()
   await page.locator('.card-link').click()
-  await page.getByText('Edit Breakdown').click()
   await page.getByRole('button', { name: 'Add video' }).click()
   await page.getByText('Practice', { exact: true }).click()
   await expect(page.getByRole('dialog').locator('.thumbnail img')).toHaveAttribute('src', video.thumbnailLink)
@@ -330,7 +325,7 @@ test('a linked video 404 leaves notes and access recovery without Reconnect', as
   const plan = sample()
   plan.video = { kind: 'drive', id: 'missing' }
   await connect(page, plan)
-  await page.locator('.drive .card-link').click()
+  await viewFrom(page.locator('.drive .card-link'))
   await expect(page.getByText(/File missing or inaccessible/)).toBeVisible()
   await expect(page.getByText('Left', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: /request access/i })).toHaveAttribute('href', /missing/)
@@ -355,15 +350,15 @@ test('two Breakdowns share verified video across reload, denial, corruption and 
     expect(downloads).toBe(count)
     await home.click()
   }
-  await page.locator('.drive .card-link').click()
+  await viewFrom(page.locator('.drive .card-link'))
   await play(1)
   video.name = 'Renamed.webm'
   await page.reload()
   const second = page.locator('.drive .card-link').filter({ hasText: 'Another' })
-  await second.click()
+  await viewFrom(second)
   await play(1)
   video.capabilities!.canDownload = false
-  await second.click()
+  await viewFrom(second)
   await expect(page.getByText(/Video download denied/)).toBeVisible()
   await expect(page.getByText('Left', { exact: true })).toBeVisible()
   await expect(player).toHaveCount(0)
@@ -386,17 +381,17 @@ test('two Breakdowns share verified video across reload, denial, corruption and 
       throw new Error('Missing cached video')
     }, damage)
     const expected = downloads + 1
-    await second.click()
+    await viewFrom(second)
     await play(expected)
   }
   const original = drive.contents.get(video.id)!
   await drive.upload({ id: video.id, data: new Blob([original, ' '], { type: original.type }) }, signal)
-  await second.click()
+  await viewFrom(second)
   await play(5)
   await page.getByLabel('Drive account').click()
   await page.getByText('Clear video cache').click()
   await expect(page.getByText('Video cache cleared')).toBeVisible()
-  await second.click()
+  await viewFrom(second)
   await play(6)
 })
 
@@ -411,7 +406,7 @@ test('quota failure leaves annotations and permits an uncached retry', async ({ 
       }),
     })
   })
-  await page.locator('.drive .card-link').click()
+  await viewFrom(page.locator('.drive .card-link'))
   await expect(page.getByText(/Browser storage full/)).toBeVisible()
   await expect(page.getByText('Left', { exact: true })).toBeVisible()
   await expect(page.getByText('Open video in Drive')).toHaveAttribute('href', /movie/)
@@ -425,7 +420,7 @@ test('interrupted media never becomes a cache hit and a playback error can be re
   await connect(page, plan)
   let downloads = 0
   await page.route('**/files/movie?alt=media', route => ++downloads === 1 ? route.abort() : route.fallback())
-  await page.locator('.drive .card-link').click()
+  await viewFrom(page.locator('.drive .card-link'))
   await expect(page.getByText('Left', { exact: true })).toBeVisible()
   await page.getByText('Retry video', { exact: true }).click()
   const player = page.locator('video')
@@ -449,7 +444,7 @@ test('returning to a visible tab rechecks video access and releases revoked play
   const plan = sample()
   plan.video = { kind: 'drive', id: 'movie' }
   const { video } = await connect(page, plan)
-  await page.locator('.drive .card-link').click()
+  await viewFrom(page.locator('.drive .card-link'))
   const player = page.locator('video')
   await expect(player).toBeVisible()
   const url = await player.getAttribute('src')
@@ -476,7 +471,7 @@ test('foreground checks preserve checksumless playback until the recording chang
     await (await metadata).finished()
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   }
-  await page.locator('.drive .card-link').click()
+  await viewFrom(page.locator('.drive .card-link'))
   const player = page.locator('video')
   await expect.poll(() => player.evaluate(v => (v as HTMLVideoElement).readyState)).toBeGreaterThan(0)
   await player.evaluate(v => { (v as HTMLVideoElement).currentTime = 1.5 })
@@ -514,7 +509,7 @@ test('an oversized linked video leaves annotations and external playback availab
   page.on('request', request => {
     if (request.url().includes('/files/movie?alt=media')) downloads++
   })
-  await page.locator('.drive .card-link').click()
+  await viewFrom(page.locator('.drive .card-link'))
   await expect(page.getByText(/250 MB/)).toBeVisible()
   await expect(page.getByText('Open video in Drive')).toHaveAttribute('href', /movie/)
   await expect(page.getByText('Left', { exact: true })).toBeVisible()
@@ -532,7 +527,6 @@ test('an oversized local replacement leaves the original video playing', async (
   await seedStorage(page, { plans: [{ ...plan, video: { kind: 'local', fileName: 'practice.webm' } }] })
   await page.goto('')
   await page.locator('.card-link').click()
-  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
   await page.getByLabel('Re-open video').setInputFiles('e2e/practice.webm')
   const player = page.locator('video')
   const src = await player.getAttribute('src')
@@ -553,7 +547,6 @@ test('adding an oversized Drive video leaves the editor ready to choose again', 
   video.size = '250000001'
   const original = drive.contents.get(doc.id)
   await page.locator('.drive .card-link').click()
-  await page.getByText('Edit Breakdown').click()
   await page.getByText('Add video').click()
   await page.getByText('Practice', { exact: true }).click()
   const dialog = page.getByRole('dialog')
@@ -581,7 +574,7 @@ test('a reader can open an oversized video in Drive without editor or retry prom
   const { doc, video } = await connect(page, plan)
   doc.capabilities!.canEdit = false
   video.size = '250000001'
-  await page.locator('.drive .card-link').click()
+  await viewFrom(page.locator('.drive .card-link'))
   await expect(page.getByText('View only')).toBeVisible()
   await expect(page.getByText(/250 MB limit.*Open it in Drive/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open video in Drive' })).toHaveAttribute('href', /movie/)
