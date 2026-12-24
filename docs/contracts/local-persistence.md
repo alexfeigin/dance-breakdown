@@ -131,7 +131,7 @@ Local Breakdowns can be in Local Folders ([#36](https://github.com/alexfeigin/da
 - **Moving** changes neither the content, the time of the last edit nor the URL. Moving a folder moves
   everything in it.
 - **The open folder** is remembered in this browser. It is shown again after opening a Breakdown and after a reload, as far as
-  it still exists. **Create locally** and **Duplicate** use the folder on screen and the original's folder.
+  it still exists. **Create** beside **On this browser** and **Duplicate** use the folder on screen and the original's folder.
 - **Search** covers every folder and names the one each result is in.
 - **Import** reuses folders that exist here and creates the others. An old backup, a single Breakdown and a damaged
   path open at the top level.

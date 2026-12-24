@@ -275,7 +275,7 @@ test('local tiles open View mode, new Breakdowns open the editor', async ({ page
   await choose(page, 'Local', 'Printable handout')
   await expect(page.locator('.sheet')).toContainText('Local turn')
   await page.goto('')
-  await page.getByRole('button', { name: 'Create locally' }).click()
+  await page.getByRole('button', { name: 'Create on this browser' }).click()
   await expect(page.getByLabel('Breakdown title')).toBeFocused()
 })
 

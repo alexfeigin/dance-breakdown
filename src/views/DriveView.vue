@@ -150,6 +150,11 @@ const view: DriveView = {
     void router.push({ name: 'drive', params: { fileId: props.fileId, screen: 'print' }, query })
   },
   duplicate() { startCopy() },
+  startInTitle() {
+    const start = titleRequested
+    titleRequested = false
+    return start
+  },
   deleteDocument() { void manage('delete') },
   get position() { return position },
   video,
@@ -169,11 +174,14 @@ function startCopy() {
 
 /** **Open** in a tile's menu asks for the editor, once. A reload or a copied address opens View mode. */
 let editRequested = !!router.currentRoute.value.query.edit
+/** A new Breakdown also starts in its title. */
+let titleRequested = editRequested && !!router.currentRoute.value.query.new
 async function startEditing() {
   if (!editRequested) return
   editRequested = false
   const query = { ...router.currentRoute.value.query }
   delete query.edit
+  delete query.new
   await router.replace({ query })
   if (documentFile.value) view.navigate('edit')
 }
