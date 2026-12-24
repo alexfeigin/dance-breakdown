@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Page, Route } from '@playwright/test'
-import { downloadFrom, expect, openMenu, readDownload, seedStorage, storedItem, test } from './fixtures'
+import { downloadFrom, expect, openMenu, readDownload, seedStorage, test } from './fixtures'
 import { account, answerSignIn, fakeDriveApi, installFakeSignIn } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { exportBreakdown } from '../src/lib/transfer'
@@ -207,7 +207,9 @@ test('unsent edits in this browser stop tile actions that would drop them', asyn
   }
   expect(doc('Owner').trashed).toBeFalsy()
   expect(inBreakdowns()).toHaveLength(1)
-  expect(await storedItem(page, 'wcs-sequence-planner:drive:draft:["me","Owner"]')).toContain('Unsent')
+  const drafts = await page.evaluate(() => Object.entries(localStorage)
+    .filter(([key]) => key.startsWith('wcs-sequence-planner:drive:draft:["me","Owner"]')).map(([, text]) => text))
+  expect(drafts).toEqual([expect.stringContaining('Unsent')])
   await choose(page, 'Owner', 'Printable handout')
   await expect(page.locator('.sheet h1')).toHaveText('Unsent')
 })

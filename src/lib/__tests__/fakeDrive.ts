@@ -116,9 +116,8 @@ export class FakeDrive implements Drive {
     this.grants.set(ref.id, grants)
   }
 
-  async reserve() {
-    return this.permissionId + '-' + this.nextId++
-  }
+  // Bound, so objects derived from this one never hand out the same ID.
+  reserve = async () => this.permissionId + '-' + this.nextId++
 
   async metadata(ref: DriveReference) {
     return this.withView(await this.live(ref))
@@ -148,7 +147,8 @@ export class FakeDrive implements Drive {
     return data
   }
 
-  async upload({ id, data, create, resourceKey }: Upload, signal: AbortSignal, report?: Progress) {
+  async upload({ id, data, create, resourceKey, beforeSend }: Upload, signal: AbortSignal, report?: Progress) {
+    await beforeSend?.()
     signal.throwIfAborted()
     if (!this.writable) throw new DriveError('Quota exceeded')
     if (create && this.contents.has(id)) throw new DriveError('Already exists')
