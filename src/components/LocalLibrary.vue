@@ -122,7 +122,7 @@ watch(gone, now => { if (now) moving.value = undefined })
       <ul class="grid">
         <BreakdownCard v-for="breakdown in shown" :key="breakdown.id" :breakdown="breakdown"
           :folder="searching && breakdown.folder ? pathLabel(breakdown.folder) : undefined"
-          :to="{ name: 'view', params: { id: routeKey(breakdown) } }">
+          :to="{ name: 'breakdown', params: { id: routeKey(breakdown) } }">
           <BreakdownMenu place="browser" :name="breakdown.title || 'Untitled Breakdown'"
             :unavailable="unavailable(breakdown)" @choose="act($event, breakdown)" />
         </BreakdownCard>

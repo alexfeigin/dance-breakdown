@@ -63,6 +63,7 @@ async function setup(first: Page, context: BrowserContext) {
     await expect(tile).toBeVisible()
     return Object.assign(page, {
       heading: page.getByLabel('Breakdown title'),
+      link: tile.locator('.card-link'),
       async choose(action: string) {
         await tile.locator('summary').click()
         await tile.getByRole('button', { name: action, exact: true }).click()
@@ -108,6 +109,36 @@ test('editing moves to the tab that asks and back, with the last edits', async (
   await a.heading.fill('And in A')
   await a.heading.blur()
   await expect(b.getByRole('heading', { name: 'And in A' })).toBeVisible()
+})
+
+test('pressing the tile in another tab moves editing there, with the last edits', async ({ page, context }) => {
+  const { a, library, title } = await setup(page, context)
+  await a.edit.click()
+  await expect(a.heading).toHaveValue('lesson')
+  const b = await library()
+  await a.heading.fill('Typed in A')
+  await b.link.click()
+  await expect(b.heading).toHaveValue('Typed in A')
+  await expect(a.moved).toBeVisible()
+  await expect(a.heading).toHaveCount(0)
+  expect(await title()).toBe('Typed in A')
+  expect(a.puts).toEqual(['Typed in A'])
+})
+
+test('a tile’s copied address and its new tab open View mode and leave the other tab editing', async ({ page, context }) => {
+  const { a, another, library } = await setup(page, context)
+  await a.edit.click()
+  await expect(a.heading).toHaveValue('lesson')
+  const b = await library()
+  expect(await b.link.getAttribute('href')).toBe('#/drive/lesson')
+  const [opened] = await Promise.all([context.waitForEvent('page'), b.link.click({ modifiers: ['ControlOrMeta'] })])
+  await expect(opened).toHaveURL(/#\/drive\/lesson$/)
+  await opened.close()
+  const copied = await another()
+  await expect(copied.edit).toBeVisible()
+  await expect(copied.heading).toHaveCount(0)
+  await expect(a.heading).toBeVisible()
+  await expect(a.moved).toHaveCount(0)
 })
 
 test('edits that could not be saved move along and are saved once', async ({ page, context }) => {

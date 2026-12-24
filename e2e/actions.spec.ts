@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Page, Route } from '@playwright/test'
-import { downloadFrom, expect, openMenu, readDownload, seedStorage, test } from './fixtures'
+import { downloadFrom, expect, openMenu, readDownload, seedStorage, test, viewFrom } from './fixtures'
 import { account, answerSignIn, fakeDriveApi, installFakeSignIn } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { exportBreakdown } from '../src/lib/transfer'
@@ -103,8 +103,15 @@ for (const role of ['Owner', 'Editor', 'Viewer'] as const) {
     const before = await plan(role)
 
     await tile(page, role).locator('.card-link').click()
-    await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Edit Breakdown' })).toHaveCount(role === 'Viewer' ? 0 : 1)
+    if (role === 'Viewer') {
+      await expect(page.getByText('View only')).toBeVisible()
+      await expect(page.getByRole('heading', { name: role, exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Edit Breakdown' })).toHaveCount(0)
+    } else await expect(page.getByLabel('Breakdown title')).toHaveValue(role)
+    // Only the click asked for the editor. A reload doesn't.
+    await expect(page).not.toHaveURL(/edit/)
+    await page.reload()
+    await expect(page.locator('main.watch')).toBeVisible()
     await home(page)
     if (role !== 'Viewer') {
       await choose(page, role, 'Open')
@@ -262,10 +269,26 @@ test('the Drive handout shows unsaved edits, follows Drive, needs no video and r
   await expect(page.locator('.sheet')).toHaveCount(0)
 })
 
-test('local tiles open View mode, new Breakdowns open the editor', async ({ page }) => {
+test('Drive’s answer decides whether a tile opens the editor, not the listing', async ({ page }) => {
+  const { doc } = await connect(page, [], false)
+  await expect(tile(page, 'Viewer')).toContainText('1 pattern')
+  doc('Editor').capabilities!.canEdit = false
+  doc('Viewer').capabilities!.canEdit = true
+  await tile(page, 'Editor').locator('.card-link').click()
+  await expect(page.getByText('View only')).toBeVisible()
+  await expect(page.locator('main.watch')).toBeVisible()
+  await home(page)
+  await tile(page, 'Viewer').locator('.card-link').click()
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Viewer')
+})
+
+test('local tiles and new Breakdowns open the editor', async ({ page }) => {
   await seedStorage(page, { plans: [{ ...lesson('Local'), description: 'About this lesson' }], library: [] })
   await page.goto('')
   await tile(page, 'Local').locator('.card-link').click()
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Local')
+  await home(page)
+  await choose(page, 'Local', 'View mode')
   await expect(page).toHaveURL(/\/view$/)
   await expect(page.getByText('About this lesson')).toBeVisible()
   await page.getByRole('button', { name: 'Edit Breakdown' }).click()
@@ -362,7 +385,7 @@ test('the Drive editor offers the local editor’s actions, including a YouTube 
 test('a local video re-opens in View mode, and Space still plays it after a menu choice with the mouse', async ({ page }) => {
   await seedStorage(page, { plans: [lesson('Local', { kind: 'local', fileName: 'practice.webm' })], library: [] })
   await page.goto('')
-  await tile(page, 'Local').locator('.card-link').click()
+  await viewFrom(tile(page, 'Local').locator('.card-link'))
   await expect(page).toHaveURL(/\/view$/)
   await page.getByLabel('Re-open video').setInputFiles('e2e/practice.webm')
   await expect(page.locator('video')).toBeVisible()

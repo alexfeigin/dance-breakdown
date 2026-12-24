@@ -119,9 +119,11 @@ for (const [name, path] of [['Routine', '#/drive/a-Routine'], ['Routine shared',
     await expect(tile(page, name)).toBeVisible()
     await expect(section(page).getByText('Opening…')).toBeVisible()
     await answerSignIn(page, { token: 'a', expiresIn: 3600 })
-    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    // The shared one is view only.
+    if (name === 'Routine') await expect(page.getByLabel('Breakdown title')).toHaveValue(name)
+    else await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
-    expect(new URL(page.url()).hash).toBe(path)
+    await expect.poll(() => new URL(page.url()).hash).toBe(path)
     await page.goBack()
     await expect(cards(page)).toHaveText(['Routine', 'Routine shared'])
   })
@@ -173,7 +175,8 @@ test('an item clicked in Recent shows that it is opening', async ({ page }) => {
   await item.click()
   await answerSignIn(page, { token: 'a', expiresIn: 3600 })
   await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
-  expect(new URL(page.url()).hash).toBe('#/drive/a-Routine?from=recent')
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Routine')
+  await expect.poll(() => new URL(page.url()).hash).toBe('#/drive/a-Routine?from=recent')
 })
 
 test('closing Google’s window or cancelling keeps the tile, says what to do and opens nothing', async ({ page }) => {
@@ -204,7 +207,7 @@ test('of two tiles clicked in a row, only the last one opens', async ({ page }) 
   await tile(page, 'Routine').click()
   await answerSignIn(page, { token: 'a', expiresIn: 3600 })
   await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
-  expect(new URL(page.url()).hash).toBe('#/drive/a-Routine')
+  await expect.poll(() => new URL(page.url()).hash).toBe('#/drive/a-Routine')
 })
 
 test('leaving the page while Google’s window is open stays there', async ({ page }) => {
@@ -273,7 +276,6 @@ test('an open Breakdown offers Reconnect and brings back its unsaved edits, also
     if (!refresh) await start(page)
     else await page.goto('')
     await tile(page, refresh ? 'First edit' : 'Routine').click()
-    await page.getByText('Edit Breakdown').click()
     const title = refresh ? 'Second edit' : 'First edit'
     // Drive takes no saves, so the edit is still unsaved when the connection ends.
     await page.route('**/upload/drive/v3/**', route => route.abort())
@@ -300,7 +302,6 @@ test('a token that Google rejects during a save keeps the edit, and Reconnect sa
   const accounts = await start(page, 3600)
   const { a } = accounts
   await tile(page, 'Routine').click()
-  await page.getByText('Edit Breakdown').click()
   await expect(page.getByText('Synced', { exact: true })).toBeVisible()
   await page.getByLabel('Breakdown title').fill('Edited meanwhile')
   // The save starts when the title is left.
