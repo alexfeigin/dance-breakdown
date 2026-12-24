@@ -305,6 +305,38 @@ it('brings a newer version back when the previous tab’s upload lands on top of
   expect([b.conflict.value, b.plan.value!.title, await saved()]).toEqual([true, 'Second', 'First'])
 })
 
+it('finds that late upload when Edit rereads Drive before the next refresh', async () => {
+  const { open, read, saved, lateUpload } = await setup()
+  const lease = fakeLease()
+  const a = await open(lease)
+  await a.type('First')
+  const release = lateUpload()
+  void a.save()
+  await pass()
+  lease.lose()
+  const b = await open()
+  await b.take(fakeLease(), undefined)
+  await b.type('Second')
+  await b.save()
+  b.relinquish()
+  release()
+  await pass()
+  await b.take(fakeLease(), await read())
+  expect(b.warning.value).toContain('Yours is kept as a draft.')
+  await pass(5000)
+  expect([b.conflict.value, b.plan.value!.title, await saved()]).toEqual([true, 'Second', 'First'])
+  expect(drafts()).toEqual(['Second'])
+})
+
+it('a change that arrives after editing moved away does not stay on screen', async () => {
+  const { open, saved } = await setup()
+  const a = await open(fakeLease())
+  a.relinquish()
+  await a.type('Too late')
+  await pass(5000)
+  expect([a.plan.value!.title, a.dirty.value, await saved(), entries.size]).toEqual(['Initial', false, 'Initial', 0])
+})
+
 it('an edit stored while another tab is taking the draft over survives beside it', () => {
   const plan = makeBreakdown({ title: 'First' })
   const a = takeDraft('owner', 'file', 'a')

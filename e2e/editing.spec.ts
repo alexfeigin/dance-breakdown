@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expect, openMenu, test } from './fixtures'
-import { account, answerSignIn, fakeDriveApi, installFakeSignIn } from './fakeGoogle'
+import { account, answerSignIn, fakeDriveApi, holdSaves, installFakeSignIn } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { readDocument } from '../src/lib/driveDocuments'
 import { exportBreakdown } from '../src/lib/transfer'
@@ -20,7 +20,7 @@ async function setup(first: Page, context: BrowserContext) {
     data: new Blob([await readFile('e2e/practice.webm')], { type: 'video/webm' }),
   }, signal)
   for (const id of ['lesson', 'other']) {
-    const plan = makeBreakdown({ title: id, video: { kind: 'drive', id: 'clip' }, patterns: [makePattern({ title: 'Turn', notes: 'Start' })] })
+    const plan = makeBreakdown({ title: id, video: { kind: 'drive', id: 'clip' }, patterns: [makePattern({ title: 'Turn', notes: 'Start', timestamp: 1 })] })
     await drive.upload({
       id, create: { parent: folder.id, name: id + '.breakdown' },
       data: new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' }),
@@ -71,9 +71,18 @@ async function setup(first: Page, context: BrowserContext) {
     })
   }
   const trashed = () => !!drive.files.find(item => item.id === 'lesson')!.trashed
-  return { a, another, library, trashed, title: async () => readDocument(await drive.contents.get('lesson')!.text()).title, drive }
+  return { a, another, library, owner, trashed, title: async () => readDocument(await drive.contents.get('lesson')!.text()).title, drive }
 }
 const storedDrafts = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter(item => item.includes('drive:draft:')))
+/** Beside the stored draft, one that a tab based on an earlier revision left behind. */
+function addOlderDraft(page: Page) {
+  return page.evaluate(() => {
+    const key = Object.keys(localStorage).find(item => item.includes('drive:draft:'))!
+    const other = JSON.parse(localStorage.getItem(key)!)
+    other.plans[0].title = 'Older edit'
+    localStorage.setItem(key + '-woken', JSON.stringify({ ...other, baseHash: 'an earlier revision', sentHash: undefined }))
+  })
+}
 const offline = (page: Page) => page.route('https://www.googleapis.com/**', route => route.abort('internetdisconnected'))
 
 test('editing moves to the tab that asks and back, with the last edits', async ({ page, context }) => {
@@ -208,22 +217,20 @@ test('bytes of a save that was still preparing are never sent after editing move
 })
 
 test('a save whose answer is late is recognized by the next tab, not repeated', async ({ page, context }) => {
-  const { a, another, title, drive } = await setup(page, context)
+  const { a, another, title, owner } = await setup(page, context)
   await a.edit.click()
   await expect(a.heading).toBeVisible()
   const b = await another()
-  let answer = () => {}
-  await a.route('https://www.googleapis.com/session/**', async route => {
-    const response = new Promise<void>(resolve => { answer = resolve })
-    await drive.upload({ id: 'lesson', data: new Blob([new Uint8Array(route.request().postDataBuffer()!)], { type: 'application/json' }) }, signal)
-    await response
-    await route.abort().catch(() => {})
-  })
+  const answer = holdSaves(owner)
   await a.heading.fill('Accepted')
   await expect.poll(title).toBe('Accepted')
+  await expect.poll(() => owner.savesWaiting).toBe(1)
   await b.edit.click()
   await expect(b.heading).toHaveValue('Accepted', { timeout: 10_000 })
   await expect(b.getByText('Synced')).toBeVisible()
+  // B confirmed it without the answer to A's save, and without sending it again.
+  expect(owner.saveGate).toBeDefined()
+  expect(owner.savesWaiting).toBe(1)
   answer()
   expect([a.puts, b.puts]).toEqual([['Accepted'], []])
 })
@@ -289,12 +296,7 @@ test('drafts left by several tabs come up one after the other, and none replaces
   await offline(a)
   await a.heading.fill('Continues Drive')
   await expect(a.getByText(/Save unconfirmed/)).toBeVisible()
-  await a.evaluate(() => {
-    const key = Object.keys(localStorage).find(item => item.includes('drive:draft:'))!
-    const other = JSON.parse(localStorage.getItem(key)!)
-    other.plans[0].title = 'Older edit'
-    localStorage.setItem(key + '-woken', JSON.stringify({ ...other, baseHash: 'an earlier revision', sentHash: undefined }))
-  })
+  await addOlderDraft(a)
   await a.close()
   const b = await another()
   await expect.poll(title).toBe('Continues Drive')
@@ -375,4 +377,49 @@ test('the handout stays open when editing moves away, and offers Edit here on th
   await a.getByRole('button', { name: 'Edit here' }).click()
   await expect(a.heading).toHaveValue('lesson')
   await expect(b.moved).toBeVisible()
+})
+
+test('a confirmation left open in the tab that lost editing closes and changes nothing', async ({ page, context }) => {
+  const { a, another, drive } = await setup(page, context)
+  const cut = async () => readDocument(await drive.contents.get('lesson')!.text()).patterns[0].timestamp
+  await a.edit.click()
+  await openMenu(a, 'More')
+  await a.getByText('Clear all Cuts').click()
+  await expect(a.getByRole('dialog')).toBeVisible()
+  const b = await another()
+  await b.edit.click()
+  await expect(b.heading).toBeVisible()
+  await expect(a.moved).toBeVisible()
+  await expect(a.getByRole('dialog')).toHaveCount(0)
+  expect(await cut()).toBe(1)
+})
+
+test('the editor does not delete a Breakdown while another draft of it waits, and brings that draft up', async ({ page, context }) => {
+  const { a, another, title, trashed } = await setup(page, context)
+  await a.edit.click()
+  await expect(a.heading).toBeVisible()
+  const b = await another()
+  await offline(a)
+  await a.heading.fill('Continues Drive')
+  await expect(a.getByText(/Save unconfirmed/)).toBeVisible()
+  await addOlderDraft(a)
+  await b.edit.click()
+  await expect(b.heading).toHaveValue('Continues Drive')
+  await expect(b.getByText('Synced')).toBeVisible()
+  await openMenu(b, 'More')
+  await b.getByRole('button', { name: 'Delete Breakdown' }).click()
+  await expect(b.getByText('This Breakdown has other unsaved edits in this browser. Save or discard them before deleting it.')).toBeVisible()
+  await expect(b.getByRole('dialog')).toHaveCount(0)
+  await expect(b.heading).toHaveValue('Older edit')
+  await expect(b.getByText(/Both versions are safe/)).toBeVisible()
+  expect([trashed(), await title()]).toEqual([false, 'Continues Drive'])
+  // Once it is settled, deleting works.
+  await b.getByRole('button', { name: 'Discard draft' }).click()
+  await b.getByRole('dialog').getByRole('button', { name: 'Discard draft' }).click()
+  await expect(b.heading).toHaveValue('Continues Drive')
+  await openMenu(b, 'More')
+  await b.getByRole('button', { name: 'Delete Breakdown' }).click()
+  await b.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' }).click()
+  await expect.poll(trashed).toBe(true)
+  expect(await storedDrafts(a)).toEqual([])
 })

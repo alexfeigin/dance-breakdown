@@ -94,7 +94,13 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   // Replacing the whole model is hydration. Only in-place changes are edits.
   const model = () => [plan.value, JSON.stringify({ ...plan.value, updatedAt: 0 })] as const
   watch(model, ([next, content], [before, previous]) => {
-    if (!next || next !== before || content === previous || !session || !owned.value || !editable.value) return
+    if (!next || next !== before || content === previous || !session) return
+    if (!owned.value) {
+      // Something started while this tab was editing finished too late. View shows what is in Drive.
+      if (!dirty.value && confirmed) plan.value = structuredClone(confirmed.plan)
+      return
+    }
+    if (!editable.value) return
     next.updatedAt = Date.now()
     if (!dirty.value) {
       baseHash = file.value?.sha256Checksum
@@ -207,7 +213,10 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
 
   function reconcile(remote: Snapshot) {
     const account = owner.value
+    // Before the stored draft is read, so that a version brought back is that draft.
+    const newer = replacedByLateSave(remote)
     confirmed = remote
+    if (newer) overwritten(newer)
     if (!dirty.value && owned.value) {
       if (unreadable) warning.value = ''
       unreadable = false
@@ -429,6 +438,13 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     }
   }
 
+  /** This tab's newer version, if `remote` is the previous tab's late upload on top of it. Reported once. */
+  function replacedByLateSave(remote: Snapshot) {
+    if (dirty.value || !late || !confirmed || remote.file.sha256Checksum !== late || confirmed.file.sha256Checksum === late) return
+    late = undefined
+    return confirmed
+  }
+
   /**
    * The previous tab's upload landed after this tab's newer save and replaced it. Drive
    * has no conditional write to prevent that. Bring the newer version back as a draft.
@@ -456,7 +472,6 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     try {
       const remote = await openDocument(active.target.drive, ref, active.signal, confirmed)
       if (reading !== request || active.signal.aborted) return
-      let lateSave: Snapshot | undefined
       const regained = !editable.value && remote.file.capabilities?.canEdit
       file.value = remote.file
       refreshError.value = ''
@@ -470,10 +485,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       if (dirty.value && recognizeUpload(remote.file.sha256Checksum)) {
         if (editable.value) schedule()
       } else if (dirty.value && baseHash && baseHash !== remote.file.sha256Checksum) conflict.value = true
-      if (!dirty.value && late && confirmed && remote.file.sha256Checksum === late && confirmed.file.sha256Checksum !== late) {
-        late = undefined
-        lateSave = confirmed
-      }
+      const newer = replacedByLateSave(remote)
       if (remote.plan !== confirmed?.plan) {
         active.target.documents.remember(remote.file, remote.plan)
         if (!dirty.value && JSON.stringify(remote.plan) !== JSON.stringify(plan.value)) {
@@ -483,7 +495,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         }
       }
       confirmed = remote
-      if (lateSave) overwritten(lateSave)
+      if (newer) overwritten(newer)
       if (regained && dirty.value) schedule()
     } catch (cause) {
       if (reading !== request || active.signal.aborted) return

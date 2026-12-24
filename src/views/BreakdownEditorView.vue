@@ -189,12 +189,15 @@ function loopPattern(pattern: Pattern) {
 }
 
 /* ---------- cut times: on their own screen, so the place to tap never moves ---------- */
+// Leaving the editor, also because another tab took editing over, withdraws the question.
+const open = new AbortController()
+onBeforeUnmount(() => open.abort())
 async function clearCuts() {
   const plan = breakdown.value
   if (!plan || !await ask({
     title: 'Clear all Cuts?', action: 'Clear all Cuts', destructive: true,
     message: 'Remove every start time? Your Segments, notes and video will stay in place.',
-  }) || plan !== breakdown.value) return
+  }, open.signal) || plan !== breakdown.value) return
   videoPanel.value?.clearLoop()
   for (const segment of plan.patterns) segment.timestamp = null
 }
