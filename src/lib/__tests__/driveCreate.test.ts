@@ -91,6 +91,22 @@ describe('Create in Drive', () => {
     expect([input({ video }, { ...doc, video: 'one' }), input({}, { ...doc, video: 'one' })]).toEqual([false, true])
   })
 
+  it('creates the same document after a create that never arrived, also after reconnecting', async () => {
+    const target = await connect()
+    const upload = loseAnswer(target.drive, false)
+    const begun = (await begin(target, [target.breakdowns]))!
+    await expect(begun.save()).rejects.toThrow('fetch')
+    target.controller.abort()
+    const again = await connect(target.drive)
+    begun.plan.title = 'Whip'
+    const created = (await begun.save(never, again))!
+    expect(created.file).toMatchObject({ id: begun.id, name: 'Whip.breakdown' })
+    expect(created.plan).toEqual(begun.plan)
+    expect(created.changed).toBeFalsy()
+    expect(again.documents()).toHaveLength(1)
+    expect(upload).toHaveBeenCalledTimes(2)
+  })
+
   it('writes nothing while an earlier document can’t be checked, then continues', async () => {
     const target = await connect()
     const upload = loseAnswer(target.drive)
