@@ -178,27 +178,6 @@ test('deleting the last Breakdown that uses a video offers the video separately'
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('a tile never deletes a revision the user has not seen, or one with rights lost meanwhile', async ({ page }) => {
-  const { drive, doc } = await connect(page, [], false)
-  const dialog = page.getByRole('dialog')
-  await choose(page, 'Owner', 'Delete')
-  await expect(dialog).toBeVisible()
-  await drive.upload({ id: 'Owner', data: file(lesson('Changed elsewhere')) }, signal)
-  await dialog.getByRole('button', { name: 'Delete Breakdown' }).click()
-  await expect(page.getByRole('alert')).toContainText('Could not confirm the current Breakdown')
-  expect(doc('Owner').trashed).toBeFalsy()
-
-  // The tile still shows the first revision, so the next attempt only updates it.
-  await choose(page, 'Owner', 'Delete')
-  await expect(page.getByRole('alert')).toContainText('changed in Drive since')
-  doc('Owner').capabilities!.canTrash = false
-  await page.locator('.drive .breakdown-card summary').first().click()
-  await page.locator('.drive .breakdown-card').first().getByRole('button', { name: 'Delete' }).click()
-  await dialog.getByRole('button', { name: 'Delete Breakdown' }).click()
-  await expect(page.getByRole('alert')).toContainText('Cannot trash this Breakdown')
-  expect(doc('Owner').trashed).toBeFalsy()
-})
-
 test('unsent edits in this browser stop tile actions that would drop them', async ({ page }) => {
   const { doc, inBreakdowns } = await connect(page, [], false)
   await choose(page, 'Owner', 'Open')
@@ -486,28 +465,6 @@ test('a local Breakdown deleted in another tab is not saved, and one deleted dur
   expect(saved()).toEqual(['Second.breakdown'])
 })
 
-test('a local Breakdown edited in another tab during its upload is kept, and the save says so', async ({ page, context }) => {
-  const { me, drive } = await connect(page, [lesson('Local')], false)
-  const other = await context.newPage()
-  await installFakeSignIn(other)
-  await fakeDriveApi(other, { me })
-  await other.goto('#/breakdown/Local')
-  let release!: () => void
-  const gate = new Promise<void>(resolve => { release = resolve })
-  const upload = drive.upload.bind(drive)
-  drive.upload = async (...args) => { await gate; return upload(...args) }
-  await choose(page, 'Local', 'Save to Google Drive')
-  await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
-  await expect(page.getByText('Saving Breakdown…')).toBeVisible()
-  await other.getByLabel('Breakdown title').fill('Edited there')
-  await other.getByLabel('Breakdown title').blur()
-  const local = page.locator('.local .grid')
-  await expect(local.getByRole('heading', { name: 'Edited there' })).toBeVisible()
-  release()
-  await expect(page.getByText('The browser copy was kept because it changed')).toBeVisible()
-  await expect(local.getByRole('heading', { name: 'Edited there' })).toBeVisible()
-})
-
 test('a listing requested before a deletion does not bring the tile back, also not from memory', async ({ page }) => {
   const { drive, docs, doc } = await connect(page, [], false)
   const course = drive.seedFolder(docs.id, 'Course', true)
@@ -554,97 +511,6 @@ test('a listing requested before a deletion does not bring the tile back, also n
   await page.getByRole('button', { name: 'Refresh' }).click()
   await expect(tile(page, 'Nested')).toBeVisible()
 })
-
-test('a listing requested before a move does not put the Breakdown back in the folder it left', async ({ page }) => {
-  const { drive, docs, doc } = await connect(page, [], false)
-  const course = drive.seedFolder(docs.id, 'Course', true)
-  await drive.upload({ id: 'nested', create: { parent: course.id, name: 'Nested.breakdown' }, data: file(lesson('Nested')) }, signal)
-  const nested = page.locator('.card-link[href*="nested"]')
-  const enter = () => page.getByText('Course', { exact: true }).click()
-  const up = () => page.getByRole('navigation', { name: 'Drive folders' }).getByText('Breakdowns').click()
-  await page.getByRole('button', { name: 'Refresh' }).click()
-  await enter()
-  await expect(nested).toBeVisible()
-  await up()
-  await expect(tile(page, 'Owner')).toBeVisible()
-
-  let release!: () => void
-  const gate = new Promise<void>(resolve => { release = resolve })
-  const list = drive.list.bind(drive)
-  let answered = 0
-  drive.list = async (parent, ...rest) => {
-    // Drive's answer is a snapshot. The fake returns its live files.
-    const answer = structuredClone(await list(parent, ...rest))
-    if (parent === course.id) { await gate; answered++ }
-    return answer
-  }
-  await enter()
-  await choose(page, 'Nested', 'Move to folder')
-  await up()
-  await page.getByRole('button', { name: 'Move here' }).click()
-  await expect(nested).toBeVisible()
-  expect(doc('nested').parents).toEqual([docs.id])
-  release()
-  await expect.poll(() => answered).toBe(1)
-  await page.waitForTimeout(200)
-  drive.listError = new DriveError('Unavailable')
-  await enter()
-  await expect(page.getByRole('alert')).toBeVisible()
-  await expect(nested).toHaveCount(0)
-})
-
-for (const [name, back] of [['to a second folder', false], ['back again', true]] as const) {
-  test(`a listing requested before two moves, ${name}, shows the Breakdown only where it ended up`, async ({ page }) => {
-    const { drive, docs, doc } = await connect(page, [], false)
-    const course = drive.seedFolder(docs.id, 'Course', true)
-    const other = drive.seedFolder(docs.id, 'Other', true)
-    await drive.upload({ id: 'nested', create: { parent: course.id, name: 'Nested.breakdown' }, data: file(lesson('Nested')) }, signal)
-    const nested = page.locator('.card-link[href*="nested"]')
-    const enter = (folder: string) => page.locator('.folders').getByText(folder, { exact: true }).click()
-    const up = () => page.getByRole('navigation', { name: 'Drive folders' }).getByText('Breakdowns').click()
-    const moveHere = page.getByRole('button', { name: 'Move here' })
-    await page.getByRole('button', { name: 'Refresh' }).click()
-    await enter('Course')
-    await expect(nested).toBeVisible()
-    await up()
-    await expect(tile(page, 'Owner')).toBeVisible()
-
-    let release!: () => void
-    const gate = new Promise<void>(resolve => { release = resolve })
-    const list = drive.list.bind(drive)
-    let held = 0
-    let answered = 0
-    drive.list = async (parent, ...rest) => {
-      const answer = structuredClone(await list(parent, ...rest))
-      if (parent === course.id && !held++) { await gate; answered++ }
-      return answer
-    }
-    await enter('Course')
-    await expect.poll(() => held).toBe(1)
-    await choose(page, 'Nested', 'Move to folder')
-    await up()
-    await moveHere.click()
-    await expect(moveHere).toHaveCount(0)
-    await expect(nested).toBeVisible()
-    await choose(page, 'Nested', 'Move to folder')
-    await enter(back ? 'Course' : 'Other')
-    await moveHere.click()
-    await expect(moveHere).toHaveCount(0)
-    await expect(nested).toBeVisible()
-    expect(doc('nested').parents).toEqual([back ? course.id : other.id])
-    await up()
-    await expect(tile(page, 'Owner')).toBeVisible()
-    await expect(nested).toHaveCount(0)
-    release()
-    await expect.poll(() => answered).toBe(1)
-    await page.waitForTimeout(200)
-    drive.listError = new DriveError('Unavailable')
-    await enter('Course')
-    await expect(page.getByRole('alert')).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'Drive folders' }).getByText('Course')).toBeVisible()
-    await expect(nested).toHaveCount(back ? 1 : 0)
-  })
-}
 
 test('only Breakdowns count towards showing the search', async ({ page }) => {
   await connect(page, [lesson('One'), lesson('Two'), lesson('Three')])

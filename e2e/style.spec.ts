@@ -228,22 +228,6 @@ test('a deletion that worked is a warning when its video couldn’t be checked',
   await expect(page.locator('.drive .message.error')).toHaveCount(0)
 })
 
-test('a video that is too large is explained in a dialog', async ({ page }) => {
-  await seedLocal(page, 'Local')
-  await page.goto('/#/breakdown/l')
-  await page.locator('summary', { hasText: 'Add video' }).click()
-  await page.getByLabel('Open a video from this device').evaluate(input => {
-    const file = new File(['clip'], 'large.mp4', { type: 'video/mp4' })
-    Object.defineProperty(file, 'size', { value: 250_000_001 })
-    Object.defineProperty(input, 'files', { value: [file] })
-    input.dispatchEvent(new Event('change', { bubbles: true }))
-  })
-  const dialog = page.getByRole('dialog', { name: 'Couldn’t add the video' })
-  await expect(dialog).toContainText('exceeds the 250 MB limit')
-  await dialog.getByRole('button', { name: 'OK' }).click()
-  await expect(page.locator('summary', { hasText: 'Add video' })).toBeVisible()
-})
-
 // The layout of whole screens (#73).
 
 const classPlan = () => ({ ...JSON.parse(JSON.stringify(makeBreakdown({

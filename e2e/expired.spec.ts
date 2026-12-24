@@ -253,7 +253,7 @@ test('Disconnect without a connection forgets the tiles and the account', async 
   await expect(page.getByText(/Routine|a@example/)).toHaveCount(0)
 })
 
-test('without the browser’s copy of the tiles, a refresh still offers Reconnect for the account', async ({ page }) => {
+test('without the browser’s copy of the tiles, a refresh keeps the connection and, after expiry, offers Reconnect', async ({ page }) => {
   await page.addInitScript(() => {
     const open = IDBFactory.prototype.open
     IDBFactory.prototype.open = function (name: string, version?: number) {
@@ -262,6 +262,8 @@ test('without the browser’s copy of the tiles, a refresh still offers Reconnec
     }
   })
   await start(page)
+  await page.reload()
+  await expect(cards(page)).toHaveText(['Routine', 'Routine shared'])
   await expire(page)
   await expectLapsed(page, ['Routine', 'Routine shared'])
   await page.reload()

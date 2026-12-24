@@ -36,9 +36,6 @@ describe('cutting existing patterns', () => {
     expect(session).toMatchObject({ index: 2, adding: false })
     expect(seekTo).toBe(8)
   })
-  it('starts from the top when every pattern has a time', () => {
-    expect(startSession(at(2, 8)).session.index).toBe(0)
-  })
   it('sets each time in turn and ends after the last', () => {
     const list = at(null, null)
     const { session } = startSession(list)

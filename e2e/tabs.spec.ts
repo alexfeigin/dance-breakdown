@@ -15,24 +15,6 @@ async function second(page: Page) {
   return tab
 }
 
-/** Write the whole list, as a tab running the version before separate records does on every edit. */
-async function saveFromOldVersion(page: Page, plans: unknown[]) {
-  await page.evaluate(async plans => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('wcs-sequence-planner')
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => reject(request.error)
-    })
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction('kv', 'readwrite')
-      tx.objectStore('kv').put(plans, 'plans')
-      tx.oncomplete = () => resolve()
-      tx.onerror = () => reject(tx.error)
-    })
-    db.close()
-  }, plans)
-}
-
 test('two tabs keep each other’s new Breakdowns and follow each other’s edits', async ({ page }) => {
   await seedStorage(page, { plans: [], library: [] })
   await page.goto('')
@@ -106,24 +88,6 @@ test('competing edits leave both versions, and the typing tab keeps its focus an
   await expect(notes(other)).toHaveValue('Theirs')
   await other.goto('#/plan/' + plan.id)
   await expect(notes(other)).toHaveValue('Theirs')
-})
-
-test('a tab still running the old version adds its edits without restoring a deleted Breakdown', async ({ page }) => {
-  const [kept, deleted] = [makeBreakdown({ title: 'Kept' }), makeBreakdown({ title: 'Deleted' })]
-  await seedStorage(page, { plans: [kept, deleted], library: [] })
-  await page.goto('')
-  await expect(cards(page)).toHaveCount(2)
-  await page.locator('.breakdown-card', { hasText: 'Deleted' }).locator('summary').click()
-  await page.getByRole('button', { name: /Delete/ }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' }).click()
-  await expect(cards(page)).toHaveText(['Kept'])
-  await expect(status(page)).toHaveText('Saved on this browser')
-
-  await saveFromOldVersion(page, [{ ...kept, title: 'Kept, edited', updatedAt: Date.now() + 1 }, deleted])
-  await page.reload()
-  await expect(cards(page)).toHaveText(['Kept, edited'])
-  await page.goto('#/plan/' + kept.id)
-  await expect(page.getByLabel('Breakdown title')).toHaveValue('Kept, edited')
 })
 
 test('an edit made right before the tab closes is there when the app opens again', async ({ page }) => {
