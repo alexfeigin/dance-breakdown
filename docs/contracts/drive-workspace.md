@@ -91,7 +91,7 @@ and reset never touch it.
   Drive, and a folder never visited loads before it shows. Moves and trash
   update the remembered source listing. An answer requested before one of them, including
   discovery's, can't put the item back in any folder it left, however often it moved, unless it returned there:
-  the Workspace's `asking` takes it out. Every write re-checks Drive itself, so
+  the Workspace's `asking` takes it out. In the same way, such an answer can't drop what was created or saved here after it was requested. Every write re-checks Drive itself, so
   nothing acts on a remembered copy.
 - **Shared Breakdowns** are remembered with the view, per account, and checked
   as the [sharing contract](drive-sharing.md#shared-library-and-moves) describes.
@@ -108,6 +108,18 @@ and reset never touch it.
 checking the latest access and revision. A confirmed save updates the
 snapshot and supersedes older background reads. The cache never holds
 unsaved edits, video bytes or credentials.
+
+## Create
+
+**On this browser** and **Google Drive** each have a **Create** button beside their heading
+([#49](https://github.com/alexfeigin/dance-breakdown/issues/49)). Its place says where the Breakdown goes, and screen
+readers hear "Create on this browser" or "Create in Google Drive". There is no global button.
+
+- **Google Drive**: only with a folder of Breakdowns open that accepts new files, including an empty one. It is not there in
+  Videos, in Recent or while moving something. [What it does](drive-documents.md#create-in-drive).
+- **On this browser**: in the open [Local Folder](local-persistence.md#folders). It is not there while moving something, or
+  while a search is shown from inside a folder, because results come from every folder.
+- **Without a connection** the Drive button is disabled. At phone width **Reconnect** takes its place.
 
 ## Tile actions
 

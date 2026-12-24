@@ -6,7 +6,7 @@ import { newId } from '../lib/ids'
 import { UserFacingError } from '../lib/userFacingError'
 import { copyContent, makePattern, makeBreakdown } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
-import { isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
+import { DEFAULT_TITLE, isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 import { flash } from './flash'
 import { moveLocalVideo, releaseLocalVideo } from './localVideos'
 
@@ -199,7 +199,7 @@ export function nameSlug(breakdown: Breakdown): boolean {
 }
 
 export function createBreakdown(fields: Parameters<typeof makeBreakdown>[0] = {}): Breakdown {
-  const breakdown = makeBreakdown({ title: 'New breakdown', ...fields })
+  const breakdown = makeBreakdown({ title: DEFAULT_TITLE, ...fields })
   state.breakdowns.unshift(breakdown)
   return state.breakdowns[0]
 }

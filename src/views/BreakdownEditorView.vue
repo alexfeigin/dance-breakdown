@@ -268,11 +268,11 @@ const vFocus = { mounted: (el: HTMLElement) => el.focus() }
 
 /* Focus the title of a brand-new breakdown. */
 const titleInput = ref<InstanceType<typeof AutoTextarea>>()
-if (!drive && router.currentRoute.value.query.new) {
+if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
   nextTick(() => {
     titleInput.value?.focus()
     titleInput.value?.el?.select()
-    router.replace({ query: {} })
+    if (!drive) router.replace({ query: {} })
   })
 }
 </script>

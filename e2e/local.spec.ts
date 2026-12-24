@@ -37,7 +37,7 @@ test('a fresh browser starts empty, keeps working offline and keeps its edits', 
   await expect(page.locator('.breakdown-card')).toHaveCount(0)
 
   await context.setOffline(true)
-  await page.getByRole('button', { name: 'Create locally' }).click()
+  await page.getByRole('button', { name: 'Create on this browser' }).click()
   await page.getByLabel('Breakdown title').fill('Offline practice')
   await openMenu(page, '+ Add pattern')
   await page.getByRole('button', { name: 'Blank pattern' }).click()

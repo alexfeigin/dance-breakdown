@@ -156,7 +156,8 @@ export class FakeDrive implements Drive {
     if (!this.writable) throw new DriveError('Quota exceeded')
     if (create && this.contents.has(id)) throw new DriveError('Already exists')
     const file: DriveFile = create ? {
-      id, name: create.name, parents: [create.parent], mimeType: data.type, shared: false, ownedByMe: true,
+      id, name: create.name, parents: [create.parent], mimeType: data.type, ownedByMe: true,
+      shared: !!this.files.find(folder => folder.id === create.parent)?.shared,
       capabilities: { canCopy: true, canDownload: true, canEdit: true, canShare: true, canTrash: true },
     } : await this.live({ id, resourceKey })
     if (!file.capabilities?.canEdit) throw new DriveError('Denied')

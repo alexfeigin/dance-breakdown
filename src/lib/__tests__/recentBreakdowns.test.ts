@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { watch } from 'vue'
 import { createDriveSession } from '../../composables/drive'
 import { DriveError, driveExpiredMessage, googleDrive } from '../drive'
+import { createInDrive } from '../driveCreate'
 import { AccessLost } from '../driveResponse'
 import { DownloadDenied, MissingFile } from '../fileTransfers'
 import { FakeDrive } from './fakeDrive'
@@ -510,4 +511,23 @@ it('asks Drive for the viewed list in order, and writes a view with the resource
   expect(view.url.pathname).toBe('/drive/v3/files/doc')
   expect(view.init).toMatchObject({ method: 'PATCH', body: JSON.stringify({ viewedByMeTime: day(1) }) })
   expect(new Headers(view.init!.headers).get('X-Goog-Drive-Resource-Keys')).toBe('doc/key')
+})
+
+it('keeps a new item when a listing requested before it answers late', async () => {
+  const drive = new FakeDrive('me')
+  const { workspace: target } = await connected(drive)
+  const { breakdowns } = target
+  const folder = drive.seedFolder(breakdowns.id, 'Lessons', true)
+  const late = target.asking()
+  const { file, path } = (await createInDrive(target, [breakdowns], async () => false))!
+  target.added(file, path)
+  expect(late(breakdowns, []).map(item => item.id)).toEqual([file.id])
+  expect(late(folder, [])).toEqual([])
+  expect(late(breakdowns, [file])).toEqual([file])
+  // An answer requested afterwards decides by itself.
+  expect(target.asking()(breakdowns, [])).toEqual([])
+  target.moved(file, breakdowns, folder)
+  expect(late(breakdowns, [])).toEqual([])
+  target.removed(file.id)
+  expect(late(breakdowns, [file])).toEqual([])
 })

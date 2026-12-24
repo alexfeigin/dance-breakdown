@@ -14,10 +14,13 @@ import { matchesSearch } from '../lib/breakdownSearch'
 import { downloadText } from '../lib/browser'
 import { hasDraft } from '../lib/driveDraft'
 import { leasedWorkspace, leaseName, leasesSupported, requestLease } from '../lib/editLease'
+import { createInDrive } from '../lib/driveCreate'
 import { fileSlug } from '../lib/markdown'
 import { exportBreakdown } from '../lib/transfer'
 import type { DriveReference } from '../lib/types'
 import { confirmTrash, offerUnusedVideo, trashBreakdown } from '../composables/driveDelete'
+import { ask } from '../composables/confirmation'
+import { createNotice } from '../composables/createNotice'
 import { flash } from '../composables/flash'
 import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
@@ -152,6 +155,56 @@ async function create(name: string) {
   signal.throwIfAborted()
   await browse(path.value)
 }
+
+/* ---------- Create: a new Breakdown in the open folder. The button is in the section's heading. ---------- */
+/** Whether a new Breakdown has a folder on screen to go in. */
+const canStart = computed(() => !props.selecting && !moving.value && !showRecent.value && documents.value && !!canCreate.value)
+const starting = ref(false)
+const noticeShown = ref<HTMLElement>()
+const notice = computed(() => !props.selecting && createNotice.value?.account === target.account.permissionId ? createNotice.value.text : '')
+function dropNotice() {
+  if (notice.value) createNotice.value = undefined
+}
+onBeforeUnmount(dropNotice)
+/** Any action in the library answers the notice. */
+function acted(event: MouseEvent) {
+  if ((event.target as Element).closest('a, button, summary')) dropNotice()
+}
+function start() {
+  if (!canStart.value || locked.value) return
+  dropNotice()
+  starting.value = true
+  // The user can leave before this ends. The tile and the notice are there when they come back.
+  const tell = (text: string) => { createNotice.value = { account: target.account.permissionId, text } }
+  void run(async () => {
+    try {
+      const created = await createInDrive(target, path.value, shared => ask({
+        title: 'Create in a shared folder?', action: 'Create',
+        message: 'People with access to “' + shared.name + '” will be able to see this Breakdown.',
+      }, signal))
+      if (!created) return
+      target.documents.remember(created.file, created.plan)
+      target.added(created.file, created.path)
+      if (created.exposed) {
+        tell('“' + created.path.at(-1)!.name + '” is now shared, so other people may see the new Breakdown in it. You can open, move or delete it there.')
+      } else if (!signal.aborted) {
+        await router.push({ name: 'drive', params: { fileId: created.file.id }, query: { edit: '1', new: '1' } })
+      }
+    } catch (cause) {
+      tell(target.signal.aborted
+        ? 'The connection ended before Drive confirmed the new Breakdown. Reconnect and choose Create again to go on with the same one.'
+        : cause instanceof UserFacingError ? cause.message
+          : 'Could not confirm the new Breakdown. Choose Create again to go on with the same one.')
+    }
+  }).finally(async () => {
+    starting.value = false
+    // `run` keeps the listing still meanwhile, so a tile added here isn't on it yet.
+    if (!signal.aborted && !props.selecting) files.value = target.remembered(path.value) ?? files.value
+    await nextTick()
+    noticeShown.value?.scrollIntoView({ block: 'nearest' })
+  })
+}
+defineExpose({ start, canStart, starting, locked })
 
 async function move() {
   const choice = moving.value!
@@ -337,7 +390,7 @@ function openLibrary(root: DriveFile) {
 </script>
 
 <template>
-  <div class="library">
+  <div class="library" @click.capture="acted">
     <DriveShare v-if="sharing" :workspace="target" :document="sharing.file" :video="sharing.video" :video-keys="videoKeys"
       :replacement="false" @close="sharing = undefined" />
     <SaveCopy v-if="copying" :workspace="target" :document="copying" :video-keys="videoKeys" persist @close="copying = undefined" />
@@ -353,6 +406,7 @@ function openLibrary(root: DriveFile) {
         <FontAwesomeIcon :icon="faClockRotateLeft" /> Recent
       </button>
     </div>
+    <p v-if="notice" ref="noticeShown" role="alert">{{ notice }}</p>
     <template v-if="showRecent">
       <p v-if="recentMessage" class="muted" role="status">{{ recentMessage }}</p>
       <DriveRecent :files="shownRecent" :opening="opening" />
@@ -383,7 +437,7 @@ function openLibrary(root: DriveFile) {
         {{ shownItems.length + (showShared ? shownShared.length : 0) ? 'Searching' : 'Nothing matches “' + search + '” in' }}
         “{{ folder.name }}”{{ showShared && sharedFiles.length ? ' and Shared with you' : '' }}. Folders inside it aren’t searched.
       </p>
-      <p v-if="busy" class="visually-hidden" role="status">Loading Drive files…</p>
+      <p v-if="busy" class="visually-hidden" role="status">{{ starting ? 'Creating Breakdown…' : 'Loading Drive files…' }}</p>
       <p v-if="moving && !folders.length && moving.from.at(-1)?.id === folder.id && !busy" class="muted">
         {{ path.length > 1 ? 'Go up a level or create a new folder.' : 'Create a new folder to move this item into.' }}
       </p>
@@ -421,7 +475,9 @@ function openLibrary(root: DriveFile) {
         <template v-if="selecting">No videos here yet. Upload one or browse Drive.</template>
         <template v-else>
           No files in your Drive folder “{{ folder.name }}” yet.
-          <template v-if="documents && path.length === 1">Create a local Breakdown, then choose Save to Google Drive in the editor.</template>
+          <template v-if="canStart && !lapsed">
+            Choose Create to start a Breakdown here{{ path.length === 1 ? ', or save one from this browser with Save to Google Drive' : '' }}.
+          </template>
         </template>
       </p>
       <section v-if="showShared && (shownShared.length || sharedMessage)" class="shared">
