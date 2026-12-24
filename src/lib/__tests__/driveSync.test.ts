@@ -627,3 +627,63 @@ it('a new Breakdown that landed and was then changed elsewhere is a conflict, no
   // The draft is an ordinary one now, so reopening reads the file.
   expect([...entries.values()].map(text => JSON.parse(text).create)).toEqual([undefined])
 })
+
+it('edits that are undone before the save send nothing, and a real change still does', async () => {
+  const { open, upload, saved } = await setup()
+  const editor = await open()
+  const before = structuredClone(await saved())
+  editor.pause()
+  editor.plan.value!.title = 'Other'
+  await nextTick()
+  editor.plan.value!.title = 'Initial'
+  await nextTick()
+  editor.resume()
+  editor.plan.value!.patterns.reverse()
+  await nextTick()
+  editor.plan.value!.patterns.reverse()
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(editor.dirty.value).toBe(false)
+  expect(upload).not.toHaveBeenCalled()
+  expect(entries.size).toBe(0)
+  expect(editor.plan.value).toEqual(before)
+  editor.plan.value!.title = 'Whip'
+  await nextTick()
+  await editor.save()
+  expect((await saved()).title).toBe('Whip')
+})
+
+it('edits undone while an earlier version is unconfirmed are still sent', async () => {
+  const { open, upload, drive, saved } = await setup()
+  const editor = await open()
+  upload.mockImplementationOnce(async (...args) => {
+    await FakeDrive.prototype.upload.call(drive, ...args)
+    throw new TypeError('Failed to fetch')
+  })
+  editor.plan.value!.title = 'Landed'
+  await nextTick()
+  await editor.save()
+  expect((await saved()).title).toBe('Landed')
+  editor.plan.value!.title = 'Initial'
+  await nextTick()
+  await editor.save()
+  await vi.advanceTimersByTimeAsync(2000)
+  await vi.waitFor(() => expect(editor.dirty.value).toBe(false))
+  expect((await saved()).title).toBe('Initial')
+})
+
+it('a new Breakdown whose title is typed and cleared leaves no draft', async () => {
+  const { open, upload } = await begun()
+  const editor = await open()
+  editor.pause()
+  editor.plan.value!.title = 'Oops'
+  await nextTick()
+  expect(entries.size).toBe(1)
+  editor.plan.value!.title = ''
+  await nextTick()
+  expect(entries.size).toBe(0)
+  editor.plan.value!.title = 'Whip'
+  await nextTick()
+  expect(entries.size).toBe(1)
+  expect(JSON.parse([...entries.values()][0]).create).toBeDefined()
+  expect(upload).not.toHaveBeenCalled()
+})

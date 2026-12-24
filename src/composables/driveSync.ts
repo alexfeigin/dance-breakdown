@@ -112,7 +112,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   }
 
   // Replacing the whole model is hydration. Only in-place changes are edits.
-  const model = () => [plan.value, JSON.stringify({ ...plan.value, updatedAt: 0 })] as const
+  const content = (of?: Breakdown) => JSON.stringify({ ...of, updatedAt: 0 })
+  const model = () => [plan.value, content(plan.value)] as const
   watch(model, ([next, content], [before, previous]) => {
     if (!next || next !== before || content === previous || !session) return
     if (!owned.value) {
@@ -129,6 +130,14 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       draft.value!.copy = undefined
     }
     revision++
+    const creation = absent.value
+    if (creation && !saving.value && !creation.doc.hashes.length && !hasInput(next, creation.doc)) {
+      // Everything entered was removed again.
+      clearTimeout(timer)
+      dirty.value = false
+      persist()
+      return
+    }
     dirty.value = true
     durable.value = persist(next)
     schedule()
@@ -313,6 +322,14 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     failure.value = ''
     if (creation && !creation.doc.hashes.length && !hasInput(snapshot, creation.doc)) {
       dirty.value = false
+      persist()
+      return
+    }
+    // Changed and changed back. Drive has exactly this, so there is nothing to send.
+    if (!creation && confirmed && !sentHash && baseHash && expectedHash === baseHash && confirmed.file.sha256Checksum === baseHash
+      && content(confirmed.plan) === content(snapshot)) {
+      plan.value!.updatedAt = confirmed.plan.updatedAt
+      conflict.value = dirty.value = false
       persist()
       return
     }
