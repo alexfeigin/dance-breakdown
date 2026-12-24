@@ -186,6 +186,15 @@ it.each([false, true])('a reported local copy survives an immediate reload after
   expect(await reload()).toEqual(full ? ['Feedback'] : ['Feedback', 'other, edited'])
 })
 
+it('a copy whose write failed stays gone, and the hidden edits survive', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { saving, writes } = await hideDuringSave()
+  const failure = expect(saving).rejects.toThrow('could not store')
+  writes[0].fail()
+  await failure
+  expect(await reload()).toEqual(['other, edited'])
+})
+
 it('a Breakdown being removed does not come back with a copy stored meanwhile', async () => {
   const { saveLocally, target, read, signal, state, createBreakdown, removeSavedLocal } = await setup()
   const moved = createBreakdown({ title: 'moved to Drive' })

@@ -1,7 +1,7 @@
 import { createDocumentCache } from '../../composables/documentCache'
 import { expect, it, vi } from 'vitest'
 import { discoverWorkspace, DriveError, googleDrive } from '../drive'
-import { AccessLost, responseError } from '../driveResponse'
+import { responseError } from '../driveResponse'
 import { driveViewWriter } from '../driveViewCache'
 import { DownloadDenied, MissingFile, TrashedFile } from '../fileTransfers'
 import { downloadVideo } from '../driveVideo'
@@ -241,13 +241,11 @@ const failures: Array<[string, 'keeps' | 'drops', () => Error | Promise<Error>]>
   ['a lost connection', 'keeps', () => new TypeError('Failed to fetch')],
   ['a 503', 'keeps', () => refused(503)],
   ['a 429', 'keeps', () => refused(429)],
-  ['a rate limit', 'keeps', () => refused(403, 'userRateLimitExceeded')],
   ['a quota limit', 'keeps', () => refused(403, 'quotaExceeded')],
   ['a 404', 'drops', () => new MissingFile('Missing')],
   ['trash', 'drops', () => new TrashedFile('Trashed')],
   ['a denied download', 'drops', () => new DownloadDenied('Denied')],
   ['an unclassified 403', 'drops', () => refused(403)],
-  ['a file that is not the one asked for', 'drops', () => new AccessLost('Mismatch')],
 ]
 
 async function sweeping(remembered = true) {

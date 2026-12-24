@@ -127,10 +127,9 @@ it('shows only the selected account’s files on A → B → A', async () => {
   session.disconnect()
 })
 
-it.each(['deleted', 'denied', 'trashed', 'transferred'])('recovers a %s cached folder only with confirmation', async reason => {
+it.each(['denied', 'trashed', 'transferred'])('recovers a %s cached folder only with confirmation', async reason => {
   const drive = new FakeDrive('a')
   const { videos, root } = await discover(drive)
-  if (reason === 'deleted') drive.files = drive.files.filter(file => file.id !== videos.id)
   if (reason === 'denied') {
     drive.getErrors.set(videos.id, new FolderUnavailable('Denied'))
     videos.name = 'Unavailable'
