@@ -86,6 +86,10 @@ commits, comments and screenshots. Without the file, ask for what you need.
   24 December 2026: this needs no further approval. The clearance is for that
   commit only, so any later commit, including a merge of the base branch, goes
   back for another look.
+- **Just before merging, read the PR's conversation, reviews and line comments
+  again** with the filtered commands. The watch loop sees only the conversation.
+  If the owner has written anything that isn't settled, hold the merge and answer
+  it first.
 - **Then clean up for the next agent:**
   - The ticket is closed by hand, with a link to the PR, and marked done in the
     parent's order if it has one.
