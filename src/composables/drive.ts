@@ -9,7 +9,7 @@ import { GrantExpired } from '../lib/driveResponse'
 import { authorize, prepareGoogle, SignInClosed } from '../lib/googleAuth'
 import { UserFacingError } from '../lib/userFacingError'
 import { pickFiles, pickFolder } from '../lib/googlePicker'
-import { forgetSession, forgetToken, rememberedAccount, rememberedHint, rememberedToken, rememberGrant } from '../lib/rememberedGrant'
+import { forgetSession, forgetToken, rememberedAccount, rememberedHint, rememberedSession, rememberedToken, rememberGrant, watchRemembered } from '../lib/rememberedGrant'
 import type { DriveReference } from '../lib/types'
 import { driveViewWriter, loadDriveView, newestFirst, readRecent, readShared, wipeDriveViews, type CachedDocument, type CachedFolder, type CachedRecent, type CachedShared } from '../lib/driveViewCache'
 
@@ -366,15 +366,47 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   const failure = ref('')
   /**
    * Set when this tab had an account and its connection ended or, until it shows one, from what this
-   * browser remembered when the page loaded. Another tab can connect a different account at any time,
-   * so what the browser remembers is not read again. A new workspace or Disconnect clears it.
+   * browser remembered when the page loaded. When another tab switches accounts, this becomes the new
+   * one until it is connected here. A new workspace or Disconnect, in any tab, clears it.
    */
   const lapsed = shallowRef<Lapsed>()
   let attempt: AbortController | undefined
   let active: AbortController | undefined
   /** The token of the active grant. */
   let token: string | undefined
+  /** The active grant follows another tab's switch and isn't confirmed here yet. Only that tab, or Google, ends its token. */
+  let following = false
   let expiry: ReturnType<typeof setTimeout> | undefined
+
+  /** What the browser remembered when this tab last looked, to notice what another tab changed. */
+  let seen = rememberedSession()
+  watchRemembered(forgotten => {
+    const before = seen
+    seen = rememberedSession()
+    if (forgotten || (before && seen === null)) return disconnectedElsewhere()
+    if (seen === before) return
+    const account = rememberedAccount()
+    const mine = workspace.value?.account.permissionId ?? lapsed.value?.account
+    // An expired or renewed token of the same account changes nothing here. A tab without an account doesn't take one.
+    if (account && mine && account !== mine) switchedElsewhere(account)
+  })
+
+  /** Another tab disconnected. Attempts that began before that end too. */
+  function disconnectedElsewhere() {
+    // An attempt here can have finished just before this tab heard of it. Forget that, but nothing newer from another tab.
+    const remembered = rememberedToken()
+    if (token && typeof remembered === 'object' && remembered.token === token) forgetHere()
+    endSession()
+    // What this tab was still writing, or playing, was out of reach for the tab that disconnected.
+    if (rememberedSession() === null) void forgetContent()
+  }
+
+  /** Another tab connected a different account. Go on with that one, as a reload would. */
+  function switchedElsewhere(account: string) {
+    endSession()
+    lapsed.value = { account, email: rememberedHint() }
+    resume(lapsed.value, true)
+  }
 
   let restored = false
   function prepare() {
@@ -391,13 +423,19 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     const account = rememberedAccount()
     // At once, so that the page never offers a first connection to someone who has an account.
     if (account) lapsed.value = { account, email: rememberedHint() }
+    seen = rememberedSession()
+    resume(lapsed.value)
+  }
+
+  /** Connect with the remembered token or, without a usable one, show what is remembered of the account. */
+  function resume(current?: Lapsed, follow = false) {
     const remembered = rememberedToken()
     if (typeof remembered === 'object') {
-      void start(async () => remembered)
+      void start(async () => remembered, follow)
       return
     }
     if (remembered === 'expired') forgetToken()
-    if (lapsed.value) void showRemembered(lapsed.value)
+    if (current) void showRemembered(current)
   }
 
   /** No connection: show the account's library as this browser remembers it. */
@@ -420,7 +458,8 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     if (ended) lapsed.value = { account: ended.account.permissionId, email: ended.account.emailAddress, view: ended }
     clearTimeout(expiry)
     // The grant ended, so a reload must not bring it back.
-    if (active) forgetToken(token)
+    if (active && !following) forgetToken(token)
+    following = false
     active?.abort()
     active = undefined
     workspace.value = undefined
@@ -441,13 +480,24 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     info.value = ''
   }
 
-  function disconnect() {
+  /** Both lifetimes and the account end in this tab. */
+  function endSession() {
     cancel()
     clearGrant()
-    forgetSession()
     lapsed.value = undefined
+  }
+  /** A tab doesn't hear of its own changes, so it notes this one. Otherwise it would take it for another tab's. */
+  function forgetHere() {
+    forgetSession()
+    seen = rememberedSession()
+  }
+  const forgetContent = () => Promise.all([wipeDriveViews(), clearVideoCache()])
+
+  function disconnect() {
+    endSession()
+    forgetHere()
     // Callers that leave the page next, such as reset, wait for the wipe.
-    return Promise.all([wipeDriveViews(), clearVideoCache()])
+    return forgetContent()
   }
 
   /** Without a connection, Google can reconnect this tab's account directly. Otherwise it shows the chooser. */
@@ -471,12 +521,14 @@ export function createDriveSession(login = authorize, api = googleDrive) {
    */
   async function start(
     obtain: (signal: AbortSignal) => Promise<{ token: string; expiresAt: number; account?: string } | null>,
+    follow = false,
   ): Promise<Workspace | undefined> {
     cancel()
     const controller = new AbortController()
     const { signal } = controller
     attempt = controller
     connecting.value = true
+    const before = rememberedSession()
     let restoring = false
     try {
       const grant = await obtain(signal)
@@ -491,6 +543,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       clearGrant()
       active = controller
       token = grant.token
+      following = follow
       const expire = () => {
         if (active !== controller) return
         if (attempt === controller) return cancel()
@@ -527,7 +580,18 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       }, signal))
       if (signal.aborted) return
       const account = result.account.permissionId
-      rememberGrant(grant.token, grant.expiresAt, account, result.account.emailAddress)
+      // Another tab may have changed the connection, and this tab is yet to hear of it.
+      if (before && rememberedSession() === null) {
+        disconnectedElsewhere()
+        return
+      }
+      const remembered = rememberedToken()
+      // A remembered grant never replaces what another tab connected since.
+      if (!restoring || (typeof remembered === 'object' && remembered.token === grant.token)) {
+        rememberGrant(grant.token, grant.expiresAt, account, result.account.emailAddress)
+        seen = rememberedSession()
+      }
+      following = false
       const shown = workspace.value
       // Same folders: update in place so open views keep their state. Replaced folders get a new workspace.
       if (shown?.signal === signal && shown.account.permissionId === account
@@ -545,6 +609,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       return workspace.value
     } catch (cause) {
       if (signal.aborted) return
+      if (cause instanceof GrantExpired) following = false
       if (active === controller) abandonGrant()
       // A remembered token that Google no longer accepts is an ordinary expiry. The tiles and Reconnect show it.
       if (restoring && cause instanceof GrantExpired) return
