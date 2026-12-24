@@ -1,0 +1,3 @@
+interface:
+  display_name: "Agent Roles"
+  short_description: "Impl and review agents, from ticket to merge"

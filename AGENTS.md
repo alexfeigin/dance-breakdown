@@ -18,11 +18,12 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 These skills are tracked in [`.claude/skills/`](.claude/skills/), and Codex finds them through symlinks in `.agents/skills/`. Their names start with `dance-breakdown-`. Other skills in those folders are optional local installs, and nothing depends on them.
 
+- **Told you are the impl agent or the review agent for an issue**: [`dance-breakdown-agent-roles`](.claude/skills/dance-breakdown-agent-roles/SKILL.md).
 - **Before changing or testing behaviour** that touches browser storage, Google sign-in or Drive, permissions, caching or asynchronous UI state, read [`dance-breakdown-failure-modes`](.claude/skills/dance-breakdown-failure-modes/SKILL.md).
 - **Taking a ticket to a PR**: [`dance-breakdown-ticket-to-pr`](.claude/skills/dance-breakdown-ticket-to-pr/SKILL.md).
 - **Reviewing a PR or answering a review**: [`dance-breakdown-review-passes`](.claude/skills/dance-breakdown-review-passes/SKILL.md) and [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
 
-All three share [the bar for a PR](docs/agents/bar.md).
+They share [the bar for a PR](docs/agents/bar.md).
 
 ### Where project knowledge lives
 
