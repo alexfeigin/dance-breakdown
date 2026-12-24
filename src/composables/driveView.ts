@@ -11,6 +11,8 @@ export interface DriveView {
   /** The handout of what is on screen, including unsaved edits. */
   print(): void
   duplicate(): void
+  /** True once, for a Breakdown that was just created. The editor then starts in its title. */
+  startInTitle(): boolean
   deleteDocument(): void
   video: Ref<{ url: string; name: string } | undefined>
   navigate: (mode: Mode, position?: number | null) => void

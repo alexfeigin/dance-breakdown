@@ -55,7 +55,7 @@ test('create local folders, move a Breakdown in and out, and find everything aft
   await trail(page).getByText('On this browser').click()
   await page.getByRole('button', { name: 'Move here' }).click()
   await expect(titles(page)).toHaveCount(2)
-  await page.getByRole('button', { name: 'Create locally' }).click()
+  await page.getByRole('button', { name: 'Create on this browser' }).click()
   await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
   await saved(page)
   await page.reload()
@@ -86,7 +86,7 @@ test('a folder moves with its Breakdowns, search looks in every folder, and a ne
   await expect(page.locator('.folders')).toHaveCount(0)
   await page.getByLabel('Search Breakdowns').fill('')
 
-  await page.getByRole('button', { name: 'Create locally' }).click()
+  await page.getByRole('button', { name: 'Create on this browser' }).click()
   await expect(page.getByLabel('Breakdown title')).toBeFocused()
   await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
   await expect(titles(page)).toHaveText(['New breakdown'])

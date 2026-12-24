@@ -38,6 +38,42 @@ remains separate and creates fresh IDs. It does not restore Drive links.
   The retained copy stays independent. Saving its changes creates a new
   Drive document. To update the first file, open it from the Drive list.
 
+### Create in Drive
+
+**Create** beside the **Google Drive** heading makes an untitled Breakdown in the open folder and opens it in the
+editor with its title selected ([#49](https://github.com/alexfeigin/dance-breakdown/issues/49)). Code:
+[`driveCreate.ts`](../../src/lib/driveCreate.ts). [Where the button shows](drive-workspace.md#create).
+
+- **The only new document allowed in a shared folder.** If the folder, or one around it up to Breakdowns, is shared or
+  someone else's, a notice names it first, with **Create** and **Cancel**. Nothing is created before the answer.
+  A private folder shows no notice. [Private saves](#saving) keep refusing a shared folder.
+- **The whole path is read again** right before the document is sent, also after the notice. A folder that was moved or
+  can't take new files stops it. One that turns out to be shared brings up the notice.
+- **A lost response never makes a second document.** The page keeps the reserved ID and content per account and
+  folder until Drive confirms them, also across leaving the page and reconnecting. **Create** in that folder looks at that ID first:
+
+| Found | Result |
+| --- | --- |
+| The document, as it was sent | It opens. |
+| The same, but shared since, without the user having agreed | It isn't opened, and the app says that others may see it. |
+| Nothing (404) | It is sent again with the same ID. |
+| In trash, edited, moved out of the folder or opened since | It is left alone, and a new one is made. |
+| No answer, or no checksum yet | Nothing is written, and the ID is kept. |
+
+- **Leaving the page** doesn't stop a request. The tile appears when Drive answers, and the user stays where they went.
+  Whatever they must know, such as an unconfirmed document or a folder that is now shared, is kept in
+  [`createNotice.ts`](../../src/composables/createNotice.ts) and shown when they return, until they do something in the library.
+  Choosing **Create** again before Drive answers joins that request, and the notice about a shared folder shows on the page the user is on.
+- **An expired sign-in** ends the request and says to reconnect and choose **Create** again.
+- Only the click asks for the editor. A reload or a copied address opens View mode.
+
+Known limits: a reload forgets the reserved ID, so an unconfirmed document can remain as an untitled tile. A folder that is
+shared between the last check and the upload gets the document without a notice. The app then says that others may see it, shows its tile and doesn't open it.
+The filename stays “New breakdown.breakdown” after the title changes ([#57](https://github.com/alexfeigin/dance-breakdown/issues/57)).
+
+[Create tests](../../src/lib/__tests__/driveCreate.test.ts) cover each row, accounts, overlapping requests and changes in sharing.
+[Browser tests](../../e2e/create.spec.ts) cover the journey at both widths.
+
 ### Destination folder
 
 A Local Breakdown goes to the same path under Breakdowns as its [Local Folder](local-persistence.md#folders).

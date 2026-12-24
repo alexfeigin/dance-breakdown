@@ -10,6 +10,7 @@ import { isInside, pathLabel, samePath, type FolderPath } from '../lib/folders'
 import type { Breakdown } from '../lib/types'
 import { UserFacingError } from '../lib/userFacingError'
 import BreakdownCard from './BreakdownCard.vue'
+import CreateButton from './CreateButton.vue'
 import BreakdownMenu from './BreakdownMenu.vue'
 import ItemMenu from './ItemMenu.vue'
 import FolderForm from './FolderForm.vue'
@@ -22,7 +23,7 @@ const props = defineProps<{
   /** Actions a Breakdown can't be used for right now, with the reasons. */
   unavailable: (breakdown: Breakdown) => Partial<Record<BreakdownAction, string>> | undefined
 }>()
-const emit = defineEmits<{ choose: [action: BreakdownAction, breakdown: Breakdown] }>()
+const emit = defineEmits<{ create: []; choose: [action: BreakdownAction, breakdown: Breakdown] }>()
 
 type Moving = { name: string; from: FolderPath } & ({ breakdown: Breakdown } | { folder: FolderPath })
 const moving = shallowRef<Moving>()
@@ -30,6 +31,8 @@ const creating = ref(false)
 const message = ref('')
 
 const searching = computed(() => !moving.value && !!props.search.trim())
+/** A search covers every folder, so inside one it would be unclear where a new Breakdown goes. */
+const canStart = computed(() => !moving.value && (!searching.value || !openFolder.value.length))
 const folders = computed(() => foldersIn(openFolder.value))
 /** A search covers every folder. */
 const shown = computed(() => state.breakdowns
@@ -87,7 +90,8 @@ watch(gone, now => { if (now) moving.value = undefined })
   <section class="local">
     <div class="heading">
       <h2><FontAwesomeIcon :icon="faLaptop" /> On this browser</h2>
-      <button v-if="!searching" title="New folder" aria-label="New folder" @click="creating = !creating; message = ''">
+      <CreateButton v-if="canStart" place="on this browser" @click="emit('create')" />
+      <button v-if="!searching" class="new-folder" title="New folder" aria-label="New folder" @click="creating = !creating; message = ''">
         <FontAwesomeIcon :icon="faFolderPlus" />
       </button>
     </div>
@@ -128,11 +132,11 @@ watch(gone, now => { if (now) moving.value = undefined })
 
 <style scoped>
 .local { min-width: 0; overflow-wrap: anywhere; }
-.heading { display: flex; align-items: center; justify-content: space-between; }
+.heading { display: flex; align-items: center; gap: 10px; }
 h2 { font-size: 18px; }
 h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
-.heading button { padding: 0; width: 40px; height: 40px; font-size: 16px; background: transparent; border: 0; color: var(--accent); }
-.heading button:hover { background: var(--accent-soft); }
+.new-folder { margin-left: auto; padding: 0; width: 40px; height: 40px; font-size: 16px; background: transparent; border: 0; color: var(--accent); }
+.new-folder:hover { background: var(--accent-soft); }
 .grid, .folders { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
 .folders { margin-bottom: 14px; gap: 8px; }
 .empty-state { margin-bottom: 16px; }

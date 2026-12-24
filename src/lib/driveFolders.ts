@@ -24,7 +24,7 @@ export interface Destination {
   shared?: DriveFile
 }
 
-const isPrivate = (folder: DriveFile) => folder.ownedByMe === true && folder.shared === false
+export const isPrivate = (folder: DriveFile) => folder.ownedByMe === true && folder.shared === false
 
 /** Only a private, owned folder takes a new save or a folder made for one. */
 export async function checkFolder(drive: Drive, folder: DriveFile, signal: AbortSignal) {
