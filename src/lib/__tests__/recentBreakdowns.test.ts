@@ -428,6 +428,27 @@ it('keeps the list after expiry and two reloads until the account reconnects', a
   expect(first.ids()).toEqual(['doc'])
 })
 
+it.each(['cancel', 'a switch that is closed'])('shows the remembered library when %s interrupts the page load before it is read', async how => {
+  const drive = new FakeDrive('me')
+  await add(drive, 'doc', day(1))
+  await (await connected(drive)).refresh()
+  const reloaded = page(drive)
+  reloaded.session.prepare()
+  if (how === 'cancel') {
+    // The remembered token is in use, and the read of the library has only just begun.
+    await Promise.resolve()
+    reloaded.session.cancel()
+  } else {
+    await Promise.resolve()
+    reloaded.login.mockRejectedValueOnce(Error('closed'))
+    void reloaded.session.switchAccount()
+  }
+  expect(reloaded.session.lapsed.value?.view).toBeUndefined()
+  await settle()
+  expect(reloaded.session.workspace.value).toBeUndefined()
+  expect(reloaded.lapsed()).toEqual(['doc'])
+})
+
 it('keeps the list when a reload cannot reach Drive', async () => {
   const drive = new FakeDrive('me')
   await add(drive, 'doc', day(1))

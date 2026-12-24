@@ -360,7 +360,7 @@ function openLibrary(root: DriveFile) {
     </div>
     <template v-if="showRecent">
       <p v-if="recentMessage" class="muted" role="status">{{ recentMessage }}</p>
-      <DriveRecent :files="shownRecent" />
+      <DriveRecent :files="shownRecent" :opening="opening" />
       <p v-if="!recent.length" class="muted">No recent Breakdowns available.</p>
       <p v-else-if="!shownRecent.length" class="muted" role="status">No recent Breakdowns match “{{ search }}”.</p>
     </template>

@@ -11,7 +11,7 @@ import { fileSlug } from '../lib/markdown'
 import { clearVideoCache } from '../lib/videoCache'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faCloud, faLaptop, faPlus, faChevronDown, faRightFromBracket, faUserGroup } from '@fortawesome/free-solid-svg-icons'
+import { faCloud, faLaptop, faPlus, faChevronDown, faRightFromBracket, faUserGroup, faRotateRight, faXmark } from '@fortawesome/free-solid-svg-icons'
 import DriveLibrary from '../components/DriveLibrary.vue'
 import BreakdownCard from '../components/BreakdownCard.vue'
 import BreakdownMenu from '../components/BreakdownMenu.vue'
@@ -44,7 +44,6 @@ watch(library, (next, previous) => {
 
 /* A Drive tile without a connection: reconnect, then open it. Google's window opens from this click. */
 const opening = ref<string>()
-const notice = ref<HTMLElement>()
 let latest: ReturnType<typeof connect> | undefined
 let here = true
 onBeforeUnmount(() => { here = false })
@@ -62,8 +61,6 @@ async function openTile(event: MouseEvent) {
   opening.value = undefined
   // The tile belongs to the account it was shown for. Another account gets its own library.
   if (opened?.account.permissionId === account) return router.push(address)
-  await nextTick()
-  notice.value?.scrollIntoView({ block: 'nearest' })
 }
 
 function newBreakdown() {
@@ -185,11 +182,13 @@ async function clearVideos() {
       </div>
     </div>
 
-    <div ref="notice" class="notice">
+    <!-- Beside tiles it floats, so that nothing on screen moves and it shows wherever the user clicked. -->
+    <div v-if="error || info" class="notice" :class="{ floating: workspace || lapsed }">
       <p v-if="error" role="alert">{{ error }} You can still work locally.</p>
-      <p v-else-if="info" role="status">{{ info }}</p>
-      <button v-if="connecting" class="small" @click="cancel">Cancel connection</button>
+      <p v-else role="status">{{ info }}</p>
+      <button v-if="workspace || lapsed" class="ghost" aria-label="Dismiss" @click="cancel"><FontAwesomeIcon :icon="faXmark" /></button>
     </div>
+    <button v-if="connecting && !workspace && !lapsed" class="small" @click="cancel">Cancel connection</button>
     <section v-if="workspace || lapsed" class="drive" @click.capture="openTile">
       <div class="actions">
         <h2><FontAwesomeIcon :icon="faCloud" /> Google Drive</h2>
@@ -204,9 +203,11 @@ async function clearVideos() {
             <button @click="clearVideos">Clear video cache</button>
             <button @click="disconnect"><FontAwesomeIcon :icon="faRightFromBracket" /> Disconnect</button>
           </DropMenu>
-          <button v-if="connecting || !workspace" type="button" :disabled="connecting" @click="connect">
-            {{ connecting ? 'Connecting…' : 'Reconnect' }}
+          <button v-if="connecting" type="button" aria-label="Cancel connection" @click="cancel">
+            <FontAwesomeIcon :icon="faRotateRight" spin /> Cancel
           </button>
+          <button v-else-if="!workspace" type="button" @click="connect">Reconnect</button>
+          <span v-if="connecting" class="visually-hidden" role="status">Connecting…</span>
         </div>
       </div>
       <DriveLibrary v-if="library" :key="objectKey(library)" v-model:show-recent="showRecent" :workspace="library" :lapsed="!workspace"
@@ -243,8 +244,13 @@ h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .connection { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .connection > button { flex: none; }
 .account { min-width: 0; flex-shrink: 1; }
-/* Keeps the message clear of the app bar when a tile further down scrolls to it. */
-.notice { scroll-margin-top: 70px; }
+.floating {
+  position: fixed; z-index: 35; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 28px); padding: 8px 8px 8px 16px;
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 10px 30px #25312e20; font-size: 14px;
+}
+.floating p { margin: 0; }
+.floating button { border: 0; }
 .account :deep(summary) { background: transparent; border-color: transparent; color: var(--accent); padding-inline: 5px; }
 .account span { overflow: hidden; text-overflow: ellipsis; }
 .account :deep(.menu-label) { text-transform: none; letter-spacing: 0; font-size: 13px; }

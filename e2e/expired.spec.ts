@@ -127,6 +127,55 @@ for (const [name, path] of [['Routine', '#/drive/a-Routine'], ['Routine shared',
   })
 }
 
+test('reconnecting from a tile never moves the tiles, whatever happens to Google’s window', async ({ page }) => {
+  await start(page)
+  await expire(page)
+  await expectLapsed(page, ['Routine', 'Routine shared'])
+  const place = () => tile(page, 'Routine').boundingBox()
+  const before = await place()
+  const notice = page.locator('.notice')
+  await tile(page, 'Routine').click()
+  await expect(page.getByRole('button', { name: 'Cancel connection' })).toBeVisible()
+  expect(await place()).toEqual(before)
+  await answerSignIn(page, 'closed')
+  await expect(notice).toBeInViewport()
+  expect(await place()).toEqual(before)
+  await notice.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(notice).toHaveCount(0)
+  expect(await place()).toEqual(before)
+
+  // A real failure shows in the same place, and so does switching accounts.
+  await page.route('**/drive/v3/about**', route => route.abort(), { times: 1 })
+  await tile(page, 'Routine').click()
+  await answerSignIn(page, { token: 'a', expiresIn: 3600 })
+  await expect(notice.getByRole('alert')).toContainText('Check your connection')
+  expect(await place()).toEqual(before)
+  await page.getByLabel('Drive account').click()
+  await page.getByRole('button', { name: 'Switch account' }).click()
+  await expect(page.getByRole('button', { name: 'Cancel connection' })).toBeVisible()
+  await expect(notice).toHaveCount(0)
+  expect(await place()).toEqual(before)
+})
+
+test('an item clicked in Recent shows that it is opening', async ({ page }) => {
+  await start(page)
+  await tile(page, 'Routine').click()
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
+  await page.getByText('All Breakdowns').click()
+  await page.getByRole('button', { name: 'Recent on Drive' }).click()
+  await expire(page)
+  const item = page.locator('.recents a')
+  await item.click()
+  await expect(item).toHaveAttribute('aria-busy', 'true')
+  await expect(item).toContainText('Opening…')
+  await answerSignIn(page, 'closed')
+  await expect(item).toHaveAttribute('aria-busy', 'false')
+  await item.click()
+  await answerSignIn(page, { token: 'a', expiresIn: 3600 })
+  await expect(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
+  expect(new URL(page.url()).hash).toBe('#/drive/a-Routine?from=recent')
+})
+
 test('closing Google’s window or cancelling keeps the tile, says what to do and opens nothing', async ({ page }) => {
   await start(page)
   await expire(page)
@@ -233,7 +282,11 @@ test('an open Breakdown offers Reconnect and brings back its unsaved edits, also
     await page.clock.fastForward('01:00:01')
     await expect(page.getByText('Your unsaved edits are kept in this browser.')).toBeVisible()
     await expect(page.getByText('a@example.test')).toBeVisible()
-    if (refresh) await page.reload()
+    if (refresh) {
+      await page.reload()
+      await expect(page.getByText('Your unsaved edits are kept in this browser.')).toBeVisible()
+      await expect(page.getByText('Reconnect to open this Breakdown.')).toHaveCount(0)
+    }
     await page.unroute('**/upload/drive/v3/**')
     await reconnect(page).click()
     await answerSignIn(page, { token: 'a', expiresIn: 3600 })
