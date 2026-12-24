@@ -3,13 +3,14 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faFile, faFilm, faFolderPlus, faRotateRight, faClockRotateLeft,
+  faFile, faFilm, faFolderPlus, faPlus, faRotateRight, faClockRotateLeft,
   faUserGroup, faFileLines, faFolderOpen,
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
 import { accessChange, addFolder, checkPath, isDocument, moveItem, videoReference, withKey } from '../lib/driveLibrary'
 import type { BreakdownAction } from '../lib/breakdownActions'
+import { tellApart } from '../lib/lookalikes'
 import { matchesSearch } from '../lib/breakdownSearch'
 import { downloadText } from '../lib/browser'
 import { hasDraft } from '../lib/driveDraft'
@@ -156,10 +157,12 @@ async function create(name: string) {
   await browse(path.value)
 }
 
-/* ---------- Create: a new Breakdown in the open folder. The button is in the section's heading. ---------- */
+/* ---------- Create: a new Breakdown in the open folder, from the section's heading, or for a video, from its tile. ---------- */
 /** Whether a new Breakdown has a folder on screen to go in. */
 const canStart = computed(() => !props.selecting && !moving.value && !showRecent.value && documents.value && !!canCreate.value)
 const starting = ref(false)
+/** The video that the new Breakdown is for. */
+const startingFor = ref<string>()
 const noticeShown = ref<HTMLElement>()
 const notice = computed(() => !props.selecting && createNotice.value?.account === target.account.permissionId ? createNotice.value.text : '')
 function dropNotice() {
@@ -171,17 +174,26 @@ function acted(event: MouseEvent) {
   if ((event.target as Element).closest('a, button, summary')) dropNotice()
 }
 function start() {
-  if (!canStart.value || locked.value) return
+  if (canStart.value) begin(path.value)
+}
+/** Videos have folders of their own, so the Breakdown goes to the top of the Breakdowns folder. */
+function startFor(video: DriveFile) {
+  begin([breakdowns], withKey(video, target.known.get(video.id)))
+}
+function begin(place: DriveFile[], video?: DriveFile) {
+  if (locked.value) return
   dropNotice()
   starting.value = true
+  startingFor.value = video?.id
+  const again = video ? 'Create Breakdown with “' + video.name + '”' : 'Create'
   // The user can leave before this ends. The tile and the notice are there when they come back.
   const tell = (text: string) => { createNotice.value = { account: target.account.permissionId, text } }
   void run(async () => {
     try {
-      const created = await createInDrive(target, path.value, shared => ask({
+      const created = await createInDrive(target, place, shared => ask({
         title: 'Create in a shared folder?', action: 'Create',
         message: 'People with access to “' + shared.name + '” will be able to see this Breakdown.',
-      }, signal))
+      }, signal), video)
       if (!created) return
       target.documents.remember(created.file, created.plan)
       target.added(created.file, created.path)
@@ -192,12 +204,13 @@ function start() {
       }
     } catch (cause) {
       tell(target.signal.aborted
-        ? 'The connection ended before Drive confirmed the new Breakdown. Reconnect and choose Create again to go on with the same one.'
+        ? 'The connection ended before Drive confirmed the new Breakdown. Reconnect and choose ' + again + ' again to go on with the same one.'
         : cause instanceof UserFacingError ? cause.message
-          : 'Could not confirm the new Breakdown. Choose Create again to go on with the same one.')
+          : 'Could not confirm the new Breakdown. Choose ' + again + ' again to go on with the same one.')
     }
   }).finally(async () => {
     starting.value = false
+    startingFor.value = undefined
     // `run` keeps the listing still meanwhile, so a tile added here isn't on it yet.
     if (!signal.aborted && !props.selecting) files.value = target.remembered(path.value) ?? files.value
     await nextTick()
@@ -286,6 +299,16 @@ function preview({ id }: DriveFile) {
   const known = target.documents.preview(id)
   return known === undefined && props.lapsed ? null : known
 }
+/** Lines for the tiles of one grid that would otherwise look the same. A search doesn't change them. */
+function differences(listed: DriveFile[]) {
+  return tellApart(listed.flatMap(file => {
+    const breakdown = isDocument(file) && preview(file)
+    return breakdown ? [{ id: file.id, fileName: file.name, breakdown }] : []
+  }))
+}
+const itemDetails = computed(() => differences(items.value))
+const sharedDetails = computed(() => differences(sharedFiles.value))
+const isVideo = (file: DriveFile) => file.mimeType.startsWith('video/')
 const address = (file: DriveFile, from?: 'shared') => ({ name: 'drive', params: { fileId: file.id }, query: { ...(from && { from }) } })
 const isOpening = (file: DriveFile, from?: 'shared') => !!props.opening && router.resolve(address(file, from)).fullPath === props.opening
 
@@ -421,7 +444,6 @@ function openLibrary(root: DriveFile) {
           <FontAwesomeIcon :icon="faFolderOpen" /> Open another Breakdown
         </button>
         <strong v-else-if="selecting">Your {{ videos.name }} folder</strong>
-        <span v-else-if="!moving" class="muted">To use a video, open a Breakdown and choose Add video in the editor.</span>
         <div class="icons">
           <button v-if="!selecting && canCreate" title="New folder" aria-label="New folder" :disabled="locked"
             @click="creating = !creating"><FontAwesomeIcon :icon="faFolderPlus" /></button>
@@ -450,7 +472,7 @@ function openLibrary(root: DriveFile) {
       <ul v-if="!moving && shownItems.length" class="grid" :class="{ videos: !documents && !selecting }">
         <template v-for="file in shownItems" :key="file.id">
           <BreakdownCard v-if="documents && isDocument(file)" :to="address(file)" :opening="isOpening(file)"
-            :file-name="file.name" :breakdown="preview(file)">
+            :file-name="file.name" :breakdown="preview(file)" :detail="itemDetails.get(file.id)">
             <BreakdownMenu place="drive" :name="file.name" :busy="locked" :note="menuNote" :hidden="hiddenActions(file, true)" @choose="act($event, file)" />
           </BreakdownCard>
           <li v-else-if="selecting" class="panel tile">
@@ -459,13 +481,20 @@ function openLibrary(root: DriveFile) {
               <span>{{ file.name }}<small v-if="exceedsVideoLimit(Number(file.size))">Over {{ videoLimitLabel }}</small></span>
             </button>
           </li>
-          <li v-else class="panel video-tile">
-            <DriveThumbnail v-if="file.mimeType.startsWith('video/')" :file="file" />
-            <div class="tile">
+          <li v-else class="panel footer-tile video-tile">
+            <div>
+              <DriveThumbnail v-if="isVideo(file)" :file="file" />
               <span class="file">
-                <FontAwesomeIcon v-if="!file.mimeType.startsWith('video/')" :icon="faFile" />
+                <FontAwesomeIcon v-if="!isVideo(file)" :icon="faFile" />
                 {{ file.name }}
               </span>
+            </div>
+            <div class="video-footer">
+              <small v-if="isVideo(file) && exceedsVideoLimit(Number(file.size))">Over {{ videoLimitLabel }}</small>
+              <button v-else-if="!documents && isVideo(file) && file.capabilities?.canDownload" class="start small" :disabled="locked"
+                :aria-label="'Create Breakdown with ' + file.name" @click="startFor(file)">
+                <FontAwesomeIcon :icon="startingFor === file.id ? faRotateRight : faPlus" :spin="startingFor === file.id" /> Create Breakdown
+              </button>
               <ItemMenu :name="file.name" :busy="locked" :note="menuNote" @move="startMove(file)" />
             </div>
           </li>
@@ -475,6 +504,7 @@ function openLibrary(root: DriveFile) {
         <template v-if="selecting">No videos here yet. Upload one or browse Drive.</template>
         <template v-else>
           No files in your Drive folder “{{ folder.name }}” yet.
+          <template v-if="!documents && path.length === 1">Videos you add to a Breakdown appear here.</template>
           <template v-if="canStart && !lapsed">
             Choose Create to start a Breakdown here{{ path.length === 1 ? ', or save one from this browser with Save to Google Drive' : '' }}.
           </template>
@@ -485,7 +515,7 @@ function openLibrary(root: DriveFile) {
         <p v-if="sharedMessage" class="muted" role="status">{{ sharedMessage }}</p>
         <ul class="grid">
           <BreakdownCard v-for="file in shownShared" :key="file.id" :to="address(file, 'shared')" :opening="isOpening(file, 'shared')"
-            :file-name="file.name" :breakdown="preview(file)">
+            :file-name="file.name" :breakdown="preview(file)" :detail="sharedDetails.get(file.id)">
             <BreakdownMenu place="drive" :name="file.name" :busy="locked" :note="menuNote" :hidden="hiddenActions(file, false)" @choose="act($event, file, 'shared')" />
           </BreakdownCard>
         </ul>
@@ -511,8 +541,10 @@ function openLibrary(root: DriveFile) {
 .tile { padding-right: 5px; }
 .grid, .folders { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
 .videos { grid-template-columns: repeat(auto-fill, minmax(min(225px, 100%), 1fr)); }
-.video-tile { min-width: 0; align-self: start; }
-.video-tile .tile { border: 0; }
+.video-footer { display: flex; align-items: center; gap: 8px; padding: 6px 5px 6px 12px; border-top: 1px solid var(--line); }
+.video-footer > :last-child { margin-left: auto; }
+.video-footer small { color: var(--danger); font-size: 13px; }
+.start { color: var(--accent-dark); min-height: 34px; }
 .folders { margin-bottom: 14px; gap: 8px; }
 .tile { min-width: 0; border-radius: 9px; background: var(--paper); border: 1px solid var(--line); }
 .file { flex: 1; display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; justify-content: flex-start; white-space: normal; font-size: 14px; font-weight: 600; color: var(--ink); min-width: 0; }

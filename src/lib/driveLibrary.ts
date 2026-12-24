@@ -119,6 +119,13 @@ async function currentDocument(drive: Drive, file: DriveFile, signal: AbortSigna
   return current
 }
 
+/** Returns the file if a Breakdown can use it as its Video. `problem` is what to say when it can't be downloaded. */
+export function usableVideo(file: DriveFile, problem = 'Choose a downloadable video in Drive.') {
+  if (!file.mimeType.startsWith('video/') || !file.capabilities?.canDownload) throw new DriveError(problem)
+  checkVideoSize(Number(file.size))
+  return file
+}
+
 export async function changeVideo(
   workspace: ConnectedWorkspace, file: DriveFile, plan: Breakdown, choice: DriveReference | File | YouTubeVideo | null,
   signal: AbortSignal, report: (message: string) => void,
@@ -133,10 +140,7 @@ export async function changeVideo(
     const selected = choice instanceof File
       ? await uploadVideo(workspace, choice, signal, report)
       : await drive.metadata(choice, signal)
-    if (!selected.mimeType.startsWith('video/') || !selected.capabilities?.canDownload) {
-      throw new DriveError('Choose a downloadable video in Drive.')
-    }
-    checkVideoSize(Number(selected.size))
+    usableVideo(selected)
     video = { kind: 'drive', id: selected.id, resourceKey: selected.resourceKey }
   }
   const snapshot = { ...plan, video, updatedAt: Date.now() }

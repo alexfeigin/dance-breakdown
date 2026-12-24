@@ -8,7 +8,7 @@ import type { Pattern } from '../lib/types'
 import { makePattern } from '../lib/seed'
 import { fileSlug, formatBreakdown } from '../lib/markdown'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faEye, faScissors, faFilm, faTrashCan, faEllipsis } from '@fortawesome/free-solid-svg-icons'
+import { faEye, faScissors, faFilm, faTrashCan, faEllipsis, faFloppyDisk, faRotateRight } from '@fortawesome/free-solid-svg-icons'
 import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
 import { exportBreakdown, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
@@ -156,6 +156,16 @@ function loadYouTube() {
   youtubeError.value = ''
   videoMenu.value?.close()
   if (parsed.start) setTimeout(() => videoPanel.value?.seek(parsed.start!, false), 1500)
+}
+/** Why the video of a Drive Breakdown can't be changed yet. Its button shows this, and says it when it is used anyway. */
+const videoWaits = computed(() => {
+  if (!drive?.needsSave) return ''
+  return drive.saving ? 'Saving. Try again in a moment.' : 'Save your edits first.'
+})
+function chooseDriveVideo() {
+  if (videoWaits.value) return flash(videoWaits.value, 3500)
+  videoPanel.value?.pause()
+  drive!.chooseVideo()
 }
 const videoLabel = computed(() => {
   const v = breakdown.value?.video
@@ -344,10 +354,13 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             <p v-if="youtubeError" class="yt-error">{{ youtubeError }}</p>
           </DropMenu>
 
-          <button v-if="drive" :disabled="drive.needsSave" :title="drive.needsSave ? 'Save changes first' : undefined"
-            @click="videoPanel?.pause(); drive.chooseVideo()">
-            <FontAwesomeIcon :icon="faFilm" /> {{ breakdown.video ? 'Change video' : 'Add video' }}
+          <!-- Not `disabled`: it stays focused through an autosave, and a tap on it explains the wait. -->
+          <button v-if="drive" class="drive-video" :aria-disabled="!!videoWaits" :aria-describedby="videoWaits ? 'video-waits' : undefined"
+            :title="videoWaits || undefined" @click="chooseDriveVideo">
+            <FontAwesomeIcon fixed-width :icon="!videoWaits ? faFilm : drive.saving ? faRotateRight : faFloppyDisk" :spin="drive.saving" />
+            {{ breakdown.video ? 'Change video' : 'Add video' }}
           </button>
+          <span v-if="videoWaits" id="video-waits" hidden>{{ videoWaits }}</span>
           <DropMenu ref="addMenu" label="+ Add pattern" align="right">
             <button type="button" @click="addPattern()">Blank pattern</button>
             <div class="menu-divider" />
@@ -395,7 +408,6 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
               <FontAwesomeIcon :icon="faTrashCan" /> Delete Breakdown
             </button>
           </DropMenu>
-          <small v-if="drive?.needsSave" class="muted">Save your edits to enable video changes.</small>
         </div>
       </div>
     </div>
@@ -528,7 +540,8 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
   padding: 2px 0;
 }
 .add-description:hover { color: var(--accent); }
-.drive-actions small { flex-basis: 100%; text-align: right; }
+.drive-video[aria-disabled='true'] { color: var(--muted); border-style: dashed; cursor: default; }
+.drive-video[aria-disabled='true']:hover { border-color: var(--line); }
 .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; padding-top: 4px; }
 .file-option { width: 100%; justify-content: flex-start; border: 0; font-weight: 500; padding: 8px 10px; }
 .file-option:hover { background: var(--hover); }
@@ -555,7 +568,6 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
   .video-col { position: static; }
   .breakdown-header-inner { flex-direction: column; gap: 10px; }
   .actions { justify-content: flex-start; }
-  .drive-actions small { text-align: left; }
 }
 @media (max-width: 600px) {
   .breakdown-header-inner { padding: 12px 14px; }
