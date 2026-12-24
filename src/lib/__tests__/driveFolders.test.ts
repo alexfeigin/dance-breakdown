@@ -167,6 +167,16 @@ it.each(['shared', 'moved', 'trashed'])('stops, before sending the video, when t
   expect(drive.files).toHaveLength(before)
 })
 
+it.each(['Breakdowns is shared', 'the Breakdown is damaged'])('creates no folder for a save that is refused because %s', async why => {
+  const { drive, target, save } = await connect()
+  const plan = lesson(['Lessons', 'Footwork'])
+  if (why === 'Breakdowns is shared') target.breakdowns.shared = true
+  else plan.patterns[0].timestamp = -1
+  const before = drive.files.length
+  await expect(save(plan)).rejects.toThrow(why === 'Breakdowns is shared' ? 'private' : 'Damaged')
+  expect(drive.files).toHaveLength(before)
+})
+
 it('refuses a chosen folder that is somewhere else', async () => {
   const { folder, find, target } = await connect()
   const outside = folder('Lessons', target.videos)

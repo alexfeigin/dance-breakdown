@@ -1,6 +1,6 @@
 import { checkVideoSize } from './videoSize'
-import { children, DriveError, folderType, type DriveFile, type Drive, type ConnectedWorkspace } from './drive'
-import { confirmDestination, openDestination, type Destination } from './driveFolders'
+import { children, DriveError, type DriveFile, type Drive, type ConnectedWorkspace } from './drive'
+import { checkFolder, confirmDestination, openDestination, type Destination } from './driveFolders'
 import { DownloadDenied, MissingFile, TrashedFile } from './fileTransfers'
 import { exportBreakdown, normalizeBpm, SCHEMA_VERSION, withoutFolder } from './transfer'
 import type { Breakdown, DriveReference, VideoRef } from './types'
@@ -102,13 +102,6 @@ export async function saveEdits(
   beforeUpload?.(hash, current)
   const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data }, signal)
   return confirmed(file, ref.id, hash)
-}
-
-export async function checkFolder(drive: Drive, folder: DriveFile, signal: AbortSignal) {
-  const current = await drive.metadata(folder, signal)
-  if (current.mimeType !== folderType || !current.ownedByMe || current.shared !== false) {
-    throw new DriveError('Choose a private, owned Drive workspace before saving. Check folder sharing in Drive.')
-  }
 }
 
 // Keep generated IDs across cancelled requests and lost acknowledgements. Retrying
@@ -225,6 +218,8 @@ export async function saveLocal(
   }
   signal.throwIfAborted()
   report('Saving Breakdown…')
+  // Before any folder is created for it.
+  documentData(plan)
   const folders = await openDestination(workspace, destination, signal)
   return { ...await createDocument(workspace, folders.at(-1)!, plan, signal), folders }
 }

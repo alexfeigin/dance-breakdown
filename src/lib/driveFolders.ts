@@ -1,4 +1,4 @@
-import { children, DriveError, folderType, type ConnectedWorkspace, type DriveFile } from './drive'
+import { children, DriveError, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
 import { AccessLost, GrantExpired } from './driveResponse'
 import { sameName, type FolderPath } from './folders'
 import { drivePrefix } from './storageKeys'
@@ -25,6 +25,14 @@ export interface Destination {
 }
 
 const isPrivate = (folder: DriveFile) => folder.ownedByMe === true && folder.shared === false
+
+/** Only a private, owned folder takes a new save or a folder made for one. */
+export async function checkFolder(drive: Drive, folder: DriveFile, signal: AbortSignal) {
+  const current = await drive.metadata(folder, signal)
+  if (current.mimeType !== folderType || !isPrivate(current)) {
+    throw new DriveError('Choose a private, owned Drive workspace before saving. Check folder sharing in Drive.')
+  }
+}
 
 /**
  * Follow a path from the Breakdowns folder. `chosen` has the folder the user picked
@@ -74,6 +82,7 @@ export async function openDestination(library: Library, confirmed: Destination, 
   async function open() {
     // What another save, or a try whose answer was lost, created meanwhile is found here.
     const { found, missing } = await confirmDestination(library, confirmed, signal)
+    if (missing.length) await checkFolder(library.drive, found.at(-1)!, signal)
     for (const name of missing) {
       signal.throwIfAborted()
       // Not cancelled with the save: a retry could look before Drive has finished creating it.

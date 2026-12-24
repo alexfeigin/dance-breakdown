@@ -28,7 +28,8 @@ every saved Breakdown, so a change here is a migration.
   everything doesn't fit, `plans`, `library` and `folders` hold only the edited items.
 - localStorage `wcs-sequence-planner:pending`: a Pending Save from an older
   version, `{ plans, library }` with everything and no revisions.
-- localStorage `wcs-sequence-planner:settings` (preferences) and
+- localStorage `wcs-sequence-planner:settings` (preferences), `wcs-sequence-planner:folder`
+  (the Local Folder shown last, also removed by a reset) and
   `wcs-sequence-planner:drive:…` (Drive folder IDs, see
   [Drive Workspace](drive-workspace.md)). The prefixes live in
   [`storageKeys.ts`](../../src/lib/storageKeys.ts).
@@ -129,7 +130,7 @@ Local Breakdowns can be in Local Folders ([#36](https://github.com/alexfeigin/da
   moving a folder to where its name is taken, is refused.
 - **Moving** changes neither the content, the time of the last edit nor the URL. Moving a folder moves
   everything in it.
-- **The open folder** is a preference. It is shown again after opening a Breakdown and after a reload, as far as
+- **The open folder** is remembered in this browser. It is shown again after opening a Breakdown and after a reload, as far as
   it still exists. **Create locally** and **Duplicate** use the folder on screen and the original's folder.
 - **Search** covers every folder and names the one each result is in.
 - **Import** reuses folders that exist here and creates the others. An old backup, a single Breakdown and a damaged
