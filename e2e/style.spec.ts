@@ -382,7 +382,7 @@ test('a line break in place of a space in a Move Library name becomes the space 
 test('the main button of a handout’s images is on the next part to copy', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const patterns = Array.from({ length: 12 }, (_, i) => makePattern({ title: `Pattern ${i + 1}`, notes: 'One\nTwo\nThree\nFour' }))
-  await seedStorage(page, { plans: [makeBreakdown({ id: 'long', title: 'Long', patterns })], library: [] })
+  await seedStorage(page, { plans: [{ ...makeBreakdown({ title: 'Long', patterns }), id: 'long' }], library: [] })
   await page.goto('/#/breakdown/long/print')
   const copyImage = page.getByRole('button', { name: 'Copy image' })
   const dialog = page.getByRole('dialog')
