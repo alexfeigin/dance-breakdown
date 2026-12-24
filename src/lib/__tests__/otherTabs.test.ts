@@ -300,6 +300,33 @@ it('a page that was suspended catches up when it returns to the screen', async (
   expectNothing(second)
 })
 
+// Google's window hides the page, so it returns to the screen in the middle of every sign-in.
+for (const during of ['chooser', 'discovery'] as const) {
+  for (const ended of ['its own Disconnect', 'a connection it had to forget'] as const) {
+    it('after ' + ended + ', returning to the screen in the ' + during + ' keeps the new sign-in', async () => {
+      const [, second] = await twoTabs()
+      if (ended === 'its own Disconnect') void second.disconnect()
+      else second.tab.hear({ key, newValue: null })
+      // A browser never sends a tab its own changes.
+      second.tab.events.length = 0
+      expectNothing(second)
+
+      let choose!: (grant: { access_token: string; expires_in: number }) => void
+      second.login.mockReturnValueOnce(new Promise(resolve => { choose = resolve }))
+      const answer = held('b')
+      const connected = second.connect()
+      if (during === 'chooser') second.tab.show()
+      choose({ access_token: 'b', expires_in: hour })
+      await vi.advanceTimersByTimeAsync(1)
+      if (during === 'discovery') second.tab.show()
+      answer()
+      expect((await connected)?.account.permissionId).toBe('b')
+      expect(second.shows()).toBe('b')
+      expect(rememberedAccount()).toBe('b')
+    })
+  }
+}
+
 it('without browser storage, returning to the screen keeps the connection', async () => {
   const blocked = (name: string) => {
     if (name === key) throw Error('blocked')

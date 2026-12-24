@@ -393,7 +393,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   function disconnectedElsewhere() {
     // An attempt here can have finished just before this tab heard of it. Forget that, but nothing newer from another tab.
     const remembered = rememberedToken()
-    if (token && typeof remembered === 'object' && remembered.token === token) forgetSession()
+    if (token && typeof remembered === 'object' && remembered.token === token) forgetHere()
     endSession()
     // What this tab was still writing, or playing, was out of reach for the tab that disconnected.
     if (rememberedSession() === null) void forgetContent()
@@ -483,11 +483,16 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     clearGrant()
     lapsed.value = undefined
   }
+  /** A tab doesn't hear of its own changes, so it notes this one. Otherwise it would take it for another tab's. */
+  function forgetHere() {
+    forgetSession()
+    seen = rememberedSession()
+  }
   const forgetContent = () => Promise.all([wipeDriveViews(), clearVideoCache()])
 
   function disconnect() {
     endSession()
-    forgetSession()
+    forgetHere()
     // Callers that leave the page next, such as reset, wait for the wipe.
     return forgetContent()
   }

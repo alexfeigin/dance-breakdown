@@ -199,3 +199,13 @@ test('a tab that was playing a video clears it when it hears of the Disconnect, 
   await expect(tab.locator('video')).toHaveCount(0)
   await expect.poll(() => remains(page)).toEqual({ views: 0, videos: 0, session: null })
 })
+
+test('after Disconnect, a new sign-in survives the page returning from Google’s window', async ({ page, context }) => {
+  await setup(page, context)
+  await choose(page, 'Disconnect')
+  await expectDisconnected(page)
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await answerSignIn(page, { token: 'b', expiresIn: 3600 })
+  await expect(tile(page, 'Practice')).toBeVisible()
+})
