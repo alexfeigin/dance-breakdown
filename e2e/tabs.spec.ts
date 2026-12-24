@@ -39,7 +39,7 @@ test('two tabs keep each other’s new Breakdowns and follow each other’s edit
   const other = await second(page)
   await other.goto('')
   for (const [tab, title] of [[page, 'First tab'], [other, 'Second tab']] as const) {
-    await tab.getByRole('button', { name: 'Create locally' }).click()
+    await tab.getByRole('button', { name: 'Create on this browser' }).click()
     await tab.getByLabel('Breakdown title').fill(title)
     await expect(status(tab)).toHaveText('Saved on this browser')
     await tab.getByRole('link', { name: 'Breakdowns', exact: true }).click()

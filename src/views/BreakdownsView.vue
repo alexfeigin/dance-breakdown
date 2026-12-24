@@ -10,8 +10,9 @@ import { fileSlug } from '../lib/markdown'
 import { clearVideoCache } from '../lib/videoCache'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faCloud, faPlus, faChevronDown, faRightFromBracket, faUserGroup, faRotateRight, faXmark } from '@fortawesome/free-solid-svg-icons'
+import { faCloud, faChevronDown, faRightFromBracket, faUserGroup, faRotateRight, faXmark } from '@fortawesome/free-solid-svg-icons'
 import DriveLibrary from '../components/DriveLibrary.vue'
+import CreateButton from '../components/CreateButton.vue'
 import LocalLibrary from '../components/LocalLibrary.vue'
 import DropMenu from '../components/DropMenu.vue'
 import SaveToDrive from '../components/SaveToDrive.vue'
@@ -34,6 +35,7 @@ const library = computed(() => workspace.value ?? lapsed.value?.view)
 const email = computed(() => workspace.value
   ? workspace.value.account.emailAddress || workspace.value.account.displayName : lapsed.value?.email)
 const showRecent = ref(false)
+const driveLibrary = ref<InstanceType<typeof DriveLibrary>>()
 watch(library, (next, previous) => {
   driveTiles.value = 0
   if (next?.account.permissionId !== previous?.account.permissionId) showRecent.value = false
@@ -184,7 +186,6 @@ async function clearVideos() {
         <button v-if="!workspace && !lapsed" type="button" :disabled="connecting" @click="connect">
           <FontAwesomeIcon :icon="faCloud" /> {{ connecting ? 'Connecting…' : 'Google Drive' }}
         </button>
-        <button type="button" class="primary" @click="newBreakdown"><FontAwesomeIcon :icon="faPlus" /> Create locally</button>
       </div>
     </div>
 
@@ -198,6 +199,8 @@ async function clearVideos() {
     <section v-if="workspace || lapsed" class="drive" @click.capture="openTile">
       <div class="actions">
         <h2><FontAwesomeIcon :icon="faCloud" /> Google Drive</h2>
+        <CreateButton v-if="driveLibrary?.canStart" place="in Google Drive" :class="{ yields: connecting || !workspace }"
+          :disabled="driveLibrary.locked" :busy="driveLibrary.starting" @click="driveLibrary.start()" />
         <div class="connection">
           <DropMenu title="Drive account" class="account">
             <template #label>
@@ -216,10 +219,10 @@ async function clearVideos() {
           <span v-if="connecting" class="visually-hidden" role="status">Connecting…</span>
         </div>
       </div>
-      <DriveLibrary v-if="library" :key="objectKey(library)" v-model:show-recent="showRecent" :workspace="library" :lapsed="!workspace"
+      <DriveLibrary v-if="library" ref="driveLibrary" :key="objectKey(library)" v-model:show-recent="showRecent" :workspace="library" :lapsed="!workspace"
         :opening="opening" :search="search" @tiles="driveTiles = $event" />
     </section>
-    <LocalLibrary :search="search" :unavailable="unavailable" @choose="act">
+    <LocalLibrary :search="search" :unavailable="unavailable" @create="newBreakdown" @choose="act">
       <div v-show="saver?.active" ref="saveRow" class="save-row panel">
         <RouterLink v-if="saving" :to="{ name: 'breakdown', params: { id: routeKey(saving) } }">{{ saving.title || 'Untitled breakdown' }}</RouterLink>
         <SaveToDrive ref="saver" listed :breakdown="saving" :saved="() => flash('Saved to Google Drive', 4000)" />
@@ -234,9 +237,9 @@ async function clearVideos() {
 h2 { font-size: 18px; }
 h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .drive h2 { margin: 0; }
-.drive > .actions { justify-content: space-between; flex-wrap: nowrap; }
+.drive > .actions { flex-wrap: nowrap; }
 .drive h2 { flex: none; }
-.connection { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.connection { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .connection > button { flex: none; }
 .account { min-width: 0; flex-shrink: 1; }
 .floating {
@@ -251,6 +254,10 @@ h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .account :deep(.menu-label) { text-transform: none; letter-spacing: 0; font-size: 13px; }
 [role="alert"] { color: var(--danger); }
 .toolbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+@media (max-width: 500px) {
+  /* Reconnect and Cancel need this place. */
+  .yields { display: none; }
+}
 h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
 .sub { margin: 2px 0 0; font-size: 14px; }
 .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

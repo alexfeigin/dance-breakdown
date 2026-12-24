@@ -48,7 +48,7 @@ export type Workspace = ConnectedWorkspace & {
   listed(path: DriveFile[], items: DriveFile[]): void
   /**
    * Call before asking Drive for a listing, and pass the answer through the result. It takes out what
-   * was moved or trashed here in between, which a late answer still contains.
+   * was moved or trashed here in between, which a late answer still contains, and puts in what was added.
    */
   asking(): (folder: DriveFile, files: DriveFile[]) => DriveFile[]
   /** The remembered children of this exact path, if it was visited. */
@@ -104,14 +104,21 @@ function library(
   // When each item last left each folder, or under `trashed` all of them. Coming back to a folder clears it.
   const trashed = Symbol('trashed')
   const left = new Map<string, Map<string | typeof trashed, number>>()
-  let departures = 0
+  /** Counts what left and arrived, to tell what happened after a listing was requested. */
+  let changes = 0
   const leftSince = (id: string, from: string | typeof trashed, since: number) => (left.get(id)?.get(from) ?? 0) > since
-  function withoutLeft(folder: string, files: DriveFile[], since: number) {
-    return files.filter(({ id }) => !leftSince(id, trashed, since) && !leftSince(id, folder, since))
+  // Documents and folders added here, with when. A listing requested before that misses them.
+  const arrivals = new Map<string, { file: DriveFile; folder: string; at: number }>()
+  /** A listing requested at `since`, with what was added and without what left here meanwhile. */
+  function upToDate(folder: string, files: DriveFile[], since: number) {
+    const listed = files.filter(({ id }) => !leftSince(id, trashed, since) && !leftSince(id, folder, since))
+    const missed = [...arrivals.values()].filter(({ file: { id }, folder: to, at }) => to === folder && at > since
+      && !files.some(file => file.id === id) && !leftSince(id, trashed, at) && !leftSince(id, folder, at))
+    return missed.length ? [...missed.map(({ file }) => file).reverse(), ...listed] : listed
   }
   // Keep remembered listings in step with a change the library made itself.
   function withoutItem(id: string, from?: string) {
-    left.set(id, (left.get(id) ?? new Map()).set(from ?? trashed, ++departures))
+    left.set(id, (left.get(id) ?? new Map()).set(from ?? trashed, ++changes))
     for (const folder of folders.values()) {
       if ((from === undefined || folder.path.at(-1)!.id === from) && folder.files.some(file => file.id === id)) {
         keepFolder(folder.path, folder.files.filter(file => file.id !== id))
@@ -197,8 +204,8 @@ function library(
       keepFolder(next, items)
     },
     asking() {
-      const since = departures
-      return (folder: DriveFile, files: DriveFile[]) => withoutLeft(folder.id, files, since)
+      const since = changes
+      return (folder: DriveFile, files: DriveFile[]) => upToDate(folder.id, files, since)
     },
     remembered(path: readonly DriveFile[]) {
       if (samePath(path, [state.breakdowns])) return state.files
@@ -206,8 +213,8 @@ function library(
       return folder && samePath(folder.path, path) ? folder.files : undefined
     },
     discovered(result: Pick<Discovered, 'root' | 'videos' | 'breakdowns' | 'files'>) {
-      // Discovery started together with this view, so everything that left did so after it asked.
-      const files = withoutLeft(result.breakdowns.id, result.files, 0)
+      // Discovery started together with this view, so everything that left or arrived did so after it asked.
+      const files = upToDate(result.breakdowns.id, result.files, 0)
       const sweeping = state.path.length === 1 && state.path[0].id === state.breakdowns.id
       Object.assign(state, { root: result.root, videos: result.videos, breakdowns: result.breakdowns })
       if (![state.breakdowns.id, state.videos.id].includes(state.path[0].id)) state.path = [state.breakdowns]
@@ -271,7 +278,7 @@ function library(
       const signal = AbortSignal.any([connected.signal, attempt])
       const since = Date.now()
       const before = recent.value
-      const asked = departures
+      const asked = changes
       // Another tab can hold the only record of a view that Drive refused.
       const remembered = new Map(newestFirst([...await readRecent(state.account.permissionId), ...before]).reverse()
         .map(file => [file.id, file]))
@@ -332,6 +339,7 @@ function library(
       const files = this.remembered(path)
       if (file.mimeType === folderType && files?.some(item => item.id === file.id)) return
       if (isDocument(file)) state.known.set(file.id, file)
+      arrivals.set(file.id, { file, folder: path.at(-1)!.id, at: ++changes })
       const next = files && [file, ...files.filter(item => item.id !== file.id)]
       if (next && path.length === 1) setRoot(next)
       // A folder never visited loads from Drive when it is opened.

@@ -20,7 +20,7 @@ npm run dev
 ```
 
 Open the URL printed by Vite (normally <http://localhost:5173/>). Expect the
-Breakdown list. A fresh browser starts empty. Choose **Create locally**,
+Breakdown list. A fresh browser starts empty. Choose **Create**,
 edit the title, reload and export a backup. The build
 type-checks the app and produces `dist/`. None of these steps requires Google
 Cloud or an API key.
