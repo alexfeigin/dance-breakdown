@@ -42,6 +42,12 @@ watch(library, (next, previous) => {
   if (next?.account.permissionId !== previous?.account.permissionId) showRecent.value = false
 })
 
+/** One button for both, so it keeps the focus. The second half of a double-click must not cancel what the first began. */
+function toggleConnection(event: MouseEvent) {
+  if (!connecting.value) void connect()
+  else if (event.detail < 2) cancel()
+}
+
 /* A Drive tile without a connection: reconnect, then open it. Google's window opens from this click. */
 const opening = ref<string>()
 let latest: ReturnType<typeof connect> | undefined
@@ -203,10 +209,10 @@ async function clearVideos() {
             <button @click="clearVideos">Clear video cache</button>
             <button @click="disconnect"><FontAwesomeIcon :icon="faRightFromBracket" /> Disconnect</button>
           </DropMenu>
-          <button v-if="connecting" type="button" aria-label="Cancel connection" @click="cancel">
-            <FontAwesomeIcon :icon="faRotateRight" spin /> Cancel
+          <button v-if="connecting || !workspace" type="button" :aria-label="connecting ? 'Cancel connection' : undefined" @click="toggleConnection">
+            <template v-if="connecting"><FontAwesomeIcon :icon="faRotateRight" spin /> Cancel</template>
+            <template v-else>Reconnect</template>
           </button>
-          <button v-else-if="!workspace" type="button" @click="connect">Reconnect</button>
           <span v-if="connecting" class="visually-hidden" role="status">Connecting…</span>
         </div>
       </div>
