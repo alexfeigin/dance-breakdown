@@ -41,5 +41,11 @@ describe('telling apart tiles that look the same', () => {
     expect(lines(tile('a', { patterns: many('5') }), tile('b', { patterns: many('6') }))).toEqual({ a: '1 of 2 alike', b: '2 of 2 alike' })
     const long = 'The same long beginning of a description, then '
     expect(lines(tile('a', { description: long + 'x' }), tile('b', { description: long + 'y' }))).toEqual({ a: '1 of 2 alike', b: '2 of 2 alike' })
+    const song = 'A very long song title by a very long artist name, '
+    expect(lines(tile('a', { song: song + 'live', bpm: 110 }), tile('b', { song: song + 'studio', bpm: 110 }))).toEqual({ a: '1 of 2 alike', b: '2 of 2 alike' })
+  })
+
+  it('covers differences in spaces, which a tile doesn’t show', () => {
+    expect(lines(tile('a'), tile('b', { patterns: patterns({ title: 'Sugar  push ' }), description: '\n' }))).toEqual({ a: '1 of 2 alike', b: '2 of 2 alike' })
   })
 })
