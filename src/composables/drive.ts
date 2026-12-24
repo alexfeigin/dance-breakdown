@@ -405,12 +405,16 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     active?.abort()
     active = undefined
     workspace.value = undefined
-    // A page load that was interrupted before it could show the remembered library.
+  }
+  /** The active grant ends with its attempt, and no other takes its place. */
+  function abandonGrant() {
+    clearGrant()
+    // The page load can end here before it has shown the remembered library.
     if (lapsed.value && !lapsed.value.view) void showRemembered(lapsed.value)
   }
 
   function cancel() {
-    if (attempt && attempt === active) clearGrant()
+    if (attempt && attempt === active) abandonGrant()
     else attempt?.abort()
     attempt = undefined
     connecting.value = false
@@ -521,7 +525,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       return workspace.value
     } catch (cause) {
       if (signal.aborted) return
-      if (active === controller) clearGrant()
+      if (active === controller) abandonGrant()
       // A remembered token that Google no longer accepts is an ordinary expiry. The tiles and Reconnect show it.
       if (restoring && cause instanceof GrantExpired) return
       if (cause instanceof SignInClosed) info.value = cause.message

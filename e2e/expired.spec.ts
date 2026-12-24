@@ -324,3 +324,35 @@ test('on an open Breakdown that still has a connection, closing Google’s windo
   await answerSignIn(page, 'closed')
   await expect(page.getByText('Google sign-in closed or was blocked. Allow pop-ups and retry.')).toBeVisible()
 })
+
+test('a refresh while connected shows one library, never first the one without a connection', async ({ page }) => {
+  await start(page, 3600)
+  await page.addInitScript(() => {
+    const seen = new Set<Element>()
+    Object.assign(window, { __libraries: seen })
+    new MutationObserver(() => {
+      for (const library of document.querySelectorAll('section.drive .library')) seen.add(library)
+    }).observe(document, { childList: true, subtree: true })
+  })
+  for (let refresh = 0; refresh < 3; refresh++) {
+    await page.reload()
+    await expect(cards(page)).toHaveText(['Routine', 'Routine shared'])
+    await expect(button(page, 'Refresh')).toBeEnabled()
+    expect(await page.evaluate(() => (window as never as { __libraries: Set<Element> }).__libraries.size)).toBe(1)
+  }
+})
+
+test('a double-click on Reconnect connects, and the keyboard focus stays on the button', async ({ page }) => {
+  await start(page)
+  await expire(page)
+  await reconnect(page).dblclick()
+  await answerSignIn(page, { token: 'a', expiresIn: 2 * minute })
+  await expect(button(page, 'Refresh')).toBeEnabled()
+
+  await expire(page)
+  await reconnect(page).press('Enter')
+  const cancel = page.getByRole('button', { name: 'Cancel connection' })
+  await expect(cancel).toBeFocused()
+  await cancel.press('Enter')
+  await expect(reconnect(page)).toBeFocused()
+})

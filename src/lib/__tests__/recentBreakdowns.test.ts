@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { watch } from 'vue'
 import { createDriveSession } from '../../composables/drive'
 import { DriveError, driveExpiredMessage, googleDrive } from '../drive'
 import { AccessLost } from '../driveResponse'
@@ -447,6 +448,20 @@ it.each(['cancel', 'a switch that is closed'])('shows the remembered library whe
   await settle()
   expect(reloaded.session.workspace.value).toBeUndefined()
   expect(reloaded.lapsed()).toEqual(['doc'])
+})
+
+it('an ordinary page load goes straight to the live library', async () => {
+  const drive = new FakeDrive('me')
+  await add(drive, 'doc', day(1))
+  await (await connected(drive)).refresh()
+  const reloaded = page(drive)
+  const shown: string[] = []
+  watch([reloaded.session.workspace, reloaded.session.lapsed], ([live, lapsed]) => {
+    shown.push(live ? 'live' : lapsed?.view ? 'without a connection' : 'account only')
+  }, { flush: 'sync' })
+  await reloaded.load()
+  expect(reloaded.ids()).toEqual(['doc'])
+  expect([...new Set(shown)]).toEqual(['account only', 'live'])
 })
 
 it('keeps the list when a reload cannot reach Drive', async () => {
