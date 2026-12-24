@@ -209,3 +209,31 @@ test('after Disconnect, a new sign-in survives the page returning from Google’
   await answerSignIn(page, { token: 'b', expiresIn: 3600 })
   await expect(tile(page, 'Practice')).toBeVisible()
 })
+
+for (const action of ['Disconnect', 'Switch account'] as const) {
+  test('edits that the browser could not store say so after ' + action + ' in another tab, and are saved after signing in again', async ({ page, context }) => {
+    const { accounts, another } = await setup(page, context)
+    const open = await another('#/drive/a-lesson')
+    await open.evaluate(() => {
+      const { setItem } = Storage.prototype
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key.includes('drive:draft:')) throw new DOMException('Full', 'QuotaExceededError')
+        setItem.call(this, key, value)
+      }
+    })
+    await editOffline(open)
+    await expect(open.getByText(/Draft storage failed/)).toBeVisible()
+    await choose(page, action)
+    if (action === 'Switch account') await answerSignIn(page, { token: 'b', expiresIn: 3600 })
+
+    await expect(open.getByText('Your unsaved edits are only in this tab. Keep it open and reconnect the original account.')).toBeVisible()
+    await expect(open.getByLabel('Breakdown title')).toHaveCount(0)
+    expect(await drafts(page)).toEqual([])
+
+    await open.unroute('**/upload/drive/v3/**')
+    await open.getByRole('button', { name: 'Switch account' }).click()
+    await answerSignIn(open, { token: 'a', expiresIn: 3600 })
+    await expect(open.getByRole('heading', { name: 'Edited in A' })).toBeVisible()
+    await expect.poll(async () => accounts.a.drive.contents.get('a-lesson')!.text()).toContain('Edited in A')
+  })
+}

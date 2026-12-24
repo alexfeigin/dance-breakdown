@@ -93,7 +93,7 @@ calls it.
   that point is forgotten.
 - **The grant ends** (expiry, a newer grant, a failed or cancelled discovery,
   a rejected restore): the token is forgotten, unless another tab has
-  stored a newer one by then. The account's ID is kept to find its
+  stored a newer one by then, or this tab was only [following another tab](#other-tabs). The account's ID is kept to find its
   remembered view, and its email as a hint for **Reconnect**.
 - **Disconnect** forgets the token, the account and the hint. It also attempts to remove
   [unused cached videos](drive-documents.md#reusing-a-drive-video).
@@ -113,7 +113,8 @@ to the screen, in case it was suspended ([#23](https://github.com/alexfeigin/dan
 - **A different account** connected in one tab replaces the one in every tab that has an account,
   connected or not. The old grant and any pending attempt end, and the tab connects with the
   remembered token, without a popup. If that fails, it shows the new account
-  [without a connection](#without-a-connection), never the old one.
+  [without a connection](#without-a-connection), never the old one. A failure or **Cancel** there keeps
+  the token remembered, because it is the other tab's. Only a token that Google rejects is forgotten.
 - **The same account** changes nothing in other tabs, whether its token expired, was rejected or was
   renewed. Each tab keeps its own grant, or its own **Reconnect**.
 - **A tab without an account** doesn't take one that another tab connects. A reload does.
@@ -123,7 +124,8 @@ to the screen, in case it was suspended ([#23](https://github.com/alexfeigin/dan
 - **A remembered token is never stored again over another one**, so a tab that is still
   loading can't undo a switch, and tabs that follow a switch don't answer each other.
 - **Unsaved edits** in the other tab are kept as they are for a Disconnect or switch in
-  [that tab itself](drive-documents.md#autosave-and-recovery).
+  [that tab itself](drive-documents.md#autosave-and-recovery). Edits that browser storage refused are
+  only in that tab, and it says so and asks to keep it open.
 
 **What the user sees** is the whole state. A stale message beside the right one
 is a bug. Errors appear as an alert, followed by "You can still work locally".

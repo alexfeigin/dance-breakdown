@@ -374,6 +374,8 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   let active: AbortController | undefined
   /** The token of the active grant. */
   let token: string | undefined
+  /** The active grant follows another tab's switch and isn't confirmed here yet. Only that tab, or Google, ends its token. */
+  let following = false
   let expiry: ReturnType<typeof setTimeout> | undefined
 
   /** What the browser remembered when this tab last looked, to notice what another tab changed. */
@@ -403,7 +405,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   function switchedElsewhere(account: string) {
     endSession()
     lapsed.value = { account, email: rememberedHint() }
-    resume(lapsed.value)
+    resume(lapsed.value, true)
   }
 
   let restored = false
@@ -426,10 +428,10 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   }
 
   /** Connect with the remembered token or, without a usable one, show what is remembered of the account. */
-  function resume(current?: Lapsed) {
+  function resume(current?: Lapsed, follow = false) {
     const remembered = rememberedToken()
     if (typeof remembered === 'object') {
-      void start(async () => remembered)
+      void start(async () => remembered, follow)
       return
     }
     if (remembered === 'expired') forgetToken()
@@ -456,7 +458,8 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     if (ended) lapsed.value = { account: ended.account.permissionId, email: ended.account.emailAddress, view: ended }
     clearTimeout(expiry)
     // The grant ended, so a reload must not bring it back.
-    if (active) forgetToken(token)
+    if (active && !following) forgetToken(token)
+    following = false
     active?.abort()
     active = undefined
     workspace.value = undefined
@@ -518,6 +521,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
    */
   async function start(
     obtain: (signal: AbortSignal) => Promise<{ token: string; expiresAt: number; account?: string } | null>,
+    follow = false,
   ): Promise<Workspace | undefined> {
     cancel()
     const controller = new AbortController()
@@ -539,6 +543,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       clearGrant()
       active = controller
       token = grant.token
+      following = follow
       const expire = () => {
         if (active !== controller) return
         if (attempt === controller) return cancel()
@@ -586,6 +591,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
         rememberGrant(grant.token, grant.expiresAt, account, result.account.emailAddress)
         seen = rememberedSession()
       }
+      following = false
       const shown = workspace.value
       // Same folders: update in place so open views keep their state. Replaced folders get a new workspace.
       if (shown?.signal === signal && shown.account.permissionId === account
@@ -603,6 +609,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       return workspace.value
     } catch (cause) {
       if (signal.aborted) return
+      if (cause instanceof GrantExpired) following = false
       if (active === controller) abandonGrant()
       // A remembered token that Google no longer accepts is an ordinary expiry. The tiles and Reconnect show it.
       if (restoring && cause instanceof GrantExpired) return
