@@ -2,6 +2,7 @@
 
 Answers to questions that come up on every ticket and review in this repo.
 `<n>` is a PR number, `<issue>` a ticket and `<parent>` its parent issue.
+The commands are for bash. Don't run them in zsh.
 
 | Question | One call |
 | --- | --- |
@@ -37,13 +38,24 @@ which comes first.
 gh api --paginate repos/{owner}/{repo}/issues/<parent>/sub_issues --jq '.[] | select(.state == "open" and (.assignees | length) == 0 and .issue_dependencies_summary.blocked_by == 0 and any(.labels[]; .name == "ready-for-agent")) | "#\(.number) \(.title)"'
 ```
 
+The loops below also end after three hours, printing nothing. Then tell the owner
+and start the loop again.
+
+To wait until work starts on a ticket under a parent, run this in the background.
+It ends when an open sub-issue has an assignee, which the impl agent sets first.
+
+```sh
+SECONDS=0
+until gh api --paginate repos/{owner}/{repo}/issues/<parent>/sub_issues --jq '.[] | select(.state == "open" and (.assignees | length) > 0) | "#\(.number) \(.title)"' | grep . || [ $SECONDS -gt 10800 ]; do sleep 60; done
+```
+
 To wait for a ticket's PR to appear, run this in the background. It ends when a
 PR that isn't a draft is open for the ticket, and prints its number. It skips
 PRs from forks, because anyone can open one.
 
 ```sh
-issue=<issue>
-until gh pr list --state open --json number,title,isDraft,isCrossRepository,headRefName --jq ".[] | select((.isDraft or .isCrossRepository | not) and ((.title | test(\"#$issue[^0-9]\")) or (.headRefName | startswith(\"feature/$issue-\")))) | \"\(.number) \(.title)\"" | grep .; do sleep 60; done
+issue=<issue> SECONDS=0
+until gh pr list --state open --json number,title,isDraft,isCrossRepository,headRefName --jq ".[] | select((.isDraft or .isCrossRepository | not) and ((.title | test(\"#$issue[^0-9]\")) or (.headRefName | startswith(\"feature/$issue-\")))) | \"\(.number) \(.title)\"" | grep . || [ $SECONDS -gt 10800 ]; do sleep 60; done
 ```
 
 To wait for the next comment on a PR, run this in the background. It ends when a
@@ -53,9 +65,9 @@ public. Set `last` to the ID of the newest comment you have read, or 0 if there
 is none.
 
 ```sh
-pr=<n> last=<comment-id>
+pr=<n> last=<comment-id> SECONDS=0
 until gh api --paginate "repos/{owner}/{repo}/issues/$pr/comments" --jq ".[] | select(.id > $last and .author_association == \"OWNER\") | \"\(.id)\n\(.body)\n\"" | grep . ||
-  gh pr view "$pr" --json state --jq .state | grep -v OPEN; do sleep 60; done
+  gh pr view "$pr" --json state --jq .state | grep -v OPEN || [ $SECONDS -gt 10800 ]; do sleep 60; done
 ```
 
 Your own comments come from that account too, so set `last` after posting one:
