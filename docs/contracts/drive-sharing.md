@@ -50,8 +50,15 @@ Drive already received. Reopen sharing to check the result.
 Links retain the static site path and use the existing hash route with a
 document ID and optional resource key. No OAuth or API credentials travel
 in the link. Each Drive request uses the corresponding file's key. Sign-in
-is required in the app. Signed-out visitors can try Drive directly. Live public
-app reads and key-required links await [#28](https://github.com/alexfeigin/dance-breakdown/issues/28).
+is required in the app, also for files that anyone with the link can open.
+Such a file still needs the user's approval in Picker first. Signed-out visitors
+can try Drive directly, which shows a public Breakdown as raw JSON and plays a
+public video. Showing it in the app instead is [#69](https://github.com/alexfeigin/dance-breakdown/issues/69).
+See the [live checks](../drive-probe.md#signed-out-viewing--2026-12-24).
+
+**Links that need a resource key** are not part of the MVP (owner decision,
+24 December 2026). A new file didn't need one in the live checks. The app sends a
+key when it has one, which only automated tests cover.
 
 A 404 can mean missing app authorization, missing access or a missing file.
 Offer a targeted Picker, general browsing, retry and a direct Drive link.
@@ -128,7 +135,7 @@ Known limits:
   can't be counted. Neither can one that tab couldn't store. Trash can be undone.
 - A Video key from Google Picker or a link lasts while the page is open. A
   Breakdown reopened from its tile can ask to authorize a Video that needs a key
-  again, unless the Breakdown names the key. Which live files need one is [#28](https://github.com/alexfeigin/dance-breakdown/issues/28).
+  again, unless the Breakdown names the key. Such files are outside the MVP.
 - How soon another browser shows a new approval depends on Drive's list. It
   usually took seconds to minutes, and one file stayed out for the whole test. Opening
   its link there needs no second approval and adds the tile. See the
