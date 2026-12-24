@@ -155,6 +155,73 @@ test('leaving before Drive answers keeps the user where they went, and the tile 
   expect(created()).toHaveLength(2)
 })
 
+const library = (page: Page) => page.getByRole('link', { name: 'Library', exact: true }).click()
+
+test('after leaving and coming back while a shared folder is checked, Create still shows the notice', async ({ page }) => {
+  const { me, partner, created } = await connect(page)
+  await folder(page, 'With partner').click()
+  await expect(create(page)).toBeEnabled()
+  const open = hold(me)
+  await create(page).click()
+  await library(page)
+  await home(page)
+  await create(page).click()
+  open()
+  await expect(dialog(page)).toContainText('“With partner”')
+  expect(created()).toHaveLength(0)
+  await dialog(page).getByRole('button', { name: 'Create', exact: true }).click()
+  await expectNew(page)
+  expect(created().map(file => file.parents)).toEqual([[partner.id]])
+})
+
+for (const left of [true, false]) {
+  test('a folder shared during the upload is reported with the tile, ' + (left ? 'also after leaving' : 'without opening it'), async ({ page }) => {
+    const { me, lessons, created } = await connect(page)
+    await folder(page, 'Lessons').click()
+    await expect(create(page)).toBeEnabled()
+    const release = holdSaves(me)
+    // The folder was checked by now.
+    await page.route('https://www.googleapis.com/upload/drive/v3/**', route => {
+      lessons.shared = true
+      return route.fallback()
+    }, { times: 1 })
+    await create(page).click()
+    await expect.poll(() => me.savesWaiting).toBe(1)
+    if (left) await library(page)
+    release()
+    if (left) {
+      await expect(page.getByRole('alert')).toHaveCount(0)
+      await home(page)
+    }
+    await expect(page.getByRole('alert')).toContainText('“Lessons” is now shared, so other people may see the new Breakdown')
+    await expect(tiles(page)).toHaveText(['New breakdown'])
+    await expect(page).toHaveURL(/#\/$/)
+    expect(created()).toHaveLength(1)
+    // It was said once. Going on in the library ends it.
+    await page.getByRole('button', { name: 'Refresh' }).click()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(tiles(page)).toHaveText(['New breakdown'])
+  })
+}
+
+test('a lost answer after leaving is reported on return', async ({ page }) => {
+  const { me, created } = await connect(page)
+  const open = hold(me)
+  await page.route('https://www.googleapis.com/upload/drive/v3/**', route => route.abort(), { times: 1 })
+  await create(page).click()
+  await library(page)
+  const failed = page.waitForEvent('requestfailed', request => request.url().includes('/upload/'))
+  open()
+  await failed
+  await home(page)
+  await expect(page.getByRole('alert')).toContainText('Could not confirm the new Breakdown')
+  await create(page).click()
+  await expectNew(page)
+  expect(created()).toHaveLength(1)
+  await home(page)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('a sign-in that expires while creating says so, and Create goes on after Reconnect', async ({ page }) => {
   await page.clock.install()
   const { me, created } = await connect(page)
