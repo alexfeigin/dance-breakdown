@@ -104,6 +104,17 @@ describe('Create in Drive', () => {
     expect(target.documents()).toHaveLength(1)
   })
 
+  it('asks the page that joined last, because the first one may be gone', async () => {
+    const target = await connect()
+    target.breakdowns.shared = true
+    const gone = vi.fn(async () => false)
+    const here = vi.fn(async () => true)
+    const [first, second] = await Promise.all([gone, here].map(confirm => createInDrive(target, [target.breakdowns], confirm)))
+    expect(gone).not.toHaveBeenCalled()
+    expect(here).toHaveBeenCalledTimes(1)
+    expect(second!.file.id).toBe(first!.file.id)
+  })
+
   it.each([
     ['the open folder', 1, 'Lessons'], ['a folder around it', 0, 'Breakdowns'],
   ])('asks first when %s is shared, and creates nothing unless the user agrees', async (_, at, name) => {
@@ -153,10 +164,10 @@ describe('Create in Drive', () => {
       target.breakdowns.shared = true
       return upload.apply(target.drive, args)
     })
-    await expect(createInDrive(target, [target.breakdowns], never)).rejects.toThrow('is now shared')
+    expect((await createInDrive(target, [target.breakdowns], never))!.exposed).toBe(true)
   })
 
-  it('doesn’t open an earlier document that others can see by now, unless the user had agreed', async () => {
+  it('reports an earlier document that others can see by now, unless the user had agreed', async () => {
     const target = await connect()
     const folder = target.drive.seedFolder(target.breakdowns.id, 'Lessons', true)
     const path = [target.breakdowns, folder]
@@ -164,13 +175,13 @@ describe('Create in Drive', () => {
     await expect(createInDrive(target, path, never)).rejects.toThrow('fetch')
     const [first] = target.documents()
     folder.shared = first.shared = true
-    await expect(createInDrive(target, path, never)).rejects.toThrow('“Lessons” is now shared')
+    expect(await createInDrive(target, path, never)).toMatchObject({ file: { id: first.id }, exposed: true })
     // The user knows now, so this is a new one, with the notice.
     loseAnswer(target.drive)
     const confirm = vi.fn(async () => true)
     await expect(createInDrive(target, path, confirm)).rejects.toThrow('fetch')
     const second = target.documents()[1]
-    expect((await createInDrive(target, path, confirm))!.file.id).toBe(second.id)
+    expect(await createInDrive(target, path, confirm)).toMatchObject({ file: { id: second.id }, exposed: false })
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(target.documents()).toHaveLength(2)
   })

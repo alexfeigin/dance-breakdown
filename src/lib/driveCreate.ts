@@ -13,7 +13,12 @@ import type { Breakdown } from './types'
  */
 
 type Library = Pick<ConnectedWorkspace, 'drive' | 'account' | 'signal'>
-interface Created { file: DriveFile; plan: Breakdown; path: DriveFile[] }
+type ConfirmShared = (folder: DriveFile) => Promise<boolean>
+interface Created {
+  file: DriveFile; plan: Breakdown; path: DriveFile[]
+  /** The folder was shared after the last check. The user must learn that before writing anything in the document. */
+  exposed: boolean
+}
 /** Drive was asked to create this, and hasn't confirmed it. */
 interface Unconfirmed {
   id: string; plan: Breakdown; hash: string
@@ -25,7 +30,8 @@ interface Unconfirmed {
 // goes on with an earlier document, so it outlives the library on screen and the connection.
 const unconfirmed = new Map<string, Unconfirmed>()
 // Leaving the page doesn't stop a request. Create, clicked again after coming back, waits for the same one.
-const running = new Map<string, Promise<Created | undefined>>()
+// That click also brings its own `confirmShared`: the page that asked first can't show the notice any more.
+const running = new Map<string, { request: Promise<Created | undefined>; confirmShared: ConfirmShared }>()
 
 /** What became of an earlier try. Nothing when it can't be continued, because the user already did something with it. */
 async function resume({ drive, signal }: Library, slot: string, folder: DriveFile) {
@@ -43,18 +49,14 @@ async function resume({ drive, signal }: Library, slot: string, folder: DriveFil
   unconfirmed.delete(slot)
 }
 
-/** The folder was shared after the last check. The user learns that before writing anything in the document. */
-function checkSeen(file: DriveFile, folder: DriveFile, agreed = false) {
-  if (agreed || file.shared === false) return file
-  throw new DriveError('“' + folder.name + '” is now shared, so other people may see the new Breakdown. Refresh to open, move or delete it.')
-}
+const isExposed = (file: DriveFile, agreed = false) => !agreed && file.shared !== false
 
-async function create(library: Library, path: DriveFile[], slot: string, confirmShared: (folder: DriveFile) => Promise<boolean>) {
+async function create(library: Library, path: DriveFile[], slot: string, confirmShared: ConfirmShared): Promise<Created | undefined> {
   const { drive, signal } = library
   const earlier = await resume(library, slot, path.at(-1)!)
   if (earlier?.file) {
     unconfirmed.delete(slot)
-    return { file: checkSeen(earlier.file, path.at(-1)!, earlier.entry.agreed), plan: earlier.entry.plan, path }
+    return { file: earlier.file, plan: earlier.entry.plan, path, exposed: isExposed(earlier.file, earlier.entry.agreed) }
   }
   let entry = earlier?.entry
   if (!entry) {
@@ -80,7 +82,7 @@ async function create(library: Library, path: DriveFile[], slot: string, confirm
   unconfirmed.set(slot, entry)
   const file = confirmed(await drive.upload({ id: entry.id, create: { name, parent: folder.id }, data }, signal), entry.id, entry.hash)
   unconfirmed.delete(slot)
-  return { file: checkSeen(file, folder, entry.agreed), plan: entry.plan, path: current }
+  return { file, plan: entry.plan, path: current, exposed: isExposed(file, entry.agreed) }
 }
 
 /**
@@ -88,12 +90,15 @@ async function create(library: Library, path: DriveFile[], slot: string, confirm
  * created where other people can see it, naming the folder that is shared. Resolves to nothing if it declines.
  * After an unconfirmed try in the same folder, this finds or finishes that document.
  */
-export function createInDrive(library: Library, path: DriveFile[], confirmShared: (folder: DriveFile) => Promise<boolean>) {
+export function createInDrive(library: Library, path: DriveFile[], confirmShared: ConfirmShared) {
   const slot = JSON.stringify([library.account.permissionId, path.at(-1)!.id])
-  let request = running.get(slot)
-  if (!request) {
-    request = create(library, path, slot, confirmShared).finally(() => running.delete(slot))
-    running.set(slot, request)
+  const current = running.get(slot)
+  if (current) {
+    current.confirmShared = confirmShared
+    return current.request
   }
+  const asked = { confirmShared }
+  const request = create(library, path, slot, folder => asked.confirmShared(folder)).finally(() => running.delete(slot))
+  running.set(slot, Object.assign(asked, { request }))
   return request
 }

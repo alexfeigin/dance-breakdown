@@ -20,6 +20,7 @@ import { exportBreakdown } from '../lib/transfer'
 import type { DriveReference } from '../lib/types'
 import { confirmTrash, offerUnusedVideo, trashBreakdown } from '../composables/driveDelete'
 import { ask } from '../composables/confirmation'
+import { createNotice } from '../composables/createNotice'
 import { flash } from '../composables/flash'
 import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
@@ -159,29 +160,48 @@ async function create(name: string) {
 /** Whether a new Breakdown has a folder on screen to go in. */
 const canStart = computed(() => !props.selecting && !moving.value && !showRecent.value && documents.value && !!canCreate.value)
 const starting = ref(false)
+const noticeShown = ref<HTMLElement>()
+const notice = computed(() => !props.selecting && createNotice.value?.account === target.account.permissionId ? createNotice.value.text : '')
+function dropNotice() {
+  if (notice.value) createNotice.value = undefined
+}
+onBeforeUnmount(dropNotice)
+/** Any action in the library answers the notice. */
+function acted(event: MouseEvent) {
+  if ((event.target as Element).closest('a, button, summary')) dropNotice()
+}
 function start() {
   if (!canStart.value || locked.value) return
+  dropNotice()
   starting.value = true
-  let settled = false
-  const uncertain = 'Could not confirm the new Breakdown. Choose Create again to go on with the same one.'
+  // The user can leave before this ends. The tile and the notice are there when they come back.
+  const tell = (text: string) => { createNotice.value = { account: target.account.permissionId, text } }
   void run(async () => {
-    const created = await createInDrive(target, path.value, shared => ask({
-      title: 'Create in a shared folder?', action: 'Create',
-      message: 'People with access to “' + shared.name + '” will be able to see this Breakdown.',
-    }, signal))
-    settled = true
-    if (!created) return
-    // Also after the user left this page, so that its tile is there when they come back.
-    target.documents.remember(created.file, created.plan)
-    target.added(created.file, created.path)
-    if (signal.aborted) return
-    await router.push({ name: 'drive', params: { fileId: created.file.id }, query: { edit: '1', new: '1' } })
-  }, uncertain).finally(async () => {
+    try {
+      const created = await createInDrive(target, path.value, shared => ask({
+        title: 'Create in a shared folder?', action: 'Create',
+        message: 'People with access to “' + shared.name + '” will be able to see this Breakdown.',
+      }, signal))
+      if (!created) return
+      target.documents.remember(created.file, created.plan)
+      target.added(created.file, created.path)
+      if (created.exposed) {
+        tell('“' + created.path.at(-1)!.name + '” is now shared, so other people may see the new Breakdown in it. You can open, move or delete it there.')
+      } else if (!signal.aborted) {
+        await router.push({ name: 'drive', params: { fileId: created.file.id }, query: { edit: '1', new: '1' } })
+      }
+    } catch (cause) {
+      tell(target.signal.aborted
+        ? 'The connection ended before Drive confirmed the new Breakdown. Reconnect and choose Create again to go on with the same one.'
+        : cause instanceof UserFacingError ? cause.message
+          : 'Could not confirm the new Breakdown. Choose Create again to go on with the same one.')
+    }
+  }).finally(async () => {
     starting.value = false
+    // `run` keeps the listing still meanwhile, so a tile added here isn't on it yet.
+    if (!signal.aborted && !props.selecting) files.value = target.remembered(path.value) ?? files.value
     await nextTick()
-    // The connection ended meanwhile, which clears the messages of its requests.
-    if (props.lapsed && !settled && !lifetime.signal.aborted) message.value = 'The connection ended before Drive confirmed the new Breakdown. Reconnect and choose Create again to go on with the same one.'
-    if (message.value) alert.value?.scrollIntoView({ block: 'nearest' })
+    noticeShown.value?.scrollIntoView({ block: 'nearest' })
   })
 }
 defineExpose({ start, canStart, starting, locked })
@@ -370,7 +390,7 @@ function openLibrary(root: DriveFile) {
 </script>
 
 <template>
-  <div class="library">
+  <div class="library" @click.capture="acted">
     <DriveShare v-if="sharing" :workspace="target" :document="sharing.file" :video="sharing.video" :video-keys="videoKeys"
       :replacement="false" @close="sharing = undefined" />
     <SaveCopy v-if="copying" :workspace="target" :document="copying" :video-keys="videoKeys" persist @close="copying = undefined" />
@@ -386,6 +406,7 @@ function openLibrary(root: DriveFile) {
         <FontAwesomeIcon :icon="faClockRotateLeft" /> Recent
       </button>
     </div>
+    <p v-if="notice" ref="noticeShown" role="alert">{{ notice }}</p>
     <template v-if="showRecent">
       <p v-if="recentMessage" class="muted" role="status">{{ recentMessage }}</p>
       <DriveRecent :files="shownRecent" :opening="opening" />
