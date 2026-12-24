@@ -27,7 +27,8 @@ The document goes first. A failed or uncertain first grant stops the operation.
 If a new document grant is missing from the next listing, check again once.
 If still missing, skip the video and tell the sender it was never attempted.
 If only the video fails, the document grant stands. A result that leaves part of the request
-undone or unconfirmed is shown as a warning, not as a success. Retry reads both grant
+undone or unconfirmed is shown as a warning, not as a success. An invitation that Drive refused, with nothing
+shared, is shown as an error. Retry reads both grant
 lists and skips sufficient direct rights. The app matches the supplied email
 case-insensitively and recognizes common consumer Gmail variants. Other aliases,
 hidden addresses and indirect group membership may be indistinguishable.

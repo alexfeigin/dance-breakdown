@@ -150,7 +150,7 @@ async function copyPart(part: ImagePart) {
     images.value.forEach(p => (p.copied = p === part))
     flash(`Part ${part.number} copied. Paste it into WhatsApp`, 3500)
   } catch {
-    flash('Couldn’t copy here. Use Download instead')
+    void tell('Couldn’t copy the image', 'Use Download instead.')
   }
 }
 

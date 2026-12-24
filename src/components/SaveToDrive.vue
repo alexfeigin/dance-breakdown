@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppMessage from './AppMessage.vue'
-import { askChoice } from '../composables/confirmation'
+import { askChoice, tell } from '../composables/confirmation'
 import { driveSession, type Workspace } from '../composables/drive'
 import { getLocalVideo, releaseLocalVideo } from '../composables/localVideos'
-import { flash } from '../composables/flash'
 import { removeSavedLocal, saveStatus, state } from '../composables/store'
 import { children, type DriveFile } from '../lib/drive'
 import { saveLocal } from '../lib/driveDocuments'
@@ -25,7 +24,8 @@ const busy = ref(false)
 const message = ref('')
 const choosing = ref(false)
 const missingVideo = ref(false)
-const failed = ref(false)
+/** What a `message` that stays says. By default, that the browser copy is still here, and why. */
+const outcome = ref<'error' | 'warning'>('warning')
 let attempt: AbortController | undefined
 onMounted(driveSession.prepare)
 onBeforeUnmount(() => attempt?.abort())
@@ -83,7 +83,7 @@ async function confirmPlace(target: Workspace, { title, folder: path = [] }: Bre
 /** Without a connection this opens Google's window, so call it directly from the click. */
 async function save(original = props.breakdown) {
   if (!original || busy.value || !stored(original)) return
-  failed.value = false
+  outcome.value = 'warning'
   const target = workspace.value
   if (!target) {
     message.value = ''
@@ -113,7 +113,7 @@ async function save(original = props.breakdown) {
     const destination = await confirmPlace(target, snapshot, signal)
     message.value = ''
     if (!destination || signal.aborted) return
-    if (!stored(original)) return flash('This Breakdown was deleted, so it was not saved to Drive.', 8000)
+    if (!stored(original)) return void tell('Not saved to Google Drive', 'This Breakdown was deleted, so it was not saved to Drive.')
     message.value = 'Preparing save…'
     sending = true
     const result = await saveLocal(target, snapshot, file, signal, text => { message.value = text }, destination)
@@ -137,7 +137,8 @@ async function save(original = props.breakdown) {
     // Cancelled while choosing the folder. Nothing was sent.
     if (!sending && signal.aborted) message.value = ''
     else {
-      failed.value = true
+      // The user stopped it, but Drive may have part of it.
+      outcome.value = attempt.signal.aborted ? 'warning' : 'error'
       message.value = (cause instanceof UserFacingError ? cause.message : 'Save interrupted. Check Drive and retry.')
       + (stored(original) ? ' Browser copy kept.' : '')
     }
@@ -147,13 +148,11 @@ async function save(original = props.breakdown) {
 }
 function dismiss() {
   message.value = ''
-  failed.value = false
+  outcome.value = 'warning'
   choosing.value = missingVideo.value = false
 }
-const tone = computed(() => busy.value || connecting.value ? 'busy'
-  : failed.value || (!message.value && !props.listed && error.value) ? 'error'
-    // Without a failure, a message that stays says that the browser copy is still here, and why.
-    : message.value ? 'warning' : 'info')
+const tone = computed(() => busy.value ? 'busy' : message.value ? outcome.value
+  : connecting.value ? 'busy' : !props.listed && error.value ? 'error' : 'info')
 /** There is something to show or decide. */
 const active = computed(() => busy.value || choosing.value || !!message.value)
 defineExpose({ save, active, busy })

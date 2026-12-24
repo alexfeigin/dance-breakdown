@@ -7,6 +7,7 @@ import {
   faCircleCheck, faCopy, faDownload, faRotateRight, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
+import { tell } from '../composables/confirmation'
 import { flash } from '../composables/flash'
 import { saveLocally } from '../composables/localCopy'
 import { getLocalVideo } from '../composables/localVideos'
@@ -36,6 +37,8 @@ const choice = ref<VideoChoice>()
 const busy = ref(false)
 const status = ref('')
 const problem = ref('')
+/** The user stopped the copy, so `problem` isn't an error. */
+const halted = ref(false)
 const persist = ref(props.persist)
 const done = shallowRef<{ message: string; route: RouteLocationRaw; localId?: string }>()
 
@@ -80,6 +83,7 @@ function review(next: CopySource) {
 async function load() {
   busy.value = true
   problem.value = ''
+  halted.value = false
   status.value = 'Checking Drive…'
   const signal = AbortSignal.any([target.signal, lifetime.signal])
   try {
@@ -103,6 +107,7 @@ async function save() {
   const report = (text: string) => { status.value = text }
   busy.value = true
   problem.value = ''
+  halted.value = false
   try {
     if (destination.value === 'drive') {
       const { file, plan, videoElsewhere } = await copyToDrive(target, from, policy, signal, report)
@@ -149,7 +154,8 @@ function fail(cause: unknown, stopped: boolean) {
     problem.value = known ? cause.message : (stopped || target.signal.aborted ? 'Copy stopped.' : 'Copy not confirmed.')
       + ' Drive may have finished part of it. Retry to continue the same copy.'
   } else problem.value = known ? cause.message : (stopped || target.signal.aborted ? 'Copy stopped.' : 'Copy failed. Check your connection and retry.') + ' Nothing was saved.'
-  if (!mounted) flash(problem.value, 8000)
+  halted.value = stopped
+  if (!mounted) void tell(stopped ? 'Copy stopped' : 'Couldn’t save the copy', problem.value)
 }
 
 function downloadAgain() {
@@ -216,7 +222,7 @@ onBeforeUnmount(() => {
           </label>
         </fieldset>
       </form>
-      <AppMessage v-if="problem" tone="error">{{ problem }}</AppMessage>
+      <AppMessage v-if="problem" :tone="halted ? 'warning' : 'error'">{{ problem }}</AppMessage>
       <AppMessage v-if="status" tone="busy">{{ status }}</AppMessage>
       <div class="dialog-actions">
         <button v-if="!busy && (problem || source?.problem)" class="quiet" @click="load">

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { account, answerSignIn, fakeDriveApi } from './fakeGoogle'
+import { account, answerSignIn, fakeDriveApi, holdSaves } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { readDocument } from '../src/lib/driveDocuments'
 import { exportBreakdown } from '../src/lib/transfer'
@@ -60,6 +60,17 @@ test('Keep both saves the draft beside the changed original, and either can be o
   await expect(page.getByRole('heading', { name: 'My version (conflicting copy)' })).toBeVisible()
   await page.getByText('All Breakdowns').click()
   await expect(page.locator('section.drive .card-link h2')).toHaveText(['My version (conflicting copy)', 'Lesson'])
+})
+
+test('cancelling Keep both isn’t shown as an error', async ({ page }) => {
+  const { owner, bar, fromPhone } = await setup(page)
+  await conflict(page, () => fromPhone({ description: 'Phone version' }))
+  const release = holdSaves(owner)
+  await bar.getByRole('button', { name: 'Keep both' }).click()
+  await bar.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(bar.locator('.message.info')).toContainText('Stopped. Your draft is kept.')
+  await expect(bar.locator('.message.error')).toHaveCount(0)
+  release()
 })
 
 test('a restricted Breakdown explains why Keep both is unavailable', async ({ page }) => {
