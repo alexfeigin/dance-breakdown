@@ -352,3 +352,60 @@ test('on a small phone no main screen is wider than the window', async ({ page }
   await expect(page.getByRole('heading', { name: 'Lesson' })).toBeVisible()
   expect(await overflow()).toBe(0)
 })
+
+test('confirming an input method’s text keeps the focus in a Move Library name', async ({ page }) => {
+  await seedStorage(page, { plans: [], library: [{ id: 'a', name: 'Whip' }] })
+  await page.goto('/#/library')
+  const field = page.getByLabel('Pattern name', { exact: true })
+  await field.focus()
+  await field.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await expect(field).toBeFocused()
+  await field.dispatchEvent('keydown', { key: 'Enter', keyCode: 229 })
+  await expect(field).toBeFocused()
+  await field.press('Enter')
+  await expect(field).not.toBeFocused()
+})
+
+test('a line break in place of a space in a Move Library name becomes the space again', async ({ page }) => {
+  await seedStorage(page, { plans: [], library: [{ id: 'a', name: 'Whip turn' }] })
+  await page.goto('/#/library')
+  const field = page.getByLabel('Pattern name', { exact: true })
+  await expect(field).toHaveValue('Whip turn')
+  const { height } = await box(field)
+  await field.evaluate((area: HTMLTextAreaElement) => { area.focus(); area.setSelectionRange(4, 5) })
+  await page.keyboard.insertText('\n')
+  await expect(field).toHaveValue('Whip turn')
+  expect(await field.evaluate((area: HTMLTextAreaElement) => area.selectionStart)).toBe(5)
+  expect((await box(field)).height).toBe(height)
+})
+
+test('the main button of a handout’s images is on the next part to copy', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const patterns = Array.from({ length: 12 }, (_, i) => makePattern({ title: `Pattern ${i + 1}`, notes: 'One\nTwo\nThree\nFour' }))
+  await seedStorage(page, { plans: [makeBreakdown({ id: 'long', title: 'Long', patterns })], library: [] })
+  await page.goto('/#/breakdown/long/print')
+  const copyImage = page.getByRole('button', { name: 'Copy image' })
+  const dialog = page.getByRole('dialog')
+  const parts = dialog.getByRole('listitem')
+  const main = dialog.locator('button.primary')
+  const isNext = async (index: number) => {
+    await expect(main).toHaveCount(1)
+    await expect(parts.nth(index).locator('button.primary')).toHaveText('Copy')
+    await expect(dialog.getByRole('button', { name: 'Copied' })).toHaveCount(1)
+    await expect(parts.nth(index - 1).getByRole('button', { name: 'Copied' })).toBeVisible()
+  }
+  await copyImage.click()
+  await isNext(1)
+  const count = await parts.count()
+  expect(count).toBeGreaterThan(2)
+  await parts.nth(1).getByRole('button', { name: 'Copy' }).click()
+  await isNext(2)
+
+  // Copying again starts over with part 1.
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await copyImage.click()
+  await isNext(1)
+
+  await parts.nth(count - 1).getByRole('button', { name: 'Copy' }).click()
+  await expect(main).toHaveText('Done')
+})

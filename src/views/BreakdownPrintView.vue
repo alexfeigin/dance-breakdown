@@ -146,10 +146,15 @@ const canShareFiles =
 const nextPart = computed(() => canCopyImages ? images.value[images.value.findIndex(p => p.copied) + 1] : undefined)
 const dialog = ref<HTMLDialogElement>()
 
+/** Marks through the ref, so the buttons follow. Only one part is on the clipboard. */
+function markCopied(number: number) {
+  images.value.forEach(p => (p.copied = p.number === number))
+}
+
 async function copyPart(part: ImagePart) {
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': part.blob })])
-    images.value.forEach(p => (p.copied = p === part))
+    markCopied(part.number)
     flash(`Part ${part.number} copied. Paste it into WhatsApp`, 3500)
   } catch {
     void tell('Couldn’t copy the image', 'Use Download instead.')
@@ -166,7 +171,7 @@ async function copyImage() {
     // treating the write as part of the click.
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': parts.then(p => p[0].blob) })])
     const all = await parts
-    all[0].copied = true
+    markCopied(1)
     if (all.length === 1) flash('Image copied. Paste it into WhatsApp', 3500)
     else dialog.value?.showModal()
   } catch {

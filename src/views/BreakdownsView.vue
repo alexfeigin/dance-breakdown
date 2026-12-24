@@ -161,7 +161,7 @@ async function importFile(event: Event) {
     // What was imported may be in any folder.
     showFolder([])
     const parts = [`${result.breakdowns} ${result.breakdowns === 1 ? 'Breakdown' : 'Breakdowns'}`]
-    if (result.library) parts.push(`${result.library} library ${result.library === 1 ? 'pattern' : 'patterns'}`)
+    if (result.library) parts.push(`${result.library} Move Library ${result.library === 1 ? 'pattern' : 'patterns'}`)
     flash('Imported ' + parts.join(' and '), 3500)
   } catch (error) {
     void tell('Couldn’t import the file', error instanceof SyntaxError ? 'That file isn’t valid JSON.' : (error as Error).message)

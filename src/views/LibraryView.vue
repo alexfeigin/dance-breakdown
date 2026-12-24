@@ -29,6 +29,22 @@ function add() {
   if (entry) flash(existing ? `“${entry.name}” is already in your Move Library` : `Added “${entry.name}”`)
   draft.value = ''
 }
+const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ')
+/** Also corrects the field itself: when the name ends up unchanged, Vue leaves its text alone. */
+function keepOneLine(event: Event) {
+  const area = event.target as HTMLTextAreaElement
+  if ((event as InputEvent).isComposing || !area.value.includes('\n')) return
+  const caret = oneLine(area.value.slice(0, area.selectionStart)).length
+  area.value = oneLine(area.value)
+  area.setSelectionRange(caret, caret)
+  area.dispatchEvent(new Event('input')) // so its height follows
+}
+/** Enter leaves the field, except when it confirms an input method's text (Safari reports that as key code 229). */
+function onEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  ;(event.target as HTMLElement).blur()
+}
 function remove(entry: LibraryEntry) {
   state.library.splice(state.library.indexOf(entry), 1)
   flash(`Removed “${entry.name}”`)
@@ -58,7 +74,7 @@ function restoreDefaults() {
         <input v-model="draft" type="text" placeholder="New pattern name, e.g. Starter step" aria-label="New pattern name" />
         <button type="submit" class="primary" :disabled="!draft.trim()">Add</button>
       </form>
-      <input v-if="state.library.length || search" v-model="search" type="search" placeholder="Filter patterns…" aria-label="Filter library" />
+      <input v-if="state.library.length || search" v-model="search" type="search" placeholder="Filter patterns…" aria-label="Filter Move Library" />
     </div>
 
     <div v-if="!entries.length" class="empty-state">
@@ -69,7 +85,7 @@ function restoreDefaults() {
         <div class="row">
           <!-- A long name wraps. It stays one line of text, so Enter leaves the field and pasted line breaks become spaces. -->
           <AutoTextarea :model-value="entry.name" class="name" rows="1" :min-height="0" aria-label="Pattern name"
-            @update:model-value="entry.name = $event.replace(/\s*\n\s*/g, ' ')" @keydown.enter.prevent="($event.target as HTMLElement).blur()" />
+            @update:model-value="entry.name = oneLine($event)" @input="keepOneLine" @keydown.enter="onEnter" />
           <span v-if="usage.get(entry.name.trim().toLowerCase())" class="badge" title="Times used across your Breakdowns">
             used {{ usage.get(entry.name.trim().toLowerCase()) }}×
           </span>
