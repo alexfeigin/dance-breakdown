@@ -217,6 +217,26 @@ it('a switch whose account cannot be reached from the other tab never brings the
   expect(second.workspace.value).toBeUndefined()
   expect(second.lapsed.value).toMatchObject({ account: 'b', email: 'b@example.test' })
   expect(second.error.value).toContain('Check your connection')
+  // The connection is the other tab's, so it stays remembered. A reload here tries it again.
+  expect(rememberedToken()).toMatchObject({ token: 'b' })
+})
+
+it('cancelling while following a switch keeps the remembered connection, and a token that Google rejects goes', async () => {
+  for (const rejected of [false, true]) {
+    storage.clear()
+    tabs = []
+    const [first, second] = await twoTabs('b')
+    await first.switchAccount()
+    if (rejected) vi.mocked(drives.b.account).mockRejectedValueOnce(new GrantExpired())
+    else held('b')
+    await settle()
+    if (!rejected) second.cancel()
+    expect(second.workspace.value).toBeUndefined()
+    expect(second.lapsed.value?.account).toBe('b')
+    expect(first.shows()).toBe('b')
+    if (rejected) expect(rememberedToken()).toBeUndefined()
+    else expect(rememberedToken()).toMatchObject({ token: 'b' })
+  }
 })
 
 it('a switch replaces an attempt in the other tab, and its late answer changes nothing', async () => {

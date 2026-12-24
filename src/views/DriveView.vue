@@ -105,7 +105,10 @@ const storedDraft = computed(() => {
 })
 /** Why the Breakdown isn't on screen. */
 const disconnected = computed(() => {
-  if (wrongAccount.value) return 'Reconnect the original account to recover edits.'
+  if (wrongAccount.value) {
+    return durable.value ? 'Reconnect the original account to recover edits.'
+      : 'Your unsaved edits are only in this tab. Keep it open and reconnect the original account.'
+  }
   if (dirty.value || storedDraft.value) {
     return !dirty.value || durable.value ? 'Your unsaved edits are kept in this browser.' : 'Your unsaved edits are only in this tab. Keep it open.'
   }
