@@ -40,7 +40,7 @@ passes found were pairs of them.
 - **Unit-level fakes** run thousands of permutations in seconds:
   - `src/lib/__tests__/fakeDrive.ts`: one Drive per account, with page size,
     write denial, incomplete listings and per-file errors.
-  - `localStore.test.ts`: mocks `idb-keyval` in memory.
+  - `fakeKv.ts` and `fakeViews.ts` there: the local database and the Drive view database, in memory.
   - Vitest fake timers handle grant expiry.
 - **Browser helpers** for visible workflows at phone and desktop widths:
   - `e2e/fixtures.ts`:
