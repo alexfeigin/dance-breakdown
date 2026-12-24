@@ -149,8 +149,13 @@ Local and Drive Breakdowns offer the same actions, names and order
 **Printable handout**, **Duplicate**, **Export**, **Move to folder** and **Delete**. Drive adds **Share**.
 This browser adds **Save to Google Drive**. Folders, **New folder** and moving use the same controls on both sides.
 
-- **Clicking a tile** opens View mode on both sides. **Open** goes to the editor. In Drive it
-  asks for the editor once: a reload or a copied address opens View mode.
+- **Clicking a tile** opens the editor on both sides, like **Open** in its menu, also in
+  Shared with you and Recent (owner decision, 24 December 2026,
+  [#71](https://github.com/alexfeigin/dance-breakdown/issues/71)). Without edit rights the
+  Breakdown opens in View mode. Drive's live answer decides that, not the listing. **View mode**
+  in the menu opens it without editing. In Drive a click asks for the editor once.
+  The tile's address doesn't: a reload, a copied address, or a new tab opened from the tile shows
+  View mode and takes no editing from another tab.
 - **Rights.** The last listing decides what a menu shows. Without edit rights there is no
   **Open** or **Delete**, and **Delete** also needs trash rights. Breakdowns under Shared
   with you have no **Move to folder**. Drive decides again when an action runs.
@@ -161,7 +166,7 @@ This browser adds **Save to Google Drive**. Folders, **New folder** and moving u
   the Breakdown for this account, Duplicate, Export, Share and Delete stop and say so. They would
   leave the edits out, or orphan them. Delete checks again after its confirmation. Draft storage
   that can't be read counts as a draft.
-- **Another tab is editing.** **Open** and, after its confirmation, **Delete** take
+- **Another tab is editing.** Clicking the tile, **Open** and, after its confirmation, **Delete** take
   [editing](drive-documents.md#one-editing-tab) from that tab, which saves first. If it can't
   hand over, or its save changed the Breakdown, nothing is deleted.
 - **Delete** goes ahead only if Drive still has the revision that the tile shows. Otherwise it

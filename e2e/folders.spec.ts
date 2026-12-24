@@ -47,7 +47,7 @@ test('create local folders, move a Breakdown in and out, and find everything aft
   await expect(titles(page)).toHaveText(['Turn'])
   // Opening it and coming back returns here, and its address didn't change.
   await titles(page).click()
-  await expect(page).toHaveURL(/#\/breakdown\/turn\/view$/i)
+  await expect(page).toHaveURL(/#\/breakdown\/turn$/i)
   await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
   await expect(titles(page)).toHaveText(['Turn'])
 
