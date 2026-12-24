@@ -33,7 +33,7 @@ async function connect(page: Page, documents: Record<string, Partial<Breakdown>>
     await expect(page.locator('.drive .card-link')).toHaveCount(Object.keys(documents).length)
     await expect(page.getByText('Loading preview…')).toHaveCount(0)
   }
-  return { me, drive, docs, videos, addVideo, signIn, created: () => drive.files.filter(file => file.name === 'New breakdown.breakdown') }
+  return { me, drive, docs, videos, addVideo, signIn, created: () => drive.files.filter(file => file.name.endsWith('.breakdown')) }
 }
 const showVideos = (page: Page) => page.getByRole('button', { name: 'Videos', exact: true }).click()
 const createWith = (page: Page, name: string) => page.getByRole('button', { name: 'Create Breakdown with ' + name, exact: true })
@@ -48,24 +48,16 @@ test('a video tile creates a Breakdown with that video', async ({ page }) => {
   await expect(page.getByLabel('Breakdown title')).toBeFocused()
   await expect(page.locator('video')).toBeVisible()
   await expect(page.getByText('Sunday.webm')).toBeVisible()
-  expect(created().map(file => file.parents)).toEqual([[docs.id]])
-  expect(readDocument(await drive.contents.get(created()[0].id)!.text()).video).toMatchObject({ id: 'two' })
+  // The video plays before Drive has a file for the Breakdown, and it alone isn't worth one.
+  await page.getByLabel('Breakdown title').blur()
+  await page.waitForTimeout(1000)
+  expect(created()).toEqual([])
+  await page.getByLabel('Breakdown title').fill('Sunday class')
   await page.getByText('All Breakdowns').click()
   await page.getByRole('button', { name: 'Breakdowns', exact: true }).click()
-  await expect(page.locator('.drive .card-link h2')).toHaveText(['New breakdown'])
-})
-
-test('Create Breakdown says when it is unconfirmed, and goes on with the same one', async ({ page }) => {
-  const { addVideo, signIn, created } = await connect(page)
-  await addVideo('one', 'Saturday.webm')
-  await signIn()
-  await showVideos(page)
-  await page.route('https://www.googleapis.com/upload/drive/v3/**', route => route.abort(), { times: 1 })
-  await createWith(page, 'Saturday.webm').click()
-  await expect(page.getByRole('alert')).toHaveText('Could not confirm the new Breakdown. Choose Create Breakdown with “Saturday.webm” again to go on with the same one.')
-  await createWith(page, 'Saturday.webm').click()
-  await expect(page.getByLabel('Breakdown title')).toBeFocused()
-  expect(created()).toHaveLength(1)
+  await expect(page.locator('.drive .card-link h2')).toHaveText(['Sunday class'])
+  expect(created()).toMatchObject([{ name: 'Sunday class.breakdown', parents: [docs.id] }])
+  expect(readDocument(await drive.contents.get(created()[0].id)!.text()).video).toMatchObject({ id: 'two' })
 })
 
 test('Create Breakdown shows only on videos that can be used, and is unavailable without a connection', async ({ page }) => {

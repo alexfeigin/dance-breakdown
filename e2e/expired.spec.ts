@@ -278,6 +278,7 @@ test('an open Breakdown offers Reconnect and brings back its unsaved edits, also
     // Drive takes no saves, so the edit is still unsaved when the connection ends.
     await page.route('**/upload/drive/v3/**', route => route.abort())
     await page.getByLabel('Breakdown title').fill(title)
+    await page.getByLabel('Breakdown title').blur()
     await expect(page.getByText('Unsaved edits')).toBeVisible()
     await page.clock.fastForward('01:00:01')
     await expect(page.getByText('Your unsaved edits are kept in this browser.')).toBeVisible()
@@ -301,9 +302,10 @@ test('a token that Google rejects during a save keeps the edit, and Reconnect sa
   await tile(page, 'Routine').click()
   await page.getByText('Edit breakdown').click()
   await expect(page.getByText('Synced', { exact: true })).toBeVisible()
-  // The save starts 700 ms after the edit.
   await page.getByLabel('Breakdown title').fill('Edited meanwhile')
+  // The save starts when the title is left.
   delete accounts.a
+  await page.getByLabel('Breakdown title').blur()
   await expect(page.getByText('Your unsaved edits are kept in this browser.')).toBeVisible()
   await expect(page.getByText(/expired/)).toHaveCount(0)
   accounts.a = a

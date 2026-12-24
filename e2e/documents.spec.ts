@@ -104,15 +104,13 @@ for (const withVideo of [true, false]) {
       const player = withVideo ? await page.locator('video').elementHandle() : null
       const started = Date.now()
       await other.getByLabel('Breakdown title').fill('Edited')
-      await other.getByText('All Breakdowns').click()
-      await other.getByRole('dialog').getByText('Cancel').click()
-      await expect(other.getByLabel('Breakdown title')).toHaveValue('Edited')
+      await other.getByLabel('Breakdown title').blur()
       await expect(other.getByText('Synced', { exact: true })).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Edited' })).toBeVisible({ timeout: 7000 })
       console.log('Edit to second browser in ms', Date.now() - started)
       if (player) expect(await player.evaluate(node => node.isConnected)).toBe(true)
       await other.getByText('All Breakdowns').click()
-      const doc = owner.drive.files.find(item => item.name === 'Practice.breakdown')!
+      const doc = owner.drive.files.find(item => item.name === 'Edited.breakdown')!
       doc.capabilities!.canEdit = false
       if (withVideo) owner.drive.files.find(item => item.name === 'practice.webm')!.capabilities!.canDownload = false
       await other.locator('.drive .card-link').click()

@@ -4,8 +4,9 @@ import type { DriveReference } from './types'
 
 export type Progress = (bytes: number) => void
 export interface Upload extends DriveReference {
-  // Only creates specify a parent. Edits keep the file's current name and location.
+  // Only creates specify a parent. Edits keep the file's location, and its name unless `rename` gives another.
   create?: { parent: string; name: string }
+  rename?: string
   data: Blob
   /** Called right before the content is sent. Throwing sends nothing. */
   beforeSend?: () => Promise<void>
@@ -152,13 +153,13 @@ export function fileTransfers(token: string, grant: AbortSignal, rejected?: () =
       return new Response(await this.media(file, signal)).blob()
     },
     async upload(file, signal, progress) {
-      const { create, data, id } = file
+      const { create, rename, data, id } = file
       const path = '/upload' + files + (create ? '' : '/' + encodeURIComponent(id))
       const type = data.type || 'application/octet-stream'
       const response = await request(path + '?uploadType=resumable&fields=' + fields, signal, file, {
         method: create ? 'POST' : 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': type },
-        body: JSON.stringify(create ? { id, name: create.name, parents: [create.parent], mimeType: type } : {}),
+        body: JSON.stringify(create ? { id, name: create.name, parents: [create.parent], mimeType: type } : { name: rename }),
       })
       const session = new URL(response.headers.get('Location') ?? '')
       if (session.origin !== origin) throw new DriveError('Unexpected upload location. Reconnect and retry.')

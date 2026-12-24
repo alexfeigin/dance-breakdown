@@ -23,7 +23,7 @@ Each kind of write has one owner:
   the lease from `driveEditing`
 - preferences: `settings`
 - Drive Workspace folders and their cached IDs: `discoverWorkspace`
-- new, untitled Drive Breakdowns, with or without a Video: `driveCreate`
+- new Drive Breakdowns from **Create**, with or without a Video: `driveCreate`, called by `driveSync` for the first save
 - folders created or moved inside a library: `driveLibrary`, and those a private save needs: `driveFolders`
 - the Google grant: the Drive session
 - the grant's library state (shared Breakdowns, known documents, Recent

@@ -70,6 +70,7 @@ test('a reader reuses the recording in one copy, duplicates it in another, and o
   await expect(page.getByRole('heading', { name: 'Feedback (copy)' })).toBeVisible()
   await page.getByText('Edit breakdown').click()
   await page.getByLabel('Breakdown title').fill('My notes')
+  await page.getByLabel('Breakdown title').blur()
   await expect(page.getByText('Synced', { exact: true })).toBeVisible()
   await expect.poll(async () => readDocument(await drive.contents.get(copies()[1].id)!.text()).title).toBe('My notes')
   expect(await source()).toEqual(before)
@@ -104,6 +105,7 @@ test('a local copy reuses downloaded bytes, outlives Disconnect and asks for the
   await page.getByRole('button', { name: 'Edit breakdown' }).click()
   expect(await seeks(page)).toBe(true)
   await page.getByLabel('Breakdown title').fill('My notes')
+  await page.getByLabel('Breakdown title').blur()
   await expect(page.getByText('Saved on this browser')).toBeVisible()
 
   await page.route('https://www.googleapis.com/**', route => route.abort())

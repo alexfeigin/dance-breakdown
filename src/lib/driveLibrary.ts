@@ -44,7 +44,7 @@ export async function* viewedDocuments(drive: Drive, signal: AbortSignal) {
   } while (token)
 }
 
-export async function checkPath(drive: Drive, path: DriveFile[], signal: AbortSignal) {
+export async function checkPath(drive: Drive, path: readonly DriveReference[], signal: AbortSignal) {
   const result: DriveFile[] = []
   for (const folder of path) {
     const current = await drive.metadata(folder, signal)
@@ -126,23 +126,27 @@ export function usableVideo(file: DriveFile, problem = 'Choose a downloadable vi
   return file
 }
 
+export type VideoChoice = DriveReference | File | YouTubeVideo | null
+/** What a Breakdown stores for a choice, after uploading a file. */
+export async function chosenVideo(
+  workspace: ConnectedWorkspace, choice: VideoChoice, signal: AbortSignal, report: (message: string) => void,
+): Promise<Breakdown['video']> {
+  if (!choice || 'kind' in choice) return choice
+  if (choice instanceof File && !choice.type.startsWith('video/')) throw new DriveError('Choose a video file.')
+  const { id, resourceKey } = usableVideo(choice instanceof File
+    ? await uploadVideo(workspace, choice, signal, report)
+    : await workspace.drive.metadata(choice, signal))
+  return { kind: 'drive', id, resourceKey }
+}
+
 export async function changeVideo(
-  workspace: ConnectedWorkspace, file: DriveFile, plan: Breakdown, choice: DriveReference | File | YouTubeVideo | null,
+  workspace: ConnectedWorkspace, file: DriveFile, plan: Breakdown, choice: VideoChoice,
   signal: AbortSignal, report: (message: string) => void,
 ) {
   const { drive } = workspace
   const current = await currentDocument(drive, file, signal)
   if (!current.capabilities?.canEdit) throw new DriveError('Editing denied. Check Drive access.')
-  let video: Breakdown['video'] = null
-  if (choice && 'kind' in choice) video = choice
-  else if (choice) {
-    if (choice instanceof File && !choice.type.startsWith('video/')) throw new DriveError('Choose a video file.')
-    const selected = choice instanceof File
-      ? await uploadVideo(workspace, choice, signal, report)
-      : await drive.metadata(choice, signal)
-    usableVideo(selected)
-    video = { kind: 'drive', id: selected.id, resourceKey: selected.resourceKey }
-  }
+  const video = await chosenVideo(workspace, choice, signal, report)
   const snapshot = { ...plan, video, updatedAt: Date.now() }
   report('Saving video selection…')
   return { file: await saveEdits(drive, file, snapshot, signal, file.sha256Checksum), plan: snapshot }
