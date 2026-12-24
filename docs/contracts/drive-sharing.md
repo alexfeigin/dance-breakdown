@@ -52,8 +52,8 @@ document ID and optional resource key. No OAuth or API credentials travel
 in the link. Each Drive request uses the corresponding file's key. Sign-in
 is required in the app, also for files that anyone with the link can open.
 Such a file still needs the user's approval in Picker first. Signed-out visitors
-can try Drive directly, which shows a public Breakdown as raw JSON and plays a
-public video. Showing it in the app instead is [#69](https://github.com/alexfeigin/dance-breakdown/issues/69).
+can try Drive directly, which shows a public Breakdown as raw JSON and opens a
+public video in Drive's player. Showing them in the app instead is undecided: [#69](https://github.com/alexfeigin/dance-breakdown/issues/69).
 See the [live checks](../drive-probe.md#signed-out-viewing--2026-12-24).
 
 **Links that need a resource key** are not part of the MVP (owner decision,

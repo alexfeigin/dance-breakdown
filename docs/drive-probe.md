@@ -252,7 +252,7 @@ Drive's own dialog, always as Viewer.
 | Sharing | API, signed out | Drive link, signed out |
 | --- | --- | --- |
 | Both Restricted | 404 for both files | Google's sign-in page for both |
-| Only the Breakdown public | Breakdown 200 with its Segments and Cuts. Video 404 | Breakdown opened. Video asked for sign-in |
+| Only the Breakdown public | Breakdown 200 with the whole file. Video 404 | Breakdown opened. Video asked for sign-in |
 | Both public | 200 for both. The first 64 KiB of the video returned 206 | Both opened |
 | Video Restricted again | Video 404, Breakdown still 200 | Video asked for sign-in |
 | Both Restricted again | 404 for both | Google's sign-in page for both |
@@ -260,21 +260,22 @@ Drive's own dialog, always as Viewer.
 Each change showed on the next read, a few seconds later.
 
 - **What Drive shows:** a public Breakdown opens as raw JSON, so a signed-out visitor
-  gets the notes as code. The video opens in Drive's player.
+  gets the notes as code. The video opens in Drive's player. Pressing play there was not tried.
 - **The app, signed out:** it asked for sign-in at every step and offered the Drive link.
 - **The app, signed in without an individual grant:** both files were public, yet the app got
   a 404 for the Breakdown. Picker offered both files at once. Selecting both opened the
-  Breakdown as **View only** with playback.
+  Breakdown as **View only** and loaded the video.
 - **Cached video after access was removed:** the open page dropped the video and kept the notes.
   A reload did the same, while the downloaded bytes were still on disk. After the Breakdown
-  was restricted too, the page hid its notes, and its tile was gone from the list.
+  was restricted too, the page hid its notes, and the list showed no tile for it.
 - **Resource keys:** neither file had one, and both opened without one. Drive reported
-  `securityUpdateEligible: false` for both.
+  `securityUpdateEligible: false` and `securityUpdateEnabled: true` for both, so the second flag
+  alone doesn't mean a key is needed.
 
 **Can signed-out viewing work on a static host?** Drive allows it from a browser page without
 a backend, with the key that Picker already needs. The app would need a separate read-only path
 without a sign-in token. Not tested: the published address, a large video, and Drive's limits
 under many visitors. Recommendation for [#39](https://github.com/alexfeigin/dance-breakdown/issues/39):
-release without it, and decide on it in [#69](https://github.com/alexfeigin/dance-breakdown/issues/69).
+release without it. The owner decides there, and [#69](https://github.com/alexfeigin/dance-breakdown/issues/69) holds the work.
 
 Both files were set back to Restricted and moved to trash.
