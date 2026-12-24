@@ -215,9 +215,10 @@ test('two tabs that expire together both keep Recent through a refresh', async (
   }
 })
 
-test('a failed switch keeps this tab’s own Recent while another tab uses another account', async ({ page, context }) => {
+test('a switch in another tab changes Recent here too, and a failed switch after it keeps that account’s', async ({ page, context }) => {
   const me = await dancer()
   const other = await dancer('other', 'Practice')
+  await other.drive.view({ id: 'other-Practice' }, new Date().toISOString(), new AbortController().signal)
   const second = await context.newPage()
   await installFakeSignIn(second)
   for (const tab of [page, second]) await fakeDriveApi(tab, { dancer: me, other })
@@ -232,16 +233,18 @@ test('a failed switch keeps this tab’s own Recent while another tab uses anoth
   await second.goto('')
   await expect(tile(second, 'Routine')).toBeVisible()
   await switchTo(second, 'other')
-  await open(second, 'Practice')
-  await expect(recentTab(second)).toBeVisible()
+  await expect(tile(second, 'Practice')).toBeVisible()
+  // This tab followed, with nothing of the account it showed before.
+  await expect(tile(page, 'Practice')).toBeVisible()
+  await expect(page.getByText(/Routine|dancer@example/)).toHaveCount(0)
 
   await page.route('**/drive/v3/about**', route => route.abort())
   await switchTo(page, 'dancer')
   await expect(page.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
   await recentTab(page).click()
-  await expect(recentItems(page)).toHaveText([/Routine/])
-  await expect(page.locator('section.drive')).toContainText('dancer@example.test')
-  await expect(page.getByText(/Practice|other@example/)).toHaveCount(0)
+  await expect(recentItems(page)).toHaveText([/Practice/])
+  await expect(page.locator('section.drive')).toContainText('other@example.test')
+  await expect(page.getByText(/Routine|dancer@example/)).toHaveCount(0)
 })
 
 test('an item that could not be checked stays, with a warning', async ({ page }) => {
