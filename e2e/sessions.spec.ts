@@ -76,6 +76,7 @@ async function editOffline(tab: Page) {
   await tab.getByRole('button', { name: 'Edit breakdown' }).click()
   await tab.route('**/upload/drive/v3/**', route => route.abort('internetdisconnected'))
   await tab.getByLabel('Breakdown title').fill('Edited in A')
+  await tab.getByLabel('Breakdown title').blur()
   await expect(tab.getByText(/Save unconfirmed/)).toBeVisible()
 }
 

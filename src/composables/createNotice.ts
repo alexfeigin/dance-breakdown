@@ -1,7 +1,7 @@
 import { shallowRef } from 'vue'
 
 /**
- * What the user must know about a **Create** in Google Drive that didn't end in the editor. Kept
- * outside the library, because Drive can answer after the user left it. The library shows it to that account.
+ * Others may see a Breakdown that was just created, although the user didn't agree to that. Its page and
+ * the library show this to that account, because Drive can answer while the user is on the way out.
  */
-export const createNotice = shallowRef<{ account: string; text: string }>()
+export const createNotice = shallowRef<{ account: string; fileId: string; text: string }>()

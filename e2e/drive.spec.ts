@@ -392,6 +392,7 @@ test('offline closure protects the draft from another account opening the same f
   await page.getByText('Edit breakdown').click()
   await page.route('https://www.googleapis.com/**', route => route.abort('internetdisconnected'))
   await page.getByLabel('Breakdown title').fill('Offline title')
+  await page.getByLabel('Breakdown title').blur()
   await expect(page.getByText(/Save unconfirmed/)).toBeVisible()
   await page.close()
 
@@ -432,6 +433,7 @@ test('a downgraded writer can cancel discard, then discard and follow Drive upda
   await expect(page.getByLabel('Breakdown title')).toBeVisible()
   file.capabilities!.canEdit = false
   await page.getByLabel('Breakdown title').fill('Unsaved')
+  await page.getByLabel('Breakdown title').blur()
   await expect(page.getByText('View only', { exact: true })).toBeVisible()
   async function update(title: string) {
     plan.title = title

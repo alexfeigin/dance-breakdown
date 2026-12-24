@@ -150,7 +150,7 @@ export class FakeDrive implements Drive {
     return data
   }
 
-  async upload({ id, data, create, resourceKey, beforeSend }: Upload, signal: AbortSignal, report?: Progress) {
+  async upload({ id, data, create, rename, resourceKey, beforeSend }: Upload, signal: AbortSignal, report?: Progress) {
     await beforeSend?.()
     signal.throwIfAborted()
     if (!this.writable) throw new DriveError('Quota exceeded')
@@ -164,6 +164,7 @@ export class FakeDrive implements Drive {
     const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())
     file.sha256Checksum = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
     file.size = String(data.size)
+    if (rename) file.name = rename
     if (create) this.files.push(file)
     this.contents.set(id, data)
     report?.(data.size)

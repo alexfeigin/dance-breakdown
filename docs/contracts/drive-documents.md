@@ -5,8 +5,8 @@ save and a second browser opening the file through its own Drive session.
 
 ## Format and identity
 
-The Drive file ID identifies the document. The filename is set at creation.
-Changing a title leaves the Drive filename alone. A `.breakdown` is a UTF-8
+The Drive file ID identifies the document. The filename is the title with `.breakdown`, and
+[follows the title](#the-title-and-the-filename). A `.breakdown` is a UTF-8
 JSON single-plan export (app `wcs-sequence-planner`, schemaVersion 1, kind
 `plan`, one item in `plans`). The revision timestamp supplies `exportedAt` so
 retrying unchanged content produces the same bytes. IDs, optional Cut times,
@@ -40,44 +40,63 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 
 ### Create in Drive
 
-**Create** beside the **Google Drive** heading makes an untitled Breakdown in the open folder and opens it in the
-editor with its title selected ([#49](https://github.com/alexfeigin/dance-breakdown/issues/49)). Code:
-[`driveCreate.ts`](../../src/lib/driveCreate.ts). [Where the button shows](drive-workspace.md#create).
+**Create** beside the **Google Drive** heading opens the editor on a new Breakdown for the open folder, with its title
+selected. **Nothing is created in Drive until there is something to save**: the file is created when the title is
+[left](#the-title-and-the-filename) after a change, and is named by it. Owner decision, 24 December 2026
+([#57](https://github.com/alexfeigin/dance-breakdown/issues/57), changing [#49](https://github.com/alexfeigin/dance-breakdown/issues/49)).
+Code: [`driveCreate.ts`](../../src/lib/driveCreate.ts). [Where the button shows](drive-workspace.md#create).
 
 **Create Breakdown** on a tile in Videos does the same for that Video ([#53](https://github.com/alexfeigin/dance-breakdown/issues/53)).
-The new Breakdown goes to the top of the Breakdowns folder and references the Video from its first and only write. Before
-any notice and that write, the Video is read again: it must still be a downloadable video within the size limit, or nothing is created. The Video's access is unchanged.
+The new Breakdown goes to the top of the Breakdowns folder and references the Video from its first write. Before the editor
+opens, the Video is read again: it must still be a downloadable video within the size limit. The Video's access is unchanged.
 
+- **Create only reserves a file ID.** It gives the editor its address and the draft its key, and creates no file. Until
+  Drive has the file, the page says **Not in Drive yet**, and Share and Save a copy wait.
+- **What counts as input**: a title other than blank or the one it starts with, a description, song, tempo or Pattern, or another
+  Video than the one it began with. Input other than the title is [autosaved](#autosave-and-recovery) as usual, so a Pattern added before the title
+  creates “New breakdown.breakdown”, which is renamed when the title is left. A Video chosen in the editor is in the first write.
+- **Without input nothing is created or kept.** A reload then goes to the library.
 - **The only new document allowed in a shared folder.** If the folder, or one around it up to Breakdowns, is shared or
-  someone else's, a notice names it first, with **Create** and **Cancel**. Nothing is created before the answer.
+  someone else's, a notice names it before the editor opens, with **Create** and **Cancel**.
   A private folder shows no notice. [Private saves](#saving) keep refusing a shared folder.
-- **The whole path is read again** right before the document is sent, also after the notice. A folder that was moved or
-  can't take new files stops it. One that turns out to be shared brings up the notice.
-- **A lost response never makes a second document.** The page keeps the reserved ID and content per account,
-  folder and Video until Drive confirms them, also across leaving the page and reconnecting. The same **Create** or **Create Breakdown** looks at that ID first.
-  Another Video's button, or **Create** without one, never continues it:
+- **The whole path is read again** right before the document is sent. A folder that was moved, is missing or
+  can't take new files stops it. One that was shared since brings up the notice, once per folder. After **Cancel** the draft is kept, nothing is saved by itself, and **Retry save** or opening it again asks again.
+- **The input is a [draft](#autosave-and-recovery) from the first change on**, with the reserved ID, the folder and the checksums of
+  everything sent. After closing the tab, the library of that account lists it above the folders as **Not in Drive yet**, with **Open** and
+  **Discard**. Discard doesn't take over from a tab that is editing it, because that tab would save it first. An expired sign-in or another account works as for any draft. Opened again, it is saved like any draft.
+- **A lost response never makes a second document.** Once something was sent, the next save looks at the reserved ID first:
 
 | Found | Result |
 | --- | --- |
-| The document, as it was sent | It opens. |
-| The same, but shared since, without the user having agreed | It isn't opened, and the app says that others may see it. |
-| Nothing (404) | It is sent again with the same ID. |
-| In trash, edited, moved out of the folder or opened since | It is left alone, and a new one is made. |
-| No answer, or no checksum yet | Nothing is written, and the ID is kept. |
+| The document, as it was sent | It is this Breakdown. Anything typed since is saved to it. |
+| The same, but shared since, without the user having agreed | The same, and the page says that others may see it. |
+| Nothing (404) | It is sent with the same ID. |
+| Changed by someone else since | [Both versions are kept](#keeping-both-versions), as for any conflict. |
+| In trash | Nothing is written, and the draft stays. |
+| No answer, or no checksum yet | Nothing is written. The next save looks again. |
 
-- **Leaving the page** doesn't stop a request. The tile appears when Drive answers, and the user stays where they went.
-  Whatever they must know, such as an unconfirmed document or a folder that is now shared, is kept in
-  [`createNotice.ts`](../../src/composables/createNotice.ts) and shown when they return, until they do something in the library.
-  Choosing **Create** again before Drive answers joins that request, and the notice about a shared folder shows on the page the user is on.
-- **An expired sign-in** ends the request and says to reconnect and choose **Create** again.
-- Only the click asks for the editor. A reload or a copied address opens View mode.
+- Only the click asks for the editor. Once the file exists, a reload or a copied address opens View mode.
 
-Known limits: a reload forgets the reserved ID, so an unconfirmed document can remain as an untitled tile. A folder that is
-shared between the last check and the upload gets the document without a notice. The app then says that others may see it, shows its tile and doesn't open it.
-The filename stays “New breakdown.breakdown” after the title changes ([#57](https://github.com/alexfeigin/dance-breakdown/issues/57)).
+Known limits: a new Breakdown whose unconfirmed file was put in the trash can't be saved until it is restored in Drive. A folder that is
+shared between the last check and the upload gets the document without a notice. The page and the library then say that others may see it
+([`createNotice.ts`](../../src/composables/createNotice.ts)).
 
-[Create tests](../../src/lib/__tests__/driveCreate.test.ts) cover each row, accounts, Videos, overlapping requests and changes in sharing.
+[Create tests](../../src/lib/__tests__/driveCreate.test.ts) cover each row, accounts, Videos and changes in sharing.
+[Sync tests](../../src/lib/__tests__/driveSync.test.ts) cover typing during the create and after a lost answer.
 Browser tests cover the journey at both widths, [from the heading](../../e2e/create.spec.ts) and [from a video](../../e2e/tiles.spec.ts).
+
+### The title and the filename
+
+**Leaving the title field is what saves a title** ([#57](https://github.com/alexfeigin/dance-breakdown/issues/57)). While it is typed,
+nothing is sent to Drive by a timer, a poll or a reconnect. The draft in this browser has every change.
+
+- **Left** means that another part of the page takes the focus, Enter, going to another mode or page, or another tab
+  [taking over](#one-editing-tab). Switching to another window isn't leaving, although browsers report it as such.
+- **The file is renamed by the same request that saves the title**, so there is no state with only one of them. How Drive treats a new
+  name when that upload is cut off isn't documented. The next save sends the name again if it is still the old one.
+- **Only a name that came from the title changes**: that of the last confirmed title, or “New breakdown.breakdown”. A file renamed in Drive keeps
+  its name. A blank title gives “Untitled.breakdown”.
+- Tiles, Recent and menus show the new name at once.
 
 ### Destination folder
 
@@ -134,10 +153,11 @@ saves the two versions side by side.
   reopening. A different remote change still requires a choice.
   The draft survives page closure, expiry, Disconnect
   and local reset. It is separate from the Pending Save and preview cache.
-- After 700 ms without edits, or immediately on **Save changes**, recheck
+- After 700 ms without edits, when [the title is left](#the-title-and-the-filename), or immediately on **Save changes**, recheck
   access and send JSON only. **Saving** covers one revision at a time. Only
   explicit discard or confirmation by checksum or exact readback clears
   the current draft. Newer edits queue another save. **Retry save** retries a failure.
+- Leaving the page first gives a save up to 5 s to finish. It asks only about edits that are still unsaved then.
 - Reconnecting to the network retries unsent edits in the open document.
   Reopening requires a successful Drive read with the matching account before
   restoring and retrying a draft. A different account cannot see or retry it.
@@ -169,7 +189,7 @@ saves the two versions side by side.
   tab open and still allows an online save. Browser data clearing or eviction
   can lose unsynced work. Manual repair of damaged drafts is unsupported (unfiled).
 
-[Sync tests](../../src/lib/__tests__/driveSync.test.ts) cover delayed saves,
+[Sync tests](../../src/lib/__tests__/driveSync.test.ts) cover delayed saves, typing a title, renaming,
 stale reads, lost responses, changes on another device, guarded discard,
 draft replacement, quota and changing access.
 [Browser tests](../../e2e/drive.spec.ts) close a tab offline and reopen the

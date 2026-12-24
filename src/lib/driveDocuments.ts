@@ -3,6 +3,7 @@ import { children, DriveError, type DriveFile, type Drive, type ConnectedWorkspa
 import { checkFolder, confirmDestination, openDestination, type Destination } from './driveFolders'
 import { DownloadDenied, MissingFile, TrashedFile } from './fileTransfers'
 import { exportBreakdown, normalizeBpm, SCHEMA_VERSION, withoutFolder } from './transfer'
+import { DEFAULT_TITLE } from './slug'
 import type { Breakdown, DriveReference, VideoRef } from './types'
 import { canonicalYouTubeUrl, parseYouTube } from './youtube'
 
@@ -90,9 +91,19 @@ export class RevisionChanged extends DriveError {
 }
 export class EditingDenied extends DriveError {}
 
+export const fileName = (title: string) => (title.trim() || 'Untitled') + '.breakdown'
+
+/** The name a file gets with its new title, or nothing to keep it. Someone who renamed the file in Drive chose its name. */
+function newName(current: string, before: string | undefined, title: string) {
+  const named = [DEFAULT_TITLE, ...(before === undefined ? [] : [before])].some(old => current === fileName(old))
+  return named && current !== fileName(title) ? fileName(title) : undefined
+}
+
 export async function saveEdits(
   drive: Drive, ref: DriveReference, plan: Breakdown, signal: AbortSignal,
   expectedHash?: string, beforeUpload?: (hash: string, current: DriveFile) => void,
+  /** The title in Drive before this save. A file named by it follows the new one. */
+  before?: string,
 ) {
   const data = documentData(plan)
   const hash = await checksum(data)
@@ -104,7 +115,7 @@ export async function saveEdits(
   }
   signal.throwIfAborted()
   beforeUpload?.(hash, current)
-  const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data }, signal)
+  const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data, rename: newName(current.name, before, plan.title) }, signal)
   return confirmed(file, ref.id, hash)
 }
 
@@ -177,7 +188,7 @@ async function createDocument(workspace: ConnectedWorkspace, folder: DriveFile, 
 
 export async function documentFile(plan: Breakdown) {
   const data = documentData(plan)
-  return { data, hash: await checksum(data), name: (plan.title || 'Untitled') + '.breakdown' }
+  return { data, hash: await checksum(data), name: fileName(plan.title) }
 }
 
 /** Fail on unusable annotations or destination before creating or copying a video. */
