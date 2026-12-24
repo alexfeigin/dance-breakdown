@@ -337,8 +337,7 @@ function differences(listed: DriveFile[]) {
 const itemDetails = computed(() => differences(items.value))
 const sharedDetails = computed(() => differences(sharedFiles.value))
 const isVideo = (file: DriveFile) => file.mimeType.startsWith('video/')
-/** A tile asks for the editor. Without edit rights the page stays in View mode. */
-const address = (file: DriveFile, from?: 'shared') => ({ name: 'drive', params: { fileId: file.id }, query: { ...(from && { from }), edit: '1' } })
+const address = (file: DriveFile, from?: 'shared') => ({ name: 'drive', params: { fileId: file.id }, query: { ...(from && { from }) } })
 const isOpening = (file: DriveFile, from?: 'shared') => !!props.opening && router.resolve(address(file, from)).fullPath === props.opening
 
 /* ---------- search: the tiles on screen. Folders stay, because what is inside them isn't searched. ---------- */

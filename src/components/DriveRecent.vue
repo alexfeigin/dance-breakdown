@@ -10,7 +10,7 @@ const props = defineProps<{
   opening?: string
 }>()
 const router = useRouter()
-const address = (file: DriveFile) => ({ name: 'drive', params: { fileId: file.id }, query: { from: 'recent', edit: '1' } })
+const address = (file: DriveFile) => ({ name: 'drive', params: { fileId: file.id }, query: { from: 'recent' } })
 const isOpening = (file: DriveFile) => !!props.opening && router.resolve(address(file)).fullPath === props.opening
 </script>
 

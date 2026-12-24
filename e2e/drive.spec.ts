@@ -141,7 +141,7 @@ test('Drive cards fill independently while a slow preview is pending and stop at
   const cards = panel(page).locator('.breakdown-card')
   await expect(panel(page).locator('.file')).toHaveText('Workshop')
   await expect(cards.locator('h2')).toHaveText(['slow.breakdown', 'Footwork fast', 'damaged.breakdown', 'late.breakdown'])
-  await expect(cards.first().getByRole('link')).toHaveAttribute('href', /drive\/slow\?edit=1$/)
+  await expect(cards.first().getByRole('link')).toHaveAttribute('href', /drive\/slow$/)
   await expect(cards.nth(1)).toContainText('88 BPM')
   await expect(cards.nth(1)).toContainText('Practice notes')
   await expect(cards.nth(1)).toContainText('Free spin')

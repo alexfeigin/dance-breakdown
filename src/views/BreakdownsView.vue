@@ -48,7 +48,9 @@ function toggleConnection(event: MouseEvent) {
   else if (event.detail < 2) cancel()
 }
 
-/* A Drive tile without a connection: reconnect, then open it. Google's window opens from this click. */
+/* Pressing a Drive tile asks for the editor. The tile's own address doesn't, so a copied link or a new tab
+   opens View mode and takes no editing from another tab. Without a connection the press reconnects first:
+   Google's window opens from this click. */
 const opening = ref<string>()
 let latest: ReturnType<typeof connect> | undefined
 let here = true
@@ -56,17 +58,25 @@ onBeforeUnmount(() => { here = false })
 async function openTile(event: MouseEvent) {
   const link = (event.target as Element).closest('a')
   // A new tab or window opens the Breakdown's own page, which has its own Reconnect.
-  if (!link || workspace.value || !lapsed.value || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  if (!link?.hash.startsWith('#/drive/') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  const address = link.hash.slice(1)
+  const { path, query } = router.resolve(address)
+  const open = () => router.push({ path, query: { ...query, edit: '1' } })
+  if (workspace.value) {
+    event.preventDefault()
+    return open()
+  }
+  if (!lapsed.value) return
   event.preventDefault()
   const { account } = lapsed.value
-  const address = opening.value = link.hash.slice(1)
+  opening.value = address
   const attempt = latest = connect()
   const opened = await attempt
   // Another tile was chosen meanwhile, or the user left this page.
   if (latest !== attempt || !here) return
   opening.value = undefined
   // The tile belongs to the account it was shown for. Another account gets its own library.
-  if (opened?.account.permissionId === account) return router.push(address)
+  if (opened?.account.permissionId === account) return open()
 }
 
 function newBreakdown() {
