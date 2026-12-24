@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useDriveSync } from '../../composables/driveSync'
 import { createDocumentCache } from '../../composables/documentCache'
 import { discoverWorkspace } from '../drive'
+import { beginDocument, newDocument } from '../driveCreate'
 import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
 import { makeBreakdown, makePattern } from '../seed'
 import { FakeDrive } from './fakeDrive'
@@ -463,4 +464,226 @@ it('reads back a lost acknowledgement on immediate retry without uploading uncha
   expect(editor.dirty.value).toBe(false)
   expect(entries.size).toBe(0)
   expect(upload).toHaveBeenCalledTimes(1)
+})
+
+it('sends nothing while the title is typed, whatever else asks for a save, and one save when it is left', async () => {
+  const { open, upload, file, saved } = await setup()
+  const editor = await open()
+  editor.pause()
+  for (const title of ['W', 'Wh', 'Whip']) {
+    editor.plan.value!.title = title
+    await vi.advanceTimersByTimeAsync(4000)
+    editor.reconnect()
+    await editor.refresh()
+  }
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(upload).not.toHaveBeenCalled()
+  expect(file.name).toBe('Initial.breakdown')
+  expect([...entries.values()][0]).toContain('Whip')
+  editor.resume()
+  await vi.waitFor(() => expect(editor.dirty.value).toBe(false))
+  expect(upload).toHaveBeenCalledTimes(1)
+  expect(file.name).toBe('Whip.breakdown')
+  expect((await saved()).title).toBe('Whip')
+})
+
+it.each([
+  ['Initial.breakdown', 'Whip', 'Whip.breakdown'],
+  ['New breakdown.breakdown', 'Whip', 'Whip.breakdown'],
+  ['Chosen in Drive.breakdown', 'Whip', 'Chosen in Drive.breakdown'],
+  ['Initial.breakdown', ' ', 'Untitled.breakdown'],
+])('a file named %s with the new title “%s” is then named %s', async (name, title, expected) => {
+  const { open, file } = await setup()
+  file.name = name
+  const editor = await open()
+  editor.plan.value!.title = title
+  await nextTick()
+  await editor.save()
+  expect(editor.dirty.value).toBe(false)
+  expect(file.name).toBe(expected)
+  // The next title follows from this one.
+  editor.plan.value!.title = 'Tuck'
+  await nextTick()
+  await editor.save()
+  expect(file.name).toBe(name.startsWith('Chosen') ? name : 'Tuck.breakdown')
+})
+
+async function begun() {
+  const { drive, upload } = await setup()
+  const signal = new AbortController().signal
+  const folders = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal)
+  const workspace = { drive, signal, ...folders }
+  const id = (await beginDocument(workspace, [folders.breakdowns], async () => false))!
+  const created = vi.fn()
+  async function open() {
+    const { doc, file, plan } = newDocument('owner', id)!
+    const sync = useDriveSync(vi.fn())
+    sync.start({ ...workspace, documents: createDocumentCache(workspace) }, signal, { file, plan }, undefined,
+      { doc, created, confirmShared: async () => false })
+    await nextTick()
+    return sync
+  }
+  const found = () => drive.files.filter(file => file.id === id)
+  return { id, drive, upload, created, open, found, saved: async () => readDocument(await drive.contents.get(id)!.text()) }
+}
+
+it('a new Breakdown is created by the first save with input, and polls and empty saves leave Drive alone', async () => {
+  const { id, open, upload, created, drive, found } = await begun()
+  const editor = await open()
+  const metadata = vi.spyOn(drive, 'metadata')
+  editor.plan.value!.title = ''
+  await vi.advanceTimersByTimeAsync(5000)
+  await editor.refresh()
+  expect(editor.dirty.value).toBe(false)
+  expect(entries.size).toBe(0)
+  expect(metadata.mock.calls.filter(([ref]) => ref.id === id)).toEqual([])
+  expect(upload).not.toHaveBeenCalled()
+  editor.plan.value!.title = 'Whip'
+  await nextTick()
+  await editor.save()
+  expect(found()).toMatchObject([{ name: 'Whip.breakdown' }])
+  expect(created).toHaveBeenCalledTimes(1)
+  expect(editor.absent.value).toBeUndefined()
+  expect(entries.size).toBe(0)
+  editor.plan.value!.title = 'Tuck'
+  await nextTick()
+  await editor.save()
+  expect(found()).toMatchObject([{ name: 'Tuck.breakdown' }])
+  expect(upload).toHaveBeenCalledTimes(2)
+})
+
+it('edits typed while a new Breakdown is created are kept and saved after it', async () => {
+  const { open, upload, drive, saved } = await begun()
+  const editor = await open()
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  upload.mockImplementationOnce(async (...args) => {
+    await gate
+    return FakeDrive.prototype.upload.call(drive, ...args)
+  })
+  editor.plan.value!.title = 'Whip'
+  await nextTick()
+  const saving = editor.save()
+  await vi.waitFor(() => expect(upload).toHaveBeenCalled())
+  editor.plan.value!.song = 'Typed meanwhile'
+  await nextTick()
+  release()
+  await saving
+  expect(editor.plan.value!.song).toBe('Typed meanwhile')
+  await vi.advanceTimersByTimeAsync(700)
+  await vi.waitFor(() => expect(editor.dirty.value).toBe(false))
+  expect(await saved()).toMatchObject({ title: 'Whip', song: 'Typed meanwhile' })
+})
+
+it.each([true, false])('after a lost answer and more typing, a reopened new Breakdown is one file with the latest (landed: %s)', async landed => {
+  const { open, upload, drive, found, saved } = await begun()
+  const editor = await open()
+  upload.mockImplementationOnce(async (...args) => {
+    if (landed) await FakeDrive.prototype.upload.call(drive, ...args)
+    throw new TypeError('Failed to fetch')
+  })
+  editor.plan.value!.title = 'Whip'
+  await nextTick()
+  await editor.save()
+  expect(editor.failure.value).toContain('unconfirmed')
+  expect(editor.file.value).toBeDefined()
+  editor.pause()
+  editor.plan.value!.title = 'Tuck'
+  await nextTick()
+  editor.stop()
+
+  const reopened = await open()
+  expect(reopened.plan.value!.title).toBe('Tuck')
+  await vi.advanceTimersByTimeAsync(700)
+  await vi.waitFor(() => expect(reopened.saving.value).toBe(false))
+  await vi.advanceTimersByTimeAsync(700)
+  await vi.waitFor(() => expect(reopened.dirty.value).toBe(false))
+  expect(found()).toMatchObject([{ name: 'Tuck.breakdown' }])
+  expect((await saved()).title).toBe('Tuck')
+  expect(entries.size).toBe(0)
+})
+
+it('a new Breakdown that landed and was then changed elsewhere is a conflict, not overwritten', async () => {
+  const { id, open, upload, drive, created, saved } = await begun()
+  const editor = await open()
+  upload.mockImplementationOnce(async (...args) => {
+    await FakeDrive.prototype.upload.call(drive, ...args)
+    throw new TypeError('Failed to fetch')
+  })
+  editor.plan.value!.title = 'Mine'
+  await nextTick()
+  await editor.save()
+  const signal = new AbortController().signal
+  await saveEdits(drive, { id }, { ...await saved(), title: 'Theirs' }, signal)
+  const writes = upload.mock.calls.length
+  await editor.save()
+  expect(editor.conflict.value).toBe(true)
+  expect(editor.dirty.value).toBe(true)
+  expect(editor.plan.value!.title).toBe('Mine')
+  expect(created).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(upload).toHaveBeenCalledTimes(writes)
+  expect((await saved()).title).toBe('Theirs')
+  // The draft is an ordinary one now, so reopening reads the file.
+  expect([...entries.values()].map(text => JSON.parse(text).create)).toEqual([undefined])
+})
+
+it('edits that are undone before the save send nothing, and a real change still does', async () => {
+  const { open, upload, saved } = await setup()
+  const editor = await open()
+  const before = structuredClone(await saved())
+  editor.pause()
+  editor.plan.value!.title = 'Other'
+  await nextTick()
+  editor.plan.value!.title = 'Initial'
+  await nextTick()
+  editor.resume()
+  editor.plan.value!.patterns.reverse()
+  await nextTick()
+  editor.plan.value!.patterns.reverse()
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(editor.dirty.value).toBe(false)
+  expect(upload).not.toHaveBeenCalled()
+  expect(entries.size).toBe(0)
+  expect(editor.plan.value).toEqual(before)
+  editor.plan.value!.title = 'Whip'
+  await nextTick()
+  await editor.save()
+  expect((await saved()).title).toBe('Whip')
+})
+
+it('edits undone while an earlier version is unconfirmed are still sent', async () => {
+  const { open, upload, drive, saved } = await setup()
+  const editor = await open()
+  upload.mockImplementationOnce(async (...args) => {
+    await FakeDrive.prototype.upload.call(drive, ...args)
+    throw new TypeError('Failed to fetch')
+  })
+  editor.plan.value!.title = 'Landed'
+  await nextTick()
+  await editor.save()
+  expect((await saved()).title).toBe('Landed')
+  editor.plan.value!.title = 'Initial'
+  await nextTick()
+  await editor.save()
+  await vi.advanceTimersByTimeAsync(2000)
+  await vi.waitFor(() => expect(editor.dirty.value).toBe(false))
+  expect((await saved()).title).toBe('Initial')
+})
+
+it('a new Breakdown whose title is typed and cleared leaves no draft', async () => {
+  const { open, upload } = await begun()
+  const editor = await open()
+  editor.pause()
+  editor.plan.value!.title = 'Oops'
+  await nextTick()
+  expect(entries.size).toBe(1)
+  editor.plan.value!.title = ''
+  await nextTick()
+  expect(entries.size).toBe(0)
+  editor.plan.value!.title = 'Whip'
+  await nextTick()
+  expect(entries.size).toBe(1)
+  expect(JSON.parse([...entries.values()][0]).create).toBeDefined()
+  expect(upload).not.toHaveBeenCalled()
 })

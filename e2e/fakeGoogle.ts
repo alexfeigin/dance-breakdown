@@ -56,7 +56,7 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
     await page.route(session, async put => {
       const data = new Blob([new Uint8Array(put.request().postDataBuffer()!)], { type: put.request().headers()['content-type'] })
       const create = metadata.parents && { parent: metadata.parents[0], name: metadata.name }
-      const file = await drive.upload({ id, create, data }, new AbortController().signal)
+      const file = await drive.upload({ id, create, rename: create ? undefined : metadata.name, data }, new AbortController().signal)
       const { saveGate } = accounts[token]
       if (!saveGate) return put.fulfill({ json: file })
       accounts[token].savesWaiting = (accounts[token].savesWaiting ?? 0) + 1

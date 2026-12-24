@@ -35,6 +35,7 @@ async function conflict(page: Page, fromPhone: () => Promise<unknown>) {
   await page.getByRole('button', { name: 'Edit breakdown' }).click()
   await page.route('https://www.googleapis.com/**', route => route.abort('internetdisconnected'))
   await page.getByLabel('Breakdown title').fill('My version')
+  await page.getByLabel('Breakdown title').blur()
   await expect(page.getByText(/Save unconfirmed/)).toBeVisible()
   await fromPhone()
   await page.unroute('https://www.googleapis.com/**')

@@ -137,6 +137,8 @@ readers hear "Create on this browser" or "Create in Google Drive". There is no g
   **Create Breakdown** button. A larger one shows the limit instead. [What they do](drive-documents.md#create-in-drive).
 - **On this browser**: in the open [Local Folder](local-persistence.md#folders). It is not there while moving something, or
   while a search is shown from inside a folder, because results come from every folder.
+- **Drive has no file yet** when the editor opens. A new Breakdown that was left unsaved has no tile. It is listed above the folders
+  as **Not in Drive yet**, with **Open** and **Discard**.
 - **Without a connection** the Drive buttons are disabled. At phone width **Reconnect** takes its place.
 
 ## Tile actions

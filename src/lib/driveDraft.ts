@@ -2,7 +2,7 @@ import { readDocument } from './driveDocuments'
 import { newId } from './ids'
 import { drivePrefix } from './storageKeys'
 import { exportBreakdown } from './transfer'
-import type { Breakdown } from './types'
+import type { Breakdown, DriveReference } from './types'
 import { UserFacingError } from './userFacingError'
 
 /**
@@ -16,6 +16,25 @@ export interface DraftCopy {
   hashes: string[]
   /** New Breakdown and Segment IDs, by the ones in the draft. */
   ids: Record<string, string>
+}
+
+/** A Breakdown that is written here before Drive has a file for it. */
+export interface NewDocument {
+  /** The Drive file ID reserved for it. */
+  id: string
+  /** The folder it goes to, from Breakdowns down. */
+  path: Array<DriveReference & { name: string }>
+  /** Shared folders the user agreed to. */
+  agreed: string[]
+  /** Checksums of everything sent. If one arrived, the file is this Breakdown. */
+  hashes: string[]
+  /** The Video it began with. */
+  video?: string
+}
+
+function validNew(create: Partial<NewDocument> | undefined): create is NewDocument {
+  return typeof create?.id === 'string' && [create.path, create.agreed, create.hashes].every(Array.isArray)
+    && !!create.path!.length && create.path!.every(folder => typeof folder?.id === 'string' && typeof folder.name === 'string')
 }
 
 function validCopy(copy: Partial<DraftCopy> | undefined): copy is DraftCopy {
@@ -37,6 +56,23 @@ export function hasDraft(account: string, id: string) {
   } catch {
     return true
   }
+}
+
+/** Breakdowns of this account that are only in this browser, because they were never saved to Drive. */
+export function newDrafts(account: string) {
+  const found = new Map<string, { title: string; doc: NewDocument }>()
+  try {
+    const prefix = drivePrefix + 'draft:' + JSON.stringify([account]).slice(0, -1) + ','
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)!
+      if (!key.startsWith(prefix)) continue
+      try {
+        const { plan, create } = openEntry(key)
+        if (plan && create) found.set(create.id, { title: plan.title, doc: create })
+      } catch { /* Damaged. Opening the Breakdown reports it. */ }
+    }
+  } catch { /* Storage can't be read. */ }
+  return [...found.values()]
 }
 
 /** Keep a version in an entry of its own, for the next tab that takes drafts. */
@@ -92,7 +128,7 @@ function openEntry(key: string, elsewhere?: () => string) {
   /** The Breakdown this entry last held, also after another tab took it over. */
   let last = plan && JSON.stringify(plan)
 
-  const { baseHash, sentHash, copy } = previous === null ? {} : JSON.parse(previous)
+  const { baseHash, sentHash, copy, create } = previous === null ? {} : JSON.parse(previous)
 
   function current() {
     return localStorage.getItem(key) === previous
@@ -104,6 +140,8 @@ function openEntry(key: string, elsewhere?: () => string) {
     sentHash: typeof sentHash === 'string' ? sentHash : undefined,
     /** Stored with the next `replace`. */
     copy: validCopy(copy) ? copy : undefined as DraftCopy | undefined,
+    /** Set until Drive has the file. Stored with the next `replace`. */
+    create: validNew(create) ? create : undefined as NewDocument | undefined,
     replace(next?: Breakdown, baseHash?: string, sentHash?: string) {
       const mine = current()
       const content = next && JSON.stringify(next)
@@ -116,7 +154,7 @@ function openEntry(key: string, elsewhere?: () => string) {
       }
       const old = mine && previous !== null ? key : undefined
       if (next) {
-        const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash, copy: entry.copy })
+        const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash, copy: entry.copy, create: entry.create })
         // A new key for every version. A tab that is just taking this draft over removes
         // only the version it read, never one stored a moment later.
         const to = elsewhere?.() ?? key
