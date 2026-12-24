@@ -405,6 +405,8 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     active?.abort()
     active = undefined
     workspace.value = undefined
+    // A page load that was interrupted before it could show the remembered library.
+    if (lapsed.value && !lapsed.value.view) void showRemembered(lapsed.value)
   }
 
   function cancel() {

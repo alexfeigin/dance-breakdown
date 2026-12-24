@@ -68,13 +68,14 @@ An account that another tab connects later is never shown here.
   the chooser. The same account returns to the folder and tab on screen.
 - **Clicking a tile** opens Google's window from that click, and then the Breakdown, which
   [checks access again](drive-documents.md#opening). The tile stays if the window is closed or
-  blocked, or on **Cancel**. Only the tile clicked last opens, only if the user is still on
+  blocked, or on **Cancel**. Nothing moves meanwhile: **Cancel** takes the place of
+  **Reconnect**, and messages float over the page. Only the tile clicked last opens, only if the user is still on
   the page, and only for the account the tile belongs to.
 - **A different account** replaces everything. Nothing of the first account stays or opens.
 - **A new workspace or Disconnect** removes it. Without a remembered account, the page offers
   **Google Drive**, which shows the chooser.
 - **An open Drive Breakdown** [hides its content](drive-documents.md#autosave-and-recovery), says
-  where its unsaved edits are, and has the same **Reconnect**.
+  where its unsaved edits are, also after a reload, and has the same **Reconnect**.
 
 ## Remembered connection
 

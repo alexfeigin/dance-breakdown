@@ -11,7 +11,7 @@ import { restriction } from '../lib/driveCopy'
 import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '../lib/driveVideo'
 import { useDriveEditing } from '../composables/driveEditing'
 import { useDriveSync } from '../composables/driveSync'
-import { hasDraft } from '../lib/driveDraft'
+import { hasDraft, peekDraft } from '../lib/driveDraft'
 import { leasedWorkspace, leasesSupported } from '../lib/editLease'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -93,11 +93,21 @@ watch(editable, allowed => {
 })
 /** Someone else's unsaved edits are on this page: another account is connected, or was last. */
 const wrongAccount = computed(() => dirty.value && owner.value !== (workspace.value?.account.permissionId ?? lapsed.value?.account))
+/** After a reload, edits that wait in this browser for the account to reconnect. */
+const storedDraft = computed(() => {
+  if (workspace.value || !lapsed.value) return false
+  try {
+    return !!peekDraft(lapsed.value.account, props.fileId).plan
+  } catch {
+    // Unreadable storage is no reason to promise anything.
+    return false
+  }
+})
 /** Why the Breakdown isn't on screen. */
 const disconnected = computed(() => {
   if (wrongAccount.value) return 'Reconnect the original account to recover edits.'
-  if (dirty.value) {
-    return durable.value ? 'Your unsaved edits are kept in this browser.' : 'Your unsaved edits are only in this tab. Keep it open.'
+  if (dirty.value || storedDraft.value) {
+    return !dirty.value || durable.value ? 'Your unsaved edits are kept in this browser.' : 'Your unsaved edits are only in this tab. Keep it open.'
   }
   return lapsed.value ? 'Reconnect to open this Breakdown.' : 'Connect to open this Drive Breakdown.'
 })
