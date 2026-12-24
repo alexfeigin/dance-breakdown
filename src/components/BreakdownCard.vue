@@ -3,12 +3,15 @@ import type { RouteLocationRaw } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolder } from '@fortawesome/free-solid-svg-icons'
 import type { Breakdown } from '../lib/types'
+import { differentFileName, listedPatterns } from '../lib/lookalikes'
 
 defineProps<{
   to: RouteLocationRaw
   fileName?: string
   /** Where it is, when tiles from several folders are shown together. */
   folder?: string
+  /** What tells it apart from a tile that otherwise looks the same. */
+  detail?: string
   /** Undefined while loading, null when the preview could not be read. */
   breakdown?: Breakdown | null
   /** It opens as soon as Drive is connected again. */
@@ -29,19 +32,20 @@ function relative(ts: number): string {
 </script>
 
 <template>
-  <li class="breakdown-card panel">
+  <li class="breakdown-card panel footer-tile">
     <RouterLink :to="to" class="card-link" :aria-busy="opening || breakdown === undefined">
       <h2>{{ breakdown?.title || fileName || 'Untitled breakdown' }}</h2>
       <p v-if="folder" class="filename"><FontAwesomeIcon :icon="faFolder" /> {{ folder }}</p>
       <template v-if="breakdown">
-        <p v-if="fileName && breakdown.title && fileName !== breakdown.title && fileName !== breakdown.title + '.breakdown'" class="filename">{{ fileName }}</p>
+        <p v-if="differentFileName(fileName, breakdown.title)" class="filename">{{ fileName }}</p>
+        <p v-if="detail" class="detail">{{ detail }}</p>
         <p v-if="breakdown.song || breakdown.bpm" class="song" :title="breakdown.song">
           <span class="song-name">♪ {{ breakdown.song || 'Tempo' }}</span><span v-if="breakdown.bpm" class="bpm">· {{ breakdown.bpm }} BPM</span>
         </p>
         <p v-if="breakdown.description" class="desc">{{ breakdown.description }}</p>
         <ol class="preview">
-          <li v-for="p in breakdown.patterns.slice(0, 4)" :key="p.id">{{ p.title || 'Untitled pattern' }}</li>
-          <li v-if="breakdown.patterns.length > 4" class="more">+ {{ breakdown.patterns.length - 4 }} more</li>
+          <li v-for="p in breakdown.patterns.slice(0, listedPatterns)" :key="p.id">{{ p.title || 'Untitled pattern' }}</li>
+          <li v-if="breakdown.patterns.length > listedPatterns" class="more">+ {{ breakdown.patterns.length - listedPatterns }} more</li>
         </ol>
       </template>
     </RouterLink>
@@ -60,9 +64,10 @@ function relative(ts: number): string {
 
 <style scoped>
 .filename { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
-.breakdown-card { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; transition: border-color 0.12s, box-shadow 0.12s; }
+.detail { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.breakdown-card { overflow-wrap: anywhere; transition: border-color 0.12s, box-shadow 0.12s; }
 .breakdown-card:hover { border-color: var(--focus); box-shadow: 0 6px 18px rgba(25, 45, 36, 0.07); }
-.card-link { display: block; padding: 18px 18px 8px; color: inherit; text-decoration: none; flex: 1; }
+.card-link { display: block; padding: 18px 18px 8px; color: inherit; text-decoration: none; }
 .card-link:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: var(--radius); }
 h2 { font-size: 18px; margin: 0 0 4px; }
 .song { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--accent); display: flex; gap: 5px; white-space: nowrap; }

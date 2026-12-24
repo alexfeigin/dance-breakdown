@@ -101,6 +101,12 @@ label.field {
   border-radius: var(--radius);
   box-shadow: 0 2px 8px rgba(25, 45, 36, 0.035);
 }
+/* A tile in a grid: its first child, then a footer. Footers in one row share a height, however much they hold. */
+.footer-tile { min-width: 0; display: flex; flex-direction: column; }
+.footer-tile > :first-child { flex: 1; }
+@supports (grid-template-rows: subgrid) {
+  .footer-tile { display: grid; grid-template-columns: minmax(0, 1fr); grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+}
 .empty-state {
   padding: 28px;
   border: 1px dashed var(--line);

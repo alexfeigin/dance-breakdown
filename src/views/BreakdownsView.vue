@@ -165,10 +165,7 @@ async function clearVideos() {
 <template>
   <div class="page">
     <div class="toolbar">
-      <div>
-        <h1>Breakdowns</h1>
-        <p class="muted sub">Choose a Breakdown or create one to get started.</p>
-      </div>
+      <h1>Breakdowns</h1>
       <div class="actions">
         <input v-if="search || state.breakdowns.length + driveTiles > 3" v-model="search" type="search" placeholder="Search Breakdowns…" aria-label="Search Breakdowns" />
         <DropMenu label="Backup" align="right">
@@ -259,7 +256,6 @@ h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
   .yields { display: none; }
 }
 h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
-.sub { margin: 2px 0 0; font-size: 14px; }
 .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .file-option { width: 100%; justify-content: flex-start; border: 0; font-weight: 500; padding: 8px 10px; }
 .file-option:hover { background: var(--hover); }

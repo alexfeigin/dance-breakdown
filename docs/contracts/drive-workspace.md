@@ -50,6 +50,16 @@ preview leaves a clickable filename. Folder tiles open by ID. Choose **Move to f
 No preview loads the referenced video or writes to Drive. Confirmed previews
 are remembered in this browser (see below).
 
+**Tiles that look the same** apart from their date get a line that tells them apart
+([#53](https://github.com/alexfeigin/dance-breakdown/issues/53)): how many Cuts, or how many patterns with notes, if that
+differs. Those still alike are numbered by creation time, such as "1 of 2 alike". It uses only loaded previews and compares the tiles of
+one grid. Two Breakdowns that differ only in their recording, the text of their notes, or a part of the song or description that a
+narrow tile can cut off are numbered. Deleting one
+renumbers the rest. Code: [`lookalikes.ts`](../../src/lib/lookalikes.ts).
+
+**Footers in one row line up**, for local, Drive and video tiles, also when the details of one wrap. Browsers without CSS
+subgrid align only the bottom edges.
+
 [Owner feedback on #14](https://github.com/alexfeigin/dance-breakdown/pull/14#issuecomment-7912437025)
 extended the preview lifetime to the connected grant. The
 [document cache](../../src/composables/documentCache.ts) keeps validated JSON
@@ -123,10 +133,11 @@ unsaved edits, video bytes or credentials.
 readers hear "Create on this browser" or "Create in Google Drive". There is no global button.
 
 - **Google Drive**: only with a folder of Breakdowns open that accepts new files, including an empty one. It is not there in
-  Videos, in Recent or while moving something. [What it does](drive-documents.md#create-in-drive).
+  Videos, in Recent or while moving something. In Videos, each video that can be downloaded and is within the size limit has its own
+  **Create Breakdown** button. A larger one shows the limit instead. [What they do](drive-documents.md#create-in-drive).
 - **On this browser**: in the open [Local Folder](local-persistence.md#folders). It is not there while moving something, or
   while a search is shown from inside a folder, because results come from every folder.
-- **Without a connection** the Drive button is disabled. At phone width **Reconnect** takes its place.
+- **Without a connection** the Drive buttons are disabled. At phone width **Reconnect** takes its place.
 
 ## Tile actions
 
@@ -286,6 +297,9 @@ before Drive answers, zero downloads for unchanged documents, a rejected token,
 account switching, Disconnect with writes still queued, a blocked database,
 instant tab and folder switching with late answers, the last folder after a
 reload, a move updating the source listing and Refresh waiting for Drive.
+
+[Tile browser tests](../../e2e/tiles.spec.ts) cover creating from a video, tiles that look the same and footers.
+[Unit tests](../../src/lib/__tests__/lookalikes.test.ts) cover what tells tiles apart.
 
 [Library browser tests](../../e2e/library.spec.ts) cover nested navigation,
 late previews, moves, renames, revoked recent access, switching accounts,

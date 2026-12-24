@@ -44,13 +44,18 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 editor with its title selected ([#49](https://github.com/alexfeigin/dance-breakdown/issues/49)). Code:
 [`driveCreate.ts`](../../src/lib/driveCreate.ts). [Where the button shows](drive-workspace.md#create).
 
+**Create Breakdown** on a tile in Videos does the same for that Video ([#53](https://github.com/alexfeigin/dance-breakdown/issues/53)).
+The new Breakdown goes to the top of the Breakdowns folder and references the Video from its first and only write. Before
+any notice and that write, the Video is read again: it must still be a downloadable video within the size limit, or nothing is created. The Video's access is unchanged.
+
 - **The only new document allowed in a shared folder.** If the folder, or one around it up to Breakdowns, is shared or
   someone else's, a notice names it first, with **Create** and **Cancel**. Nothing is created before the answer.
   A private folder shows no notice. [Private saves](#saving) keep refusing a shared folder.
 - **The whole path is read again** right before the document is sent, also after the notice. A folder that was moved or
   can't take new files stops it. One that turns out to be shared brings up the notice.
-- **A lost response never makes a second document.** The page keeps the reserved ID and content per account and
-  folder until Drive confirms them, also across leaving the page and reconnecting. **Create** in that folder looks at that ID first:
+- **A lost response never makes a second document.** The page keeps the reserved ID and content per account,
+  folder and Video until Drive confirms them, also across leaving the page and reconnecting. The same **Create** or **Create Breakdown** looks at that ID first.
+  Another Video's button, or **Create** without one, never continues it:
 
 | Found | Result |
 | --- | --- |
@@ -71,8 +76,8 @@ Known limits: a reload forgets the reserved ID, so an unconfirmed document can r
 shared between the last check and the upload gets the document without a notice. The app then says that others may see it, shows its tile and doesn't open it.
 The filename stays “New breakdown.breakdown” after the title changes ([#57](https://github.com/alexfeigin/dance-breakdown/issues/57)).
 
-[Create tests](../../src/lib/__tests__/driveCreate.test.ts) cover each row, accounts, overlapping requests and changes in sharing.
-[Browser tests](../../e2e/create.spec.ts) cover the journey at both widths.
+[Create tests](../../src/lib/__tests__/driveCreate.test.ts) cover each row, accounts, Videos, overlapping requests and changes in sharing.
+Browser tests cover the journey at both widths, [from the heading](../../e2e/create.spec.ts) and [from a video](../../e2e/tiles.spec.ts).
 
 ### Destination folder
 
@@ -412,7 +417,8 @@ responses, cancellation, accounts, rights and changed sources.
 
 ## Changing videos, deleting and retiming
 
-Save any dirty edits first. In the Drive editor, **Add video** or **Change video**
+Save any dirty edits first. Until then the video button shows that they are unsaved or being saved, and says so when it is
+used. It keeps its place, width and focus. In the Drive editor, **Add video** or **Change video**
 opens a dialog with **Upload video**, **Browse Drive** (Google Picker), a YouTube link and the Videos folder. **Detach video** leaves all Cuts
 and annotations intact. Confirming saves this document immediately. Check edit
 rights and the current revision before uploading and again before the document
