@@ -17,7 +17,7 @@ function create() {
   <form @submit.prevent="create" @keydown.esc="emit('cancel')">
     <input ref="input" v-model="name" :disabled="busy" type="text" aria-label="Folder name" placeholder="Folder name" required />
     <button class="primary" :disabled="busy || !name.trim()">Create folder</button>
-    <button type="button" aria-label="Cancel" :disabled="busy" @click="emit('cancel')"><FontAwesomeIcon :icon="faXmark" /></button>
+    <button type="button" class="quiet icon-only" aria-label="Cancel" :disabled="busy" @click="emit('cancel')"><FontAwesomeIcon :icon="faXmark" /></button>
   </form>
 </template>
 

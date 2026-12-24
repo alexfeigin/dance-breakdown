@@ -16,17 +16,18 @@ const isOpening = (file: DriveFile) => !!props.opening && router.resolve(address
 
 <template>
   <div class="recents">
-    <RouterLink v-for="item in files" :key="item.id" :to="address(item)" :aria-busy="isOpening(item)">
-      <FontAwesomeIcon :icon="faFileLines" /> {{ item.name }}
-      <span v-if="isOpening(item)" class="muted" role="status">Opening…</span>
-      <FontAwesomeIcon :icon="faChevronRight" />
+    <RouterLink v-for="item in files" :key="item.id" :to="address(item)" :aria-busy="isOpening(item)" class="tile">
+      <span class="file">
+        <FontAwesomeIcon :icon="faFileLines" /> <span>{{ item.name }}</span>
+        <span v-if="isOpening(item)" class="muted" role="status">Opening…</span>
+        <FontAwesomeIcon :icon="faChevronRight" class="go" />
+      </span>
     </RouterLink>
   </div>
 </template>
 
 <style scoped>
-a { display: flex; align-items: center; padding: 14px 6px; gap: 10px; border-bottom: 1px solid var(--line); text-decoration: none; }
-a:hover { background: var(--accent-soft); }
-svg { color: var(--accent); font-size: 17px; }
-svg:last-child { margin-left: auto; color: var(--muted); font-size: 12px; }
+.recents { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 8px; margin-top: 14px; }
+.tile { text-decoration: none; }
+.tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 </style>

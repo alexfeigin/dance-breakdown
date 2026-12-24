@@ -169,12 +169,12 @@ function back() {
       </span>
     </header>
 
-    <div v-if="!breakdown" class="missing">
-      This Breakdown doesn’t exist. <RouterLink to="/">Back to Breakdowns</RouterLink>
-    </div>
-    <div v-else-if="!breakdown.video" class="missing">
+    <div v-if="!breakdown" class="missing"><div class="empty-state">
+      This Breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your Breakdowns</RouterLink>
+    </div></div>
+    <div v-else-if="!breakdown.video" class="missing"><div class="empty-state">
       This Breakdown has no video to cut. <button type="button" class="small" @click="back">Back to the editor</button>
-    </div>
+    </div></div>
 
     <div v-else class="cut-body">
       <div class="video-wrap">
@@ -244,6 +244,7 @@ function back() {
   min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 10px;
 }
@@ -324,6 +325,7 @@ function back() {
   .wide-only { display: none; }
   /* Room for the cut area: the file name is already known, and the tools fit on one line. */
   .cut-video :deep(.caption) { display: none; }
+  .cut-video :deep(.tools button) { padding-inline: 7px; }
   .cut-video :deep(.speed) { font-size: 0; gap: 0; }
   .cut-video :deep(.speed select) { font-size: 13px; }
   .step { font-size: 15px; }

@@ -2,7 +2,7 @@
 import { computed, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ConfirmationDialog from './components/ConfirmationDialog.vue'
-import { ask, confirmation } from './composables/confirmation'
+import { ask, confirmation, tell } from './composables/confirmation'
 import { downloadText } from './lib/browser'
 import { exportBackup } from './lib/transfer'
 import { discardDamagedPendingSave, pendingSaveRecovery, findBreakdown, readFailed, routeKey, saveStatus, showBreakdown, state } from './composables/store'
@@ -27,7 +27,7 @@ async function confirmDiscardPendingSave() {
     discardDamagedPendingSave()
     reload()
   } catch {
-    alert('Browser storage is unavailable. Check storage access and retry.')
+    void tell('Couldn’t discard the pending save', 'Browser storage is unavailable. Check storage access and retry.')
   }
 }
 
@@ -89,7 +89,7 @@ watchEffect(() => {
     <div class="app-bar-inner">
       <RouterLink to="/" class="brand"><span class="logo" aria-hidden="true">D</span>Dance Breakdown</RouterLink>
       <nav aria-label="Main">
-        <RouterLink to="/" :class="{ active: route.name === 'breakdowns' || route.name === 'breakdown' || route.name === 'view' || route.name === 'cut' }">Breakdowns</RouterLink>
+        <RouterLink to="/" :class="{ active: route.name !== 'library' }">Breakdowns</RouterLink>
         <RouterLink to="/library" active-class="active">Library</RouterLink>
       </nav>
       <span class="status" :class="{ error: saveStatus === 'error' && !flashMessage }" role="status" aria-live="polite">
@@ -102,15 +102,23 @@ watchEffect(() => {
     <h1>Couldn’t read your local data</h1>
     <template v-if="pendingSaveRecovery?.data">
       <p>Saving is paused. Download a backup of your work, then check browser storage space and access, and reload. If reloading doesn’t restore your work, import the backup in another browser.</p>
-      <button @click="downloadPendingBackup">Download backup</button>
+      <div class="actions">
+        <button class="primary" @click="downloadPendingBackup">Download backup</button>
+        <button @click="reload">Reload</button>
+      </div>
     </template>
     <template v-else-if="pendingSaveRecovery">
       <p>The pending save is damaged. Download the raw text for manual recovery. It can’t be imported as a backup.</p>
-      <button @click="downloadText('pending-save.txt', pendingSaveRecovery.raw ?? '')">Download pending save</button>
-      <button @click="confirmDiscardPendingSave">Discard damaged save and reload</button>
+      <div class="actions">
+        <button class="primary" @click="downloadText('pending-save.txt', pendingSaveRecovery.raw ?? '')">Download pending save</button>
+        <button @click="confirmDiscardPendingSave">Discard damaged save and reload</button>
+        <button @click="reload">Reload</button>
+      </div>
     </template>
-    <p v-else>Saving is paused to protect your work. Check browser storage access and reload.</p>
-    <button @click="reload">Reload</button>
+    <template v-else>
+      <p>Saving is paused to protect your work. Check browser storage access and reload.</p>
+      <button class="primary" @click="reload">Reload</button>
+    </template>
   </div>
   <RouterView v-else :key="viewKey" />
 </template>

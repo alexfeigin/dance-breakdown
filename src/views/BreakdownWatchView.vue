@@ -121,9 +121,9 @@ function edit() {
     </header>
 
     <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" read-only class="watch-video" />
-    <div v-else class="panel no-video muted">
-      This Breakdown has no video. Add one in the editor to have the notes follow along; until then, step through
-      the patterns below.
+    <div v-else class="empty-state no-video">
+      This Breakdown has no video. {{ !drive || drive.editable
+        ? 'Add one in the editor to have the notes follow along; until then, step through the patterns below.' : 'Step through the patterns below.' }}
     </div>
 
     <div v-if="!patterns.length" class="empty-state">This Breakdown has no patterns yet.</div>
@@ -237,14 +237,14 @@ function edit() {
 /* Keep the card in view under the video. */
 .watch-video :deep(video) { max-height: 44vh; }
 .watch-video :deep(.yt-wrap) { max-height: 44vh; width: 100%; }
-.no-video { padding: 18px 20px; font-size: 14px; }
+.no-video { padding: 18px 20px; }
 
 .status-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 .state { font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
 .state .muted { font-weight: 500; }
 .state-icon { font-size: 11px; color: var(--accent); }
 .nav { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.icon-btn { width: 32px; padding-left: 0; padding-right: 0; }
+.icon-btn { width: 32px; height: 32px; padding-left: 0; padding-right: 0; }
 
 .progress { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: -4px; }
 .progress.hidden { visibility: hidden; }

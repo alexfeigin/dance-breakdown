@@ -61,7 +61,7 @@ function restoreDefaults() {
     </div>
 
     <div v-if="!entries.length" class="empty-state">
-      {{ state.library.length ? 'No patterns match your filter.' : 'Your library is empty.' }}
+      {{ state.library.length ? 'No patterns match your filter.' : 'No patterns yet. Add your own above, or start with the common WCS patterns.' }}
     </div>
     <ul class="list">
       <li v-for="entry in entries" :key="entry.id" class="entry panel">
@@ -70,7 +70,7 @@ function restoreDefaults() {
           <span v-if="usage.get(entry.name.trim().toLowerCase())" class="badge" title="Times used across your Breakdowns">
             used {{ usage.get(entry.name.trim().toLowerCase()) }}×
           </span>
-          <button type="button" class="small ghost danger-text" :aria-label="`Remove ${entry.name}`" @click="remove(entry)">
+          <button type="button" class="small quiet danger-text" :aria-label="`Remove ${entry.name}`" @click="remove(entry)">
             Remove
           </button>
         </div>
@@ -81,14 +81,12 @@ function restoreDefaults() {
 
 <style scoped>
 .narrow { max-width: 820px; }
-.toolbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
-h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.03em; }
 .sub { margin: 2px 0 0; font-size: 14px; max-width: 520px; }
 .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .add { display: flex; gap: 8px; flex: 1 1 320px; }
 .add input { flex: 1; min-width: 0; }
 .controls > input { flex: 0 1 200px; }
-.list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .entry { padding: 8px 14px; }
 .row { display: flex; align-items: center; gap: 8px; }
 .name { flex: 1; min-width: 0; font-weight: 650; font-size: 16px; border-color: transparent !important; background: transparent !important; padding-left: 4px !important; }

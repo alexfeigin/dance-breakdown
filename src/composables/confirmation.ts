@@ -6,6 +6,8 @@ interface Confirmation {
   action: string
   destructive?: boolean
   cancelLabel?: string
+  /** Nothing to decide: `action` only closes it. */
+  acknowledge?: boolean
   /** One must be selected before the action can be used. */
   choices?: { value: string; label: string; detail: string }[]
   /** A second way to go on. */
@@ -33,6 +35,11 @@ export function askChoice(options: Confirmation, signal?: AbortSignal) {
     confirmation.value = { ...options, finish }
     signal?.addEventListener('abort', cancel)
   })
+}
+
+/** For a failure that stopped what the user just asked for, wherever they are in the page. */
+export function tell(title: string, message: string) {
+  return ask({ title, message, action: 'OK', acknowledge: true })
 }
 
 export function confirmDelete(title: string) {

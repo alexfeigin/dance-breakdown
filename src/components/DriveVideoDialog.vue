@@ -31,7 +31,7 @@ function upload(event: Event) {
   <dialog ref="dialog" aria-labelledby="video-title" @cancel.prevent="emit('cancel')" @keydown.stop>
     <header>
       <h2 id="video-title">{{ replacing ? 'Change video' : 'Add video' }}</h2>
-      <button aria-label="Close" @click="emit('cancel')"><FontAwesomeIcon :icon="faXmark" /></button>
+      <button class="quiet icon-only" aria-label="Close" @click="emit('cancel')"><FontAwesomeIcon :icon="faXmark" /></button>
     </header>
     <p>Choose a video for this Breakdown. Your Cuts and notes will stay in place.</p>
     <div class="sources">
@@ -48,29 +48,25 @@ function upload(event: Event) {
     <form @submit.prevent="useYouTube">
       <input v-model="link" type="url" placeholder="Paste a YouTube link" aria-label="YouTube link" @input="linkError = ''" />
       <button :disabled="!link.trim()">Use link</button>
-      <p v-if="linkError" role="alert">{{ linkError }}</p>
+      <p v-if="linkError" class="field-error" role="alert">{{ linkError }}</p>
     </form>
     <DriveLibrary :workspace="workspace" selecting @select="emit('choose', $event)" />
-    <button v-if="replacing" class="detach" @click="emit('choose', null)">
+    <button v-if="replacing" class="quiet danger-text detach" @click="emit('choose', null)">
       <FontAwesomeIcon :icon="faLinkSlash" /> Detach video
     </button>
   </dialog>
 </template>
 
 <style scoped>
-dialog { width: min(550px, 94vw); max-height: 88dvh; }
-header { display: flex; align-items: center; justify-content: space-between; }
-h2 { margin: 0; }
-header button, .detach { border: 0; }
-p { margin: 6px 0 18px; color: var(--muted); font-size: 14px; }
+dialog { width: min(550px, 94vw); }
 .sources { display: flex; gap: 10px; }
 form { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--line); padding: 12px 0 18px; }
 form input { flex: 1; min-width: 0; }
-form p { flex-basis: 100%; margin: 0; color: var(--danger); }
+form p { flex-basis: 100%; margin: 0; }
 .sources > * { text-align: left; justify-content: start; flex: 1; gap: 12px; padding: 14px; white-space: normal; }
 .sources svg { color: var(--accent); font-size: 20px; }
 small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
-.detach { color: var(--danger); padding-left: 0; margin-top: 14px; }
+.detach { margin: 14px 0 0 -13px; }
 @media (max-width: 460px) {
   .sources > * { flex-direction: column; text-align: center; gap: 6px; padding: 12px 5px; }
 }
