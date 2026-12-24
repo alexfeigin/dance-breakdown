@@ -153,7 +153,39 @@ describe('Create in Drive', () => {
       target.breakdowns.shared = true
       return upload.apply(target.drive, args)
     })
-    await expect(createInDrive(target, [target.breakdowns], never)).rejects.toThrow('shared just now')
+    await expect(createInDrive(target, [target.breakdowns], never)).rejects.toThrow('is now shared')
+  })
+
+  it('doesn’t open an earlier document that others can see by now, unless the user had agreed', async () => {
+    const target = await connect()
+    const folder = target.drive.seedFolder(target.breakdowns.id, 'Lessons', true)
+    const path = [target.breakdowns, folder]
+    loseAnswer(target.drive)
+    await expect(createInDrive(target, path, never)).rejects.toThrow('fetch')
+    const [first] = target.documents()
+    folder.shared = first.shared = true
+    await expect(createInDrive(target, path, never)).rejects.toThrow('“Lessons” is now shared')
+    // The user knows now, so this is a new one, with the notice.
+    loseAnswer(target.drive)
+    const confirm = vi.fn(async () => true)
+    await expect(createInDrive(target, path, confirm)).rejects.toThrow('fetch')
+    const second = target.documents()[1]
+    expect((await createInDrive(target, path, confirm))!.file.id).toBe(second.id)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(target.documents()).toHaveLength(2)
+  })
+
+  it('asks again when the open folder is shared while the notice names one around it', async () => {
+    const target = await connect()
+    const folder = target.drive.seedFolder(target.breakdowns.id, 'Lessons', true)
+    target.breakdowns.shared = true
+    const names: string[] = []
+    await createInDrive(target, [target.breakdowns, folder], async ({ name }) => {
+      names.push(name)
+      folder.shared = true
+      return true
+    })
+    expect(names).toEqual(['Breakdowns', 'Lessons'])
   })
 
   it('leaves Save to Google Drive refusing a shared folder', async () => {

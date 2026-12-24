@@ -15,7 +15,11 @@ import type { Breakdown } from './types'
 type Library = Pick<ConnectedWorkspace, 'drive' | 'account' | 'signal'>
 interface Created { file: DriveFile; plan: Breakdown; path: DriveFile[] }
 /** Drive was asked to create this, and hasn't confirmed it. */
-interface Unconfirmed { id: string; plan: Breakdown; hash: string }
+interface Unconfirmed {
+  id: string; plan: Breakdown; hash: string
+  /** The user agreed that other people can see it. */
+  agreed?: boolean
+}
 
 // By account and folder, for as long as the page is open. This alone decides whether Create
 // goes on with an earlier document, so it outlives the library on screen and the connection.
@@ -39,12 +43,18 @@ async function resume({ drive, signal }: Library, slot: string, folder: DriveFil
   unconfirmed.delete(slot)
 }
 
+/** The folder was shared after the last check. The user learns that before writing anything in the document. */
+function checkSeen(file: DriveFile, folder: DriveFile, agreed = false) {
+  if (agreed || file.shared === false) return file
+  throw new DriveError('“' + folder.name + '” is now shared, so other people may see the new Breakdown. Refresh to open, move or delete it.')
+}
+
 async function create(library: Library, path: DriveFile[], slot: string, confirmShared: (folder: DriveFile) => Promise<boolean>) {
   const { drive, signal } = library
   const earlier = await resume(library, slot, path.at(-1)!)
   if (earlier?.file) {
     unconfirmed.delete(slot)
-    return { file: earlier.file, plan: earlier.entry.plan, path }
+    return { file: checkSeen(earlier.file, path.at(-1)!, earlier.entry.agreed), plan: earlier.entry.plan, path }
   }
   let entry = earlier?.entry
   if (!entry) {
@@ -66,13 +76,11 @@ async function create(library: Library, path: DriveFile[], slot: string, confirm
     agreed.add(shared.id)
   }
   const folder = current.at(-1)!
+  entry.agreed = !!shared
   unconfirmed.set(slot, entry)
   const file = confirmed(await drive.upload({ id: entry.id, create: { name, parent: folder.id }, data }, signal), entry.id, entry.hash)
   unconfirmed.delete(slot)
-  if (!shared && file.shared !== false) {
-    throw new DriveError('“' + folder.name + '” was shared just now, so other people may see the new Breakdown. Refresh to open, move or delete it.')
-  }
-  return { file, plan: entry.plan, path: current }
+  return { file: checkSeen(file, folder, entry.agreed), plan: entry.plan, path: current }
 }
 
 /**
