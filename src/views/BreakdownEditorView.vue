@@ -9,7 +9,7 @@ import { makePattern } from '../lib/seed'
 import { fileSlug, formatBreakdown } from '../lib/markdown'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faCheck, faCopy, faDownload, faEllipsis, faEye, faFileLines, faFilm, faFloppyDisk, faGear, faLink, faPlus, faPrint, faRotateRight, faScissors, faTrashCan, faUpload,
+  faCheck, faCopy, faDownload, faEllipsis, faEye, faFileLines, faFilm, faFloppyDisk, faGear, faLink, faMusic, faPlus, faPrint, faRotateRight, faScissors, faTrashCan, faUpload,
 } from '@fortawesome/free-solid-svg-icons'
 import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
 import { exportBreakdown, normalizeBpm } from '../lib/transfer'
@@ -110,7 +110,7 @@ function undoRemove() {
 }
 function saveToLibrary(pattern: Pattern) {
   const entry = addLibraryEntry(pattern.title)
-  flash(entry ? `“${entry.name}” is in your library` : 'Give the pattern a name first')
+  flash(entry ? `“${entry.name}” is in your Move Library` : 'Give the pattern a name first')
 }
 
 /* ---------- add-pattern menu with library search ---------- */
@@ -316,7 +316,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             @blur="leaveTitle"
           />
           <div class="song-row">
-            <span class="note" aria-hidden="true">♪</span>
+            <FontAwesomeIcon :icon="faMusic" class="note" />
             <input
               v-model="breakdown.song"
               class="song"
@@ -343,7 +343,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           />
           <button v-else type="button" class="add-description" @click="revealDescription">+ Add description</button>
         </div>
-        <div class="actions" :class="{ 'drive-actions': drive }">
+        <div class="actions">
           <SaveToDrive v-if="!drive" :breakdown="breakdown" :saved="file => router.replace({ name: 'drive', params: { fileId: file.id } })" />
           <DropMenu v-if="!drive" ref="videoMenu" :label="videoLabel" align="right">
             <div class="menu-label">Local file</div>
@@ -370,7 +370,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           <DropMenu ref="addMenu" label="+ Add pattern" align="right">
             <button type="button" @click="addPattern()"><FontAwesomeIcon :icon="faPlus" fixed-width /> Blank pattern</button>
             <div class="menu-divider" />
-            <div class="menu-label">From your library</div>
+            <div class="menu-label">From your Move Library</div>
             <form class="search" @submit.prevent="addFromSearch">
               <input v-model="librarySearch" type="search" placeholder="Search or type a new name…" aria-label="Search Move Library" v-focus />
             </form>
@@ -381,17 +381,17 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
               + Add “{{ librarySearch.trim() }}”
             </button>
             <div class="menu-divider" />
-            <RouterLink class="menu-link" to="/library"><FontAwesomeIcon :icon="faGear" fixed-width /> Manage library</RouterLink>
+            <RouterLink class="menu-link" to="/library"><FontAwesomeIcon :icon="faGear" fixed-width /> Manage Move Library</RouterLink>
           </DropMenu>
 
-          <button type="button" title="Watch the video with each pattern's notes following along" @click="openViewMode">
+          <button type="button" class="view" title="Watch the video with each pattern's notes following along" @click="openViewMode">
             <FontAwesomeIcon :icon="faEye" /> View
           </button>
 
-          <button type="button" class="primary" @click="copyBreakdown">Copy Breakdown</button>
+          <button type="button" class="copy" @click="copyBreakdown"><FontAwesomeIcon :icon="faCopy" /> Copy Breakdown</button>
 
-          <DropMenu label="More" align="right" :compact="!!drive" :title="drive ? 'More' : undefined">
-            <template v-if="drive" #label><FontAwesomeIcon :icon="faEllipsis" /><span class="visually-hidden">More</span></template>
+          <DropMenu align="right" compact title="More">
+            <template #label><FontAwesomeIcon :icon="faEllipsis" /><span class="visually-hidden">More</span></template>
             <button type="button" @click="downloadMarkdown"><FontAwesomeIcon :icon="faFileLines" fixed-width /> Download Markdown (.md)</button>
             <button type="button" @click="openHandout"><FontAwesomeIcon :icon="faPrint" fixed-width /> Printable handout</button>
             <button type="button" @click="downloadJson"><FontAwesomeIcon :icon="faDownload" fixed-width /> Export Breakdown file (.json)</button>
@@ -443,7 +443,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           </div>
           <div class="sequence-tools">
             <button v-if="removed" type="button" class="small" @click="undoRemove">Undo removal</button>
-            <button type="button" class="small" :aria-pressed="compact" @click="compact = !compact">
+            <button v-if="breakdown.patterns.length" type="button" class="small" :aria-pressed="compact" @click="compact = !compact">
               {{ compact ? 'Expand all' : 'Compact view' }}
             </button>
           </div>
@@ -524,7 +524,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
 }
 .description:hover { border-color: var(--line); }
 .song-row { display: flex; align-items: center; gap: 6px; margin: 2px 0 2px -6px; max-width: 560px; }
-.note { color: var(--accent); font-size: 16px; width: 18px; text-align: center; flex: 0 0 auto; }
+.note { color: var(--accent); font-size: 13px; margin-left: 6px; flex: 0 0 auto; }
 .song-row input {
   border-color: transparent;
   background: transparent;
@@ -570,14 +570,15 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
 @media (max-width: 850px) {
   .workspace.with-video { grid-template-columns: 1fr; }
   .video-col { position: static; }
-  .breakdown-header-inner { flex-direction: column; gap: 10px; }
+  .breakdown-header-inner { flex-direction: column; align-items: stretch; gap: 10px; }
   .actions { justify-content: flex-start; }
 }
 @media (max-width: 600px) {
   .breakdown-header-inner { padding: 12px 14px; }
-  .actions { gap: 7px; }
-  .drive-actions { gap: 5px; }
-  .drive-actions > button, .drive-actions :deep(summary) { padding-inline: 7px; }
+  .actions { gap: 6px; }
+  .actions > button, .actions :deep(summary) { padding-inline: 8px; }
+  /* Without these icons, the menu stays on their line. */
+  .copy svg, .view svg { display: none; }
   .actions :deep(.menu-panel) { left: 0; right: auto; }
 }
 </style>

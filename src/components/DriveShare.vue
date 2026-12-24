@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
       </section>
     </template>
     <footer>
-      <a :href="driveUrl(document)" target="_blank" rel="noopener" title="Manage in Drive">Manage <FontAwesomeIcon :icon="faArrowUpRightFromSquare" /></a>
+      <a :href="driveUrl(document)" target="_blank" rel="noopener" >Manage in Drive <FontAwesomeIcon :icon="faArrowUpRightFromSquare" /></a>
       <button class="quiet" :disabled="busy" @click="run()"><FontAwesomeIcon :icon="faRotateRight" /> Refresh</button>
     </footer>
   </dialog>
@@ -251,8 +251,9 @@ footer, .invite, .person, h3, .link, .actions {
 }
 footer, .person { justify-content: space-between; }
 h3 > svg { color: var(--accent); flex-shrink: 0; }
+h3 > span { flex: none; }
 .quiet:not(.icon-only) { min-height: 36px; padding: 6px 8px; font-size: 13px; }
-.fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; margin-top: 16px; }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 12px; margin-top: 16px; }
 .fields label { font-size: 13px; font-weight: 600; }
 .fields input, .fields select { display: block; width: 100%; height: 42px; margin-top: 5px; font-weight: 400; }
 .invite { margin: 12px 0 16px; }
@@ -271,7 +272,7 @@ h3 { font-size: 15px; margin: 0 0 6px; }
 a { font-weight: 600; font-size: 13px; text-decoration: none; }
 a:hover { text-decoration: underline; }
 a svg { font-size: 11px; margin-left: 3px; }
-h3 a { margin-left: auto; text-align: right; font-weight: 500; }
+h3 a { min-width: 0; margin-left: auto; text-align: right; font-weight: 500; }
 .person { min-height: 36px; }
 .role { color: var(--muted); font-size: 13px; font-weight: 500; }
 .role-toggle { margin-right: -8px; flex-shrink: 0; }

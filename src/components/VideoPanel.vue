@@ -4,14 +4,14 @@ import { useDriveView } from '../composables/driveView'
 import type { Breakdown } from '../lib/types'
 import { formatTime } from '../lib/time'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faBackward, faForward, faPlay, faRepeat, faRightLeft } from '@fortawesome/free-solid-svg-icons'
+import { faBackward, faFilm, faForward, faPlay, faRepeat, faRightLeft } from '@fortawesome/free-solid-svg-icons'
 import AppMessage from './AppMessage.vue'
 import { loadYouTubeApi, type YTPlayer } from '../lib/youtubeApi'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 
 const props = defineProps<{
   breakdown: Breakdown
-  /** Hide controls that change the breakdown (Close video), for the view mode. */
+  /** Hide controls that change the breakdown (Remove video), for the view mode. */
   readOnly?: boolean
 }>()
 const emit = defineEmits<{ loopCleared: [] }>()
@@ -24,6 +24,8 @@ const error = ref('')
 const drive = useDriveView()
 const local = computed(() => drive ? drive.video.value : (props.breakdown.video?.kind === 'local' ? getLocalVideo(props.breakdown.id) : null))
 const youtubeId = computed(() => (props.breakdown.video?.kind === 'youtube' ? props.breakdown.video.videoId : null))
+/** Without a player its controls can do nothing, so they aren't shown. */
+const playable = computed(() => Boolean(local.value || youtubeId.value))
 /** True when a player is actually showing something we can query. */
 const ready = computed(() => Boolean(local.value || (youtubeId.value && ytReady.value)))
 /** Whether the video is playing (buffering counts as playing, so it doesn't flicker). */
@@ -195,7 +197,7 @@ function clearLoop() {
   emit('loopCleared')
 }
 
-function closeVideo() {
+function removeVideo() {
   clearLoop()
   releaseLocalVideo(props.breakdown.id)
   destroyYouTube()
@@ -245,21 +247,25 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
           <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="reopen" />
         </label>
       </div>
+      <!-- A Drive recording that is loading or unavailable. The page says which. -->
+      <div v-else class="waiting" aria-hidden="true"><FontAwesomeIcon :icon="faFilm" /></div>
     </div>
-    <div class="tools">
-      <button type="button" class="small" :disabled="!ready" aria-label="Back 5 seconds" @click="nudge(-5)"><FontAwesomeIcon :icon="faBackward" /> 5s</button>
-      <button type="button" class="small" :disabled="!ready" aria-label="Forward 5 seconds" @click="nudge(5)">5s <FontAwesomeIcon :icon="faForward" /></button>
-      <button type="button" class="small" :disabled="!ready" @click="seek(0)">Restart</button>
-      <label class="speed">
-        Speed
-        <select v-model.number="speed" aria-label="Playback speed">
-          <option v-for="s in SPEEDS" :key="s" :value="s">{{ s }}×</option>
-        </select>
-      </label>
-      <button type="button" class="small" :aria-pressed="mirrored" title="Flip horizontally, like a studio mirror" @click="mirrored = !mirrored">
-        <FontAwesomeIcon :icon="faRightLeft" /> Mirror
-      </button>
-      <button v-if="!readOnly" type="button" class="small" @click="closeVideo">Close video</button>
+    <div v-if="playable || !readOnly || $slots.tools" class="tools">
+      <template v-if="playable">
+        <button type="button" class="small" :disabled="!ready" aria-label="Back 5 seconds" @click="nudge(-5)"><FontAwesomeIcon :icon="faBackward" /> 5s</button>
+        <button type="button" class="small" :disabled="!ready" aria-label="Forward 5 seconds" @click="nudge(5)">5s <FontAwesomeIcon :icon="faForward" /></button>
+        <button type="button" class="small" :disabled="!ready" @click="seek(0)">Restart</button>
+        <label class="speed">
+          Speed
+          <select v-model.number="speed" aria-label="Playback speed">
+            <option v-for="s in SPEEDS" :key="s" :value="s">{{ s }}×</option>
+          </select>
+        </label>
+        <button type="button" class="small" :aria-pressed="mirrored" title="Flip horizontally, like a studio mirror" @click="mirrored = !mirrored">
+          <FontAwesomeIcon :icon="faRightLeft" /> Mirror
+        </button>
+      </template>
+      <button v-if="!readOnly" type="button" class="small" @click="removeVideo">Remove video</button>
       <slot name="tools" />
     </div>
     <slot />
@@ -272,7 +278,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
       <button type="button" class="small" @click="clearLoop">{{ loop.once ? 'Keep playing' : 'Stop loop' }}</button>
     </div>
     <AppMessage v-if="error" tone="error" class="problem">{{ error }}</AppMessage>
-    <div v-else class="caption">
+    <div v-else-if="playable" class="caption">
       <template v-if="local">{{ local.name }} · {{ drive ? 'Playing from Drive' : 'local playback' }}</template>
       <template v-else-if="breakdown.video?.kind === 'youtube'">
         <a :href="breakdown.video.url" target="_blank" rel="noopener">{{ breakdown.video.url }}</a>
@@ -288,6 +294,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
 video { width: 100%; display: block; max-height: 65vh; }
 .yt-wrap { position: relative; aspect-ratio: 16 / 9; }
 .yt-host, .yt-host :deep(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.waiting { display: grid; place-items: center; min-height: 120px; color: #8b9a92; font-size: 26px; }
 .reopen { color: #e6ece8; padding: 28px 22px; text-align: center; }
 .reopen p { margin: 0 0 14px; font-size: 14px; }
 .tools { padding: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
