@@ -61,7 +61,7 @@ function page(...drives: FakeDrive[]) {
     session, login,
     get workspace() { return session.workspace.value! },
     ids: () => session.workspace.value!.recent.value.map(file => file.id),
-    lapsed: () => session.lapsed.value?.recent.map(file => file.id),
+    lapsed: () => session.lapsed.value?.view?.recent.value.map(file => file.id),
     refresh: () => session.workspace.value!.refreshRecent(signal),
     async load() { session.prepare(); await settle() },
   }

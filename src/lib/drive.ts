@@ -43,7 +43,8 @@ export type ConnectedWorkspace = Awaited<ReturnType<typeof discoverWorkspace>> &
   signal: AbortSignal
 }
 
-export function googleDrive(token: string, signal: AbortSignal): Drive {
+/** `rejected` is called when Google no longer accepts the token, before the request fails. */
+export function googleDrive(token: string, signal: AbortSignal, rejected?: () => void): Drive {
   async function request(path: string, params: Record<string, string>, body?: object, attempt?: AbortSignal) {
     const response = await fetch('https://www.googleapis.com/drive/v3/' + path + '?' + new URLSearchParams(params), {
       method: body ? 'POST' : 'GET',
@@ -52,6 +53,7 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
+    if (response.status === 401) rejected?.()
     if (!response.ok) throw await responseError(response, path.startsWith('files/'))
     return response.json()
   }
@@ -64,7 +66,7 @@ export function googleDrive(token: string, signal: AbortSignal): Drive {
     }, undefined, attempt)
   }
   return {
-    ...fileTransfers(token, signal),
+    ...fileTransfers(token, signal, rejected),
     async account() {
       return (await request('about', { fields: 'user(permissionId,emailAddress,displayName)' })).user
     },

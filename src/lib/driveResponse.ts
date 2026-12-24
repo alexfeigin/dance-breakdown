@@ -4,10 +4,14 @@ export const fields = 'id,name,mimeType,trashed,viewedByMeTime,ownedByMe,parents
 export const driveExpiredMessage = 'Drive access expired. Reconnect to continue.'
 export class DriveError extends UserFacingError {}
 export class AccessLost extends DriveError {}
+/** Google no longer accepts the token, whatever the request was about. */
+export class GrantExpired extends AccessLost {
+  constructor() { super(driveExpiredMessage) }
+}
 export class FolderUnavailable extends DriveError {}
 
 export async function responseError(response: Response, folderLookup: boolean) {
-  if (response.status === 401) return new AccessLost(driveExpiredMessage)
+  if (response.status === 401) return new GrantExpired()
   if (folderLookup && response.status === 404) return new FolderUnavailable('The Drive folder is missing or inaccessible.')
   if (response.status === 403 || response.status === 429) {
     const body = await response.json().catch(() => null)

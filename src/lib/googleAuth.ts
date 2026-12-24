@@ -1,5 +1,8 @@
 import { UserFacingError } from './userFacingError'
 
+/** Google's window was closed or never opened. Nothing went wrong with the account or the connection. */
+export class SignInClosed extends UserFacingError {}
+
 interface Grant {
   access_token: string
   expires_in: number
@@ -65,7 +68,7 @@ export async function authorize(signal?: AbortSignal, hint?: string) {
       },
       error_callback: () => {
         signal?.removeEventListener('abort', abort)
-        reject(new UserFacingError('Google sign-in closed or was blocked. Allow pop-ups and retry.'))
+        reject(new SignInClosed('Google sign-in closed or was blocked. Allow pop-ups and retry.'))
       },
     }).requestAccessToken({ prompt: hint ? '' : 'select_account' })
   })

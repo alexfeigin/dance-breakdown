@@ -57,7 +57,7 @@ export function cannotOpen(cause: unknown) {
 const origin = 'https://www.googleapis.com'
 const files = '/drive/v3/files'
 
-export function fileTransfers(token: string, grant: AbortSignal): FileTransfers {
+export function fileTransfers(token: string, grant: AbortSignal, rejected?: () => void): FileTransfers {
   async function request(path: string, signal: AbortSignal, file?: DriveReference, init?: RequestInit) {
     const headers = new Headers(init?.headers)
     headers.set('Authorization', 'Bearer ' + token)
@@ -74,6 +74,7 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
       throw new InvitationRejected('Drive rejected the invitation. Check the address and sharing settings in Drive.')
     }
     if (response.status === 404) throw new MissingFile('File missing or inaccessible. Check Drive access and retry.')
+    if (response.status === 401) rejected?.()
     if (!response.ok) throw await responseError(response, false)
     return response
   }
@@ -163,6 +164,7 @@ export function fileTransfers(token: string, grant: AbortSignal): FileTransfers 
       if (session.origin !== origin) throw new DriveError('Unexpected upload location. Reconnect and retry.')
       await file.beforeSend?.()
       const result = await put(session, data, AbortSignal.any([grant, signal]), progress)
+      if (result.status === 401) rejected?.()
       if (!result.ok) throw await responseError(result, false)
       const uploaded = await result.json()
       return { ...uploaded, resourceKey: uploaded.resourceKey ?? file.resourceKey }

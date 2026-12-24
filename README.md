@@ -50,7 +50,7 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
     paste the result into a `.json` file, and import that file.
 
 **Create locally** starts a Breakdown without an account. The browser stores it in
-IndexedDB. Optional **Open from Google Drive** connects to your account and
+IndexedDB. Optional **Google Drive** connects to your account and
 lists the Breakdowns and videos in the Drive workspace, next to those on this browser. Use
 **Backup → Export everything** to move breakdowns between devices or browsers.
 

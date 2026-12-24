@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDriveSession } from '../../composables/drive'
-import { DriveError, driveExpiredMessage } from '../drive'
+import { googleDrive } from '../drive'
+import { GrantExpired } from '../driveResponse'
 import { rememberedHint, rememberedToken } from '../rememberedGrant'
 import { FakeDrive } from './fakeDrive'
 
@@ -33,7 +34,7 @@ function grant(token: string, expires = hour) {
 async function reload(drives: Record<string, FakeDrive>) {
   const login = vi.fn(grant('fresh'))
   const api = vi.fn((token: string) => {
-    if (!drives[token]) throw new DriveError(driveExpiredMessage)
+    if (!drives[token]) throw new GrantExpired()
     return drives[token]
   })
   const session = createDriveSession(login, api)
@@ -55,7 +56,8 @@ it('restores the same account after a reload without a popup, until the token ex
   // The restored grant keeps the original expiry.
   await vi.advanceTimersByTimeAsync(hour * 1000)
   expect(session.workspace.value).toBeUndefined()
-  expect(session.error.value).toBe(driveExpiredMessage)
+  expect(session.error.value).toBe('')
+  expect(session.lapsed.value).toMatchObject({ account: 'a', email: 'a@example.test' })
   expect(rememberedToken()).toBeUndefined()
   expect(rememberedHint()).toBe('a@example.test')
 
@@ -67,7 +69,7 @@ it('restores the same account after a reload without a popup, until the token ex
   expect(later.login).toHaveBeenCalledWith(expect.any(AbortSignal), 'a@example.test')
 })
 
-it('explains a token that expired while the app was closed, without using it', async () => {
+it('offers to reconnect after a token expired while the app was closed, without using it', async () => {
   const a = account('a')
   await createDriveSession(vi.fn(grant('token-a', 90)), () => a).connect()
   // Closed past the one-minute margin before expiry, before the expiry timer could fire.
@@ -75,17 +77,19 @@ it('explains a token that expired while the app was closed, without using it', a
   const { session, api } = await reload({ 'token-a': a })
   expect(api).not.toHaveBeenCalled()
   expect(session.workspace.value).toBeUndefined()
-  expect(session.error.value).toBe(driveExpiredMessage)
+  expect(session.error.value).toBe('')
+  expect(session.lapsed.value).toMatchObject({ account: 'a', email: 'a@example.test' })
   expect(rememberedToken()).toBeUndefined()
   expect(rememberedHint()).toBe('a@example.test')
 })
 
-it('hides a rejected remembered token, shows the expiry and keeps only the hint', async () => {
+it('treats a rejected remembered token as an ordinary expiry and keeps only the account', async () => {
   const a = account('a')
   await createDriveSession(vi.fn(grant('token-a')), () => a).connect()
   const { session } = await reload({})
   expect(session.workspace.value).toBeUndefined()
-  expect(session.error.value).toBe(driveExpiredMessage)
+  expect(session.error.value).toBe('')
+  expect(session.lapsed.value).toMatchObject({ account: 'a', email: 'a@example.test' })
   expect(rememberedToken()).toBeUndefined()
   expect(rememberedHint()).toBe('a@example.test')
 })
@@ -154,4 +158,77 @@ it('a remembered session that cannot be read or written never blocks sign-in', a
   expect(session.workspace.value?.account.permissionId).toBe('a')
   session.disconnect()
   expect(session.error.value).toBe('')
+})
+
+/** A Drive whose token Google rejects from now on, on every request. */
+function rejecting(drive: FakeDrive) {
+  return (_token: string, _signal: AbortSignal, rejected?: () => void) => Object.assign(drive, { reject: rejected })
+}
+
+it('a token that Google rejects before its time ends the connection like an expiry', async () => {
+  const a = account('a')
+  const session = createDriveSession(vi.fn(grant('token-a')), rejecting(a))
+  const opened = await session.connect()
+  expect(opened).toBe(session.workspace.value)
+  ;(a as unknown as { reject(): void }).reject()
+  expect(session.workspace.value).toBeUndefined()
+  expect(session.lapsed.value?.view).toBe(opened)
+  expect(opened!.signal.aborted).toBe(true)
+  expect(session.error.value).toBe('')
+  expect(rememberedToken()).toBeUndefined()
+})
+
+it('reports a rejected token from every kind of request, and no other failure', async () => {
+  const signal = new AbortController().signal
+  for (const status of [401, 403, 404, 500]) {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status }))
+    const rejected = vi.fn()
+    const drive = googleDrive('token', signal, rejected)
+    for (const request of [() => drive.account(), () => drive.metadata({ id: 'x' }, signal)]) {
+      await expect(request()).rejects.toThrow()
+    }
+    expect(rejected).toHaveBeenCalledTimes(status === 401 ? 2 : 0)
+  }
+})
+
+it('ends the connection when the page returns after its time, although the timer stood still', async () => {
+  const page = new EventTarget()
+  vi.stubGlobal('document', page)
+  const session = createDriveSession(vi.fn(grant('token-a')), () => account('a'))
+  await session.connect()
+  page.dispatchEvent(new Event('visibilitychange'))
+  expect(session.workspace.value).toBeDefined()
+  vi.setSystemTime(Date.now() + hour * 1000)
+  expect(session.workspace.value).toBeDefined()
+  page.dispatchEvent(new Event('visibilitychange'))
+  expect(session.workspace.value).toBeUndefined()
+  expect(session.lapsed.value?.account).toBe('a')
+})
+
+it('connect resolves to nothing when it was cancelled, failed or superseded', async () => {
+  const login = vi.fn(grant('token-a'))
+  const session = createDriveSession(login, () => account('a'))
+  login.mockRejectedValueOnce(Error('closed'))
+  expect(await session.connect()).toBeUndefined()
+  const cancelled = session.connect()
+  session.cancel()
+  expect(await cancelled).toBeUndefined()
+  const superseded = session.connect()
+  const last = session.connect()
+  expect(await superseded).toBeUndefined()
+  expect(await last).toBe(session.workspace.value)
+})
+
+it('after expiry connecting suggests the account, and switching always shows the chooser', async () => {
+  const login = vi.fn(grant('token-a'))
+  const session = createDriveSession(login, () => account('a'))
+  await session.connect()
+  await vi.advanceTimersByTimeAsync(hour * 1000)
+  login.mockRejectedValue(Error('closed'))
+  await session.connect()
+  expect(login).toHaveBeenLastCalledWith(expect.any(AbortSignal), 'a@example.test')
+  await session.switchAccount()
+  expect(login).toHaveBeenLastCalledWith(expect.any(AbortSignal), undefined)
+  await session.disconnect()
+  expect(session.lapsed.value).toBeUndefined()
 })

@@ -19,7 +19,7 @@ async function setup(page: Page) {
   const file = await drive.upload({ id: 'lesson', create: { parent: folder.id, name: 'Lesson.breakdown' }, data: content({}) }, signal)
   await fakeDriveApi(page, { owner })
   await page.goto('/#/drive/lesson')
-  await page.getByText('Open from Google Drive').click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
   await expect(page.getByRole('button', { name: 'Edit breakdown' })).toBeVisible()
   return {

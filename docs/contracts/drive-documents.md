@@ -63,7 +63,8 @@ saves the two versions side by side.
   Reopening requires a successful Drive read with the matching account before
   restoring and retrying a draft. A different account cannot see or retry it.
   Losing edit rights returns to View mode and keeps the draft. Losing read
-  access hides the document. Expiry hides it and releases playback. Showing
+  access hides the document. Expiry hides it and releases playback, says where unsaved edits are and
+  offers **Reconnect**. Showing
   in-memory edits again requires the original account and a successful read.
   During a save or poll, a 401, missing file or unclassified 403 (even an
   unreadable error body) also drops the preview and stops playback as a
@@ -388,7 +389,7 @@ upload, retiming, detachment, deletion and explicit trash decisions.
 
 [Document tests](../../src/lib/__tests__/driveDocuments.test.ts) cover identity,
 retry, damaged files, separate capabilities, resource keys and account isolation.
-[Reconnect tests](../../e2e/drive.spec.ts) cover expiry with and without edits.
+[Reconnect tests](../../e2e/drive.spec.ts) and [expiry tests](../../e2e/expired.spec.ts) cover expiry with and without edits.
 [Browser tests](../../e2e/documents.spec.ts) run single exports through fresh
 Chromium contexts with fake Drive at narrow and desktop widths. They exercise
 immediate read-only display during delayed metadata and JSON responses,
