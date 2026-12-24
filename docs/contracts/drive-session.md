@@ -54,7 +54,7 @@ superseded attempt changes nothing.
 `lapsed` holds the account this tab belongs to while it has no workspace
 ([#37](https://github.com/alexfeigin/dance-breakdown/issues/37)). That is the account this tab
 showed last or, before it shows one, the one the browser remembered when the page loaded.
-An account that another tab connects later is never shown here.
+A [switch in another tab](#other-tabs) replaces it with the new account.
 
 - **What stays.** The Google Drive section, its folder, tab and tiles, with the account's email and
   **Reconnect**. After an expiry it is the ended workspace itself, so nothing on
@@ -93,12 +93,39 @@ calls it.
   that point is forgotten.
 - **The grant ends** (expiry, a newer grant, a failed or cancelled discovery,
   a rejected restore): the token is forgotten, unless another tab has
-  stored a newer one by then. The account's ID is kept to find its
+  stored a newer one by then, or this tab was only [following another tab](#other-tabs). The account's ID is kept to find its
   remembered view, and its email as a hint for **Reconnect**.
 - **Disconnect** forgets the token, the account and the hint. It also attempts to remove
   [unused cached videos](drive-documents.md#reusing-a-drive-video).
 - Storage that cannot be read or written only means the session is not
   remembered. Sign-in still works.
+
+## Other tabs
+
+Tabs share the remembered connection, and each has its own two lifetimes. A tab hears that another
+one changed what is remembered through the browser's `storage` event, and looks again when it returns
+to the screen, in case it was suspended ([#23](https://github.com/alexfeigin/dance-breakdown/issues/23)).
+
+- **Disconnect** in one tab ends both lifetimes, all messages and the lapsed account in every other
+  tab, as it does in its own. Each tab then also wipes the remembered views and unused cached videos,
+  because the first one can't reach what another was still writing or playing. A tab that hears of
+  it late wipes nothing if a newer connection is remembered by then.
+- **A different account** connected in one tab replaces the one in every tab that has an account,
+  connected or not. The old grant and any pending attempt end, and the tab connects with the
+  remembered token, without a popup. If that fails, it shows the new account
+  [without a connection](#without-a-connection), never the old one. A failure or **Cancel** there keeps
+  the token remembered, because it is the other tab's. Only a token that Google rejects is forgotten.
+- **The same account** changes nothing in other tabs, whether its token expired, was rejected or was
+  renewed. Each tab keeps its own grant, or its own **Reconnect**.
+- **A tab without an account** doesn't take one that another tab connects. A reload does.
+- **An attempt that began before a Disconnect** elsewhere can't bring a session back. Right before
+  remembering its grant, it checks that what was remembered is still there. If both happen in the same
+  moment, the tab forgets its grant when it hears of the Disconnect.
+- **A remembered token is never stored again over another one**, so a tab that is still
+  loading can't undo a switch, and tabs that follow a switch don't answer each other.
+- **Unsaved edits** in the other tab are kept as they are for a Disconnect or switch in
+  [that tab itself](drive-documents.md#autosave-and-recovery). Edits that browser storage refused are
+  only in that tab, and it says so and asks to keep it open.
 
 **What the user sees** is the whole state. A stale message beside the right one
 is a bug. Errors appear as an alert, followed by "You can still work locally".
@@ -109,8 +136,8 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
 - The token is kept in `localStorage` until it expires (see ADR 0002 for the
   risk). It lasts about an hour, and the browser token flow has no refresh
   token, so a reconnect after that still needs one click.
-- Each tab has its own session after loading. A Disconnect or account switch
-  in one tab reaches other open tabs only when they reload.
+- [Other tabs](#other-tabs) can't hear of a change that browser storage refused. Without storage each
+  tab is on its own.
 - The rules live in six variables (`attempt`, `active`, `connecting`,
   `lapsed`, `failure`, `info`). An explicit state model was suggested in
   review and deferred. Consider it before #4 adds document operations to the
@@ -133,6 +160,8 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
 through `createDriveSession` and sign-in through `authorize`,
 [`rememberedSession.test.ts`](../../src/lib/__tests__/rememberedSession.test.ts)
 tests restoring and forgetting the remembered connection,
+[`otherTabs.test.ts`](../../src/lib/__tests__/otherTabs.test.ts) and
+[`e2e/sessions.spec.ts`](../../e2e/sessions.spec.ts) test what reaches other tabs,
 [`e2e/expired.spec.ts`](../../e2e/expired.spec.ts) tests what stays without a connection, and
 [`e2e/drive.spec.ts`](../../e2e/drive.spec.ts) tests it in the browser. Test
 names describe the scenario, so search them for words such as `expiry`,

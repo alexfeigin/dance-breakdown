@@ -54,6 +54,29 @@ export function rememberedAccount() {
   return typeof account === 'string' ? account : undefined
 }
 
+/** What is stored, to compare with later. `null` for nothing, and `undefined` when storage can't be read. */
+export function rememberedSession() {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Calls back when another tab changed what is stored, with `forgotten` when it removed it. That is a
+ * Disconnect, also if something newer is stored by now. A page that was suspended can miss the change,
+ * so this also calls back whenever the page returns to the screen.
+ */
+export function watchRemembered(changed: (forgotten: boolean) => void) {
+  globalThis.addEventListener?.('storage', event => {
+    if (event.key === key) changed(event.newValue === null)
+  })
+  globalThis.document?.addEventListener?.('visibilitychange', () => {
+    if (!document.hidden) changed(false)
+  })
+}
+
 export function rememberGrant(token: string, expiresAt: number, account: string, hint?: string) {
   write({ token, expiresAt, account, hint })
 }
