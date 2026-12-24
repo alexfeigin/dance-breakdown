@@ -66,9 +66,10 @@ saves the two versions side by side.
   access hides the document. Expiry hides it and releases playback, says where unsaved edits are and
   offers **Reconnect**. Showing
   in-memory edits again requires the original account and a successful read.
-  During a save or poll, a 401, missing file or unclassified 403 (even an
+  During a save or poll, a missing file or unclassified 403 (even an
   unreadable error body) also drops the preview and stops playback as a
   precaution. Reopen or retry after access is restored.
+  A 401 ends the connection [like an expiry](drive-session.md#without-a-connection).
 - A poll advances the draft base only when it confirms a sent revision. Before upload, check
   that checksum against fresh metadata. A changed checksum or a recovered
   draft without a verifiable base pauses automatic saves. The message says that

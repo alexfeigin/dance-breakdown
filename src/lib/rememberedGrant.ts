@@ -3,7 +3,7 @@ import { drivePrefix } from './storageKeys'
 /**
  * The Drive session remembered in this browser (see ADR 0002). The token is
  * kept only until it expires. The account and its hint outlive it, so the account's
- * remembered Recent list stays and a reconnect can skip the account chooser.
+ * remembered view stays and a reconnect can skip the account chooser.
  * Disconnect forgets everything.
  */
 export interface RememberedGrant {
@@ -58,8 +58,12 @@ export function rememberGrant(token: string, expiresAt: number, account: string,
   write({ token, expiresAt, account, hint })
 }
 
-/** The grant ended. Keep the account and its hint, for its remembered view and a one-click reconnect. */
-export function forgetToken() {
+/**
+ * The grant ended. Keep the account and its hint, for its remembered view and a one-click reconnect.
+ * A different token is another tab's newer connection, which goes on.
+ */
+export function forgetToken(ended?: string) {
+  if (ended && read().token !== ended) return
   write({ account: rememberedAccount(), hint: rememberedHint() })
 }
 

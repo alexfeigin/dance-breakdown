@@ -543,6 +543,7 @@ async function change(action: Management) {
       </template>
       <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" class="quiet" :disabled="connecting" @click="connect">Reconnect</button>
       <span v-if="error" role="alert">{{ error }}</span>
+      <span v-else-if="info" role="status">{{ info }}</span>
       <strong v-if="dirty || unavailableDraft">Unsaved edits</strong>
       <span v-if="conflict && documentFile && !keeping" role="alert">
         This Breakdown also changed in Drive. Both versions are safe: yours {{ durable ? 'in this browser' : 'in this tab' }}, the other in Drive.

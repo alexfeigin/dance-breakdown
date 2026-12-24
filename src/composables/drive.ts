@@ -353,6 +353,8 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   const lapsed = shallowRef<Lapsed>()
   let attempt: AbortController | undefined
   let active: AbortController | undefined
+  /** The token of the active grant. */
+  let token: string | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
 
   let restored = false
@@ -399,7 +401,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     if (ended) lapsed.value = { account: ended.account.permissionId, email: ended.account.emailAddress, view: ended }
     clearTimeout(expiry)
     // The grant ended, so a reload must not bring it back.
-    if (active) forgetToken()
+    if (active) forgetToken(token)
     active?.abort()
     active = undefined
     workspace.value = undefined
@@ -463,6 +465,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       // Keep the previous grant alive until the user chooses an account.
       clearGrant()
       active = controller
+      token = grant.token
       const expire = () => {
         if (active !== controller) return
         if (attempt === controller) return cancel()

@@ -91,7 +91,8 @@ calls it.
   **Switch account** or **Cancel** during it behave as above. A token past
   that point is forgotten.
 - **The grant ends** (expiry, a newer grant, a failed or cancelled discovery,
-  a rejected restore): the token is forgotten. The account's ID is kept to find its
+  a rejected restore): the token is forgotten, unless another tab has
+  stored a newer one by then. The account's ID is kept to find its
   remembered view, and its email as a hint for **Reconnect**.
 - **Disconnect** forgets the token, the account and the hint. It also attempts to remove
   [unused cached videos](drive-documents.md#reusing-a-drive-video).

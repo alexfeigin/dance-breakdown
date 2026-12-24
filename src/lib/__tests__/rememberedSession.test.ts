@@ -232,3 +232,14 @@ it('after expiry connecting suggests the account, and switching always shows the
   await session.disconnect()
   expect(session.lapsed.value).toBeUndefined()
 })
+
+it('a tab that expires late keeps the newer connection another tab has remembered', async () => {
+  const a = account('a')
+  const first = createDriveSession(vi.fn(grant('token-a', 60)), () => a)
+  await first.connect()
+  const second = createDriveSession(vi.fn(grant('token-new')), () => a)
+  await second.connect()
+  await vi.advanceTimersByTimeAsync(61_000)
+  expect(first.workspace.value).toBeUndefined()
+  expect(token()?.token).toBe('token-new')
+})
