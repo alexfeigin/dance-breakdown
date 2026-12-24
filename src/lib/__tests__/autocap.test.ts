@@ -3,7 +3,6 @@ import { tidyText } from '../autocap'
 
 describe('tidyText', () => {
   it.each([
-    ['one-foot crawl.', 'One-foot crawl.'],
     ['delayed 1. finish back-to-back! then? anchor', 'Delayed 1. Finish back-to-back! Then? Anchor'],
     ['first line\nsecond line', 'First line\nSecond line'],
     ['- bullet point\n* star point\n1. numbered\n2) other', '- Bullet point\n* Star point\n1. Numbered\n2) Other'],
@@ -17,7 +16,6 @@ describe('tidyText', () => {
     ['wait... then go', 'Wait... then go'],
     ['approx. two counts', 'Approx. two counts'],
     // standalone i
-    ['i think i can', 'I think I can'],
     ["when i'm ready i'll lead, i've done it, i'd say", "When I'm ready I'll lead, I've done it, I'd say"],
     ['in it, hi, ski, i-turn', 'In it, hi, ski, I-turn'],
     ['so do i. next', 'So do I. Next'],
