@@ -4,8 +4,10 @@
  * Case is kept for readability, but two slugs that differ only in case count as the same.
  */
 
-/** The title a new breakdown starts with; it doesn't count as a name, so it gets no slug. */
-export const DEFAULT_TITLE = 'New breakdown'
+/** The title a new Breakdown starts with; it doesn't count as a name, so it gets no slug. */
+export const DEFAULT_TITLE = 'New Breakdown'
+/** With the spelling from before #24, which stored Breakdowns, drafts and Drive files still have. */
+export const DEFAULT_TITLES = [DEFAULT_TITLE, 'New breakdown']
 
 /** Clean text into a slug; '' when nothing usable is left. */
 export function slugify(text: string): string {
@@ -30,4 +32,4 @@ export function uniqueSlug(base: string, taken: Iterable<string>): string {
 }
 
 /** Whether a title is a real name the slug should be made from. */
-export const isNamed = (title: string) => Boolean(title.trim()) && title.trim() !== DEFAULT_TITLE
+export const isNamed = (title: string) => !['', ...DEFAULT_TITLES].includes(title.trim())

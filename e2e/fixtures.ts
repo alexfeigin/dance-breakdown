@@ -100,7 +100,7 @@ export function openMenu(page: Page, label: string) {
 
 export async function importFile(page: Page, name: string, contents: string) {
   await openMenu(page, 'Backup')
-  await page.getByLabel('Import a breakdown or backup (.json)…').setInputFiles({
+  await page.getByLabel('Import a Breakdown or backup (.json)…').setInputFiles({
     name, mimeType: 'application/json', buffer: Buffer.from(contents),
   })
   // The menu stays open after a file is chosen; on narrow screens it covers the list.

@@ -54,7 +54,7 @@ opens, the Video is read again: it must still be a downloadable video within the
   Drive has the file, the page says **Not in Drive yet**, and Share and Save a copy wait.
 - **What counts as input**: a title other than blank or the one it starts with, a description, song, tempo or Pattern, or another
   Video than the one it began with. Input other than the title is [autosaved](#autosave-and-recovery) as usual, so a Pattern added before the title
-  creates “New breakdown.breakdown”, which is renamed when the title is left. A Video chosen in the editor is in the first write.
+  creates “New Breakdown.breakdown”, which is renamed when the title is left. A Video chosen in the editor is in the first write.
 - **Without input nothing is created or kept**, also after typing something and removing it again. A reload then goes to the library.
 - **The only new document allowed in a shared folder.** If the folder, or one around it up to Breakdowns, is shared or
   someone else's, a notice names it before the editor opens, with **Create** and **Cancel**.
@@ -98,7 +98,8 @@ nothing is sent to Drive by a timer, a poll or a reconnect. The draft in this br
   [taking over](#one-editing-tab). Switching to another window isn't leaving, although browsers report it as such.
 - **The file is renamed by the same request that saves the title**, so there is no state with only one of them. How Drive treats a new
   name when that upload is cut off isn't documented. The next save sends the name again if it is still the old one.
-- **Only a name that came from the title changes**: that of the last confirmed title, or “New breakdown.breakdown”. A file renamed in Drive keeps
+- **Only a name that came from the title changes**: that of the last confirmed title, or “New Breakdown.breakdown”, also as
+  “New breakdown.breakdown” from before [#24](https://github.com/alexfeigin/dance-breakdown/issues/24). A file renamed in Drive keeps
   its name. A blank title gives “Untitled.breakdown”.
 - Tiles, Recent and menus show the new name at once.
 

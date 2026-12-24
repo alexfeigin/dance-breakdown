@@ -21,7 +21,7 @@ async function setup(page: Page) {
   await page.goto('/#/drive/lesson')
   await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
-  await expect(page.getByRole('button', { name: 'Edit breakdown' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit Breakdown' })).toBeVisible()
   return {
     owner, drive, file, bar: page.locator('.drive-bar'),
     fromPhone: (value: object) => drive.upload({ id: 'lesson', data: content(value) }, signal),
@@ -32,7 +32,7 @@ async function setup(page: Page) {
 
 /** Edit offline while another device saves, then come back. */
 async function conflict(page: Page, fromPhone: () => Promise<unknown>) {
-  await page.getByRole('button', { name: 'Edit breakdown' }).click()
+  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
   await page.route('https://www.googleapis.com/**', route => route.abort('internetdisconnected'))
   await page.getByLabel('Breakdown title').fill('My version')
   await page.getByLabel('Breakdown title').blur()

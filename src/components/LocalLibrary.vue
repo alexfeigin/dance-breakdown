@@ -73,7 +73,7 @@ function move() {
   })
 }
 function act(action: BreakdownAction, breakdown: Breakdown) {
-  if (action === 'move') start({ name: breakdown.title || 'Untitled breakdown', from: breakdown.folder ?? [], breakdown })
+  if (action === 'move') start({ name: breakdown.title || 'Untitled Breakdown', from: breakdown.folder ?? [], breakdown })
   else emit('choose', action, breakdown)
 }
 /** Moving the folder would move a Breakdown that is being saved. */
@@ -113,16 +113,16 @@ watch(gone, now => { if (now) moving.value = undefined })
       </FolderTile>
     </ul>
     <template v-if="!moving">
-      <div v-if="searching && !shown.length && state.breakdowns.length" class="empty-state">No breakdowns match “{{ search }}”.</div>
+      <div v-if="searching && !shown.length && state.breakdowns.length" class="empty-state">No Breakdowns match “{{ search }}”.</div>
       <div v-else-if="!state.breakdowns.length && !openFolder.length" class="empty-state">
-        No local breakdowns yet. Create one or import a JSON file from Backup.
+        No Local Breakdowns yet. Create one or import a JSON file from Backup.
       </div>
       <p v-else-if="!shown.length && !folders.length" class="muted">Nothing in “{{ openFolder.at(-1) }}” yet.</p>
       <ul class="grid">
         <BreakdownCard v-for="breakdown in shown" :key="breakdown.id" :breakdown="breakdown"
           :folder="searching && breakdown.folder ? pathLabel(breakdown.folder) : undefined"
           :to="{ name: 'view', params: { id: routeKey(breakdown) } }">
-          <BreakdownMenu place="browser" :name="breakdown.title || 'Untitled breakdown'"
+          <BreakdownMenu place="browser" :name="breakdown.title || 'Untitled Breakdown'"
             :unavailable="unavailable(breakdown)" @choose="act($event, breakdown)" />
         </BreakdownCard>
       </ul>

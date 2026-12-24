@@ -126,7 +126,7 @@ function exportAll() {
 async function resetEverything() {
   const ok = await ask({
     title: 'Reset local data?',
-    message: 'This deletes all local breakdowns, their folders, the Move Library and settings in this browser. Google Drive files stay in Drive. Export a backup first. This can’t be undone.',
+    message: 'This deletes all Local Breakdowns, their folders, the Move Library and settings in this browser. Google Drive files stay in Drive. Export a backup first. This can’t be undone.',
     action: 'Reset local data', destructive: true,
   })
   if (!ok) return
@@ -149,7 +149,7 @@ async function importFile(event: Event) {
     const result = applyImport(parseImport(JSON.parse(await file.text())))
     // What was imported may be in any folder.
     showFolder([])
-    const parts = [`${result.breakdowns} ${result.breakdowns === 1 ? 'breakdown' : 'breakdowns'}`]
+    const parts = [`${result.breakdowns} ${result.breakdowns === 1 ? 'Breakdown' : 'Breakdowns'}`]
     if (result.library) parts.push(`${result.library} library ${result.library === 1 ? 'pattern' : 'patterns'}`)
     flash('Imported ' + parts.join(' and '), 3500)
   } catch (error) {
@@ -170,11 +170,11 @@ async function clearVideos() {
         <input v-if="search || state.breakdowns.length + driveTiles > 3" v-model="search" type="search" placeholder="Search Breakdowns…" aria-label="Search Breakdowns" />
         <DropMenu label="Backup" align="right">
           <label class="btn file-option">
-            Import a breakdown or backup (.json)…
+            Import a Breakdown or backup (.json)…
             <input class="visually-hidden" type="file" accept="application/json,.json" @change="importFile" />
           </label>
           <button type="button" :disabled="!state.breakdowns.length && !state.folders.length" @click="exportAll">Export everything (.json)</button>
-          <p class="hint">Backups include local breakdowns, their folders and the Move Library. Drive files stay in Drive.</p>
+          <p class="hint">Backups include Local Breakdowns, their folders and the Move Library. Drive files stay in Drive.</p>
           <div class="menu-divider" />
           <button type="button" class="danger" @click="resetEverything">
             Reset local data
@@ -221,7 +221,7 @@ async function clearVideos() {
     </section>
     <LocalLibrary :search="search" :unavailable="unavailable" @create="newBreakdown" @choose="act">
       <div v-show="saver?.active" ref="saveRow" class="save-row panel">
-        <RouterLink v-if="saving" :to="{ name: 'breakdown', params: { id: routeKey(saving) } }">{{ saving.title || 'Untitled breakdown' }}</RouterLink>
+        <RouterLink v-if="saving" :to="{ name: 'breakdown', params: { id: routeKey(saving) } }">{{ saving.title || 'Untitled Breakdown' }}</RouterLink>
         <SaveToDrive ref="saver" listed :breakdown="saving" :saved="() => flash('Saved to Google Drive', 4000)" />
       </div>
     </LocalLibrary>

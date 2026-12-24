@@ -20,13 +20,13 @@ for (const withVideo of [true, false]) {
     await fakeDriveApi(page, { owner })
     await page.goto('')
     await page.locator('.card-link').click()
-    await page.getByRole('button', { name: 'Edit breakdown' }).click()
+    await page.getByRole('button', { name: 'Edit Breakdown' }).click()
     await openMenu(page, 'More')
     const backup = await downloadFrom(page, () => page.getByText('Export Breakdown file (.json)').click())
     await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
     await importFile(page, 'practice.json', await readDownload(backup))
     await page.locator('.card-link').first().click()
-    await page.getByRole('button', { name: 'Edit breakdown' }).click()
+    await page.getByRole('button', { name: 'Edit Breakdown' }).click()
     const save = page.getByRole('button', { name: 'Save to Google Drive' })
     await save.click()
     await answerSignIn(page, grant)
@@ -58,9 +58,9 @@ for (const withVideo of [true, false]) {
       if (!withVideo) await expect.poll(() => downloads).toBe(1)
       await expect(page.getByText('Lead left')).toBeVisible()
       await expect(page.getByText(/Checking for updates/)).toBeVisible()
-      await expect(page.getByText('Edit breakdown')).toHaveCount(0)
+      await expect(page.getByText('Edit Breakdown')).toHaveCount(0)
     } finally { release() }
-    await expect(page.getByRole('button', { name: 'Edit breakdown' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Edit Breakdown' })).toBeVisible()
     expect(downloads).toBe(withVideo ? 0 : 1)
     await page.getByText('All Breakdowns').click()
     await expect(page.locator('.local .grid .card-link')).toHaveCount(1)
@@ -89,7 +89,7 @@ for (const withVideo of [true, false]) {
         await other.getByText('Mirror').click()
         await expect(other.locator('.stage')).toHaveClass(/mirrored/)
       }
-      await other.getByText('Edit breakdown').click()
+      await other.getByText('Edit Breakdown').click()
       await expect(other.getByText('Save changes')).toBeDisabled()
       if (withVideo) {
         await expect(other.locator('.time-chip')).toHaveText(['00:00.00', '00:03.50'])
@@ -100,7 +100,7 @@ for (const withVideo of [true, false]) {
         await other.getByText('Done', { exact: true }).click()
       }
       await page.locator('.drive .card-link').click()
-      await expect(page.getByText('Edit breakdown')).toBeVisible()
+      await expect(page.getByText('Edit Breakdown')).toBeVisible()
       const player = withVideo ? await page.locator('video').elementHandle() : null
       const started = Date.now()
       await other.getByLabel('Breakdown title').fill('Edited')
@@ -115,7 +115,7 @@ for (const withVideo of [true, false]) {
       if (withVideo) owner.drive.files.find(item => item.name === 'practice.webm')!.capabilities!.canDownload = false
       await other.locator('.drive .card-link').click()
       await expect(other.getByRole('heading', { name: 'Edited' })).toBeVisible()
-      await expect(other.getByText('Edit breakdown')).toHaveCount(0)
+      await expect(other.getByText('Edit Breakdown')).toHaveCount(0)
       await expect(other.getByText('Lead left')).toBeVisible()
       if (withVideo) await expect(other.getByText('Retry video')).toBeVisible()
       expect(owner.drive.contents.size).toBe(withVideo ? 2 : 1)
@@ -133,7 +133,7 @@ test('a concurrent local edit survives a successful Drive write and reload', asy
   await answerSignIn(page, grant)
   await expect(page.getByText(owner.email)).toBeVisible()
   await page.locator('.card-link').click()
-  await page.getByRole('button', { name: 'Edit breakdown' }).click()
+  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
 
   let resolve!: () => void
   const promise = new Promise<void>(release => { resolve = release })
@@ -157,7 +157,7 @@ test('a concurrent local edit survives a successful Drive write and reload', asy
   // The reload restores the remembered connection, so saving needs no second sign-in.
   await page.getByText('Save to Google Drive').click()
   await page.getByRole('dialog').getByText('Save to Drive').click()
-  await expect(page.getByText('Edit breakdown')).toBeVisible()
+  await expect(page.getByText('Edit Breakdown')).toBeVisible()
   expect(owner.drive.files.filter(item => item.name.endsWith('.breakdown')).map(item => item.name))
     .toEqual(['Original.breakdown', 'New local title.breakdown'])
 })

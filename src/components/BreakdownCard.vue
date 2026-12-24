@@ -34,7 +34,7 @@ function relative(ts: number): string {
 <template>
   <li class="breakdown-card panel footer-tile">
     <RouterLink :to="to" class="card-link" :aria-busy="opening || breakdown === undefined">
-      <h2>{{ breakdown?.title || fileName || 'Untitled breakdown' }}</h2>
+      <h2>{{ breakdown?.title || fileName || 'Untitled Breakdown' }}</h2>
       <p v-if="folder" class="filename"><FontAwesomeIcon :icon="faFolder" /> {{ folder }}</p>
       <template v-if="breakdown">
         <p v-if="differentFileName(fileName, breakdown.title)" class="filename">{{ fileName }}</p>
