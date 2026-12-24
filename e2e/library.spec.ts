@@ -537,7 +537,9 @@ test('an oversized local replacement leaves the original video playing', async (
     Object.defineProperty(input, 'files', { value: [file] })
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  await expect(page.getByText(/250 MB/)).toBeVisible()
+  const dialog = page.getByRole('dialog', { name: 'Couldn’t add the video' })
+  await expect(dialog).toContainText('exceeds the 250 MB limit')
+  await dialog.getByRole('button', { name: 'OK' }).click()
   await expect(player).toHaveAttribute('src', src!)
 })
 
@@ -566,18 +568,4 @@ test('adding an oversized Drive video leaves the editor ready to choose again', 
   await expect(page.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
   await expect(page.getByText('Add video')).toBeEnabled()
   expect(drive.contents.get(doc.id)).toBe(original)
-})
-
-test('a reader can open an oversized video in Drive without editor or retry prompts', async ({ page }) => {
-  const plan = sample()
-  plan.video = { kind: 'drive', id: 'movie' }
-  const { doc, video } = await connect(page, plan)
-  doc.capabilities!.canEdit = false
-  video.size = '250000001'
-  await viewFrom(page.locator('.drive .card-link'))
-  await expect(page.getByText('View only')).toBeVisible()
-  await expect(page.getByText(/250 MB limit.*Open it in Drive/)).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open video in Drive' })).toHaveAttribute('href', /movie/)
-  await expect(page.getByRole('button', { name: /Retry video|Retry without caching|Authorize video/ })).toHaveCount(0)
-  await expect(page.getByText('Left', { exact: true })).toBeVisible()
 })

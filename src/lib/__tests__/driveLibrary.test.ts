@@ -85,11 +85,11 @@ it('checks live document and video permissions and retains the original on write
   const change = () => changeVideo(target, file, plan, replacement, signal, vi.fn())
   file.capabilities!.canEdit = false
   await expect(change()).rejects.toThrow('denied')
-  await expect(deleteDocument(drive, file, signal)).rejects.toThrow()
+  await expect(deleteDocument(drive, file, signal)).rejects.toThrow('Cannot trash')
   expect(drive.contents.size).toBe(2)
   file.capabilities!.canEdit = true
   file.capabilities!.canTrash = false
-  await expect(deleteDocument(drive, file, signal)).rejects.toThrow()
+  await expect(deleteDocument(drive, file, signal)).rejects.toThrow('Cannot trash')
   video.capabilities!.canDownload = false
   await expect(changeVideo(target, file, plan, video, signal, vi.fn())).rejects.toThrow('downloadable')
   drive.writable = false

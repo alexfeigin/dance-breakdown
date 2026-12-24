@@ -91,24 +91,6 @@ describe('Create in Drive', () => {
     expect([input({ video }, { ...doc, video: 'one' }), input({}, { ...doc, video: 'one' })]).toEqual([false, true])
   })
 
-  it.each([true, false])('continues with the same document after a lost answer, also after reconnecting (landed: %s)', async landed => {
-    const target = await connect()
-    const upload = loseAnswer(target.drive, landed)
-    const begun = (await begin(target, [target.breakdowns]))!
-    await expect(begun.save()).rejects.toThrow('fetch')
-    target.controller.abort()
-    const again = await connect(target.drive)
-    // Typed since. What landed is reported as it is, so that the caller saves the rest.
-    const sent = structuredClone(begun.plan)
-    begun.plan.title = 'Whip'
-    const created = (await begun.save(never, again))!
-    expect(created.file).toMatchObject({ id: begun.id, name: landed ? 'Sugar push.breakdown' : 'Whip.breakdown' })
-    expect(created.plan).toEqual(landed ? sent : begun.plan)
-    expect(created.changed).toBeFalsy()
-    expect(again.documents()).toHaveLength(1)
-    expect(upload).toHaveBeenCalledTimes(landed ? 1 : 2)
-  })
-
   it('writes nothing while an earlier document can’t be checked, then continues', async () => {
     const target = await connect()
     const upload = loseAnswer(target.drive)

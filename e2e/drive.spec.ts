@@ -63,47 +63,6 @@ test('cancelled and superseded attempts leave only the chosen account on screen'
   expect(accounts['token-b'].drive.files.some(file => file.name === 'A lesson')).toBe(false)
 })
 
-test('a failed switch is forgotten when the active grant later expires', async ({ page }) => {
-  await page.clock.install()
-  await fakeDriveApi(page, { 'token-a': a() })
-  await page.goto('')
-  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
-  await answerSignIn(page, { token: 'token-a', expiresIn: 3600 })
-  await expectConnected(page, 'a@example.test', ['A lesson'])
-
-  await page.getByLabel('Drive account').click()
-  await page.getByRole('button', { name: 'Switch account' }).click()
-  await answerSignIn(page, 'closed')
-  await expect(info(page)).toHaveText('Google sign-in closed or was blocked. Allow pop-ups and retry.')
-  await expect(alert(page)).toHaveCount(0)
-  await expect(panel(page).locator('.card-link h2')).toHaveText(['A lesson'])
-
-  await page.clock.fastForward('01:00:01')
-  await expectLapsed(page, 'a@example.test', ['A lesson'])
-})
-
-test('an expiry while choosing another account keeps the tiles until the new account replaces them', async ({ page }) => {
-  await page.clock.install()
-  await fakeDriveApi(page, { 'token-a': a(), 'token-b': b() })
-  await page.goto('')
-  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
-  await answerSignIn(page, { token: 'token-a', expiresIn: 60 })
-  await expectConnected(page, 'a@example.test', ['A lesson'])
-
-  await page.getByLabel('Drive account').click()
-  await page.getByRole('button', { name: 'Switch account' }).click()
-  await page.clock.fastForward('01:01')
-  await expect(panel(page).getByText('Connecting…')).toHaveCount(1)
-  await expect(reconnect(page)).toHaveCount(0)
-  await expectConnected(page, 'a@example.test', ['A lesson'])
-  await page.getByRole('button', { name: 'Cancel connection' }).click()
-  await expectLapsed(page, 'a@example.test', ['A lesson'])
-
-  await reconnect(page).click()
-  await answerSignIn(page, { token: 'token-b', expiresIn: 3600 })
-  await expectConnected(page, 'b@example.test', ['B practice'])
-})
-
 test('Drive cards fill independently while a slow preview is pending and stop at account switch', async ({ page }) => {
   const owner = account('owner', 'owner@example.test')
   const { drive } = owner

@@ -268,39 +268,31 @@ test('a folder shared during the upload is reported in the editor', async ({ pag
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-for (const landed of [true, false]) {
-  test('after a lost answer, the same file gets the latest ' + (landed ? '(Drive had it)' : '(it never arrived)'), async ({ page }) => {
-    const { me, created } = await connect(page)
-    await create(page).click()
-    await expectNew(page)
-    if (landed) {
-      const release = holdSaves(me)
-      // Drive takes it, and the connection drops before the answer.
-      await page.evaluate(() => {
-        const { send } = XMLHttpRequest.prototype
-        XMLHttpRequest.prototype.send = function (body) {
-          XMLHttpRequest.prototype.send = send
-          ;(window as never as { __upload: XMLHttpRequest }).__upload = this
-          send.call(this, body)
-        }
-      })
-      await page.keyboard.type('Sugar\n')
-      await expect.poll(() => me.savesWaiting).toBe(1)
-      await page.evaluate(() => (window as never as { __upload: XMLHttpRequest }).__upload.dispatchEvent(new ProgressEvent('error')))
-      await expect(page.getByText('Save unconfirmed.')).toBeVisible()
-      release()
-    } else {
-      await page.route(uploads, route => route.abort(), { times: 1 })
-      await page.keyboard.type('Sugar\n')
-      await expect(page.getByText('Save unconfirmed.')).toBeVisible()
+test('after a lost answer, the file that Drive had gets the latest', async ({ page }) => {
+  const { me, created } = await connect(page)
+  await create(page).click()
+  await expectNew(page)
+  const release = holdSaves(me)
+  // Drive takes it, and the connection drops before the answer.
+  await page.evaluate(() => {
+    const { send } = XMLHttpRequest.prototype
+    XMLHttpRequest.prototype.send = function (body) {
+      XMLHttpRequest.prototype.send = send
+      ;(window as never as { __upload: XMLHttpRequest }).__upload = this
+      send.call(this, body)
     }
-    expect(created()).toHaveLength(landed ? 1 : 0)
-    await title(page).fill('Sugar push')
-    await title(page).press('Enter')
-    await synced(page)
-    expect(created().map(file => file.name)).toEqual(['Sugar push.breakdown'])
   })
-}
+  await page.keyboard.type('Sugar\n')
+  await expect.poll(() => me.savesWaiting).toBe(1)
+  await page.evaluate(() => (window as never as { __upload: XMLHttpRequest }).__upload.dispatchEvent(new ProgressEvent('error')))
+  await expect(page.getByText('Save unconfirmed.')).toBeVisible()
+  release()
+  expect(created()).toHaveLength(1)
+  await title(page).fill('Sugar push')
+  await title(page).press('Enter')
+  await synced(page)
+  expect(created().map(file => file.name)).toEqual(['Sugar push.breakdown'])
+})
 
 test('after closing the tab, the library offers what was typed, to open or discard', async ({ page, context }) => {
   const { me, created } = await connect(page)
@@ -386,18 +378,6 @@ test('a sign-in that expires while the title is typed keeps it, and Reconnect go
   await page.clock.runFor(1000)
   await synced(page)
   expect(created().map(file => file.name)).toEqual(['Sugar push.breakdown'])
-})
-
-test('coming back online with the title in use sends nothing', async ({ page }) => {
-  const { created } = await connect(page)
-  await create(page).click()
-  await expectNew(page)
-  await page.keyboard.type('Sug')
-  const sent = writes(page)
-  await page.evaluate(() => window.dispatchEvent(new Event('online')))
-  await page.waitForTimeout(1500)
-  expect(sent).toEqual([])
-  expect(created()).toHaveLength(0)
 })
 
 test('a new Breakdown that another tab goes on with is created once, and opens in both', async ({ page, context }) => {

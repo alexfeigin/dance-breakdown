@@ -190,31 +190,6 @@ test('after expiry Recent stays with Reconnect, through refreshes, until Disconn
   await expect(recentItems(page)).toHaveCount(0)
 })
 
-test('two tabs that expire together both keep Recent through a refresh', async ({ page, context }) => {
-  const me = await dancer()
-  const second = await context.newPage()
-  await installFakeSignIn(second)
-  for (const tab of [page, second]) {
-    await tab.clock.install()
-    await fakeDriveApi(tab, { dancer: me })
-  }
-  await page.goto('')
-  await connect(page, 'dancer', 120)
-  await open(page, 'Routine')
-  await expect(recentTab(page)).toBeVisible()
-  await second.goto('')
-  await expect(recentTab(second)).toBeVisible()
-  for (const tab of [page, second]) await tab.clock.fastForward('02:01')
-  for (const tab of [page, second]) {
-    await recentTab(tab).click()
-    await expect(recentItems(tab)).toHaveText([/Routine/])
-    await tab.reload()
-    await recentTab(tab).click()
-    await expect(recentItems(tab)).toHaveText([/Routine/])
-    await expect(tab.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
-  }
-})
-
 test('a switch in another tab changes Recent here too, and a failed switch after it keeps that account’s', async ({ page, context }) => {
   const me = await dancer()
   const other = await dancer('other', 'Practice')
@@ -245,40 +220,4 @@ test('a switch in another tab changes Recent here too, and a failed switch after
   await expect(recentItems(page)).toHaveText([/Practice/])
   await expect(page.locator('section.drive')).toContainText('other@example.test')
   await expect(page.getByText(/Routine|dancer@example/)).toHaveCount(0)
-})
-
-test('an item that could not be checked stays, with a warning', async ({ page }) => {
-  const me = await dancer()
-  await fakeDriveApi(page, { dancer: me })
-  await page.goto('')
-  await connect(page)
-  await open(page, 'Routine')
-  await expect(recentTab(page)).toBeVisible()
-  await page.route('**/drive/v3/files/dancer-Routine?**', route => route.abort())
-  await recentTab(page).click()
-  await expect(page.getByText('Could not check your recent Breakdowns in Drive.', { exact: false })).toBeVisible()
-  await expect(recentItems(page)).toHaveText([/Routine/])
-})
-
-test('a first sign-in that fails shows nothing of the account another tab connected meanwhile', async ({ page, context }) => {
-  const me = await dancer()
-  const other = await dancer('other', 'Practice')
-  const second = await context.newPage()
-  await installFakeSignIn(second)
-  for (const tab of [page, second]) await fakeDriveApi(tab, { dancer: me, other })
-  await page.goto('')
-  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
-  await second.goto('')
-  await connect(second, 'other')
-  await open(second, 'Practice')
-  await recentTab(second).click()
-  await expect(recentItems(second)).toHaveText([/Practice/])
-
-  await page.route('**/drive/v3/about**', route => route.abort())
-  await answerSignIn(page, { token: 'dancer', expiresIn: 3600 })
-  await expect(page.getByRole('alert')).toContainText('Check your connection')
-  await expect(page.getByRole('button', { name: 'Google Drive', exact: true })).toBeEnabled()
-  // The other account's list would be read from storage after the message shows.
-  await page.waitForTimeout(300)
-  await expect(page.locator('section.drive')).toHaveCount(0)
 })

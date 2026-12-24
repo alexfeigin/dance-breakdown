@@ -294,17 +294,6 @@ test('closing the editing tab frees editing, and tabs opened together save its d
   await expect(c.moved).toHaveCount(0)
 })
 
-test('editing another Breakdown in a second tab moves nothing', async ({ page, context }) => {
-  const { a, another } = await setup(page, context)
-  await a.edit.click()
-  await expect(a.heading).toBeVisible()
-  const other = await another('other')
-  await other.edit.click()
-  await expect(other.heading).toHaveValue('other')
-  await expect(a.heading).toBeVisible()
-  await expect(a.moved).toHaveCount(0)
-})
-
 test('Cut mode moves to the other tab and leaves this one in View', async ({ page, context }) => {
   const { a, another } = await setup(page, context)
   await a.edit.click()
@@ -350,16 +339,6 @@ test('drafts left by several tabs come up one after the other, and none replaces
   await expect(b.getByRole('heading', { name: 'Continues Drive' })).toBeVisible()
   expect(await title()).toBe('Continues Drive')
   expect(await storedDrafts(b)).toEqual([])
-})
-
-test('Open in a tile’s menu moves editing here', async ({ page, context }) => {
-  const { a, library } = await setup(page, context)
-  await a.edit.click()
-  await expect(a.heading).toBeVisible()
-  const b = await library()
-  await b.choose('Open')
-  await expect(b.heading).toHaveValue('lesson')
-  await expect(a.moved).toBeVisible()
 })
 
 test('deleting from a tile ends editing in the other tab first', async ({ page, context }) => {

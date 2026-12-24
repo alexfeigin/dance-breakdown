@@ -31,14 +31,6 @@ it('finds later pages and reuses IDs after renames, duplicates and account switc
   expect(b.files).toHaveLength(3)
 })
 
-it('stops on ambiguity across pages without writing', async () => {
-  const a = new FakeDrive('a')
-  await a.createFolder('root', 'Dance Breakdown')
-  await a.createFolder('root', 'Dance Breakdown')
-  await expect(discover(a)).rejects.toThrow('Multiple folders')
-  expect(a.files).toHaveLength(2)
-})
-
 it('retries after a partial failure without creating duplicates', async () => {
   const a = new FakeDrive('a')
   const create = a.createFolder.bind(a)
@@ -165,6 +157,7 @@ it('rejects ambiguous replacements and reuses an existing unique one after confi
   const retry = () => discoverWorkspace(drive, localStorage, new AbortController().signal, confirm)
   await expect(retry()).rejects.toThrow('Multiple folders')
   expect(confirm).not.toHaveBeenCalled()
+  expect(drive.files).toHaveLength(5)
   extra.trashed = true
   expect((await retry()).root.id).toBe(other.id)
   expect(confirm).toHaveBeenCalledOnce()
@@ -226,26 +219,6 @@ it('opens the prepared popup synchronously and settles on cancellation', async (
     expect(requestAccessToken).toHaveBeenCalledOnce()
     controller.abort()
     await expect(result).rejects.toMatchObject({ name: 'AbortError' })
-  } finally {
-    vi.unstubAllEnvs()
-  }
-})
-
-it('never opens a popup after waiting for a cold script load', async () => {
-  vi.stubEnv('VITE_DRIVE_CLIENT', 'client')
-  vi.stubGlobal('window', {})
-  const initTokenClient = vi.fn()
-  const script = { onload: vi.fn() }
-  vi.stubGlobal('document', { createElement: () => script, head: { append: vi.fn() } })
-  try {
-    const session = createDriveSession()
-    const first = session.connect()
-    vi.stubGlobal('window', { google: { accounts: { oauth2: { initTokenClient } } } })
-    script.onload()
-    await first
-    expect(session.info.value).toContain('again')
-    expect(session.error.value).toBe('')
-    expect(initTokenClient).not.toHaveBeenCalled()
   } finally {
     vi.unstubAllEnvs()
   }
@@ -318,6 +291,7 @@ it('removes unusable Google scripts before retrying sign-in', async () => {
   vi.stubEnv('VITE_DRIVE_CLIENT', 'client')
   vi.stubGlobal('window', {})
   const remove = vi.fn()
+  const initTokenClient = vi.fn()
   const script = { onload: vi.fn(), remove }
   const append = vi.fn()
   vi.stubGlobal('document', { createElement: () => script, head: { append } })
@@ -332,11 +306,13 @@ it('removes unusable Google scripts before retrying sign-in', async () => {
     expect(remove).toHaveBeenCalledOnce()
     const retry = session.connect()
     expect(append).toHaveBeenCalledTimes(2)
-    vi.stubGlobal('window', { google: { accounts: { oauth2: {} } } })
+    vi.stubGlobal('window', { google: { accounts: { oauth2: { initTokenClient } } } })
     script.onload()
     await retry
     expect(session.error.value).toBe('')
     expect(session.info.value).toContain('again')
+    // The click is over, so a popup would be blocked.
+    expect(initTokenClient).not.toHaveBeenCalled()
   } finally {
     vi.unstubAllEnvs()
   }

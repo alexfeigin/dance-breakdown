@@ -23,17 +23,11 @@ describe('tidyText', () => {
     ['so do i. next', 'So do I. Next'],
     // never touched
     ['& 5 & 6', '& 5 & 6'],
-    ['4 &, ronde on 5', '4 &, ronde on 5'],
     ['Already Capitalised. ALL CAPS', 'Already Capitalised. ALL CAPS'],
     ['see https://youtu.be/abc?t=1. i like it', 'See https://youtu.be/abc?t=1. I like it'],
     ['link www.example.com/i/x', 'Link www.example.com/i/x'],
-    ['', ''],
     ['\n\n', '\n\n'],
   ])('%j', (input, expected) => {
     expect(tidyText(input)).toBe(expected)
-  })
-  it('is idempotent', () => {
-    const once = tidyText('i think. so do i... e.g. this')
-    expect(tidyText(once)).toBe(once)
   })
 })

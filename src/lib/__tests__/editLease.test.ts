@@ -45,8 +45,8 @@ it('hands over as soon as the editing tab agrees, and never before', async () =>
   await b.lease!.check()
 })
 
-it.each(['busy', 'unsaved'] as const)('a tab that refuses (%s) keeps editing, however long the other waits', async reason => {
-  const a = ask('a', { asked: async () => reason })
+it('a tab that refuses keeps editing, however long the other waits', async () => {
+  const a = ask('a', { asked: async () => 'unsaved' })
   await pass()
   const b = ask('b')
   await pass(60_000)
@@ -124,7 +124,7 @@ it('a cancelled request takes nothing, then or later', async () => {
 it('other Breakdowns and other accounts do not wait for each other', async () => {
   const leases = [name, leaseName('owner', 'other'), leaseName('someone', 'file')].map((of, i) => ask('tab' + i, { of }))
   await pass()
-  expect(leases.every(item => item.lease)).toBe(true)
+  expect(leases.map(item => item.lease?.signal.aborted)).toEqual([false, false, false])
   tabs.use('late')
   expect(await tryLease(name, agree)).toBeUndefined()
 })

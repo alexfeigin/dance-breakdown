@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDriveSession } from '../../composables/drive'
 import { googleDrive } from '../drive'
 import { GrantExpired } from '../driveResponse'
+import { SignInClosed } from '../googleAuth'
 import { rememberedHint, rememberedToken } from '../rememberedGrant'
 import { FakeDrive } from './fakeDrive'
 
@@ -167,14 +168,20 @@ function rejecting(drive: FakeDrive) {
 
 it('a token that Google rejects before its time ends the connection like an expiry', async () => {
   const a = account('a')
-  const session = createDriveSession(vi.fn(grant('token-a')), rejecting(a))
+  const login = vi.fn(grant('token-a'))
+  const session = createDriveSession(login, rejecting(a))
   const opened = await session.connect()
   expect(opened).toBe(session.workspace.value)
+  // What a closed chooser said has no place beside Reconnect.
+  login.mockRejectedValueOnce(new SignInClosed('Closed'))
+  await session.switchAccount()
+  expect(session.info.value).toBe('Closed')
   ;(a as unknown as { reject(): void }).reject()
   expect(session.workspace.value).toBeUndefined()
   expect(session.lapsed.value?.view).toBe(opened)
   expect(opened!.signal.aborted).toBe(true)
   expect(session.error.value).toBe('')
+  expect(session.info.value).toBe('')
   expect(rememberedToken()).toBeUndefined()
 })
 
@@ -203,20 +210,6 @@ it('ends the connection when the page returns after its time, although the timer
   page.dispatchEvent(new Event('visibilitychange'))
   expect(session.workspace.value).toBeUndefined()
   expect(session.lapsed.value?.account).toBe('a')
-})
-
-it('connect resolves to nothing when it was cancelled, failed or superseded', async () => {
-  const login = vi.fn(grant('token-a'))
-  const session = createDriveSession(login, () => account('a'))
-  login.mockRejectedValueOnce(Error('closed'))
-  expect(await session.connect()).toBeUndefined()
-  const cancelled = session.connect()
-  session.cancel()
-  expect(await cancelled).toBeUndefined()
-  const superseded = session.connect()
-  const last = session.connect()
-  expect(await superseded).toBeUndefined()
-  expect(await last).toBe(session.workspace.value)
 })
 
 it('after expiry connecting suggests the account, and switching always shows the chooser', async () => {

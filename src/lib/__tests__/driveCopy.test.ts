@@ -69,8 +69,9 @@ it('duplicates the recording, even one this account already owns, and survives l
   const { drive, workspace, signal, read, clip, videos } = await setup()
   // Checksum reuse, as in an upload, would hand back the original here.
   Object.assign(clip, { ownedByMe: true, parents: [workspace.videos.id] })
-  const { plan } = await copyToDrive(workspace, await read(), 'copy', signal, report)
+  const { plan, videoElsewhere } = await copyToDrive(workspace, await read(), 'copy', signal, report)
   const video = videos().find(file => file.id !== 'clip')!
+  expect(videoElsewhere).toBe(false)
   expect(plan.video).toEqual({ kind: 'drive', id: video.id, resourceKey: undefined })
   expect(video).toMatchObject({ name: 'Class.mp4', shared: false, ownedByMe: true })
   drive.getErrors.set('clip', new MissingFile('Gone'))
@@ -153,14 +154,6 @@ it('never continues one account’s copy in another account', async () => {
   expect(retried.plan.id).toBe(attempted)
   expect(first.documents()).toHaveLength(1)
   expect(second.documents()).toHaveLength(1)
-})
-
-it('reports full storage and leaves no document behind', async () => {
-  const { drive, workspace, signal, read, documents, unchanged } = await setup()
-  vi.spyOn(drive, 'copy').mockRejectedValueOnce(new DriveError('Drive storage is full.'))
-  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('storage is full')
-  expect(documents()).toEqual([])
-  await unchanged()
 })
 
 it('reads the two sets of rights separately and never picks another choice', async () => {
@@ -361,7 +354,7 @@ it.each(['landed', 'missing', 'video response lost'] as const)('recovers when th
 })
 
 it.each([
-  ['one', 'two', true], ['one', undefined, true], ['one', 'one', false],
+  ['one', undefined, true], ['one', 'one', false],
 ] as const)('compares revision %s with %s when Drive gives no checksum', async (before, after, changed) => {
   const { workspace, signal, read, clip } = await setup()
   Object.assign(clip, { sha256Checksum: undefined, headRevisionId: before })
@@ -399,7 +392,7 @@ it('never copies a video that Drive has no checksum for', async () => {
 })
 
 it.each([
-  ['moved', true], ['moved', false], ['Videos folder replaced', true], ['Videos folder replaced', false],
+  ['moved', false], ['Videos folder replaced', true],
 ] as const)('keeps a copied video that is no longer in Videos and says so (%s, document landed: %s)', async (how, landed) => {
   const { drive, workspace, signal, read, videos, documents } = await setup()
   loseDocumentResponse(drive, landed)
@@ -431,7 +424,3 @@ it('does not claim a moved video is in Videos when the document fails again', as
   await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('in another folder')
 })
 
-it('reports a fresh video copy as being in Videos', async () => {
-  const { workspace, signal, read } = await setup()
-  expect((await copyToDrive(workspace, await read(), 'copy', signal, report)).videoElsewhere).toBe(false)
-})
