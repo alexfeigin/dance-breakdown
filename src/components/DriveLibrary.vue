@@ -185,7 +185,7 @@ function begin(place: DriveFile[], video?: DriveFile) {
   dropNotice()
   starting.value = true
   startingFor.value = video?.id
-  const again = video ? 'Create Breakdown on “' + video.name + '”' : 'Create'
+  const again = video ? 'Create Breakdown with “' + video.name + '”' : 'Create'
   // The user can leave before this ends. The tile and the notice are there when they come back.
   const tell = (text: string) => { createNotice.value = { account: target.account.permissionId, text } }
   void run(async () => {
