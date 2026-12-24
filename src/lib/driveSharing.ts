@@ -100,20 +100,23 @@ export async function grantAtLeast(drive: Drive, file: DriveFile, email: string,
 
 // Each attempt checks both files before the first write. After an uncertain
 // response the next attempt reads again, including any successful first grant.
+/** `unsure`: part of it was not done, or not confirmed. `nothing`: Drive refused, so nothing changed. */
+export interface ShareResult { text: string; done: 'all' | 'unsure' | 'nothing' }
+
 export async function share(drive: Drive, doc: DriveFile, video: DriveFile | undefined, email: string,
   role: 'reader' | 'writer', signal: AbortSignal) {
-  const outcome = (text: string, complete = false) => ({ text, complete })
+  const outcome = (text: string, done: ShareResult['done'] = 'unsure'): ShareResult => ({ text, done })
   let documentResult
   try {
     if (video) await writable(drive, video, signal)
     documentResult = await grantAtLeast(drive, doc, email, role, signal)
   } catch (error) {
     signal.throwIfAborted()
-    if (error instanceof InvitationRejected) return outcome('Breakdown: ' + error.message + (video ? ' Video: No change attempted.' : ''))
+    if (error instanceof InvitationRejected) return outcome('Breakdown: ' + error.message + (video ? ' Video: No change attempted.' : ''), 'nothing')
     const reason = error instanceof DriveError ? error.message : 'Check Drive before retrying.'
     return outcome('Breakdown: Access unconfirmed. ' + (video ? 'Video: No change attempted. ' : '') + reason)
   }
-  if (!video) return outcome('Breakdown: ' + documentResult + '.', true)
+  if (!video) return outcome('Breakdown: ' + documentResult + '.', 'all')
   let videoResult
   try {
     let current = await writable(drive, doc, signal)
@@ -127,7 +130,7 @@ export async function share(drive: Drive, doc: DriveFile, video: DriveFile | und
     if (error instanceof InvitationRejected) return outcome('Breakdown: ' + documentResult + '. Video: ' + error.message)
     return outcome('Breakdown: ' + documentResult + '. Video: Access unconfirmed. Check Drive or retry sharing.')
   }
-  return outcome('Breakdown: ' + documentResult + '. Video: ' + videoResult + '.', true)
+  return outcome('Breakdown: ' + documentResult + '. Video: ' + videoResult + '.', 'all')
 }
 
 function exactGrant(p: Permission): Grant | undefined {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import { ask } from '../composables/confirmation'
+import { ask, tell } from '../composables/confirmation'
 import { driveSession } from '../composables/drive'
 import { driveViewKey, type DriveView, type Mode } from '../composables/driveView'
 import { AccessLost } from '../lib/driveResponse'
@@ -651,14 +651,15 @@ async function change(action: Management) {
       flash(completed)
     }
     if (deleting && !signal.aborted) {
-      flash(status.value, 8000)
+      if (status.value === completed) flash(completed, 8000)
+      else void tell('Breakdown moved to trash', status.value.slice(completed.length + 1))
       await router.replace('/')
     }
   } catch (cause) {
     if (signal.aborted) return
     if (cause instanceof VideoTooLarge) {
       status.value = ''
-      flash(cause.message, 5000)
+      void tell('Couldn’t add the video', cause.message)
       return
     }
     fail(cause instanceof UserFacingError ? cause.message : 'Change unconfirmed. Check Drive before retrying.')

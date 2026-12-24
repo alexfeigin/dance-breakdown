@@ -84,7 +84,7 @@ watchEffect(() => {
 </script>
 
 <template>
-  <ConfirmationDialog v-if="confirmation" />
+  <ConfirmationDialog v-if="confirmation" :key="confirmation.id" />
   <header class="app-bar" :class="{ 'no-print': true }">
     <div class="app-bar-inner">
       <RouterLink to="/" class="brand"><span class="logo" aria-hidden="true">D</span>Dance Breakdown</RouterLink>

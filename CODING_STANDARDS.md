@@ -56,6 +56,7 @@ another kind of button, tile or dialog.
   know or decide, `info` for an outcome, `busy` for progress. An expired connection is none
   of these, because it happens every day.
 - **One wrong field:** `field-error` beside it.
+- **Stopped by the user:** never an `error`. Say what may be left behind.
 - **A failure with no place on the page:** `tell`, never the browser's own `alert`. The header's
   short `flash` is for confirmations and for a fallback or a hint that needs no answer.
 - **Nothing to show:** `empty-state`, with the next step if there is one.

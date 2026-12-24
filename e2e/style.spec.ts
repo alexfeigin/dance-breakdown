@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { breakIndexedDB, expect, importFile, seedStorage, test } from './fixtures'
-import { account, answerSignIn, fakeDriveApi } from './fakeGoogle'
+import { account, answerSignIn, fakeDriveApi, holdSaves } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { exportBreakdown } from '../src/lib/transfer'
 
@@ -30,7 +30,7 @@ async function openLesson(page: Page, capabilities: object = {}) {
     await answerSignIn(page, { token: 'me', expiresIn: 3600 })
     await expect(page.getByRole('heading', { name: 'Lesson' })).toBeVisible()
   }
-  return { drive, open }
+  return { me, drive, open }
 }
 
 test('a file that can’t be imported is explained in the app’s own dialog', async ({ page }) => {
@@ -154,4 +154,90 @@ test('a video that can’t be added is an error, and an unchecked list a warning
   await page.route('https://www.googleapis.com/**', offline)
   await page.getByRole('button', { name: 'Recent on Drive' }).click()
   await expect(page.locator('.message.warning')).toContainText('Could not check your recent Breakdowns in Drive.')
+})
+
+/** One Local Breakdown, stored before the app opens. */
+const seedLocal = (page: Page, title: string) =>
+  seedStorage(page, { plans: [{ ...JSON.parse(JSON.stringify(makeBreakdown({ title }))), id: 'l' }], library: [] })
+
+async function connect(page: Page) {
+  await page.goto('')
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
+  await answerSignIn(page, { token: 'me', expiresIn: 3600 })
+  await expect(page.locator('.drive .card-link')).toHaveCount(2)
+}
+
+test('a failure that arrives while a question is open is shown after it', async ({ page }) => {
+  await seedLocal(page, 'Kept')
+  await page.goto('')
+  await page.evaluate(() => {
+    const text = File.prototype.text
+    File.prototype.text = async function () {
+      await new Promise<void>(resolve => { (window as unknown as { go: () => void }).go = resolve })
+      return text.call(this)
+    }
+  })
+  await page.locator('summary', { hasText: 'Backup' }).click()
+  await page.getByLabel('Import a Breakdown or backup (.json)…').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('nope') })
+  await page.keyboard.press('Escape')
+  await page.locator('.breakdown-card summary').click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  const question = page.getByRole('dialog', { name: 'Delete Breakdown?' })
+  await expect(question).toBeVisible()
+  await page.evaluate(() => (window as unknown as { go: () => void }).go())
+  await question.getByRole('button', { name: 'Cancel' }).click()
+  const failure = page.getByRole('dialog', { name: 'Couldn’t import the file' })
+  await expect(failure).toContainText('That file isn’t valid JSON.')
+  await expect(failure.getByRole('button', { name: 'OK' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Kept' })).toBeVisible()
+})
+
+test('a save the user stops isn’t an error, and keeps its look during a sign-in', async ({ page }) => {
+  const { me } = await openLesson(page)
+  await seedLocal(page, 'Local')
+  await connect(page)
+  const release = holdSaves(me)
+  await page.locator('.local .breakdown-card summary').click()
+  await page.locator('.local').getByRole('button', { name: 'Save to Google Drive' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
+  await expect(page.locator('.save-row .message.busy')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel upload' }).click()
+  const stopped = page.locator('.save-row .message.warning')
+  await expect(stopped).toContainText('Check Drive and retry. Browser copy kept.')
+  await page.locator('summary', { hasText: 'teacher@example.test' }).click()
+  await page.getByRole('button', { name: 'Switch account' }).click()
+  await expect(page.getByRole('button', { name: 'Cancel sign-in' })).toBeVisible()
+  await expect(stopped).toBeVisible()
+  release()
+})
+
+test('a deletion that worked is a warning when its video couldn’t be checked', async ({ page }) => {
+  const { drive } = await openLesson(page)
+  await connect(page)
+  drive.contents.set('lesson', new Blob(['nope']))
+  drive.files.find(file => file.id === 'lesson')!.sha256Checksum = 'changed'
+  const tile = page.locator('.drive .breakdown-card', { hasText: 'Drive video' })
+  await tile.locator('summary').click()
+  await tile.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' }).click()
+  await expect(page.locator('.drive .message.warning')).toContainText('Breakdown moved to trash. Could not check all video references.')
+  await expect(page.locator('.drive .message.error')).toHaveCount(0)
+})
+
+test('a video that is too large is explained in a dialog', async ({ page }) => {
+  await seedLocal(page, 'Local')
+  await page.goto('/#/breakdown/l')
+  await page.locator('summary', { hasText: 'Add video' }).click()
+  await page.getByLabel('Open a video from this device').evaluate(input => {
+    const file = new File(['clip'], 'large.mp4', { type: 'video/mp4' })
+    Object.defineProperty(file, 'size', { value: 250_000_001 })
+    Object.defineProperty(input, 'files', { value: [file] })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  const dialog = page.getByRole('dialog', { name: 'Couldn’t add the video' })
+  await expect(dialog).toContainText('exceeds the 250 MB limit')
+  await dialog.getByRole('button', { name: 'OK' }).click()
+  await expect(page.locator('summary', { hasText: 'Add video' })).toBeVisible()
 })

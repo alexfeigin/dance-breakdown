@@ -11,7 +11,7 @@ import { DriveError, type DriveFile } from '../lib/drive'
 import { videoReference, type VideoKeys } from '../lib/driveLibrary'
 import type { DriveReference } from '../lib/types'
 import { InvitationRejected, type Permission } from '../lib/fileTransfers'
-import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access } from '../lib/driveSharing'
+import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access, type ShareResult } from '../lib/driveSharing'
 import { UserFacingError } from '../lib/userFacingError'
 
 const props = defineProps<{ workspace: Workspace; document: DriveFile; video?: DriveReference; videoKeys: VideoKeys; replacement: boolean }>()
@@ -29,8 +29,9 @@ const email = ref('')
 const role = ref<'reader' | 'writer'>('reader')
 const busy = ref(false)
 const result = ref('')
-/** Whether `result` is everything that was asked for. */
-const complete = ref(true)
+/** How much of what was asked for `result` reports. */
+const done = ref<ShareResult['done']>('all')
+const tones = { all: 'info', unsure: 'warning', nothing: 'error' } as const
 const warning = ref('')
 const includeVideo = ref(true)
 const displayedVideo = ref(props.video?.id)
@@ -65,29 +66,31 @@ async function load() {
   if (!canShareVideo.value) warning.value = 'Video sharing unavailable. The recipient may need to request access.'
 }
 
-async function run(action?: () => Promise<string | { text: string; complete: boolean }>) {
+async function run(action?: () => Promise<string | ShareResult>) {
   if (busy.value) return
   expanded.value = undefined
   busy.value = true
   result.value = ''
-  complete.value = true
+  done.value = 'all'
   if (action) {
     try {
       const outcome = await action()
       if (typeof outcome === 'string') result.value = outcome
       else {
         result.value = outcome.text
-        complete.value = outcome.complete
+        done.value = outcome.done
       }
     } catch (error) {
-      complete.value = false
+      done.value = error instanceof InvitationRejected ? 'nothing' : 'unsure'
       result.value = error instanceof InvitationRejected ? error.message
         : (error instanceof UserFacingError ? error.message + ' ' : '') + 'Change unconfirmed. Check access before retrying.'
     }
   }
   try { if (!signal.aborted) await load() }
   catch (error) {
-    complete.value = false
+    // Nothing else to report means that checking was all there was to do.
+    if (!result.value) done.value = 'nothing'
+    else if (done.value === 'all') done.value = 'unsure'
     result.value += ' ' + (error instanceof UserFacingError ? error.message : 'Unable to check permissions. Retry or open Drive.')
   } finally { busy.value = false }
 }
@@ -126,9 +129,12 @@ async function copy() {
   link.value.select()
   try {
     await navigator.clipboard.writeText(link.value.value)
-    complete.value = true
+    done.value = 'all'
     result.value = 'App link copied. Access unchanged.'
-  } catch { result.value = 'Copy the selected link manually.' }
+  } catch {
+    done.value = 'all'
+    result.value = 'Copy the selected link manually.'
+  }
 }
 
 onMounted(() => {
@@ -152,7 +158,7 @@ onBeforeUnmount(() => {
     </header>
     <p v-if="replacement && !result">Video access is unchanged. Choose who should see the new recording below.</p>
     <AppMessage v-if="busy" tone="busy">Checking Drive…</AppMessage>
-    <AppMessage v-if="result" :tone="complete ? 'info' : 'warning'" role="status">{{ result }}</AppMessage>
+    <AppMessage v-if="result" :tone="tones[done]" role="status">{{ result }}</AppMessage>
     <AppMessage v-if="warning" tone="warning">{{ warning }}</AppMessage>
     <template v-if="doc">
       <form v-if="doc.file.capabilities?.canShare" @submit.prevent="invite">

@@ -62,6 +62,13 @@ const moving = shallowRef<{ item: DriveFile; from: DriveFile[] }>()
 const busy = ref(false)
 const refreshing = ref(false)
 const message = ref('')
+/** What was asked for happened, but `message` says what didn't go with it. */
+const partly = ref(false)
+watch(message, () => { partly.value = false }, { flush: 'sync' })
+function warn(text: string) {
+  message.value = text
+  partly.value = true
+}
 const creating = ref(false)
 const recent = target.recent
 const locked = computed(() => busy.value || !!props.lapsed)
@@ -243,7 +250,7 @@ defineExpose({ start, canStart, starting, locked })
 async function move() {
   const choice = moving.value!
   const moved = await moveItem(drive, choice.from, choice.item, path.value, signal, warning => {
-    if (!signal.aborted) message.value = warning
+    if (!signal.aborted) warn(warning)
   })
   signal.throwIfAborted()
   target.moved(moved, choice.from.at(-1)!, folder.value)
@@ -419,7 +426,7 @@ async function remove(file: DriveFile, video: DriveReference | object | null) {
   flash('Breakdown moved to trash.', 8000)
   if (!video || !('id' in video)) return
   const problem = await offerUnusedVideo(target, video, signal)
-  if (problem) message.value = 'Breakdown moved to trash. ' + problem
+  if (problem) warn('Breakdown moved to trash. ' + problem)
 }
 
 function startMove(item: DriveFile) {
@@ -475,7 +482,7 @@ function openLibrary(root: DriveFile) {
       </div>
       <FolderTrail v-if="path.length > 1 || moving" label="Drive folders" :parts="trail" @open="navigate(path.slice(0, $event + 1))" />
       <FolderForm v-if="creating" :busy="busy" @create="run(() => create($event))" @cancel="creating = false" />
-      <AppMessage v-if="message" ref="alert" tone="error">{{ message }}</AppMessage>
+      <AppMessage v-if="message" :tone="partly ? 'warning' : 'error'" ref="alert">{{ message }}</AppMessage>
       <p v-if="searching && !moving" class="muted" role="status">
         {{ shownItems.length + (showShared ? shownShared.length : 0) ? 'Searching' : 'Nothing matches “' + search + '” in' }}
         “{{ folder.name }}”{{ showShared && sharedFiles.length ? ' and Shared with you' : '' }}. Folders inside it aren’t searched.
