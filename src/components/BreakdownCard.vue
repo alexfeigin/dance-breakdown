@@ -7,6 +7,8 @@ defineProps<{
   fileName?: string
   /** Undefined while loading, null when the preview could not be read. */
   breakdown?: Breakdown | null
+  /** It opens as soon as Drive is connected again. */
+  opening?: boolean
 }>()
 
 const source = { drive: 'Drive video', local: 'Local video', youtube: 'YouTube' }
@@ -24,7 +26,7 @@ function relative(ts: number): string {
 
 <template>
   <li class="breakdown-card panel">
-    <RouterLink :to="to" class="card-link" :aria-busy="breakdown === undefined">
+    <RouterLink :to="to" class="card-link" :aria-busy="opening || breakdown === undefined">
       <h2>{{ breakdown?.title || fileName || 'Untitled breakdown' }}</h2>
       <template v-if="breakdown">
         <p v-if="fileName && breakdown.title && fileName !== breakdown.title && fileName !== breakdown.title + '.breakdown'" class="filename">{{ fileName }}</p>
@@ -39,14 +41,15 @@ function relative(ts: number): string {
       </template>
     </RouterLink>
     <div v-if="breakdown" class="meta">
-      <span>
+      <span v-if="opening" role="status">Opening…</span>
+      <span v-else>
         {{ breakdown.patterns.length }} {{ breakdown.patterns.length === 1 ? 'pattern' : 'patterns' }}
         <template v-if="breakdown.video"> · ▶ {{ source[breakdown.video.kind] }}</template>
         · {{ relative(breakdown.updatedAt) }}
       </span>
       <slot />
     </div>
-    <div v-else class="meta">{{ breakdown === null ? 'Preview unavailable' : 'Loading preview…' }}<slot /></div>
+    <div v-else class="meta">{{ opening ? 'Opening…' : breakdown === null ? 'Preview unavailable' : 'Loading preview…' }}<slot /></div>
   </li>
 </template>
 

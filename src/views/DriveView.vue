@@ -11,13 +11,13 @@ import { restriction } from '../lib/driveCopy'
 import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '../lib/driveVideo'
 import { useDriveEditing } from '../composables/driveEditing'
 import { useDriveSync } from '../composables/driveSync'
-import { hasDraft } from '../lib/driveDraft'
+import { hasDraft, peekDraft } from '../lib/driveDraft'
 import { leasedWorkspace, leasesSupported } from '../lib/editLease'
 import { flash } from '../composables/flash'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowLeft, faArrowUpRightFromSquare, faCheck, faCloud, faCopy, faEye, faFilm, faFloppyDisk,
-  faFolderOpen, faKey, faLock, faPen, faRotateRight, faShareNodes,
+  faFolderOpen, faKey, faLock, faPen, faRotateRight, faShareNodes, faUserGroup,
 } from '@fortawesome/free-solid-svg-icons'
 import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
@@ -38,7 +38,7 @@ const router = useRouter()
 const props = defineProps<{ fileId: string; screen?: string }>()
 /** The handout, on its own URL so a reload returns to it. The mode underneath stays for the way back. */
 const printing = computed(() => props.screen === 'print')
-const { workspace, prepare, connect, connecting, error, info, cancel } = driveSession
+const { workspace, lapsed, prepare, connect, switchAccount, connecting, error, info, cancel } = driveSession
 prepare()
 const screens = { view: BreakdownWatchView, edit: BreakdownEditorView, cut: BreakdownCutView }
 const mode = ref<Mode>('view')
@@ -91,7 +91,26 @@ watch(editable, allowed => {
     mode.value = 'view'
   }
 })
-const wrongAccount = computed(() => dirty.value && owner.value !== workspace.value?.account.permissionId)
+/** Someone else's unsaved edits are on this page: another account is connected, or was last. */
+const wrongAccount = computed(() => dirty.value && owner.value !== (workspace.value?.account.permissionId ?? lapsed.value?.account))
+/** After a reload, edits that wait in this browser for the account to reconnect. */
+const storedDraft = computed(() => {
+  if (workspace.value || !lapsed.value) return false
+  try {
+    return !!peekDraft(lapsed.value.account, props.fileId).plan
+  } catch {
+    // Unreadable storage is no reason to promise anything.
+    return false
+  }
+})
+/** Why the Breakdown isn't on screen. */
+const disconnected = computed(() => {
+  if (wrongAccount.value) return 'Reconnect the original account to recover edits.'
+  if (dirty.value || storedDraft.value) {
+    return !dirty.value || durable.value ? 'Your unsaved edits are kept in this browser.' : 'Your unsaved edits are only in this tab. Keep it open.'
+  }
+  return lapsed.value ? 'Reconnect to open this Breakdown.' : 'Connect to open this Drive Breakdown.'
+})
 const lifetime = new AbortController()
 let position = 0
 const editing = useDriveEditing(sync, {
@@ -283,6 +302,7 @@ async function open(selection?: DriveReference) {
   if (!dirty.value) editing.release()
   position = 0
   const target = workspace.value
+  opening.value = false
   if (!target || wrongAccount.value) return
   const signal = AbortSignal.any([target.signal, lifetime.signal])
   opening.value = true
@@ -502,9 +522,15 @@ async function change(action: Management) {
       <FontAwesomeIcon :icon="workspace ? faLock : faCloud" /> Open Drive Breakdown
     </h2>
     <template v-if="!workspace || wrongAccount">
-      <span role="status">{{ error || info || (wrongAccount ? 'Reconnect the original account to recover edits.' : 'Connect to open this Drive Breakdown.') }}</span>
+      <span v-if="error || info" role="status">{{ error || info }}</span>
+      <span role="status">{{ disconnected }}</span>
       <button v-if="connecting" @click="cancel">Cancel sign-in</button>
-      <button v-else class="primary" @click="connect"><FontAwesomeIcon :icon="faCloud" /> Open from Google Drive</button>
+      <button v-else-if="wrongAccount" class="primary" @click="switchAccount"><FontAwesomeIcon :icon="faUserGroup" /> Switch account</button>
+      <template v-else-if="lapsed">
+        <span v-if="lapsed.email" class="muted">{{ lapsed.email }}</span>
+        <button class="primary" @click="connect">Reconnect</button>
+      </template>
+      <button v-else class="primary" @click="connect"><FontAwesomeIcon :icon="faCloud" /> Google Drive</button>
     </template>
     <template v-else>
       <span role="status">{{ failure || refreshError || status }}</span>
@@ -527,6 +553,7 @@ async function change(action: Management) {
       </template>
       <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" class="quiet" :disabled="connecting" @click="connect">Reconnect</button>
       <span v-if="error" role="alert">{{ error }}</span>
+      <span v-else-if="info" role="status">{{ info }}</span>
       <strong v-if="dirty || unavailableDraft">Unsaved edits</strong>
       <span v-if="conflict && documentFile && !keeping" role="alert">
         This Breakdown also changed in Drive. Both versions are safe: yours {{ durable ? 'in this browser' : 'in this tab' }}, the other in Drive.
@@ -577,7 +604,7 @@ async function change(action: Management) {
       </template>
     </template>
     <template v-if="!documentFile && (!workspace || !opening)">
-      <span v-if="!workspace" class="hint">For signed-out viewing, try Drive directly. This app requires sign-in.</span>
+      <span v-if="!workspace && !lapsed" class="hint">For signed-out viewing, try Drive directly. This app requires sign-in.</span>
       <a class="direct" :href="driveUrl(documentRef)" target="_blank" rel="noopener">
         Open Breakdown in Drive <FontAwesomeIcon :icon="faArrowUpRightFromSquare" />
       </a>

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { watch } from 'vue'
 import { createDriveSession } from '../../composables/drive'
 import { DriveError, driveExpiredMessage, googleDrive } from '../drive'
 import { AccessLost } from '../driveResponse'
@@ -61,7 +62,7 @@ function page(...drives: FakeDrive[]) {
     session, login,
     get workspace() { return session.workspace.value! },
     ids: () => session.workspace.value!.recent.value.map(file => file.id),
-    lapsed: () => session.lapsed.value?.recent.map(file => file.id),
+    lapsed: () => session.lapsed.value?.view?.recent.value.map(file => file.id),
     refresh: () => session.workspace.value!.refreshRecent(signal),
     async load() { session.prepare(); await settle() },
   }
@@ -426,6 +427,41 @@ it('keeps the list after expiry and two reloads until the account reconnects', a
   await first.session.connect()
   expect(first.lapsed()).toBeUndefined()
   expect(first.ids()).toEqual(['doc'])
+})
+
+it.each(['cancel', 'a switch that is closed'])('shows the remembered library when %s interrupts the page load before it is read', async how => {
+  const drive = new FakeDrive('me')
+  await add(drive, 'doc', day(1))
+  await (await connected(drive)).refresh()
+  const reloaded = page(drive)
+  reloaded.session.prepare()
+  if (how === 'cancel') {
+    // The remembered token is in use, and the read of the library has only just begun.
+    await Promise.resolve()
+    reloaded.session.cancel()
+  } else {
+    await Promise.resolve()
+    reloaded.login.mockRejectedValueOnce(Error('closed'))
+    void reloaded.session.switchAccount()
+  }
+  expect(reloaded.session.lapsed.value?.view).toBeUndefined()
+  await settle()
+  expect(reloaded.session.workspace.value).toBeUndefined()
+  expect(reloaded.lapsed()).toEqual(['doc'])
+})
+
+it('an ordinary page load goes straight to the live library', async () => {
+  const drive = new FakeDrive('me')
+  await add(drive, 'doc', day(1))
+  await (await connected(drive)).refresh()
+  const reloaded = page(drive)
+  const shown: string[] = []
+  watch([reloaded.session.workspace, reloaded.session.lapsed], ([live, lapsed]) => {
+    shown.push(live ? 'live' : lapsed?.view ? 'without a connection' : 'account only')
+  }, { flush: 'sync' })
+  await reloaded.load()
+  expect(reloaded.ids()).toEqual(['doc'])
+  expect([...new Set(shown)]).toEqual(['account only', 'live'])
 })
 
 it('keeps the list when a reload cannot reach Drive', async () => {

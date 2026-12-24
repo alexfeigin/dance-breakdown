@@ -29,7 +29,7 @@ async function open(page: Page, linked = true) {
   page.on('request', request => { if (/\/files\/[^/]+\?alt=media/.test(request.url()) && !request.url().includes('feedback')) downloads++ })
   await fakeDriveApi(page, { student })
   await page.goto('/#/drive/feedback')
-  await page.getByText('Open from Google Drive').click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'student', expiresIn: 3600 })
   await expect(page.getByText('View only')).toBeVisible()
   if (linked) await expect(page.locator('video')).toBeVisible()

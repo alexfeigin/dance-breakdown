@@ -21,7 +21,7 @@ async function dancer(id = 'dancer', title = 'Routine') {
   return Object.assign(target, { doc, shared })
 }
 async function connect(page: Page, token = 'dancer', expiresIn = 3600) {
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token, expiresIn })
 }
 const recentTab = (page: Page) => page.getByRole('button', { name: 'Recent on Drive' })
@@ -88,7 +88,8 @@ test('an open counts as one view through polls and a reconnect, and opens even i
   await expect.poll(() => me.answered).toBeGreaterThan(answered)
   await page.clock.fastForward('01:00')
   await expect(share).toHaveCount(0)
-  await connect(page)
+  await page.getByRole('button', { name: 'Reconnect' }).click()
+  await answerSignIn(page, { token: 'dancer', expiresIn: 3600 })
   await expect(share).toBeVisible()
   expect(me.drive.viewWrites).toEqual(['dancer-Routine'])
 })
@@ -132,11 +133,16 @@ test('being offline is not reported as lost access, and Recent stays', async ({ 
 
   // A refresh without a connection keeps the list too, with a way back.
   await page.reload()
-  await expect(page.locator('.page > [role="alert"]')).toContainText('Check your connection')
+  await expect(page.locator('.notice > [role="alert"]')).toContainText('Check your connection')
+  await recentTab(page).click()
   await expect(recentItems(page)).toHaveText([/Routine/])
   await page.unroute('https://www.googleapis.com/**', offline)
   await page.getByRole('button', { name: 'Reconnect' }).click()
   await answerSignIn(page, { token: 'dancer', expiresIn: 3600 })
+  // Reconnecting stays on Recent.
+  await expect(page.getByRole('button', { name: 'Reconnect' })).toHaveCount(0)
+  await expect(recentItems(page)).toHaveText([/Routine/])
+  await page.getByRole('button', { name: 'Breakdowns', exact: true }).click()
   await expect(tile(page, 'Routine')).toBeVisible()
 })
 
@@ -156,6 +162,7 @@ test('after expiry Recent stays with Reconnect, through refreshes, until Disconn
     await expect(page.locator('section.drive')).toContainText('dancer@example.test')
     await expect(recentItems(page)).toHaveText([/Routine/])
     await page.reload()
+    await recentTab(page).click()
   }
 
   // Closing Google's window leaves the list and the button.
@@ -173,11 +180,13 @@ test('after expiry Recent stays with Reconnect, through refreshes, until Disconn
   await open(page, 'Practice')
   await expect(recentTab(page)).toBeVisible()
   await page.clock.fastForward('02:01')
+  await recentTab(page).click()
   await expect(recentItems(page)).toHaveText([/Practice/])
+  await page.getByLabel('Drive account').click()
   await page.getByRole('button', { name: 'Disconnect' }).click()
   await expect(page.locator('section.drive')).toHaveCount(0)
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Open from Google Drive' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Google Drive', exact: true })).toBeEnabled()
   await expect(recentItems(page)).toHaveCount(0)
 })
 
@@ -197,8 +206,10 @@ test('two tabs that expire together both keep Recent through a refresh', async (
   await expect(recentTab(second)).toBeVisible()
   for (const tab of [page, second]) await tab.clock.fastForward('02:01')
   for (const tab of [page, second]) {
+    await recentTab(tab).click()
     await expect(recentItems(tab)).toHaveText([/Routine/])
     await tab.reload()
+    await recentTab(tab).click()
     await expect(recentItems(tab)).toHaveText([/Routine/])
     await expect(tab.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
   }
@@ -227,6 +238,7 @@ test('a failed switch keeps this tab’s own Recent while another tab uses anoth
   await page.route('**/drive/v3/about**', route => route.abort())
   await switchTo(page, 'dancer')
   await expect(page.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
+  await recentTab(page).click()
   await expect(recentItems(page)).toHaveText([/Routine/])
   await expect(page.locator('section.drive')).toContainText('dancer@example.test')
   await expect(page.getByText(/Practice|other@example/)).toHaveCount(0)
@@ -252,7 +264,7 @@ test('a first sign-in that fails shows nothing of the account another tab connec
   await installFakeSignIn(second)
   for (const tab of [page, second]) await fakeDriveApi(tab, { dancer: me, other })
   await page.goto('')
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await second.goto('')
   await connect(second, 'other')
   await open(second, 'Practice')
@@ -262,7 +274,7 @@ test('a first sign-in that fails shows nothing of the account another tab connec
   await page.route('**/drive/v3/about**', route => route.abort())
   await answerSignIn(page, { token: 'dancer', expiresIn: 3600 })
   await expect(page.getByRole('alert')).toContainText('Check your connection')
-  await expect(page.getByRole('button', { name: 'Open from Google Drive' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Google Drive', exact: true })).toBeEnabled()
   // The other account's list would be read from storage after the message shows.
   await page.waitForTimeout(300)
   await expect(page.locator('section.drive')).toHaveCount(0)

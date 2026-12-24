@@ -61,8 +61,9 @@ current permissions and SHA-256. Only changed or unverifiable documents
 need another JSON download. A click shares an
 in-flight read. A failed read drops that preview. A document confirmed less
 than a minute ago is skipped, so a listing replaced right after a sweep isn't
-checked twice. Replacing the grant, disconnecting or expiry aborts requests,
-clears the in-memory entries and stops the timer.
+checked twice. Replacing the grant, disconnecting or expiry aborts requests
+and stops the timer. After an expiry the previews can still be read for the
+[tiles on screen](drive-session.md#without-a-connection). A rejected token drops no preview.
 
 ### Remembered across reloads
 
@@ -77,8 +78,9 @@ and reset never touch it.
   that account's listing and previews show at once, inside the restored grant.
   Discovery then confirms the folders and listing in place, and the first sweep
   checks each preview's access and checksum. Unchanged documents cost a
-  metadata request only. If Drive rejects the token, the grant ends and the
-  view is hidden, so the tile of a revoked file can show briefly. Opening
+  metadata request only. If Drive rejects the token, the grant ends and the view
+  stays [without a connection](drive-session.md#without-a-connection). The tile of a revoked file
+  can show until Drive answers. Opening
   someone else's document [waits for Drive](drive-documents.md#opening).
 - **Folder listings.** Every visited folder's listing is remembered too, along
   with the folder last shown, so a reload returns to it. Switching tabs or
@@ -152,7 +154,7 @@ widths, compare the two menus as rendered, and cover keyboard, touch, drafts and
 
 [Issue #5](https://github.com/alexfeigin/dance-breakdown/issues/5) adds navigation
 in both libraries. The grant holds the last folder path, the Recent list and known
-document IDs. Disconnect, expiry and replacement discard that state. What the browser
+document IDs. Disconnect and replacement discard that state. After expiry it is only shown. What the browser
 remembers of it is described above and [below](#recent). The account menu opens from the
 account name. Google Picker opens accessible
 files in place. Its selection supplies an ID and optional resource key.
@@ -189,12 +191,8 @@ The Workspace's `viewed` and `refreshRecent` are the only writers of the list.
   counts by its own time, whichever tab stores it: an older answer never replaces it, and
   a full list makes room by what every tab stored. A refresh reads other tabs' items too.
   Disconnect wipes it, and reconnecting reads the list from Drive again.
-- **Without a connection**, after expiry, a refresh after that or a failed reconnect, the
-  account's list stays with its email, **Reconnect** and **Disconnect**. That is the account
-  this tab showed last or, before it shows one, the one the browser remembered when the page
-  loaded. An account another tab connects later is never shown here. It is
-  replaced when a workspace opens, whichever account that is. Opening an item asks to
-  connect first. Keeping the other tiles is [#37](https://github.com/alexfeigin/dance-breakdown/issues/37).
+- **Without a connection** the list stays like [the other tiles](drive-session.md#without-a-connection).
+  Opening an item connects first.
 
 Known limits: the time comes from this device's clock, so a wrong clock can misplace an
 item. A view that Drive refused shows only in the browser that opened it. Listed files outside

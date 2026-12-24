@@ -35,7 +35,7 @@ async function setup(first: Page, context: BrowserContext) {
     await page.goto('/#/drive/' + id)
     // The connection is remembered, so only the first tab signs in.
     if (page === first) {
-      await page.getByText('Open from Google Drive').click()
+      await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
       await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
     }
     await expect(page.locator('.drive-bar')).toBeVisible()

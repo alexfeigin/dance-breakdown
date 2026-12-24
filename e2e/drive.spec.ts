@@ -6,21 +6,22 @@ import { account, answerSignIn, fakeDriveApi, hold, installFakeSignIn } from './
 
 // Visible Drive state, asserted whole: a stale message beside the right one is a failure.
 const panel = (page: Page) => page.locator('section.drive')
-const alert = (page: Page) => page.locator('.page > [role="alert"]')
-const info = (page: Page) => page.locator('.page > [role="status"]')
-const expiredAlert = 'Drive access expired. Reconnect to continue. You can still work locally.'
+const alert = (page: Page) => page.locator('.notice > [role="alert"]')
+const info = (page: Page) => page.locator('.notice > [role="status"]')
+const reconnect = (page: Page) => panel(page).getByRole('button', { name: 'Reconnect' })
 
 async function expectConnected(page: Page, email: string, files: string[]) {
-  await expect(panel(page).locator('.actions span')).toHaveText(email)
+  await expect(panel(page).locator('.actions summary span')).toHaveText(email)
   await expect(panel(page).locator('.card-link h2')).toHaveText(files)
   await expect(alert(page)).toHaveCount(0)
   await expect(info(page)).toHaveCount(0)
 }
 
-async function expectDisconnected(page: Page, message: string) {
-  await expect(alert(page)).toHaveText(message)
-  await expect(panel(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Open from Google Drive' })).toBeEnabled()
+/** The connection ended. Its tiles stay, with one neutral way back. */
+async function expectLapsed(page: Page, email: string, files: string[]) {
+  await expectConnected(page, email, files)
+  await expect(reconnect(page)).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Google Drive', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Cancel connection' })).toHaveCount(0)
 }
 
@@ -32,7 +33,7 @@ test('cancelled and superseded attempts leave only the chosen account on screen'
   await fakeDriveApi(page, accounts)
   await page.goto('')
 
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'token-a', expiresIn: 3600 })
   await expectConnected(page, 'a@example.test', ['A lesson'])
 
@@ -49,9 +50,10 @@ test('cancelled and superseded attempts leave only the chosen account on screen'
   await page.getByLabel('Drive account').click()
   await page.getByRole('button', { name: 'Switch account' }).click()
   await answerSignIn(page, { token: 'token-a', expiresIn: 3600 })
-  await expect(page.getByRole('button', { name: 'Connecting…' })).toBeDisabled()
   await page.getByRole('button', { name: 'Cancel connection' }).click()
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await expectLapsed(page, 'a@example.test', ['A lesson'])
+  await page.getByLabel('Drive account').click()
+  await page.getByRole('button', { name: 'Switch account' }).click()
   await answerSignIn(page, { token: 'token-b', expiresIn: 3600 })
   await expectConnected(page, 'b@example.test', ['B practice'])
 
@@ -65,37 +67,39 @@ test('a failed switch is forgotten when the active grant later expires', async (
   await page.clock.install()
   await fakeDriveApi(page, { 'token-a': a() })
   await page.goto('')
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'token-a', expiresIn: 3600 })
   await expectConnected(page, 'a@example.test', ['A lesson'])
 
   await page.getByLabel('Drive account').click()
   await page.getByRole('button', { name: 'Switch account' }).click()
   await answerSignIn(page, 'closed')
-  await expect(alert(page)).toHaveText('Google sign-in closed or was blocked. Allow pop-ups and retry. You can still work locally.')
+  await expect(info(page)).toHaveText('Google sign-in closed or was blocked. Allow pop-ups and retry.')
+  await expect(alert(page)).toHaveCount(0)
   await expect(panel(page).locator('.card-link h2')).toHaveText(['A lesson'])
 
   await page.clock.fastForward('01:00:01')
-  await expectDisconnected(page, expiredAlert)
+  await expectLapsed(page, 'a@example.test', ['A lesson'])
 })
 
-test('an expiry while choosing another account is explained, then cleared by a new connection', async ({ page }) => {
+test('an expiry while choosing another account keeps the tiles until the new account replaces them', async ({ page }) => {
   await page.clock.install()
   await fakeDriveApi(page, { 'token-a': a(), 'token-b': b() })
   await page.goto('')
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'token-a', expiresIn: 60 })
   await expectConnected(page, 'a@example.test', ['A lesson'])
 
   await page.getByLabel('Drive account').click()
   await page.getByRole('button', { name: 'Switch account' }).click()
   await page.clock.fastForward('01:01')
-  await expect(panel(page)).toHaveCount(0)
-  await expect(alert(page)).toHaveCount(0)
+  await expect(panel(page).getByText('Connecting…')).toHaveCount(1)
+  await expect(reconnect(page)).toHaveCount(0)
+  await expectConnected(page, 'a@example.test', ['A lesson'])
   await page.getByRole('button', { name: 'Cancel connection' }).click()
-  await expectDisconnected(page, expiredAlert)
+  await expectLapsed(page, 'a@example.test', ['A lesson'])
 
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await reconnect(page).click()
   await answerSignIn(page, { token: 'token-b', expiresIn: 3600 })
   await expectConnected(page, 'b@example.test', ['B practice'])
 })
@@ -132,7 +136,7 @@ test('Drive cards fill independently while a slow preview is pending and stop at
   }
   await fakeDriveApi(page, { owner, other: b() })
   await page.goto('')
-  await page.getByText('Open from Google Drive').click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
   const cards = panel(page).locator('.breakdown-card')
   await expect(panel(page).locator('.file')).toHaveText('Workshop')
@@ -174,7 +178,7 @@ test('a warm card renders before access checks, reuses unchanged JSON and refres
   }
   await fakeDriveApi(page, { owner })
   await page.goto('')
-  await page.getByText('Open from Google Drive').click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
   const card = panel(page).locator('.card-link')
   await expect(card.locator('h2')).toHaveText('Initial')
@@ -229,7 +233,7 @@ for (const dirty of [false, true]) {
     }, new AbortController().signal)
     await fakeDriveApi(page, { owner, other })
     await page.goto('')
-    await page.getByText('Open from Google Drive').click()
+    await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
     await answerSignIn(page, { token: 'owner', expiresIn: 60 })
     await panel(page).locator('.card-link').click()
     await expect(page.getByText('Edit breakdown')).toBeVisible()
@@ -239,7 +243,10 @@ for (const dirty of [false, true]) {
       await expect(page.getByText('Unsaved edits')).toBeVisible()
     }
     await page.clock.fastForward('02:00')
-    await page.getByText('Open from Google Drive').click()
+    await expect(page.getByText('Your unsaved edits are kept in this browser.')).toHaveCount(dirty ? 1 : 0)
+    await expect(page.getByText('Reconnect to open this Breakdown.')).toHaveCount(dirty ? 0 : 1)
+    await expect(page.getByText(/expired/)).toHaveCount(0)
+    await page.getByRole('button', { name: 'Reconnect' }).click()
     await answerSignIn(page, { token: 'other', expiresIn: 3600 })
     const recovery = page.getByText('Reconnect the original account to recover edits.')
     if (dirty) {
@@ -250,7 +257,7 @@ for (const dirty of [false, true]) {
       await expect(recovery).toHaveCount(0)
     }
     await expect(page.locator('.watch, .breakdown-header')).toHaveCount(0)
-    await page.getByText(dirty ? 'Open from Google Drive' : 'Reconnect', { exact: true }).click()
+    await page.getByRole('button', { name: dirty ? 'Switch account' : 'Reconnect', exact: true }).click()
     await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
     await expect(page.getByRole('heading', { name: dirty ? 'Unsent title' : 'Private title' })).toBeVisible()
     await expect(page.getByText('Unsaved edits')).toHaveCount(dirty ? 1 : 0)
@@ -264,7 +271,7 @@ test('a connection survives reloads and new tabs until expiry, then reconnects t
   await page.clock.install()
   await fakeDriveApi(page, { 'token-a': a(), 'token-b': b() })
   await page.goto('')
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   expect(await page.evaluate(() => (window as never as { __fakeSignIn: { requests: unknown[] } }).__fakeSignIn.requests.length)).toBe(1)
   expect(await signInHint(page)).toBeNull()
   await answerSignIn(page, { token: 'token-a', expiresIn: 3600 })
@@ -281,12 +288,12 @@ test('a connection survives reloads and new tabs until expiry, then reconnects t
   await expectConnected(other, 'a@example.test', ['A lesson'])
   await other.close()
 
-  // Expiry is explained after a reload too, and the next click asks Google for the same account.
+  // The tiles stay after a reload too, and the next click asks Google for the same account.
   await page.clock.fastForward('01:00:01')
-  await expectDisconnected(page, expiredAlert)
+  await expectLapsed(page, 'a@example.test', ['A lesson'])
   await page.reload()
-  await expect(panel(page)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await expectLapsed(page, 'a@example.test', ['A lesson'])
+  await reconnect(page).click()
   expect(await signInHint(page)).toBe('a@example.test')
   await answerSignIn(page, { token: 'token-b', expiresIn: 3600 })
   await expectConnected(page, 'b@example.test', ['B practice'])
@@ -297,23 +304,22 @@ test('a connection survives reloads and new tabs until expiry, then reconnects t
   await page.reload()
   await expect(panel(page)).toHaveCount(0)
   await expect(alert(page)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   expect(await signInHint(page)).toBeNull()
 })
 
-test('a remembered token that Drive rejects shows the expiry and hides the workspace', async ({ page }) => {
+test('a remembered token that Drive rejects keeps the tiles with Reconnect, also after another reload', async ({ page }) => {
   const accounts: Record<string, ReturnType<typeof a>> = { 'token-a': a() }
   await fakeDriveApi(page, accounts)
   await page.goto('')
-  await page.getByRole('button', { name: 'Open from Google Drive' }).click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'token-a', expiresIn: 3600 })
   await expectConnected(page, 'a@example.test', ['A lesson'])
   delete accounts['token-a']
   await page.reload()
-  await expectDisconnected(page, expiredAlert)
+  await expectLapsed(page, 'a@example.test', ['A lesson'])
   await page.reload()
-  await expect(alert(page)).toHaveCount(0)
-  await expect(panel(page)).toHaveCount(0)
+  await expectLapsed(page, 'a@example.test', ['A lesson'])
 })
 
 test('offline closure protects the draft from another account opening the same file ID', async ({ page, context }) => {
@@ -328,7 +334,7 @@ test('offline closure protects the draft from another account opening the same f
   }
   await fakeDriveApi(page, accounts)
   await page.goto('')
-  await page.getByText('Open from Google Drive').click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
   await panel(page).locator('.card-link').click()
   await page.getByText('Edit breakdown').click()
@@ -345,7 +351,7 @@ test('offline closure protects the draft from another account opening the same f
     await reopened.getByLabel('Drive account').click()
     await reopened.getByRole('button', { name: 'Switch account' }).click()
     await answerSignIn(reopened, { token, expiresIn: 3600 })
-    await expect(panel(reopened).locator('.actions span')).toHaveText(accounts[token].email)
+    await expect(panel(reopened).locator('.actions summary span')).toHaveText(accounts[token].email)
     await panel(reopened).locator('.card-link').click()
     await expect(reopened.getByText('Synced', { exact: true })).toBeVisible()
     await expect(reopened.getByRole('heading', { name: token === 'owner' ? 'Offline title' : 'Original' })).toBeVisible()
@@ -367,7 +373,7 @@ test('a downgraded writer can cancel discard, then discard and follow Drive upda
   }, signal)
   await fakeDriveApi(page, { owner })
   await page.goto('')
-  await page.getByText('Open from Google Drive').click()
+  await page.getByRole('button', { name: 'Google Drive', exact: true }).click()
   await answerSignIn(page, { token: 'owner', expiresIn: 3600 })
   await panel(page).locator('.card-link').click()
   await page.getByText('Edit breakdown').click()

@@ -11,6 +11,8 @@ const props = defineProps<{
   place: Place
   name: string
   busy?: boolean
+  /** Why nothing can be chosen, while `busy`. */
+  note?: string
   /** Actions this user has no right to. */
   hidden?: readonly BreakdownAction[]
   /** Actions that can't be used right now, each with the reason to show. */
@@ -27,6 +29,7 @@ const icons = {
 <template>
   <DropMenu compact quiet :title="'Actions for ' + name">
     <template #label><FontAwesomeIcon :icon="faEllipsis" /></template>
+    <p v-if="note" class="note">{{ note }}</p>
     <template v-for="{ action, label } in items" :key="action">
       <div v-if="action === 'delete'" class="menu-divider" />
       <button type="button" :class="{ danger: action === 'delete' }" :disabled="busy || !!unavailable?.[action]" @click="emit('choose', action)">
@@ -38,5 +41,6 @@ const icons = {
 </template>
 
 <style scoped>
+.note { margin: 6px 10px 4px; font-size: 12px; color: var(--muted); }
 small { display: block; font-weight: 400; color: var(--muted); }
 </style>
