@@ -269,6 +269,12 @@ describe('data from older versions', () => {
     db.set('plans', [{ ...plans[0], title: 'Edited in the old tab', updatedAt: plans[0].updatedAt + 1 }])
     await tab.look()
     expect(tab.titles()).toEqual(['New', 'Edited in the old tab'])
+
+    // The old list still has it, which doesn't bring it back.
+    tab.deleteBreakdown(tab.find(plans[0].id))
+    await settle()
+    await tab.look()
+    expect(tab.titles()).toEqual(['New'])
   })
 
   it('offers everything as a backup when the migration cannot be stored', async () => {
