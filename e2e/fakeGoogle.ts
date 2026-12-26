@@ -45,15 +45,15 @@ export async function answerSignIn(page: Page, outcome: Outcome) {
  * The Drive v3 endpoints the app uses, served from in-memory FakeDrives keyed by
  * access token. Hold an account's responses with `hold` to make them arrive late.
  */
-export async function fakeDriveApi(page: Page, accounts: Record<string, Account>) {
-  await page.route('https://www.googleapis.com/upload/drive/v3/**', async route => {
+export async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<string, Account>) {
+  await target.route('https://www.googleapis.com/upload/drive/v3/**', async route => {
     const request = route.request()
     const token = request.headers().authorization?.replace('Bearer ', '') ?? ''
     const { drive } = accounts[token]
     const metadata = request.postDataJSON()
     const id = metadata.id ?? new URL(request.url()).pathname.split('/').pop()
     const session = 'https://www.googleapis.com/session/' + id
-    await page.route(session, async put => {
+    await target.route(session, async put => {
       const data = new Blob([new Uint8Array(put.request().postDataBuffer()!)], { type: put.request().headers()['content-type'] })
       const create = metadata.parents && { parent: metadata.parents[0], name: metadata.name }
       const file = await drive.upload({ id, create, rename: create ? undefined : metadata.name, data }, new AbortController().signal)
@@ -137,7 +137,7 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
     }
   }
   // A request the app aborted (a superseded attempt) can no longer be answered.
-  await page.route('https://www.googleapis.com/drive/v3/**', route => respond(route).catch(() => {}))
+  await target.route('https://www.googleapis.com/drive/v3/**', route => respond(route).catch(() => {}))
 }
 
 export function account(permissionId: string, email: string, documents: string[] = []): Account {

@@ -67,19 +67,27 @@ export const expectSaved = (page: Page) => expect(page.getByRole('banner').getBy
 export const expectPatterns = (page: Page, names: string[]) => expect.poll(() =>
   page.getByRole('combobox', { name: /^Pattern \d+ name$/ }).evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))).toEqual(names)
 
-/** One pattern in the editor, by its name. */
+/** One pattern in the editor, by its name. The first one, if several have it. */
 export async function pattern(page: Page, name: string) {
   const cards = page.getByRole('article')
-  const names = await cards.getByRole('combobox').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))
-  return cards.nth(names.indexOf(name))
+  let index = -1
+  await expect.poll(async () => {
+    const names = await cards.getByRole('combobox').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))
+    return index = names.indexOf(name)
+  }, `a pattern named “${name}”`).toBeGreaterThanOrEqual(0)
+  return cards.nth(index)
 }
 
 /** The Breakdown's tile in the library. */
 export const tile = (page: Page, title: string) => page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 
-export async function chooseInMenu(menuOwner: Locator, menu: string, choice: string | RegExp) {
-  await menuOwner.locator('summary', { hasText: menu }).click()
-  await menuOwner.getByRole('button', { name: choice }).click()
+/** Opens a menu of the page, a tile or a pattern, by the text on its button or the name of its icon. */
+export function openMenu(owner: Page | Locator, name: string) {
+  return owner.locator('summary').and(owner.getByText(name).or(owner.getByLabel(name))).click()
+}
+export async function choose(owner: Page | Locator, menu: string, action: string) {
+  await openMenu(owner, menu)
+  await owner.getByRole('button', { name: action }).click()
 }
 
 export interface LegacySegment {
@@ -146,10 +154,6 @@ export async function readDownload(download: Download) {
 export async function downloadFrom(page: Page, action: () => Promise<unknown>) {
   const [download] = await Promise.all([page.waitForEvent('download'), action()])
   return download
-}
-
-export function openMenu(page: Page, label: string) {
-  return page.locator('summary', { hasText: label }).click()
 }
 
 /** Opens a tile's Breakdown in View mode, from its menu. Pressing the tile itself opens the editor. */

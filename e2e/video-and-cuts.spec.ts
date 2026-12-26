@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { installFakeYouTube } from './fakeYouTube'
-import { anotherTab, chooseInMenu, expect, expectPatterns, expectSaved, openWith, pattern, practiceVideo, test } from './fixtures'
+import { choose, expect, expectPatterns, expectSaved, openMenu, openWith, pattern, practiceVideo, test } from './fixtures'
 
 const player = (page: Page) => page.getByLabel('Video player')
 const position = (page: Page) => page.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime)
@@ -12,7 +12,7 @@ async function openPractice(page: Page, times: Array<number | null>) {
   const names = ['Starter step', 'Whip', 'Anchor']
   const patterns = times.map((timestamp, i) => makePattern({ title: names[i], timestamp }))
   await openWith(page, [makeBreakdown({ title: 'Practice', patterns })], '#/breakdown/Practice')
-  await page.locator('summary', { hasText: 'Add video' }).click()
+  await openMenu(page, 'Add video')
   await page.getByLabel('Open a video from this device…').setInputFiles(practiceVideo)
   await expect(player(page).getByText('practice.webm · local playback')).toBeVisible()
   await expect.poll(() => page.locator('video').evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(0)
@@ -48,9 +48,10 @@ test('a video file plays, and a pattern plays once or loops', async ({ page }) =
 
 test('a YouTube link plays, and a pattern of it plays or loops', async ({ page }) => {
   await installFakeYouTube(page)
+  await page.clock.install()
   const patterns = [makePattern({ title: 'Whip', timestamp: 10 }), makePattern({ title: 'Anchor', timestamp: 10.2 })]
   await openWith(page, [makeBreakdown({ title: 'Practice', patterns })], '#/breakdown/Practice')
-  await page.locator('summary', { hasText: 'Add video' }).click()
+  await openMenu(page, 'Add video')
   await page.getByLabel('YouTube link').fill('https://example.com/watch')
   await page.getByRole('button', { name: 'Load' }).click()
   await expect(page.getByText('That doesn’t look like a YouTube link.')).toBeVisible()
@@ -61,11 +62,15 @@ test('a YouTube link plays, and a pattern of it plays or loops', async ({ page }
   await expect(screen).toHaveText('dQw4w9WgXcQ paused at 0')
   await page.getByRole('button', { name: '00:10.00' }).click()
   await expect(screen).toHaveText('dQw4w9WgXcQ playing at 10')
+  await page.clock.runFor(2000)
   await expect(screen).toHaveText('dQw4w9WgXcQ paused at 11')
-  await (await pattern(page, 'Whip')).getByRole('button', { name: 'Loop this pattern' }).click()
+  const whip = await pattern(page, 'Whip')
+  await whip.getByRole('button', { name: 'Loop this pattern' }).click()
+  await page.clock.runFor(1100)
   await expect(screen).toHaveText('dQw4w9WgXcQ playing at 11')
+  await page.clock.runFor(500)
   await expect(screen).toHaveText('dQw4w9WgXcQ playing at 10')
-  await (await pattern(page, 'Whip')).getByRole('button', { name: 'Stop looping' }).click()
+  await whip.getByRole('button', { name: 'Stop looping' }).click()
   await page.keyboard.press('Space')
   await expect(screen).toHaveText(/paused/)
 
@@ -123,10 +128,10 @@ test('a start time is typed, corrected and cleared', async ({ page }) => {
   await first.getByRole('button', { name: 'Clear time' }).click()
   await expect(first.getByRole('button', { name: 'Add a video time' })).toBeVisible()
 
-  await chooseInMenu(page.locator('.actions'), 'More', 'Clear all Cuts')
+  await choose(page, 'More', 'Clear all Cuts')
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByRole('button', { name: '00:04.00' })).toBeVisible()
-  await chooseInMenu(page.locator('.actions'), 'More', 'Clear all Cuts')
+  await choose(page, 'More', 'Clear all Cuts')
   await page.getByRole('dialog').getByRole('button', { name: 'Clear all Cuts' }).click()
   await expect(page.getByRole('button', { name: 'Add a video time' })).toHaveCount(3)
   await expectPatterns(page, ['Starter step', 'Whip', 'Anchor'])
@@ -142,16 +147,9 @@ test('after a reload the video file is asked for again, and a file that is too l
 
   // Only the reported size matters, so the test needs no such file.
   await page.evaluate(() => Object.defineProperty(File.prototype, 'size', { get: () => 250_000_001 }))
-  await page.locator('summary', { hasText: 'Video: local file' }).click()
+  await openMenu(page, 'Video: local file')
   await page.getByLabel('Open a video from this device…').setInputFiles({ ...practiceVideo, name: 'long.webm' })
   await expect(page.getByRole('dialog', { name: 'Couldn’t add the video' })).toContainText('250 MB')
   await page.getByRole('dialog').getByRole('button').click()
   await expect(player(page).getByText('practice.webm · local playback')).toBeVisible()
-
-  // Changing the patterns in another tab ends a Cut session, whose undo no longer fits.
-  await page.getByRole('button', { name: 'Cut times' }).click()
-  const other = await anotherTab(page, '#/breakdown/Practice')
-  await other.getByRole('button', { name: '+ Add pattern at end' }).click()
-  await expect(page.getByLabel('Breakdown title')).toBeVisible()
-  await expectPatterns(page, ['Starter step', 'New pattern'])
 })

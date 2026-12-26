@@ -1,217 +1,390 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { makeBreakdown, makePattern } from '../seed'
-import { legacySampleBreakdowns } from './legacySample'
-import { exportBackup, parseImport } from '../transfer'
 
 vi.mock('../kv', () => import('./fakeKv'))
 const kv = await import('./fakeKv')
-const { db, read, commit, storedBreakdowns, storedEntries } = kv
-const key = 'wcs-sequence-planner:pending'
+const { db, commit, storedBreakdowns, storedEntries } = kv
+/** Where versions before several tabs could edit left their Pending Save. */
+const pendingKey = 'wcs-sequence-planner:pending'
 let storage: ReturnType<typeof kv.fakeStorage>
-let page: ReturnType<typeof kv.fakePage>
+
 beforeEach(() => {
   kv.resetKv()
   vi.useFakeTimers()
   vi.stubGlobal('BroadcastChannel', undefined)
+  // Failures that a test causes are logged.
+  vi.spyOn(console, 'error').mockImplementation(() => {})
   storage = kv.fakeStorage()
-  page = kv.fakePage()
 })
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+
+/** A tab is its own copy of the app over shared storage. */
 async function open() {
   vi.resetModules()
   vi.doMock('../kv', () => kv)
+  const page = kv.fakePage()
   const store = await import('../../composables/store')
   await store.loadStore()
-  return store
+  return {
+    ...store, page,
+    titles: () => store.state.breakdowns.map(item => item.title),
+    names: () => store.state.library.map(item => item.name),
+    find: (id: string) => store.state.breakdowns.find(item => item.id === id)!,
+    entry: (id: string) => store.state.library.find(item => item.id === id)!,
+    /** Every folder, as a tree of paths. */
+    folders(parent: string[] = []): string[][] {
+      return store.foldersIn(parent).flatMap(path => [path, ...this.folders(path)])
+    },
+    /** Return to the tab, which reads what others stored. */
+    async look() {
+      page.show()
+      await settle()
+    },
+  }
 }
-it('round trips edits, copies, deletion and reset', async () => {
-  const store = await open()
-  expect(store.state.breakdowns).toEqual([])
-  const original = store.createBreakdown()
-  original.title = 'Turn'
-  store.duplicateBreakdown(original)
-  store.deleteBreakdown(original)
-  store.addLibraryEntry('My move')
-  await vi.advanceTimersByTimeAsync(400)
-  const reloaded = await open()
-  expect(reloaded.state.breakdowns.map(b => b.title)).toEqual(['Turn (copy)'])
-  expect(reloaded.state.library.at(-1)?.name).toBe('My move')
-  await reloaded.wipeAllData()
-  expect((await open()).state.breakdowns).toEqual([])
-})
-it('keeps existing samples and intentionally empty libraries', async () => {
-  const samples = legacySampleBreakdowns()
-  db.set('plans', samples)
-  db.set('library', [])
-  const store = await open()
-  expect(store.state.library).toEqual([])
-  expect(store.state.breakdowns[0].id).toBe(samples[0].id)
-})
-it('recovers pending legacy data, resolves both keys and preserves annotations through backup', async () => {
-  db.set('plans', legacySampleBreakdowns())
-  const pattern = makePattern({ title: 'Free choice!', leaders: 'Left', followers: 'Right', timestamp: 0 })
-  const breakdown = makeBreakdown({ title: 'My turn', patterns: [pattern], video: { kind: 'local', fileName: 'dance.mov' } })
-  const library = [{ id: 'move', name: 'Pivot' }]
-  storage.items.set(key, JSON.stringify({
-    plans: [{ ...breakdown, song: undefined, bpm: undefined, slug: undefined }], library,
-  }))
-  const store = await open()
-  expect(storage.items.has(key)).toBe(false)
-  const saved = (await open()).findBreakdown(breakdown.id)!
-  expect(saved).toMatchObject({ song: '', bpm: null, video: breakdown.video })
-  expect(store.findBreakdown('my_turn')?.id).toBe(breakdown.id)
-  const imported = parseImport(exportBackup([saved], store.state.library, []))
-  expect(imported.library[0].name).toBe('Pivot')
-  expect(imported.breakdowns[0].patterns[0]).toMatchObject({ ...pattern, id: expect.any(String) })
-})
-it.each(['rejected', 'malformed'])('never persists or resets after a %s read, even on page hide', async failure => {
-  const original = failure === 'rejected' ? legacySampleBreakdowns() : 'unexpected'
-  db.set('plans', original)
-  if (failure === 'rejected') read.mockRejectedValueOnce(Error('Read failed'))
-  vi.spyOn(console, 'error').mockImplementationOnce(() => {})
-  const store = await open()
-  expect(store.saveStatus.value).toBe('error')
-  store.createBreakdown()
-  page.hide()
-  await vi.advanceTimersByTimeAsync(500)
-  await expect(store.wipeAllData()).rejects.toThrow()
-  expect([...db]).toEqual([['plans', original]])
-  expect(storage.setItem).not.toHaveBeenCalled()
-  expect(storage.removeItem).not.toHaveBeenCalled()
-})
+/** Long enough for an autosave. */
+const settle = () => vi.advanceTimersByTimeAsync(400)
+const titles = () => storedBreakdowns().map(item => item.title).sort()
 
-it('leaves a pending save from another tab intact during autosave', async () => {
-  const store = await open()
-  storage.items.set(key, JSON.stringify({ plans: legacySampleBreakdowns(), library: [] }))
-  store.createBreakdown({ title: 'This tab' })
-  await vi.advanceTimersByTimeAsync(400)
-  expect(store.saveStatus.value).toBe('saved')
-  expect(storage.removeItem).not.toHaveBeenCalled()
-})
+/** Two tabs showing the same stored data. */
+async function pair() {
+  const plan = makeBreakdown({ title: 'Turn', patterns: [makePattern({ title: 'A', timestamp: 1 }), makePattern({ title: 'B' })] })
+  const other = makeBreakdown({ title: 'Other' })
+  db.set('plans', [plan, other])
+  db.set('library', [{ id: 'move', name: 'Pivot' }, { id: 'spin', name: 'Spin' }])
+  return { a: await open(), b: await open(), plan, other }
+}
 
-it('blocks autosave when stored records are incomplete', async () => {
-  db.set('plans', [{ title: 'Incomplete', patterns: [] }])
-  vi.spyOn(console, 'error').mockImplementationOnce(() => {})
-  expect((await open()).readFailed.value).toBe(true)
-  expect([...db.keys()]).toEqual(['plans'])
-})
-
-it('writes a pending save synchronously when the page hides', async () => {
-  const store = await open()
-  store.createBreakdown({ title: 'Last edit' })
-  await vi.advanceTimersByTimeAsync(1)
-  page.hide()
-  const [own] = kv.pendingKeys(storage.items)
-  expect(own).not.toBe(key)
-  expect(JSON.parse(storage.items.get(own)!)).toMatchObject({
-    plans: JSON.parse(JSON.stringify(store.state.breakdowns)), library: JSON.parse(JSON.stringify(store.state.library)),
+describe('writing', () => {
+  it('a failed or damaged read never leads to a write', async () => {
+    const cases: Array<{ key: string; value: unknown; fails?: boolean }> = [
+      { key: 'plans', value: [makeBreakdown({ title: 'Saved' })], fails: true },
+      { key: 'plans', value: 'unexpected' },
+      { key: 'plans', value: [{ title: 'No ID', patterns: [] }] },
+      { key: 'breakdown:x', value: { revision: 'x', value: { id: 'x' } } },
+    ]
+    for (const { key, value, fails } of cases) {
+      kv.resetKv()
+      db.set(key, value)
+      const before = structuredClone([...db])
+      if (fails) kv.read.mockRejectedValueOnce(Error('Read failed'))
+      const tab = await open()
+      expect(tab.readFailed.value).toBe(true)
+      tab.createBreakdown()
+      tab.page.hide()
+      await settle()
+      await expect(tab.wipeAllData()).rejects.toThrow()
+      expect([...db]).toEqual(before)
+      expect(storage.items.size).toBe(0)
+    }
   })
-  await vi.advanceTimersByTimeAsync(1)
-  expect(kv.pendingKeys(storage.items)).toEqual([])
-  expect(storedBreakdowns()[0].title).toBe('Last edit')
+
+  it('a page that is hidden stores its edits at once', async () => {
+    const tab = await open()
+    tab.createBreakdown({ title: 'Last edit' })
+    await nextTick()
+    tab.page.hide()
+    // Before any promise settles, because the page may be gone by then.
+    const [pending] = [...storage.items.values()].map(raw => JSON.parse(raw))
+    expect(pending.plans).toMatchObject([{ title: 'Last edit' }])
+    await settle()
+    expect(titles()).toEqual(['Last edit'])
+    expect(storage.items.size).toBe(0)
+  })
+
+  it('a reset that fails keeps the data and goes on saving', async () => {
+    const { a: tab } = await pair()
+    storage.items.set('wcs-sequence-planner:drive:folder', 'id')
+    commit.mockRejectedValueOnce(Error('Reset failed'))
+    await expect(tab.wipeAllData()).rejects.toThrow('Reset failed')
+    // This time the database is emptied, and only the preferences stay.
+    storage.items.set('wcs-sequence-planner:settings', '{}')
+    storage.removeItem.mockImplementationOnce(() => { throw Error('Denied') })
+    await expect(tab.wipeAllData()).rejects.toThrow('Denied')
+    tab.createBreakdown({ title: 'After failure' })
+    await settle()
+    expect((await open()).titles()).toEqual(['After failure', 'Turn', 'Other'])
+
+    await tab.wipeAllData()
+    expect(titles()).toEqual([])
+    // What Google Drive needs belongs to the account, not to the data on this browser.
+    expect([...storage.items.keys()]).toEqual(['wcs-sequence-planner:drive:folder'])
+  })
+
+  it('writes everything again if storage was emptied under an open tab', async () => {
+    const { a, plan } = await pair()
+    db.clear()
+    a.find(plan.id).title = 'Still here'
+    await settle()
+    expect(titles()).toEqual(['Other', 'Still here'])
+    expect((await open()).names()).toEqual(['Pivot', 'Spin'])
+  })
+
+  it('undoing an edit while it is being stored survives a crash', async () => {
+    for (const outcome of ['commits', 'is aborted']) {
+      kv.resetKv()
+      storage.items.clear()
+      const { a } = await pair()
+      let finish = () => {}
+      commit.mockImplementationOnce(() => new Promise<void>((resolve, reject) => {
+        finish = outcome === 'commits' ? resolve : () => reject(Error('Aborted'))
+      }))
+      a.entry('move').name = 'Intermediate'
+      await settle()
+      a.entry('move').name = 'Pivot'
+      await nextTick()
+      commit.mockImplementationOnce(() => new Promise<void>(() => {}))
+      a.page.hide()
+      finish()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(storedEntries()[0].name).toBe(outcome === 'commits' ? 'Intermediate' : 'Pivot')
+      kv.crash()
+      expect((await open()).names()).toEqual(['Pivot', 'Spin'])
+    }
+  })
 })
 
-it.each([
-  '{',
-  '{"plans":false}',
-  '{"plans":[null],"library":[]}',
-  '{"plans":[{"title":"Incomplete","patterns":[]}],"library":[]}',
-])('preserves a damaged snapshot for explicit recovery (%s)', async raw => {
-  const saved = legacySampleBreakdowns()
-  db.set('plans', saved)
-  db.set('library', [])
-  storage.items.set(key, raw)
-  const store = await open()
-  expect(store.pendingSaveRecovery.value?.raw).toBe(raw)
-  expect(storage.removeItem).not.toHaveBeenCalled()
-  expect([...db.keys()]).toEqual(['plans', 'library'])
-  expect(db.get('plans')).toEqual(saved)
-  storage.items.set(key, 'newer save')
-  store.discardDamagedPendingSave()
-  expect(storage.items.get(key)).toBe('newer save')
-  storage.items.set(key, raw)
-  store.discardDamagedPendingSave()
-  expect(storage.items.has(key)).toBe(false)
-  expect((await open()).state.breakdowns[0].id).toBe(saved[0].id)
+describe('Pending Save', () => {
+  it('a damaged Pending Save stays until the user discards that one', async () => {
+    db.set('plans', [makeBreakdown({ title: 'Saved' })])
+    for (const raw of ['{', '{"plans":false}', '{"plans":[null],"library":[]}', '{"plans":[{"title":"Incomplete","patterns":[]}],"library":[]}']) {
+      storage.items.set(pendingKey, raw)
+      const tab = await open()
+      expect(tab.pendingSaveRecovery.value?.raw).toBe(raw)
+      storage.items.set(pendingKey, 'from another tab since')
+      tab.discardDamagedPendingSave()
+      expect(storage.items.get(pendingKey)).toBe('from another tab since')
+      storage.items.set(pendingKey, raw)
+      tab.discardDamagedPendingSave()
+      expect(storage.items.size).toBe(0)
+      expect((await open()).titles()).toEqual(['Saved'])
+    }
+  })
+
+  it('recovers the edits of two tabs that closed together', async () => {
+    const { a, b, plan, other } = await pair()
+    a.find(plan.id).title = 'From A'
+    a.createFolder([], 'Lessons')
+    b.moveBreakdown(b.find(other.id), ['Workshop'])
+    b.deleteBreakdown(b.find(plan.id))
+    b.createBreakdown({ title: 'From B' })
+    await nextTick()
+    a.page.hide()
+    b.page.hide()
+    kv.crash()
+    const recovered = await open()
+    // An edit is worth more than a deletion.
+    expect(recovered.titles().sort()).toEqual(['From A', 'From B', 'Other'])
+    expect(recovered.find(other.id).folder).toEqual(['Workshop'])
+    expect(recovered.folders()).toEqual([['Lessons'], ['Workshop']])
+  })
+
+  it('applies a Pending Save once, even if its tab lives on or two pages recover it', async () => {
+    const { a, b, plan } = await pair()
+    b.find(plan.id).title = 'Theirs'
+    await settle()
+    // This tab's own save fails, so only the Pending Save has the edit.
+    a.find(plan.id).title = 'Mine'
+    await nextTick()
+    commit.mockRejectedValueOnce(Error('Full'))
+    a.page.hide()
+    await vi.advanceTimersByTimeAsync(1)
+    const [[key, raw]] = [...storage.items]
+    await open()
+    expect(titles()).toEqual(['Mine (conflicting copy)', 'Other', 'Theirs'])
+    storage.items.set(key, raw)
+    await open()
+    expect(titles()).toEqual(['Mine (conflicting copy)', 'Other', 'Theirs'])
+    a.page.show()
+    a.find(plan.id).title = 'Mine, later'
+    await settle()
+    // The copy moved on, and a late replay still changes nothing.
+    storage.items.set(key, raw)
+    await open()
+    expect(titles()).toEqual(['Mine, later (conflicting copy)', 'Other', 'Theirs'])
+  })
+
+  it('a Pending Save that could not be removed does not bring back what was deleted since', async () => {
+    const { a, plan } = await pair()
+    a.find(plan.id).title = 'Recovered'
+    a.entry('move').name = 'Recovered move'
+    await nextTick()
+    a.page.hide()
+    kv.crash()
+    storage.removeItem.mockImplementationOnce(() => { throw Error('Denied') })
+    const tab = await open()
+    expect(tab.titles()).toEqual(['Recovered', 'Other'])
+    expect(storage.items.size).toBe(1)
+    tab.deleteBreakdown(tab.find(plan.id))
+    tab.state.library.splice(0, 1)
+    await settle()
+    const reopened = await open()
+    expect(reopened.titles()).toEqual(['Other'])
+    expect(reopened.names()).toEqual(['Spin'])
+    expect(storage.items.size).toBe(0)
+  })
 })
 
-it('keeps Drive identities when resetting local data', async () => {
-  const store = await open()
-  storage.items.set(key, 'older').set(key + ':tab', 'other tab').set('wcs-sequence-planner:settings', '{}')
-  storage.items.set('wcs-sequence-planner:drive:folder', 'id')
-  await store.wipeAllData()
-  expect([...storage.items]).toEqual([['wcs-sequence-planner:drive:folder', 'id']])
+describe('data from older versions', () => {
+  it('recovers an old Pending Save, but not over newer work', async () => {
+    const plan = makeBreakdown({ title: 'Saved' })
+    db.set('plans', [plan])
+    db.set('library', [])
+    const pending = (title: string, updatedAt: number) =>
+      storage.items.set(pendingKey, JSON.stringify({ plans: [{ ...plan, title, updatedAt }], library: [{ id: 'm', name: 'Move' }] }))
+    pending('Unsaved', plan.updatedAt + 1)
+    const tab = await open()
+    expect(tab.titles()).toEqual(['Unsaved'])
+    expect(tab.names()).toEqual(['Move'])
+    expect(storage.items.size).toBe(0)
+    tab.find(plan.id).title = 'Newer work'
+    await settle()
+    pending('Unsaved', plan.updatedAt + 1)
+    expect((await open()).titles()).toEqual(['Newer work'])
+    pending('Stale tab', plan.updatedAt - 1)
+    expect((await open()).titles().sort()).toEqual(['Newer work', 'Stale tab (conflicting copy)'])
+  })
+
+  it('migrates once, leaves the old lists alone and can be interrupted', async () => {
+    const plans = [{ ...makeBreakdown({ title: 'Old' }), slug: undefined, song: undefined, bpm: undefined }]
+    const library = [{ id: 'l', name: 'Drill', notes: 'old notes' }]
+    db.set('plans', plans)
+    db.set('library', library)
+    commit.mockRejectedValueOnce(Error('Interrupted'))
+    expect((await open()).readFailed.value).toBe(true)
+    expect([...db]).toEqual([['plans', plans], ['library', library]])
+    const tab = await open()
+    expect(tab.find(plans[0].id)).toMatchObject({ title: 'Old', slug: 'Old', song: '', bpm: null })
+    expect(tab.state.library).toEqual([{ id: 'l', name: 'Drill' }])
+    expect([db.get('plans'), db.get('library')]).toEqual([plans, library])
+
+    // A tab that still runs the old version writes its whole list for every edit.
+    tab.createBreakdown({ title: 'New' })
+    await settle()
+    db.set('plans', [{ ...plans[0], title: 'Edited in the old tab', updatedAt: plans[0].updatedAt + 1 }])
+    await tab.look()
+    expect(tab.titles()).toEqual(['New', 'Edited in the old tab'])
+  })
+
+  it('offers everything as a backup when the migration cannot be stored', async () => {
+    const plan = makeBreakdown({ title: 'Old' })
+    db.set('plans', [plan])
+    db.set('library', [{ id: 'l', name: 'Drill' }])
+    storage.items.set(pendingKey, JSON.stringify({ plans: [{ ...plan, title: 'Old, unsaved' }], library: [{ id: 'l', name: 'Drill' }] }))
+    commit.mockRejectedValue(Error('Quota'))
+    for (const title of ['Old, unsaved', 'Old']) {
+      const tab = await open()
+      expect(tab.readFailed.value).toBe(true)
+      expect(tab.pendingSaveRecovery.value!.data).toMatchObject({ breakdowns: [{ title }], library: [{ name: 'Drill' }] })
+      storage.items.delete(pendingKey)
+    }
+    expect([...db.keys()]).toEqual(['plans', 'library'])
+  })
 })
 
-it('resumes saving when reset fails', async () => {
-  const store = await open()
-  commit.mockRejectedValueOnce(Error('Reset failed'))
-  await expect(store.wipeAllData()).rejects.toThrow('Reset failed')
-  expect(store.saveStatus.value).toBe('saving')
-  store.createBreakdown({ title: 'After failure' })
-  await vi.advanceTimersByTimeAsync(400)
-  expect((await open()).state.breakdowns[0].title).toBe('After failure')
+describe('several tabs', () => {
+  it('keeps an edited item that another tab deleted, whichever saves first', async () => {
+    const { a, b, plan, other } = await pair()
+    a.deleteBreakdown(a.find(plan.id))
+    a.state.library.splice(0, 1)
+    await settle()
+    b.find(plan.id).title = 'Turn, edited'
+    b.entry('move').name = 'Pivot, edited'
+    await settle()
+    expect(titles()).toEqual(['Other', 'Turn, edited'])
+    expect(storedEntries().map(item => item.name).sort()).toEqual(['Pivot, edited', 'Spin'])
+
+    b.find(other.id).title = 'Other, edited'
+    b.entry('spin').name = 'Spin, edited'
+    await settle()
+    // This tab still has the versions from before both edits.
+    a.deleteBreakdown(a.find(other.id))
+    a.state.library.splice(0, 1)
+    await settle()
+    expect(titles()).toEqual(['Other, edited', 'Turn, edited'])
+    expect(a.titles().sort()).toEqual(['Other, edited', 'Turn, edited'])
+    expect(a.names().sort()).toEqual(['Pivot, edited', 'Spin, edited'])
+  })
+
+  it('combines a new URL or folder with edits from another tab', async () => {
+    const { a, b, plan } = await pair()
+    a.setSlug(a.find(plan.id), 'lesson')
+    a.moveBreakdown(a.find(plan.id), ['Lessons'])
+    await settle()
+    b.find(plan.id).patterns[0].notes = 'Slower'
+    await settle()
+    a.moveBreakdown(a.find(plan.id), ['Workshop'])
+    await settle()
+    expect(titles()).toEqual(['Other', 'Turn'])
+    expect(storedBreakdowns().find(item => item.id === plan.id)).toMatchObject({ slug: 'lesson', folder: ['Workshop'], patterns: [{ notes: 'Slower' }, {}] })
+
+    // Two new Breakdowns with one title never share an address.
+    a.nameSlug(a.createBreakdown({ title: 'Same' }))
+    b.nameSlug(b.createBreakdown({ title: 'same' }))
+    await settle()
+    expect(storedBreakdowns().map(item => item.slug!.toLowerCase()).sort()).toEqual(['lesson', 'other', 'same', 'same_2'])
+  })
 })
 
-it('offers a portable pending backup without writes when IndexedDB rejects the read', async () => {
-  const annotations = { title: 'Pivot', timestamp: 0, notes: 'Pause', leaders: 'Left', followers: 'Right' }
-  const breakdown = makeBreakdown({ title: 'Latest', patterns: [makePattern(annotations)] })
-  const library = [{ id: 'move', name: 'Turn' }]
-  const raw = JSON.stringify({ plans: [breakdown], library })
-  storage.items.set(key, raw)
-  const failure = Error('Unavailable')
-  read.mockRejectedValueOnce(failure)
-  const log = vi.spyOn(console, 'error').mockImplementationOnce(() => {})
-  const store = await open()
-  expect(store.readFailed.value).toBe(true)
-  expect(log).toHaveBeenCalledWith('Loading failed', failure)
-  const data = store.pendingSaveRecovery.value!.data!
-  const imported = parseImport(exportBackup(data.breakdowns, data.library, data.folders))
-  expect(imported.breakdowns[0].title).toBe('Latest')
-  expect(imported.breakdowns[0].patterns[0]).toMatchObject(annotations)
-  expect(imported.library[0].name).toBe('Turn')
-  store.discardDamagedPendingSave()
-  await expect(store.wipeAllData()).rejects.toThrow()
-  page.hide()
-  await vi.advanceTimersByTimeAsync(500)
-  expect(db.size).toBe(0)
-  expect(storage.setItem).not.toHaveBeenCalled()
-  expect(storage.removeItem).not.toHaveBeenCalled()
-  expect((await open()).state.breakdowns[0].id).toBe(breakdown.id)
-})
+describe('folders, backups and saving to Drive', () => {
+  it('moves a folder with everything in it, and refuses a name that is taken', async () => {
+    const tab = await open()
+    const plan = tab.createBreakdown({ title: 'Turn', folder: ['Lessons', 'Footwork', 'Basics'] })
+    tab.createFolder(['Lessons', 'Footwork'], 'Empty')
+    tab.createFolder([], 'Archive')
+    tab.moveFolder(['Lessons', 'Footwork'], ['Archive'])
+    await settle()
+    const again = await open()
+    expect(again.find(plan.id).folder).toEqual(['Archive', 'Footwork', 'Basics'])
+    expect(again.folders()).toEqual([['Archive'], ['Archive', 'Footwork'], ['Archive', 'Footwork', 'Basics'], ['Archive', 'Footwork', 'Empty'], ['Lessons']])
 
-it('restores the current local data if reset clears IndexedDB but removing preferences fails', async () => {
-  const store = await open()
-  store.createBreakdown({ title: 'Keep this' })
-  store.addLibraryEntry('Keep this move')
-  await vi.advanceTimersByTimeAsync(400)
-  storage.removeItem.mockImplementationOnce(() => { throw Error('Denied') })
-  await expect(store.wipeAllData()).rejects.toThrow('Denied')
-  expect(storedBreakdowns()).toEqual([])
-  expect(storedEntries()).toEqual([])
-  expect(store.saveStatus.value).toBe('saving')
-  await vi.advanceTimersByTimeAsync(400)
-  expect(store.saveStatus.value).toBe('saved')
-  const reloaded = await open()
-  expect(reloaded.state.breakdowns[0].title).toBe('Keep this')
-  expect(reloaded.state.library.at(-1)?.name).toBe('Keep this move')
-})
+    expect(() => again.createFolder([], ' lessons ')).toThrow('already a folder')
+    again.createFolder(['Lessons'], 'Archive')
+    expect(() => again.moveFolder(['Lessons', 'Archive'], [])).toThrow('already a folder')
+    expect(() => again.moveFolder(['Lessons'], ['Lessons', 'Archive'])).toThrow('outside')
+  })
 
-it.each(['edit', 'other tab', 'pending', 'expired', 'success'])('conditionally removes a confirmed Drive revision after %s', async outcome => {
-  const store = await open()
-  const plan = store.createBreakdown({ title: 'Original' })
-  await vi.advanceTimersByTimeAsync(400)
-  const saved = JSON.parse(JSON.stringify(plan))
-  if (outcome === 'edit') plan.title = 'Newer'
-  const recordKey = 'breakdown:' + plan.id
-  if (outcome === 'other tab') db.set(recordKey, { ...db.get(recordKey) as object, revision: 'theirs', value: { ...saved, title: 'Other' } })
-  if (outcome === 'pending') storage.items.set(key, 'newer pending data')
-  expect(await store.removeSavedLocal(plan, saved, () => outcome !== 'expired')).toBe(outcome === 'success')
-  await vi.advanceTimersByTimeAsync(400)
-  expect(store.state.breakdowns).toHaveLength(outcome === 'success' ? 0 : 1)
-  expect(storedBreakdowns()).toEqual(outcome === 'success' ? [] : [{ ...saved, title: outcome === 'other tab' ? 'Other' : plan.title }])
+  it('removes a Breakdown that Drive confirmed only if nothing changed meanwhile', async () => {
+    for (const meanwhile of ['an edit', 'an edit in another tab', 'unsaved edits of another tab', 'an expired connection', 'nothing']) {
+      kv.resetKv()
+      storage.items.clear()
+      const tab = await open()
+      const plan = tab.createBreakdown({ title: 'Original' })
+      await settle()
+      const sent = JSON.parse(JSON.stringify(plan))
+      const record = 'breakdown:' + plan.id
+      if (meanwhile === 'an edit') plan.title = 'Newer'
+      if (meanwhile === 'an edit in another tab') db.set(record, { ...db.get(record) as object, revision: 'theirs', value: { ...sent, title: 'Theirs' } })
+      if (meanwhile === 'unsaved edits of another tab') storage.items.set(pendingKey, 'unsaved')
+      const removed = await tab.removeSavedLocal(plan, sent, () => meanwhile !== 'an expired connection')
+      await settle()
+      expect([meanwhile, removed, storedBreakdowns().length]).toEqual([meanwhile, meanwhile === 'nothing', meanwhile === 'nothing' ? 0 : 1])
+    }
+  })
+
+  it('the backup offered when the database cannot be read has the edits of every tab', async () => {
+    const { a, b, plan, other } = await pair()
+    a.find(plan.id).title = 'From A'
+    a.entry('move').name = 'Move A'
+    a.createFolder([], 'Lessons')
+    b.find(plan.id).title = 'From B'
+    b.find(other.id).title = 'Other, edited'
+    b.createBreakdown({ title: 'New' })
+    await nextTick()
+    a.page.hide()
+    b.page.hide()
+    kv.crash()
+    kv.read.mockRejectedValueOnce(Error('Unavailable'))
+    const before = [structuredClone([...db]), new Map(storage.items)]
+    const data = (await open()).pendingSaveRecovery.value!.data!
+    expect([[...db], storage.items]).toEqual(before)
+    expect(data.breakdowns.map(item => item.title.replace(' (conflicting copy)', '')).sort()).toEqual(['From A', 'From B', 'New', 'Other, edited'])
+    expect(data.library.map(item => item.name)).toEqual(['Move A', 'Spin'])
+    expect(data.folders.map(folder => folder.path)).toEqual([['Lessons']])
+  })
 })
