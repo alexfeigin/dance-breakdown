@@ -15,8 +15,8 @@ the recording outside the repository with ffmpeg.
 ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -t 100 -c:v libx264 -preset ultrafast -b:v 16M -movflags +faststart movie.mp4
 ```
 
-A temporary Playwright test used the linked Video setup in
-[library.spec.ts](../e2e/library.spec.ts) with this size and checksum. It
+A temporary Playwright test used the linked Video setup of the browser tests
+with this size and checksum. It
 served the MP4 from the isolated preview server, substituting a same-origin
 fetch with HTTP caching disabled for the media request. Each build opened the
 Breakdown twice in one tab. Times start before clicking the card. Attachment

@@ -19,6 +19,17 @@ Owner decision, 26 December 2026 ([#79](https://github.com/alexfeigin/dance-brea
 - **Fake only what is outside the app**: Google, YouTube, the clock, and storage when it must fail. No fixed waits.
 - **One width, a phone's.** A test about layout sets the other widths itself.
 
+**Examples to follow:**
+
+- A whole task on this browser: “a first Breakdown is written offline and is there after a reload” in
+  [`e2e/write.spec.ts`](../e2e/write.spec.ts).
+- Two devices and Drive: “a new Breakdown becomes one file in Drive and opens in another browser” in
+  [`e2e/drive.spec.ts`](../e2e/drive.spec.ts).
+- Rules without a page: [`cutting.test.ts`](../src/lib/__tests__/cutting.test.ts).
+- Answers that arrive late or never: [`driveSync.test.ts`](../src/lib/__tests__/driveSync.test.ts).
+
+Shared steps are in [`e2e/fixtures.ts`](../e2e/fixtures.ts) and [`e2e/fakeGoogle.ts`](../e2e/fakeGoogle.ts).
+
 **Levels** say how unusable the app is if the outcome breaks, and set how much of the flow's code the tests must run:
 
 | Level | If it breaks | Coverage |
@@ -37,7 +48,7 @@ are level 1 everywhere.
 | --- | --- |
 | `npm test` | The unit tests. |
 | `npm run test:browser` | The browser tests, on a fresh build. |
-| `npm run coverage` | Both, and then the lines of each flow's files that either ran, against its target. |
+| `npm run coverage` | Both, and then the lines of each flow's files that either ran, against its target. `UNCOVERED=1` also lists the lines that nothing ran. |
 
 `npm run check:docs` compares this page with the code: every file in `src/` belongs to one flow, every outcome names a
 test that exists, and every test belongs to an outcome. The scripts read the headings, the **Files** lines and the tables

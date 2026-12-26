@@ -2,11 +2,13 @@
 // - terms that GLOSSARY.md lists after _Avoid_ stay out of UI, accessibility text and docs;
 // - relative Markdown links and their #anchors resolve;
 // - each repo skill is named dance-breakdown-*, has valid frontmatter and is reachable
-//   by both Claude Code (.claude/skills/<name>/) and Codex (.agents/skills/<name>, a symlink to it).
+//   by both Claude Code (.claude/skills/<name>/) and Codex (.agents/skills/<name>, a symlink to it);
+// - the flow map in docs/testing.md names every file in src/ and every test once, within its budget.
 import { spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readFlows } from './flows.mjs'
 
 // Historical or fixture material that may quote avoided terms.
 const glossaryExempt = [/^GLOSSARY\.md$/, /^docs\/mockup\.html$/, /(^|\/)__tests__\//]
@@ -100,6 +102,43 @@ export function findSkillProblems(root, paths) {
   return problems
 }
 
+const suites = [
+  { suite: 'Browser', limit: 50, pattern: /^e2e\/.*\.spec\.ts$/ },
+  { suite: 'Unit', limit: 90, pattern: /\.test\.(ts|mjs)$/ },
+]
+
+export function findFlowProblems(root, paths) {
+  const flows = readFlows(root)
+  const problems = []
+  const compare = (name, listed, existing) => {
+    for (const item of new Set([...listed, ...existing])) {
+      const count = listed.filter(other => other === item).length
+      if (!existing.includes(item)) problems.push(`docs/testing.md: ${name} “${item}” does not exist`)
+      else if (!count) problems.push(`docs/testing.md: ${name} “${item}” is missing`)
+      else if (count > 1) problems.push(`docs/testing.md: ${name} “${item}” is listed ${count} times`)
+      if (existing.filter(other => other === item).length > 1) problems.push(`Two tests are named “${item}”`)
+    }
+  }
+  compare('file', flows.flatMap(flow => flow.files), paths.filter(path => /^src\/.*\.(ts|vue)$/.test(path) && !path.includes('__tests__')))
+  for (const { suite, limit, pattern } of suites) {
+    const kind = suite.toLowerCase()
+    const titles = []
+    for (const path of paths.filter(path => pattern.test(path))) {
+      for (const [, each, title] of readFileSync(join(root, path), 'utf8').matchAll(/^\s*(?:it|test)(\.\w+)?\((?:'([^'\n]*)')?/gm)) {
+        if (each || title === undefined) problems.push(`${path}: give each test one plain title, and put examples of one rule in a loop inside it`)
+        else titles.push(title)
+      }
+    }
+    compare(`${kind} test`, flows.flatMap(flow => flow.outcomes).filter(outcome => outcome.suite === suite).map(({ test }) => test), titles)
+    if (titles.length > limit) problems.push(`${titles.length} ${kind} tests, and docs/testing.md allows ${limit}`)
+    for (const { name, budget, outcomes } of flows) {
+      const count = outcomes.filter(outcome => outcome.suite === suite).length
+      if (count !== budget[kind]) problems.push(`docs/testing.md: “${name}” says ${budget[kind]} ${kind} tests and lists ${count}`)
+    }
+  }
+  return problems
+}
+
 export function repoFiles(root) {
   const { stdout, status } = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
   if (status !== 0) throw new Error('git ls-files failed')
@@ -113,7 +152,7 @@ export function checkDocs(root) {
   const read = path => ({ path, text: readFileSync(join(root, path), 'utf8') })
   const userFacing = paths.filter(path => /\.md$|^index\.html$|^src\/.*\.(vue|ts)$/.test(path)).map(read)
   const terms = avoidedTerms(readFileSync(join(root, 'GLOSSARY.md'), 'utf8'))
-  return [...findAvoidedTerms(userFacing, terms), ...findBrokenLinks(root, userFacing), ...findSkillProblems(root, paths)]
+  return [...findAvoidedTerms(userFacing, terms), ...findBrokenLinks(root, userFacing), ...findSkillProblems(root, paths), ...findFlowProblems(root, paths)]
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

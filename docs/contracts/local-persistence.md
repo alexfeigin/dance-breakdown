@@ -192,21 +192,10 @@ becomes a conflicting copy.
 - Local video files last one session. Breakdowns and backups keep the file
   name, and the editor asks for the file again. Files over the
   [250 MB limit](drive-documents.md#video-size-limit) are refused without
-  changing the saved name or replacing an active player. The
-  [browser tests](../../e2e/library.spec.ts) cover oversized replacements.
+  changing the saved name or replacing an active player.
 - Import assigns fresh IDs. Keep remote identity (Drive file IDs) separate from
   local IDs when opening files.
 
 ## Tests
 
-[`localStore.test.ts`](../../src/lib/__tests__/localStore.test.ts) tests the
-adapter and store against an in-memory transaction store, and
-[`e2e/local.spec.ts`](../../e2e/local.spec.ts) tests the visible workflows.
-[`localTabs.test.ts`](../../src/lib/__tests__/localTabs.test.ts) opens several tabs
-over the same storage for each rule above, the migration and Pending Saves.
-[`localFolders.test.ts`](../../src/lib/__tests__/localFolders.test.ts) and
-[`e2e/folders.spec.ts`](../../e2e/folders.spec.ts) cover folders.
-[`e2e/tabs.spec.ts`](../../e2e/tabs.spec.ts) repeats the main ones with real tabs and
-real IndexedDB.
-Test names describe the scenario, so search them for words such as `pending`,
-`reset` or `legacy`.
+Tests: [Write a Breakdown on this browser](../testing.md#write-a-breakdown-on-this-browser), [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts), [Backup, and moving between browser and Drive](../testing.md#backup-and-moving-between-browser-and-drive), [Find and organise](../testing.md#find-and-organise).
