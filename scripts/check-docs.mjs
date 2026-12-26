@@ -124,7 +124,7 @@ export function findFlowProblems(root, paths) {
     const kind = suite.toLowerCase()
     const titles = []
     for (const path of paths.filter(path => pattern.test(path))) {
-      for (const [, each, title] of readFileSync(join(root, path), 'utf8').matchAll(/^\s*(?:it|test)(\.\w+)?\((?:'([^'\n]*)')?/gm)) {
+      for (const [, each, title] of readFileSync(join(root, path), 'utf8').matchAll(/^\s*(?:it|test)(\.(?:each|for|only|skip|fixme|fails|todo))?\((?:'([^'\n]*)')?/gm)) {
         if (each || title === undefined) problems.push(`${path}: give each test one plain title, and put examples of one rule in a loop inside it`)
         else titles.push(title)
       }

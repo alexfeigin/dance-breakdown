@@ -120,7 +120,7 @@ Level 1 · target 90% · 6 browser, 16 unit
 | 1 | Edits made offline arrive when the connection returns | Browser: edits made offline are saved when the connection returns, also after closing the tab |
 | 1 | A version that is newer in Drive is replaced only after a yes | Browser: a newer version in Drive is replaced only after a yes |
 | 1 | A folder that others can see is named before anything is created in it | Browser: creating in a shared folder asks first |
-| 2 | Losing edit rights shows the Breakdown without editing, and losing access hides it | Browser: losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown |
+| 1 | Losing edit rights keeps the unsaved edits, and losing access hides the Breakdown | Browser: losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown |
 | 1 | What is typed during a save is saved after it | Unit: serializes edits during a held acknowledgement and refreshes an idle editor without echoing the change |
 | 1 | A save whose answer was lost is recognized, also with newer edits | Unit: recognizes a lost acknowledgement while newer edits still need saving |
 | 1 | An older offline draft never replaces newer notes | Unit: protects phone notes when a laptop reopens an older offline draft |
@@ -202,7 +202,7 @@ Level 2 · target 85% · 4 browser, 6 unit
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 2 | Folders on this browser: make, move, open, and all of it after a reload | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
-| 2 | Folders in Drive: browse, make, move, and a move names who gains or loses access | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
+| 1 | Folders in Drive: browse, make, move, and a move names who gains or loses access | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
 | 2 | Search covers this browser, the open Drive folder and shared Breakdowns | Browser: one search finds Breakdowns on this browser, in Drive and shared by others |
 | 1 | A tile’s menu acts on that Breakdown only, and never deletes a version the user hasn’t seen | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
 | 2 | Search looks at every part of a Breakdown | Unit: finds a word in any part of a Breakdown, or in the name of one that is not loaded |
