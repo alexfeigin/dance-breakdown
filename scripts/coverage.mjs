@@ -21,7 +21,7 @@ function run(command, env = {}) {
 }
 if (!process.env.COVERAGE_KEEP) {
   rmSync(join(root, 'coverage'), { recursive: true, force: true })
-  run(['vitest', 'run', '--coverage'])
+  run(['vitest', 'run', '--coverage', ...(process.env.UNIT ?? '').split(' ').filter(Boolean)])
   run(['playwright', 'test', ...process.argv.slice(2)], { COVERAGE_RAW: raw })
 }
 
@@ -32,10 +32,11 @@ const report = new CoverageReport({
   sourceFilter: path => /(^|\/)src\//.test(path) && !path.includes('node_modules'),
 })
 for (const file of existsSync(raw) ? readdirSync(raw) : []) {
-  await report.add(json(join(raw, file)).map(entry => {
+  // One at a time: a page that was reloaded has each script twice, and a single call would keep only one of them.
+  for (const entry of json(join(raw, file))) {
     const path = join(assets, entry.url.split('/').pop())
-    return { ...entry, source: readFileSync(path, 'utf8'), sourceMap: json(path + '.map') }
-  }))
+    await report.add([{ ...entry, source: readFileSync(path, 'utf8'), sourceMap: json(path + '.map') }])
+  }
 }
 const { files: browserFiles = [] } = await report.generate() ?? {}
 

@@ -15,17 +15,21 @@ export async function recordCoverage(browser: Browser, context: BrowserContext, 
   const finish: Array<() => Promise<void>> = []
 
   async function record(page: Page) {
-    await page.coverage.startJSCoverage({ resetOnNavigation: false })
-    let stopped: Promise<void> | undefined
-    const stop = () => stopped ??= (async () => {
+    const start = () => page.coverage.startJSCoverage({ resetOnNavigation: false })
+    async function save() {
       const entries = await page.coverage.stopJSCoverage().catch(() => [])
       const app = entries.filter(entry => entry.url.includes('/assets/')).map(({ url, functions }) => ({ url, functions }))
       if (app.length) writeFileSync(`${folder}/${randomUUID()}.json`, JSON.stringify(app))
-    })()
+    }
+    await start()
+    let stopped: Promise<void> | undefined
+    const stop = () => stopped ??= save()
     finish.push(stop)
-    // What a page ran is lost once it closes.
-    const close = page.close.bind(page)
-    page.close = async options => { await stop(); await close(options) }
+    // What a page ran is lost once it closes, and often once it loads again.
+    const { close, reload, goto } = page
+    page.close = async options => { await stop(); await close.call(page, options) }
+    page.reload = async options => { await save(); await start(); return reload.call(page, options) }
+    page.goto = async (url, options) => { await save(); await start(); return goto.call(page, url, options) }
     return page
   }
   function recordContext(context: BrowserContext) {

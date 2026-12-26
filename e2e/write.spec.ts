@@ -1,6 +1,6 @@
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import {
-  anotherTab, chooseInMenu, downloadFrom, expect, expectPatterns, expectSaved, openMenu, openWith, pattern, pendingKey,
+  anotherTab, choose, downloadFrom, expect, expectPatterns, expectSaved, openWith, pattern, pendingKey,
   readDownload, seedStorage, test, tile,
 } from './fixtures'
 
@@ -15,7 +15,7 @@ test('a first Breakdown is written offline and is there after a reload', async (
   await page.getByLabel('Tempo (BPM)').fill('96')
   await page.getByRole('button', { name: '+ Add description' }).click()
   await page.getByLabel('Breakdown description').fill('for Tuesday.')
-  await chooseInMenu(page.locator('main, .actions'), '+ Add pattern', 'Blank pattern')
+  await choose(page, '+ Add pattern', 'Blank pattern')
   await page.getByRole('combobox', { name: 'Pattern 1 name' }).fill('Anchor')
   const anchor = await pattern(page, 'Anchor')
   await anchor.getByRole('button', { name: '+ Notes' }).click()
@@ -44,15 +44,15 @@ test('a first Breakdown is written offline and is there after a reload', async (
 test('patterns are added, reordered, deleted and brought back', async ({ page }) => {
   await openWith(page, [makeBreakdown({ title: 'Routine', patterns: ['Starter step', 'Whip', 'Anchor'].map(title => makePattern({ title })) })], '#/breakdown/Routine')
 
-  await chooseInMenu(await pattern(page, 'Anchor'), '', 'Move up')
+  await choose(await pattern(page, 'Anchor'), 'Pattern actions', 'Move up')
   await expectPatterns(page, ['Starter step', 'Anchor', 'Whip'])
-  await chooseInMenu(await pattern(page, 'Starter step'), '', 'Move down')
+  await choose(await pattern(page, 'Starter step'), 'Pattern actions', 'Move down')
   await expectPatterns(page, ['Anchor', 'Starter step', 'Whip'])
   await (await pattern(page, 'Whip')).getByTitle('Drag to reorder').dragTo((await pattern(page, 'Anchor')).getByTitle('Drag to reorder'))
   await expectPatterns(page, ['Whip', 'Anchor', 'Starter step'])
 
-  await chooseInMenu(await pattern(page, 'Whip'), '', 'Duplicate pattern')
-  await chooseInMenu(await pattern(page, 'Anchor'), '', 'Insert blank below')
+  await choose(await pattern(page, 'Whip'), 'Pattern actions', 'Duplicate pattern')
+  await choose(await pattern(page, 'Anchor'), 'Pattern actions', 'Insert blank below')
   await expectPatterns(page, ['Whip', 'Whip', 'Anchor', 'New pattern', 'Starter step'])
   await page.keyboard.type('Sugar push')
   await page.keyboard.press('Enter')
@@ -60,7 +60,7 @@ test('patterns are added, reordered, deleted and brought back', async ({ page })
   await page.keyboard.type('Free spin')
   await expectPatterns(page, ['Whip', 'Whip', 'Anchor', 'Sugar push', 'Starter step', 'Free spin'])
 
-  await chooseInMenu(await pattern(page, 'Anchor'), '', 'Delete pattern')
+  await choose(await pattern(page, 'Anchor'), 'Pattern actions', 'Delete pattern')
   await expectPatterns(page, ['Whip', 'Whip', 'Sugar push', 'Starter step', 'Free spin'])
   await page.getByRole('button', { name: 'Undo removal' }).click()
   await expectSaved(page)
@@ -126,14 +126,12 @@ test('a Breakdown is deleted only after the question is answered with yes', asyn
   await openWith(page, [makeBreakdown({ title: 'Keep' }), makeBreakdown({ title: 'Drop' })])
   const question = page.getByRole('dialog', { name: 'Delete Breakdown?' })
 
-  await tile(page, 'Keep').locator('summary').click()
-  await page.getByRole('button', { name: 'Delete' }).click()
+  await choose(tile(page, 'Keep'), 'Actions for Keep', 'Delete')
   await expect(question).toContainText('Keep')
   await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await page.keyboard.press('Escape')
   await tile(page, 'Drop').getByRole('link').click()
-  await openMenu(page, 'More')
-  await page.getByRole('button', { name: 'Delete Breakdown' }).click()
+  await choose(page, 'More', 'Delete Breakdown')
   await question.getByRole('button', { name: 'Delete Breakdown' }).click()
   await expect(tile(page, 'Drop')).toHaveCount(0)
   await expectSaved(page)
