@@ -93,7 +93,8 @@ const oldBreakdown = {
 test('data and links saved by an older version still open', async ({ page }) => {
   const newer = { ...oldBreakdown, title: 'Footwork (edited)' }
   await seedStorage(page, {
-    plans: [oldBreakdown], library: [{ id: 'l1', name: 'Footwork drill', notes: 'Entries used to carry notes.' }],
+    plans: [oldBreakdown, { ...oldBreakdown, id: 'old-2', title: 'Turns' }],
+    library: [{ id: 'l1', name: 'Footwork drill', notes: 'Entries used to carry notes.' }],
     local: { [pendingKey]: JSON.stringify({ plans: [newer], library: [{ id: 'l1', name: 'Footwork drill' }] }) },
   })
   await page.goto('#/plan/old-1')
@@ -108,6 +109,8 @@ test('data and links saved by an older version still open', async ({ page }) => 
   await expect(page.getByLabel('Pattern name', { exact: true })).toHaveValue('Footwork drill')
   await page.goto('#/breakdown/old-1')
   await expect(page).toHaveURL(/#\/breakdown\/Footwork_edited$/)
+  await page.goto('#/')
+  await expect(tile(page, 'Turns')).toBeVisible()
 })
 
 test('damaged unsaved edits can be downloaded, then discarded to reach the saved ones', async ({ page }) => {

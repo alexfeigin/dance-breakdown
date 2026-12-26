@@ -78,6 +78,11 @@ it('finds or creates the workspace folders once, and nothing from uncertain answ
   d.listError = new DriveError('Expired')
   await expect(discover(d)).rejects.toThrow('Expired')
   expect(d.files).toHaveLength(0)
+  d.listError = undefined
+  await d.createFolder('root', 'Dance Breakdown')
+  await d.createFolder('root', 'Dance Breakdown')
+  await expect(discover(d)).rejects.toThrow('Multiple folders')
+  expect(d.files).toHaveLength(2)
 })
 
 it('replaces a missing workspace folder only after a yes', async () => {

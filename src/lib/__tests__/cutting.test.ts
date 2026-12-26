@@ -49,8 +49,10 @@ describe('cutting existing patterns', () => {
     expect(skip(session, list)).toBe(true)
     cut(session, list, 2.5)
     expect(undo(session, list)).toBe(1)
-    expect(list.map(p => p.timestamp)).toEqual([1, 2, 9])
     expect(session.index).toBe(1)
+    expect(undo(session, list)).toBe(0)
+    expect(session.index).toBe(0)
+    expect(list.map(p => p.timestamp)).toEqual([1, 2, 9])
   })
 })
 

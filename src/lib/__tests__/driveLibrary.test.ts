@@ -32,6 +32,10 @@ it('refuses to move or trash an item that changed place or rights', async () => 
   folder.parents = ['elsewhere']
   await expect(move()).rejects.toThrow('moved')
   expect(video.parents).toEqual([target.videos.id])
+  folder.parents = [target.videos.id]
+  video.parents = ['elsewhere']
+  await expect(move()).rejects.toThrow('Refresh if the item moved')
+  expect(video.parents).toEqual(['elsewhere'])
 
   file.capabilities!.canTrash = false
   await expect(deleteDocument(drive, file, signal)).rejects.toThrow('Cannot trash')
