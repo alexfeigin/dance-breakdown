@@ -5,20 +5,15 @@ interface Waiting { name: string; grant: () => void }
 
 /**
  * Web Locks and BroadcastChannel shared by several tabs in one test. `use(tab)`
- * says which tab the next calls come from. A frozen tab hears nothing, not even
- * that its lock was stolen, until it wakes.
+ * says which tab the next calls come from. A frozen tab hears nothing.
  */
 export function fakeLocks() {
   const held = new Map<string, Held>()
   const queue: Waiting[] = []
-  const frozen = new Map<string, Array<() => void>>()
   const channels = new Set<Channel>()
   let tab = 'a'
-  const deliver = (to: string, event: () => void) => {
-    const later = frozen.get(to)
-    if (later) later.push(event)
-    else void Promise.resolve().then(event)
-  }
+  const frozen = new Set<string>()
+  const deliver = (to: string, event: () => void) => void Promise.resolve().then(() => { if (!frozen.has(to)) event() })
   const next = (name: string) => {
     if (held.has(name)) return
     const index = queue.findIndex(item => item.name === name)
@@ -85,12 +80,7 @@ export function fakeLocks() {
       if (!all.has(name)) all.set(name, locksOf(name))
       vi.stubGlobal('navigator', { locks: all.get(name) })
     },
-    freeze: (name: string) => void frozen.set(name, []),
-    wake(name: string) {
-      const events = frozen.get(name) ?? []
-      frozen.delete(name)
-      events.forEach(event => deliver(name, event))
-    },
+    freeze: (name: string) => void frozen.add(name),
     /** The browser frees everything a closed tab held. */
     close(name: string) {
       for (const channel of channels) if (channel.tab === name) channels.delete(channel)

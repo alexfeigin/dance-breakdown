@@ -71,7 +71,6 @@ export function fakeStorage(items = new Map<string, string>()) {
   vi.stubGlobal('localStorage', storage)
   return storage
 }
-export const pendingKeys = (items: Map<string, string>) => [...items.keys()].filter(key => key.startsWith('wcs-sequence-planner:pending'))
 
 /** Events a tab hears. Each tab gets its own window and document, so one can hide without the other. */
 export function fakePage() {

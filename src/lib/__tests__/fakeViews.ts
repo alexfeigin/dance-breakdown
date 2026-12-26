@@ -1,6 +1,6 @@
 /** The Drive view database, in memory. Use with `vi.mock('idb-keyval', () => import('./fakeViews'))`. */
 export const views = new Map<string, unknown>()
-/** Let the next read of the whole database fail. */
+/** Set to make the browser refuse to read it. */
 export const database = { failRead: false }
 
 // One transaction at a time, with the requests the app makes in it.
@@ -16,9 +16,8 @@ export const createStore = () => async (_mode: string, run: (store: object) => u
 })
 export const promisifyRequest = async (request: { result?: unknown }) => request.result
 export const entries = async () => {
-  if (!database.failRead) return [...views]
-  database.failRead = false
-  throw new Error('Blocked')
+  if (database.failRead) throw new DOMException('Blocked', 'UnknownError')
+  return [...views]
 }
 export const set = async (key: string, value: unknown) => { views.set(key, value) }
 export const del = async (key: string) => { views.delete(key) }
