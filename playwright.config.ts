@@ -21,7 +21,7 @@ export default defineConfig({
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
   ],
   webServer: {
-    command: `vite build --outDir .e2e-dist --emptyOutDir && vite preview --outDir .e2e-dist --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `vite build --outDir .e2e-dist --emptyOutDir${process.env.COVERAGE_RAW ? ' --sourcemap' : ''} && vite preview --outDir .e2e-dist --host 127.0.0.1 --port ${port} --strictPort`,
     url: `http://127.0.0.1:${port}/`,
     reuseExistingServer: false,
     env: { VITE_DRIVE_CLIENT: 'e2e-placeholder-client', VITE_DRIVE_KEY: 'fake', VITE_DRIVE_PROJECT: 'fake' },
