@@ -261,3 +261,17 @@ export async function connect(page: Page, { name }: Person, expiresIn = 3600) {
 /** Serves these people's Drives to every tab of the page's browser. */
 export const useDrive = (page: Page, ...people: Person[]) =>
   fakeDriveApi(page.context(), Object.fromEntries(people.map(me => [me.name, me])))
+
+/** Requests to Google fail until the returned function is called. The pages also hear that they are offline. */
+export async function loseConnection(page: Page) {
+  const context = page.context()
+  const fail = (route: Route) => route.abort('internetdisconnected')
+  await context.route('https://www.googleapis.com/**', fail)
+  await context.setOffline(true)
+  return async () => {
+    await context.unroute('https://www.googleapis.com/**', fail)
+    await context.setOffline(false)
+  }
+}
+
+export const expectSynced = (page: Page) => expect(page.getByText('Synced', { exact: true })).toBeVisible()
