@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { tidyText } from '../autocap'
 
-describe('tidyText', () => {
-  it.each([
+it('tidies text without changing names and abbreviations', () => {
+  const cases = [
     ['delayed 1. finish back-to-back! then? anchor', 'Delayed 1. Finish back-to-back! Then? Anchor'],
     ['first line\nsecond line', 'First line\nSecond line'],
     ['- bullet point\n* star point\n1. numbered\n2) other', '- Bullet point\n* Star point\n1. Numbered\n2) Other'],
@@ -25,7 +25,6 @@ describe('tidyText', () => {
     ['see https://youtu.be/abc?t=1. i like it', 'See https://youtu.be/abc?t=1. I like it'],
     ['link www.example.com/i/x', 'Link www.example.com/i/x'],
     ['\n\n', '\n\n'],
-  ])('%j', (input, expected) => {
-    expect(tidyText(input)).toBe(expected)
-  })
+  ]
+  expect(cases.map(([typed]) => tidyText(typed))).toEqual(cases.map(([, tidied]) => tidied))
 })
