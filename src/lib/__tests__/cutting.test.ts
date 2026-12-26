@@ -49,28 +49,18 @@ describe('cutting existing patterns', () => {
     expect(skip(session, list)).toBe(true)
     cut(session, list, 2.5)
     expect(undo(session, list)).toBe(1)
-    expect(list.map(p => p.timestamp)).toEqual([1, 2, 9])
     expect(session.index).toBe(1)
+    expect(undo(session, list)).toBe(0)
+    expect(session.index).toBe(0)
+    expect(list.map(p => p.timestamp)).toEqual([1, 2, 9])
   })
 })
 
-describe('cutKeyAction', () => {
-  const key = (k: string, extra: Partial<KeyboardEvent> = {}) =>
-    cutKeyAction({ key: k, code: k === ' ' ? 'Space' : 'Key', repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...extra })
-  it('cuts on almost any key', () => {
-    for (const k of ['Enter', 'a', 'Z', '5', 'ArrowDown', '.', 'Delete']) expect(key(k)).toBe('cut')
-  })
-  it('maps the control keys', () => {
-    expect(key('Escape')).toBe('done')
-    expect(key('Backspace')).toBe('undo')
-    expect(key('ArrowLeft')).toBe('back')
-    expect(key('ArrowRight')).toBe('forward')
-  })
-  it('leaves Space, held keys, shortcuts, modifiers and system keys alone', () => {
-    expect(key(' ')).toBeNull()
-    expect(key('a', { repeat: true })).toBeNull()
-    expect(key('r', { metaKey: true })).toBeNull()
-    expect(key('c', { ctrlKey: true })).toBeNull()
-    for (const k of ['Shift', 'Tab', 'Meta', 'F5', 'MediaPlayPause', 'AudioVolumeUp', 'Dead']) expect(key(k)).toBeNull()
-  })
+it('cuts on almost any key, but not on control keys, shortcuts or held keys', () => {
+  const press = (key: string, held: Partial<KeyboardEvent> = {}) =>
+    cutKeyAction({ key, code: key === ' ' ? 'Space' : 'Key', repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...held })
+  for (const key of ['Enter', 'a', 'Z', '5', 'ArrowDown', '.', 'Delete']) expect(press(key), key).toBe('cut')
+  expect(['Escape', 'Backspace', 'ArrowLeft', 'ArrowRight'].map(key => press(key))).toEqual(['done', 'undo', 'back', 'forward'])
+  for (const key of [' ', 'Shift', 'Tab', 'Meta', 'F5', 'MediaPlayPause', 'AudioVolumeUp', 'Dead']) expect(press(key), key).toBeNull()
+  for (const held of [{ repeat: true }, { metaKey: true }, { ctrlKey: true }]) expect(press('a', held)).toBeNull()
 })

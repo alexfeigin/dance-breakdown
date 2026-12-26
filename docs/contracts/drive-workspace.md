@@ -184,8 +184,7 @@ One box appears with four or more Breakdowns on screen. It covers all local Brea
 Drive folder or Recent, and Shared with you at the top level. Folders inside the open one aren't searched,
 and the page says so. A Drive file whose preview isn't loaded matches by file name only.
 
-[Browser tests](../../e2e/actions.spec.ts) run each action as owner, Editor and Viewer at both
-widths, compare the two menus as rendered, and cover keyboard, touch, drafts and changed revisions.
+Tests: [Find and organise](../testing.md#find-and-organise).
 
 ## Browsing and recent files
 
@@ -287,37 +286,4 @@ can remain until refresh, navigation or grant loss.
 
 ## Tests
 
-[`drive.test.ts`](../../src/lib/__tests__/drive.test.ts) tests discovery
-through `discoverWorkspace` and status mapping through `googleDrive`. Test
-names describe the scenario, so search them for words such as `cached`,
-`ambiguous` or `incomplete`.
-
-[Browser tests](../../e2e/drive.spec.ts) cover progressive cards, a damaged
-document, a slow sibling, a folder, no video request, account switching,
-immediate cached display, changed content, download counts, denied access,
-scheduled refresh and a preview kept while Drive fails. [Unit tests](../../src/lib/__tests__/driveDocuments.test.ts)
-cover pending read reuse, a late response after a save, grant expiry, a
-root listing replaced by a save, and which failures keep or drop a preview.
-
-[Remembered-view browser tests](../../e2e/remembered.spec.ts) cover a reload
-before Drive answers, zero downloads for unchanged documents,
-account switching, Disconnect with writes still queued, instant tab and folder switching with late answers, the last folder after a
-reload, a move updating the source listing and Refresh waiting for Drive.
-A remembered token that Drive rejects is covered in [`drive.spec.ts`](../../e2e/drive.spec.ts),
-and a blocked database in [`expired.spec.ts`](../../e2e/expired.spec.ts).
-
-[Tile browser tests](../../e2e/tiles.spec.ts) cover creating from a video, tiles that look the same and footers.
-[Unit tests](../../src/lib/__tests__/lookalikes.test.ts) cover what tells tiles apart.
-
-[Library browser tests](../../e2e/library.spec.ts) cover nested navigation,
-late previews, moves, renames, revoked recent access, switching accounts,
-thumbnail fallback, refresh without downloading the video, the five-minute
-sweep continuing while Videos is open and a non-blocking notice when moving
-out of a shared folder. They also check immediate display during a delayed
-listing and reconciliation with a rename.
-[Recent unit tests](../../src/lib/__tests__/recentBreakdowns.test.ts) cover list lag,
-lost access against other failures, accounts, tabs, expiry and offline reloads.
-[Recent browser tests](../../e2e/recent.spec.ts) cover the main journeys, a second
-browser and counting one view per open.
-[Picker tests](../../src/lib/__tests__/googlePicker.test.ts) cover cancellation,
-expiry, resource keys and a mismatched linked file.
+Tests: [Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive), [Find and organise](../testing.md#find-and-organise), [Conveniences and layout](../testing.md#conveniences-and-layout).

@@ -23,6 +23,9 @@ These skills are tracked in [`.claude/skills/`](.claude/skills/), and Codex find
 - **Taking a ticket to a PR**: [`dance-breakdown-ticket-to-pr`](.claude/skills/dance-breakdown-ticket-to-pr/SKILL.md).
 - **Reviewing a PR or answering a review**: [`dance-breakdown-review-passes`](.claude/skills/dance-breakdown-review-passes/SKILL.md) and [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
 
+**Before writing or changing a test**, read [`docs/testing.md`](docs/testing.md): the user flows, the one test
+for each outcome, the limit on their number, and examples to follow.
+
 They share [the bar for a PR](docs/agents/bar.md).
 
 ### Where project knowledge lives

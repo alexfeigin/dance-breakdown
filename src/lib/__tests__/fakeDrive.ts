@@ -1,5 +1,4 @@
 import { DriveError, FolderUnavailable, folderType, type Drive, type DriveFile, type FileChange } from '../drive'
-
 import { MissingFile, TrashedFile, type Permission, type PermissionChange, type Upload, type Progress } from '../fileTransfers'
 import type { DriveReference } from '../types'
 
@@ -8,8 +7,6 @@ export class FakeDrive implements Drive {
   writable = true
   incompleteSearch = false
   listError?: DriveError
-  /** Folders the user made in Drive itself. The app can't list them until it asks for one that Picker returned. */
-  handmade = new Set<string>()
   getErrors = new Map<string, DriveError>()
   private nextId = 0
   constructor(readonly permissionId: string, readonly pageSize = 1) {}
@@ -21,7 +18,7 @@ export class FakeDrive implements Drive {
   async list(parent: string, pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['list']> {
     attempt?.throwIfAborted()
     if (this.listError) throw this.listError
-    return this.page(this.files.filter(file => file.parents?.includes(parent) && !this.handmade.has(file.id)), pageToken, this.incompleteSearch)
+    return this.page(this.files.filter(file => file.parents?.includes(parent)), pageToken, this.incompleteSearch)
   }
 
   /** Files that Drive's shared list leaves out for now, although they open by ID. */
@@ -38,15 +35,9 @@ export class FakeDrive implements Drive {
 
   /** When this account viewed each file. Kept here because tests share file objects between accounts. */
   views = new Map<string, string>()
-  viewWrites: string[] = []
-  viewError?: DriveError
-  /** Files whose newest view is missing from Drive's list for now. */
-  unlistedViews = new Set<string>()
 
   async view(ref: DriveReference, time: string, signal: AbortSignal) {
     signal.throwIfAborted()
-    this.viewWrites.push(ref.id)
-    if (this.viewError) throw this.viewError
     await this.live(ref)
     this.views.set(ref.id, time)
   }
@@ -58,7 +49,7 @@ export class FakeDrive implements Drive {
   async listViewed(pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['listViewed']> {
     attempt?.throwIfAborted()
     const files = this.files.filter(file => file.mimeType !== folderType && !file.mimeType.startsWith('video/'))
-      .map(file => this.unlistedViews.has(file.id) ? file : this.withView(file))
+      .map(file => this.withView(file))
       .sort((a, b) => (b.viewedByMeTime ?? '').localeCompare(a.viewedByMeTime ?? ''))
     return this.page(files, pageToken, false)
   }
@@ -75,7 +66,6 @@ export class FakeDrive implements Drive {
     if (error) throw error
     const file = this.files.find(item => item.id === id)
     if (!file) throw new FolderUnavailable('Unavailable')
-    this.handmade.delete(id)
     return file
   }
 

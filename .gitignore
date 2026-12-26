@@ -22,5 +22,5 @@ dist
 /test-results
 /playwright-report
 
-# Unit test coverage (npx vitest run --coverage).
+# Test coverage (npm run coverage).
 /coverage

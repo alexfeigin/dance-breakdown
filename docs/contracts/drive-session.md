@@ -149,20 +149,10 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
   the grant aborts both discovery and transfers. The cache of an ended grant can only be read.
 - The grant also holds the library's shared Breakdowns, known documents, Recent list and last
   folder path, written only by `Workspace` methods. Google Picker receives the
-  access token. It is dismissed when the grant ends, which
-  [`googlePicker.test.ts`](../../src/lib/__tests__/googlePicker.test.ts) covers.
+  access token. It is dismissed when the grant ends.
 - The popup timing is verified only in desktop Chrome. Live mobile Safari is a
   manual check.
 
 ## Tests
 
-[`drive.test.ts`](../../src/lib/__tests__/drive.test.ts) tests the session
-through `createDriveSession` and sign-in through `authorize`,
-[`rememberedSession.test.ts`](../../src/lib/__tests__/rememberedSession.test.ts)
-tests restoring and forgetting the remembered connection,
-[`otherTabs.test.ts`](../../src/lib/__tests__/otherTabs.test.ts) and
-[`e2e/sessions.spec.ts`](../../e2e/sessions.spec.ts) test what reaches other tabs,
-[`e2e/expired.spec.ts`](../../e2e/expired.spec.ts) tests what stays without a connection, and
-[`e2e/drive.spec.ts`](../../e2e/drive.spec.ts) tests it in the browser. Test
-names describe the scenario, so search them for words such as `expiry`,
-`cancel` or `late`.
+Tests: [Connect, expire, switch account and Disconnect](../testing.md#connect-expire-switch-account-and-disconnect), [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
