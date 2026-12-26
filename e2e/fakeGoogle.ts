@@ -7,11 +7,7 @@ import type { Breakdown } from '../src/lib/types'
 import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 
 interface Account {
-  drive: FakeDrive; email: string; gate?: Promise<void>; answered: number
-  /** Content that Drive has taken waits here for its answer. */
-  saveGate?: Promise<void>; savesWaiting?: number
-  /** Files that answer 404 unless the request carries this resource key. Drive's answers never include it. */
-  requiredKeys?: Record<string, string>
+  drive: FakeDrive; email: string; gate?: Promise<void>
 }
 
 /**
@@ -49,7 +45,7 @@ export async function answerSignIn(page: Page, outcome: Outcome) {
  * The Drive v3 endpoints the app uses, served from in-memory FakeDrives keyed by
  * access token. Hold an account's responses with `hold` to make them arrive late.
  */
-export async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<string, Account>) {
+async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<string, Account>) {
   await target.route('https://www.googleapis.com/upload/drive/v3/**', async route => {
     const request = route.request()
     const token = request.headers().authorization?.replace('Bearer ', '') ?? ''
@@ -61,12 +57,7 @@ export async function fakeDriveApi(target: Page | BrowserContext, accounts: Reco
       const data = new Blob([new Uint8Array(put.request().postDataBuffer()!)], { type: put.request().headers()['content-type'] })
       const create = metadata.parents && { parent: metadata.parents[0], name: metadata.name }
       const file = await drive.upload({ id, create, rename: create ? undefined : metadata.name, data }, new AbortController().signal)
-      const { saveGate } = accounts[token]
-      if (!saveGate) return put.fulfill({ json: file })
-      accounts[token].savesWaiting = (accounts[token].savesWaiting ?? 0) + 1
-      await saveGate
-      // The page may have given up on it.
-      await put.fulfill({ json: file }).catch(() => {})
+      return put.fulfill({ json: file })
     }, { times: 1 })
     await route.fulfill({ status: 200, headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } })
   })
@@ -76,13 +67,9 @@ export async function fakeDriveApi(target: Page | BrowserContext, accounts: Reco
     const account = accounts[token]
     if (!account) return route.fulfill({ status: 401, json: { error: { errors: [{ reason: 'authError' }] } } })
     await account.gate
-    account.answered++
     const url = new URL(request.url())
     const path = url.pathname.replace('/drive/v3/', '')
     const { drive } = account
-    const id = path.split('/')[1]
-    const required = account.requiredKeys?.[id]
-    if (required && request.headers()['x-goog-drive-resource-keys'] !== id + '/' + required) return route.fulfill({ status: 404, json: {} })
     try {
       if (path === 'files/generateIds') return route.fulfill({ json: { ids: [await drive.reserve()] } })
       if (url.searchParams.get('alt') === 'media') {
@@ -144,20 +131,9 @@ export async function fakeDriveApi(target: Page | BrowserContext, accounts: Reco
   await target.route('https://www.googleapis.com/drive/v3/**', route => respond(route).catch(() => {}))
 }
 
-export function account(permissionId: string, email: string, documents: string[] = []): Account {
-  const drive = new FakeDrive(permissionId, 2)
-  if (documents.length) {
-    const root = drive.seedFolder('root', 'Dance Breakdown', true)
-    const breakdowns = drive.seedFolder(root.id, 'Breakdowns', true)
-    drive.seedFolder(root.id, 'Videos', true)
-    for (const name of documents) drive.files.push({ id: permissionId + '-' + name, name, mimeType: 'application/json', parents: [breakdowns.id] })
-  }
-  return { drive, email, answered: 0 }
-}
-
 /** Google Picker, replaced after the page loads. Each window records its files and selects the next answer. */
-export async function installFakePicker(page: Page, answers: Array<string[] | 'cancel'>, keys: Record<string, string> = {}) {
-  await page.evaluate(({ answers, keys }) => {
+export async function installFakePicker(page: Page, answers: Array<string[] | 'cancel'>) {
+  await page.evaluate(answers => {
     const windows: Array<{ ids: string[]; multiple: boolean; parent?: string }> = []
     class DocsView {
       ids = ''
@@ -184,7 +160,7 @@ export async function installFakePicker(page: Page, answers: Array<string[] | 'c
           setVisible: () => {
             windows.push({ ids: this.view.ids.split(',').filter(Boolean), multiple: this.multiple, parent: this.view.parent })
             const answer = answers.shift() ?? 'cancel'
-            this.callback(answer === 'cancel' ? { action: 'cancel' } : { action: 'picked', docs: answer.map(id => ({ id, resourceKey: keys[id] })) })
+            this.callback(answer === 'cancel' ? { action: 'cancel' } : { action: 'picked', docs: answer.map(id => ({ id })) })
           },
         }
       }
@@ -192,7 +168,7 @@ export async function installFakePicker(page: Page, answers: Array<string[] | 'c
     const target = window as unknown as { google: object; __pickerWindows: typeof windows }
     target.__pickerWindows = windows
     Object.assign(target.google, { picker: { PickerBuilder, DocsView, Feature: { MULTISELECT_ENABLED: 'multiple' } } })
-  }, { answers, keys })
+  }, answers)
 }
 export function pickerWindows(page: Page) {
   return page.evaluate(() => (window as unknown as { __pickerWindows: Array<{ ids: string[]; multiple: boolean; parent?: string }> }).__pickerWindows)
@@ -205,13 +181,6 @@ export function hold(target: Account) {
   return () => { target.gate = undefined; release() }
 }
 
-/** Drive takes every save, but its answers wait until released. `savesWaiting` counts them. */
-export function holdSaves(target: Account) {
-  let release!: () => void
-  target.saveGate = new Promise(resolve => { release = resolve })
-  return () => { target.saveGate = undefined; release() }
-}
-
 const { signal } = new AbortController()
 
 /**
@@ -219,8 +188,8 @@ const { signal } = new AbortController()
  * also the token that signs them in: `connect(page, ana)`.
  */
 export function person(name: string) {
-  const me = account(name, name + '@example.test')
-  const { drive } = me
+  const drive = new FakeDrive(name, 2)
+  const me: Account = { drive, email: name + '@example.test' }
   const workspace = drive.seedFolder('root', 'Dance Breakdown', true)
   const breakdowns = drive.seedFolder(workspace.id, 'Breakdowns', true)
   const videos = drive.seedFolder(workspace.id, 'Videos', true)

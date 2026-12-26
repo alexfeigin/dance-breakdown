@@ -12,14 +12,12 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // The size of a phone, where the app is used most. e2e/layout.spec.ts sets the other sizes itself.
   use: {
+    ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true,
     baseURL: `http://127.0.0.1:${port}/`,
     trace: 'retain-on-failure',
   },
-  projects: [
-    { name: 'narrow', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, hasTouch: true } },
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
-  ],
   webServer: {
     command: `vite build --outDir .e2e-dist --emptyOutDir${process.env.COVERAGE_RAW ? ' --sourcemap' : ''} && vite preview --outDir .e2e-dist --host 127.0.0.1 --port ${port} --strictPort`,
     url: `http://127.0.0.1:${port}/`,

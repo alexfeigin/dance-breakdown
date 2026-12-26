@@ -92,24 +92,6 @@ export async function choose(owner: Page | Locator, menu: string, action: string
   await owner.getByRole('button', { name: action }).click()
 }
 
-export interface LegacySegment {
-  id: string
-  title: string
-  notes: string
-  leaders: string
-  followers: string
-  timestamp: number | null
-}
-export interface LegacyBreakdown {
-  id: string
-  title: string
-  description: string
-  createdAt: number
-  updatedAt: number
-  video: { kind: 'local'; fileName: string } | { kind: 'youtube'; url: string } | null
-  patterns: LegacySegment[]
-}
-
 /**
  * Write storage in the shape the app has always used, before the app loads.
  * A blank page on the app's origin holds the origin's storage while it is seeded.
@@ -158,13 +140,6 @@ export async function downloadFrom(page: Page, action: () => Promise<unknown>) {
   return download
 }
 
-/** Opens a tile's Breakdown in View mode, from its menu. Pressing the tile itself opens the editor. */
-export async function viewFrom(link: Locator) {
-  const card = link.locator('xpath=ancestor::li[1]')
-  await card.locator('summary').click()
-  await card.getByRole('button', { name: 'View mode' }).click()
-}
-
 export async function importFile(page: Page, name: string, contents: string) {
   await openMenu(page, 'Backup')
   await page.getByLabel('Import a Breakdown or backup (.json)…').setInputFiles({
@@ -172,10 +147,6 @@ export async function importFile(page: Page, name: string, contents: string) {
   })
   // The menu stays open after a file is chosen; on narrow screens it covers the list.
   await openMenu(page, 'Backup')
-}
-
-export function storedItem(page: Page, key: string) {
-  return page.evaluate(key => localStorage.getItem(key), key)
 }
 
 /** One of the two halves of the Breakdowns page. */
