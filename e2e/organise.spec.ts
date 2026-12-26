@@ -63,6 +63,7 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
   await choose(drive, 'Actions for Private', 'Move to folder')
   await openFolder(drive, 'Course')
+  await expect(drive.getByText('People with access to “Course” will gain access to it.')).toBeVisible()
   await page.getByRole('button', { name: 'Move here' }).click()
   await expect(drive.getByRole('button', { name: 'Private', exact: true })).toBeVisible()
   expect(target.parents).toEqual([course.id])
