@@ -1,5 +1,9 @@
-import type { BrowserContext, Page, Route } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { expect, type BrowserContext, type Page, type Route } from '@playwright/test'
 import { DriveError, FolderUnavailable } from '../src/lib/drive'
+import { readDocument } from '../src/lib/driveDocuments'
+import { exportBreakdown } from '../src/lib/transfer'
+import type { Breakdown } from '../src/lib/types'
 import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 
 interface Account {
@@ -207,3 +211,53 @@ export function holdSaves(target: Account) {
   target.saveGate = new Promise(resolve => { release = resolve })
   return () => { target.saveGate = undefined; release() }
 }
+
+const { signal } = new AbortController()
+
+/**
+ * Someone with a Google account, whose Drive has the app's folders. The name is
+ * also the token that signs them in: `connect(page, ana)`.
+ */
+export function person(name: string) {
+  const me = account(name, name + '@example.test')
+  const { drive } = me
+  const workspace = drive.seedFolder('root', 'Dance Breakdown', true)
+  const breakdowns = drive.seedFolder(workspace.id, 'Breakdowns', true)
+  const videos = drive.seedFolder(workspace.id, 'Videos', true)
+  return Object.assign(me, {
+    name, breakdowns, videos,
+    /** Puts a Breakdown in their Drive, or a newer version of it, as another device would. Its ID is `id`. */
+    async save(id: string, plan: Breakdown, folder = breakdowns.id) {
+      const data = new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' })
+      const create = drive.contents.has(id) ? undefined : { parent: folder, name: plan.title + '.breakdown' }
+      return drive.upload({ id, create, data }, signal)
+    },
+    /** Puts the six-second practice video in their Drive. */
+    saveVideo: (id: string, folder = videos.id) => drive.upload({
+      id, create: { parent: folder, name: id + '.webm' },
+      data: new Blob([new Uint8Array(readFileSync('e2e/practice.webm'))], { type: 'video/webm' }),
+    }, signal),
+    file: (id: string) => drive.files.find(file => file.id === id)!,
+    /** What Drive has of a Breakdown now. */
+    saved: async (id: string) => readDocument(await drive.contents.get(id)!.text()),
+    /** The names in their Breakdowns folder. */
+    names: () => drive.files.filter(file => file.parents?.includes(breakdowns.id) && !file.trashed).map(file => file.name),
+  })
+}
+export type Person = ReturnType<typeof person>
+
+/** What Drive lets someone do with a file that another person shared with them. */
+export const reader = { ownedByMe: false, shared: true, parents: undefined, capabilities: { canCopy: true, canDownload: true } }
+export const editor = { ...reader, capabilities: { ...reader.capabilities, canEdit: true, canShare: true } }
+
+/** Signs in with Google's window, from the library or from a Breakdown's page. */
+export async function connect(page: Page, { name }: Person, expiresIn = 3600) {
+  const button = page.getByRole('button', { name: /^(Google Drive|Reconnect|Switch account)$/ })
+  await button.click()
+  await answerSignIn(page, { token: name, expiresIn })
+  await expect(button).toHaveCount(0)
+}
+
+/** Serves these people's Drives to every tab of the page's browser. */
+export const useDrive = (page: Page, ...people: Person[]) =>
+  fakeDriveApi(page.context(), Object.fromEntries(people.map(me => [me.name, me])))
