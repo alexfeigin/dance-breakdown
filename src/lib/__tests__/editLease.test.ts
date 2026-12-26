@@ -35,6 +35,17 @@ it('a tab that refuses keeps editing, however long the other waits', async () =>
   a.lease!.release()
   await pass()
   expect(tabs.held.size).toBe(0)
+
+  // Nor is a new owner overruled because the one before it was silent.
+  ask('c')
+  await pass()
+  tabs.freeze('c')
+  const d = ask('d', { asked: async () => 'busy' })
+  await pass(700)
+  const e = ask('e')
+  await pass(20_000)
+  expect(d.lease!.signal.aborted).toBe(false)
+  expect(e.error).toBeInstanceOf(LeaseRefused)
 })
 
 it('closing the editing tab frees the lease, and a waiting tab gets it', async () => {

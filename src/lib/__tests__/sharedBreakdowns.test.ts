@@ -4,10 +4,11 @@ import { DriveError, type DriveFile } from '../drive'
 import { offerVideoTrash } from '../driveLibrary'
 import { AccessLost } from '../driveResponse'
 import { makeBreakdown } from '../seed'
+import { drivePrefix } from '../storageKeys'
 import { exportBreakdown } from '../transfer'
 import type { Breakdown } from '../types'
 import { FakeDrive } from './fakeDrive'
-import { views } from './fakeViews'
+import { database, views } from './fakeViews'
 
 vi.mock('idb-keyval', () => import('./fakeViews'))
 
@@ -67,6 +68,35 @@ it('counts a Breakdown another tab opens while the cleanup question is on screen
   })
   await expect(cleanUp(b.workspace)).rejects.toThrow('changed')
   expect(video.trashed).toBeFalsy()
+
+  // The same holds when it is opened while Drive is still being listed.
+  views.clear()
+  const c = await connect(drive)
+  let hear!: (change: { key: string; newValue: null }) => void
+  vi.stubGlobal('addEventListener', (_: string, listener: typeof hear) => { hear = listener })
+  const d = await connect(drive)
+  const listShared = drive.listShared.bind(drive)
+  drive.listShared = async (...args) => {
+    c.workspace.opened(file)
+    await vi.waitFor(() => expect(views.has(key)).toBe(true))
+    return listShared(...args)
+  }
+  await cleanUp(d.workspace)
+  database.failRead = true
+  await expect(cleanUp(d.workspace)).rejects.toThrow('Blocked')
+  database.failRead = false
+  expect(ask).toHaveBeenCalledOnce()
+  expect(video.trashed).toBeFalsy()
+
+  // What was still to be remembered at a Disconnect is dropped, also what another tab wrote before it heard.
+  const disconnected = sessions[2].disconnect()
+  c.workspace.opened(file)
+  await disconnected
+  await new Promise(resolve => setTimeout(resolve))
+  expect([...views]).toEqual([])
+  views.set(key, file)
+  hear({ key: drivePrefix + 'session', newValue: null })
+  await vi.waitFor(() => expect([...views]).toEqual([]))
 })
 
 it('a listing asked for before something left keeps it out, and one asked for afterwards decides again', async () => {

@@ -74,6 +74,13 @@ test('editing moves to the tab that asks for it, with the last edits', async ({ 
   const reconnect = await loseConnection(page)
   await rename(other, 'Typed offline')
   await expect(other.getByText('Unsaved edits')).toBeVisible()
+  // A tab that closed earlier left a draft of its own.
+  await other.evaluate(() => {
+    const [key, draft] = Object.entries(localStorage).find(([key]) => key.includes('drive:draft:'))!
+    const older = JSON.parse(draft)
+    older.plans[0].title = 'Left behind'
+    localStorage.setItem(key + '-older', JSON.stringify({ ...older, baseHash: 'an earlier revision', sentHash: undefined }))
+  })
   await page.getByRole('button', { name: 'Edit here' }).click()
   await expect(title(page)).toHaveValue('Typed offline')
   await expect(moved(other)).toBeVisible()
@@ -81,6 +88,29 @@ test('editing moves to the tab that asks for it, with the last edits', async ({ 
   await expectSynced(page)
   await expect(other.getByRole('heading', { name: 'Typed offline' })).toBeVisible()
   expect((await ana.saved('routine')).title).toBe('Typed offline')
+
+  // That one comes up before the Breakdown can be deleted.
+  await openMenu(page, 'More')
+  await page.getByRole('button', { name: 'Delete Breakdown' }).click()
+  await expect(page.getByText('This Breakdown has other unsaved edits in this browser. Save or discard them before deleting it.')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(title(page)).toHaveValue('Left behind')
+  await page.getByRole('button', { name: 'Keep both' }).click()
+  await expect(title(page)).toHaveValue('Typed offline')
+  expect(ana.names()).toEqual(['Typed offline.breakdown', 'Left behind (conflicting copy).breakdown'])
+
+  // Edits that exist nowhere but in this tab are not taken from it.
+  await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError') } })
+  const allowSaves = await refuseSaves(page)
+  await rename(page, 'Only here')
+  await expect(page.getByText('Draft storage failed. Keep this tab open and retry saving.')).toBeVisible()
+  await other.getByRole('button', { name: 'Edit Breakdown' }).click()
+  await expect(other.getByText('Another tab has edits that could not be stored. Save or discard them there, then try again.')).toBeVisible()
+  await expect(title(page)).toHaveValue('Only here')
+  await allowSaves()
+  await page.getByRole('button', { name: 'Retry save' }).click()
+  await expectSynced(page)
+  expect((await ana.saved('routine')).title).toBe('Only here')
 })
 
 test('a tab that does not answer loses editing and writes nothing more', async ({ page }) => {

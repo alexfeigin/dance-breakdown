@@ -48,4 +48,11 @@ it('offers linked files in one window and accepts any of them, but nothing else'
   const single = await open(['doc'])
   expect(single.enableFeature).not.toHaveBeenCalled()
   single.respond({ action: 'cancel' })
+
+  // A choice made after the connection ended doesn't count.
+  const expired = await open(['doc'])
+  expired.controller.abort()
+  expect(expired.dispose).toHaveBeenCalledOnce()
+  expired.respond({ action: 'picked', docs: [{ id: 'doc' }] })
+  await expect(expired.selection).rejects.toMatchObject({ name: 'AbortError' })
 })

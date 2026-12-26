@@ -21,7 +21,7 @@ async function setup() {
   return { target, drive, signal, file, plan, video }
 }
 
-it('refuses to move or trash an item that changed place or rights', async () => {
+it('refuses to move, trash or give a new video to an item that changed', async () => {
   const { target, drive, signal, file, video } = await setup()
   const folder = drive.seedFolder(target.videos.id, 'Private', true)
   const move = (path = [target.videos, folder]) => moveItem(drive, [target.videos], video, path, signal)
@@ -40,6 +40,18 @@ it('refuses to move or trash an item that changed place or rights', async () => 
   file.capabilities!.canTrash = false
   await expect(deleteDocument(drive, file, signal)).rejects.toThrow('Cannot trash')
   expect(file.trashed).toBeFalsy()
+
+  // A new video doesn't overwrite a Breakdown that was edited during the upload.
+  const edited = await setup()
+  const seen = structuredClone(edited.file)
+  const upload = edited.drive.upload.bind(edited.drive)
+  const writes = vi.spyOn(edited.drive, 'upload').mockImplementationOnce(async (...args) => {
+    const result = await upload(...args)
+    edited.file.sha256Checksum = 'f'.repeat(64)
+    return result
+  })
+  await expect(changeVideo(edited.target, seen, edited.plan, new File(['second'], 'new.mp4', { type: 'video/mp4' }), edited.signal, vi.fn())).rejects.toThrow('changed')
+  expect(writes.mock.calls.map(([{ data }]) => data.type)).toEqual(['video/mp4'])
 })
 
 it('checks nested, shared and newly added uses before a video is trashed', async () => {
@@ -73,8 +85,8 @@ it('checks nested, shared and newly added uses before a video is trashed', async
 })
 
 it('keeps the video without asking when its uses or rights are uncertain', async () => {
-  for (const fault of ['unowned', 'denied', 'incomplete', 'missing folder', 'damaged', 'not video']) {
-    const { target, drive, signal, file, video } = await setup()
+  for (const fault of ['unowned', 'denied', 'incomplete', 'missing folder', 'damaged', 'not video', 'shared', 'shared, but unlisted']) {
+    const { target, drive, signal, file, plan, video } = await setup()
     await deleteDocument(drive, file, signal)
     if (fault === 'unowned') video.ownedByMe = false
     if (fault === 'denied') video.capabilities!.canTrash = false
@@ -82,9 +94,14 @@ it('keeps the video without asking when its uses or rights are uncertain', async
     if (fault === 'missing folder') drive.getErrors.set(target.breakdowns.id, new DriveError('Missing'))
     if (fault === 'damaged') drive.files.push({ id: 'bad', parents: [target.breakdowns.id], name: 'bad.breakdown', mimeType: 'application/json' })
     if (fault === 'not video') video.mimeType = 'application/pdf'
+    if (fault.startsWith('shared')) {
+      const { file: other } = await saveLocal(target, { ...plan, title: 'Teacher' }, undefined, signal, vi.fn())
+      Object.assign(other, { ownedByMe: false, parents: undefined })
+      if (fault === 'shared, but unlisted') drive.sharedListIncomplete = true
+    }
     const ask = vi.fn(async () => true)
     const result = offerVideoTrash(target, async () => new Map(), video, signal, ask)
-    if (['incomplete', 'missing folder', 'damaged'].includes(fault)) await expect(result).rejects.toThrow()
+    if (['incomplete', 'missing folder', 'damaged', 'shared, but unlisted'].includes(fault)) await expect(result).rejects.toThrow()
     else await result
     expect(ask).not.toHaveBeenCalled()
     expect(video.trashed).toBeFalsy()

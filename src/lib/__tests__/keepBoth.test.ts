@@ -69,8 +69,13 @@ async function conflicted() {
 }
 
 it('a retried Keep both finishes the same private copy', async () => {
-  const { editor, open, loseResponse, expectKept, draft } = await conflicted()
+  const { editor, open, loseResponse, expectKept, draft, upload } = await conflicted()
   loseResponse()
+  // Without a note of the copy, a reload would make a second one. So nothing is sent.
+  vi.mocked(localStorage.setItem).mockImplementationOnce(() => { throw Error('Quota') })
+  await editor.keepBoth(forever)
+  expect(upload).not.toHaveBeenCalled()
+  expect(editor.failure.value).toContain('Browser storage is full')
   expect(await editor.keepBoth(forever)).toBeUndefined()
   expect(editor.failure.value).toContain('Your draft is kept.')
   editor.plan.value!.patterns.push(makePattern({ title: 'C' }))
@@ -83,13 +88,13 @@ it('a retried Keep both finishes the same private copy', async () => {
 
   // A copy that others can see by now gets no newer edits. They go to a new one.
   const second = await conflicted()
-  const { copies, drive, text, upload } = second
+  const { copies, drive, text } = second
   second.loseResponse()
   await second.editor.keepBoth(forever)
   const copy = copies()[0]
   second.editor.plan.value!.description = 'Private update'
   await nextTick()
-  upload.mockClear()
+  second.upload.mockClear()
   const metadata = drive.metadata.bind(drive)
   let reads = 0
   vi.spyOn(drive, 'metadata').mockImplementation(async ref => {
@@ -97,7 +102,7 @@ it('a retried Keep both finishes the same private copy', async () => {
     return structuredClone(await metadata(ref))
   })
   await second.editor.keepBoth(forever)
-  expect(upload).not.toHaveBeenCalled()
+  expect(second.upload).not.toHaveBeenCalled()
   expect((await text(copy.id)).description).toBe('')
   expect(second.editor.failure.value).toContain('It is now shared.')
   expect(drafts()[0].plans[0].description).toBe('Private update')

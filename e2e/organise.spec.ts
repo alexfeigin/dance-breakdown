@@ -1,6 +1,6 @@
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { connect, expectSynced, person, reader, refuseSaves, useDrive } from './fakeGoogle'
-import { choose, downloadFrom, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile } from './fixtures'
+import { anotherTab, choose, downloadFrom, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile } from './fixtures'
 
 const lesson = (title: string, folder?: string[]) =>
   makeBreakdown({ title, folder, patterns: [makePattern({ title: title + ' turn' })] })
@@ -126,6 +126,8 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   await act('Warmup', 'Delete')
   await expect(page.getByRole('alert')).toContainText('changed in Drive since this page loaded it, so it was not deleted')
   await expect(tile(page, 'Entirely different')).toBeVisible()
+  await choose(tile(page, 'Entirely different'), 'Actions for Warmup.breakdown', 'Delete')
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
   const allowSaves = await refuseSaves(page)
   await act('Routine', 'Open')
   await page.getByLabel('Breakdown title').fill('Unsent')
@@ -133,17 +135,51 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   await expect(page.getByRole('button', { name: 'Retry save' })).toBeVisible()
   await page.getByRole('link', { name: 'All Breakdowns' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
-  await act('Routine', 'Delete')
-  await expect(page.getByRole('alert')).toContainText('has unsaved edits in this browser')
+  for (const action of ['Duplicate', 'Export', 'Share', 'Delete']) {
+    await act('Routine', action)
+    await expect(page.getByRole('alert')).toContainText('has unsaved edits in this browser')
+  }
+  expect(ana.names()).toHaveLength(2)
   expect([ana.file('warmup').trashed, ana.file('routine').trashed]).toEqual([undefined, undefined])
 
   await allowSaves()
   await act('Routine', 'Open')
   await expectSynced(page)
   await page.getByRole('link', { name: 'All Breakdowns' }).click()
+
+  // Another tab goes on editing while the question is open: once with a save, then with edits that Drive doesn't get.
+  const other = await anotherTab(page, '#/drive/routine')
+  await other.getByRole('button', { name: 'Edit Breakdown' }).click()
+  const title = other.getByLabel('Breakdown title')
+  const confirm = page.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' })
   await act('Unsent', 'Delete')
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' }).click()
-  await expect(tile(page, 'Unsent')).toHaveCount(0)
+  await expect(confirm).toBeVisible()
+  await title.fill('Saved meanwhile')
+  await title.press('Enter')
+  await expect.poll(async () => (await ana.saved('routine')).title).toBe('Saved meanwhile')
+  await confirm.click()
+  await expect(page.getByRole('alert')).toContainText('Could not confirm the current Breakdown.')
+  await other.getByRole('button', { name: 'Edit here' }).click()
+  const allowOther = await refuseSaves(other)
+  await page.reload()
+  await act('Saved meanwhile', 'Delete')
+  await expect(confirm).toBeVisible()
+  await title.fill('Typed meanwhile')
+  await title.press('Enter')
+  await expect(other.getByRole('button', { name: 'Retry save' })).toBeVisible()
+  await confirm.click()
+  await expect(page.getByRole('alert')).toContainText('has unsaved edits in this browser')
+  expect(ana.file('routine').trashed).toBeFalsy()
+
+  await allowOther()
+  await other.getByRole('button', { name: 'Edit here' }).click()
+  await expect.poll(async () => (await ana.saved('routine')).title).toBe('Typed meanwhile')
+  await expectSynced(other)
+  await page.reload()
+  await act('Typed meanwhile', 'Delete')
+  await confirm.click()
+  await expect(tile(page, 'Typed meanwhile')).toHaveCount(0)
+  await expect(title).toHaveCount(0)
   expect(ana.file('routine').trashed).toBe(true)
   expect(ana.file('warmup').trashed).toBeFalsy()
 })

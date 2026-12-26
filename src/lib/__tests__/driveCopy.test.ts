@@ -103,4 +103,22 @@ it('continues the same copy after a lost answer, never in another account', asyn
   expect(spy).toHaveBeenCalledTimes(1)
   expect(finished.plan.video).toMatchObject({ id: videos()[0].id })
   expect(documents()).toHaveLength(1)
+
+  // An unfinished copy that others can see by now is named, and the next one is private.
+  const shared = await setup()
+  const send = shared.drive.upload.bind(shared.drive)
+  vi.spyOn(shared.drive, 'upload').mockImplementation(async (...args) => {
+    const file = await send(...args)
+    if (args[0].create?.parent === shared.workspace.breakdowns.id && shared.documents().length === 1) throw new Error('Lost')
+    return file
+  })
+  const save = async () => copyToDrive(shared.workspace, await shared.read(), 'copy', shared.signal, report)
+  await expect(save()).rejects.toThrow('video copy finished')
+  shared.videos()[0].shared = true
+  const failure = await save().catch(error => error)
+  expect(failure.message).toMatch('shared')
+  // The Breakdown that arrived is named too. Otherwise the next save adds a second one unnoticed.
+  expect(failure.file.id).toBe(shared.documents()[0].id)
+  const { plan: fresh } = await save()
+  expect(shared.videos().find(file => fresh.video?.kind === 'drive' && file.id === fresh.video.id)?.shared).toBe(false)
 })

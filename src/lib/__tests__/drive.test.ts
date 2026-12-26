@@ -46,6 +46,7 @@ it('finds or creates the workspace folders once, and nothing from uncertain answ
   const a = new FakeDrive('a')
   const b = new FakeDrive('b')
   await a.createFolder('root', 'Other')
+  a.seedFolder('root', 'Dance Breakdown', false)
   const existing = await a.createFolder('root', 'Dance Breakdown')
   const first = await discover(a)
   expect(first.root.id).toBe(existing.id)
@@ -54,7 +55,7 @@ it('finds or creates the workspace folders once, and nothing from uncertain answ
   await a.createFolder(first.root.id, 'Videos')
   expect((await discover(b)).root.id).not.toBe(existing.id)
   expect(await discover(a)).toEqual(first)
-  expect(a.files).toHaveLength(6)
+  expect(a.files).toHaveLength(7)
   expect(b.files).toHaveLength(3)
 
   // An answer that is lost, or refused, leaves no second folder behind.
