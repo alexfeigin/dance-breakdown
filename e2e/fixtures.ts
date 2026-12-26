@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { test as base, expect, type Download, type Locator, type Page } from '@playwright/test'
+import { recordCoverage } from './coverage'
 import { installFakeSignIn } from './fakeGoogle'
 
 export { expect }
@@ -13,7 +14,8 @@ export const driveKeyPrefix = 'wcs-sequence-planner:drive:'
  */
 export const test = base.extend<{ escapes: string[] }>({
   // The e2e build has a placeholder client ID, so every page would otherwise load Google sign-in.
-  escapes: [async ({ context, page, baseURL }, use) => {
+  escapes: [async ({ browser, context, page, baseURL }, use) => {
+    const finishCoverage = await recordCoverage(browser, context, page)
     await installFakeSignIn(page)
     const escapes: string[] = []
     const local = new URL(baseURL!).host
@@ -24,6 +26,7 @@ export const test = base.extend<{ escapes: string[] }>({
       return route.abort('blockedbyclient')
     })
     await use(escapes)
+    await finishCoverage()
     expect(escapes, 'requests that would have left the machine').toEqual([])
   }, { auto: true }],
 })
