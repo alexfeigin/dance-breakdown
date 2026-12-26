@@ -5,14 +5,15 @@ interface Waiting { name: string; grant: () => void }
 
 /**
  * Web Locks and BroadcastChannel shared by several tabs in one test. `use(tab)`
- * says which tab the next calls come from.
+ * says which tab the next calls come from. A frozen tab hears nothing.
  */
 export function fakeLocks() {
   const held = new Map<string, Held>()
   const queue: Waiting[] = []
   const channels = new Set<Channel>()
   let tab = 'a'
-  const deliver = (event: () => void) => void Promise.resolve().then(event)
+  const frozen = new Set<string>()
+  const deliver = (to: string, event: () => void) => void Promise.resolve().then(() => { if (!frozen.has(to)) event() })
   const next = (name: string) => {
     if (held.has(name)) return
     const index = queue.findIndex(item => item.name === name)
@@ -25,7 +26,7 @@ export function fakeLocks() {
     constructor(readonly name: string) { channels.add(this) }
     postMessage(data: unknown) {
       for (const other of channels) {
-        if (other !== this && other.name === this.name) deliver(() => { if (channels.has(other)) other.onmessage?.({ data }) })
+        if (other !== this && other.name === this.name) deliver(other.tab, () => { if (channels.has(other)) other.onmessage?.({ data }) })
       }
     }
     close() { channels.delete(this) }
@@ -41,12 +42,12 @@ export function fakeLocks() {
           const lock: Held = {
             name, clientId, end: stolen => {
               if (held.get(name) === lock) held.delete(name)
-              if (stolen) deliver(() => reject(new DOMException('Stolen', 'AbortError')))
+              if (stolen) deliver(clientId, () => reject(new DOMException('Stolen', 'AbortError')))
               else next(name)
             },
           }
           held.set(name, lock)
-          deliver(() => Promise.resolve(run({ name })).then(result => {
+          deliver(clientId, () => Promise.resolve(run({ name })).then(result => {
             if (held.get(name) === lock) lock.end(false)
             resolve(result)
           }, reject))
@@ -79,6 +80,7 @@ export function fakeLocks() {
       if (!all.has(name)) all.set(name, locksOf(name))
       vi.stubGlobal('navigator', { locks: all.get(name) })
     },
+    freeze: (name: string) => void frozen.add(name),
     /** The browser frees everything a closed tab held. */
     close(name: string) {
       for (const channel of channels) if (channel.tab === name) channels.delete(channel)

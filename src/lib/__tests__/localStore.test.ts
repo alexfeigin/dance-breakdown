@@ -99,7 +99,8 @@ describe('writing', () => {
 
   it('a reset that fails keeps the data and goes on saving', async () => {
     const { a: tab } = await pair()
-    storage.items.set('wcs-sequence-planner:drive:folder', 'id')
+    const drive = ['wcs-sequence-planner:drive:folder', 'wcs-sequence-planner:drive:draft:["ana","routine"]']
+    drive.forEach(key => storage.items.set(key, 'kept'))
     commit.mockRejectedValueOnce(Error('Reset failed'))
     await expect(tab.wipeAllData()).rejects.toThrow('Reset failed')
     // This time the database is emptied, and only the preferences stay.
@@ -113,7 +114,7 @@ describe('writing', () => {
     await tab.wipeAllData()
     expect(titles()).toEqual([])
     // What Google Drive needs belongs to the account, not to the data on this browser.
-    expect([...storage.items.keys()]).toEqual(['wcs-sequence-planner:drive:folder'])
+    expect([...storage.items.keys()]).toEqual(drive)
   })
 
   it('writes everything again if storage was emptied under an open tab', async () => {
@@ -125,7 +126,19 @@ describe('writing', () => {
     expect((await open()).names()).toEqual(['Pivot', 'Spin'])
   })
 
-  it('undoing an edit while it is being stored survives a crash', async () => {
+  it('what is typed or undone while an edit is being stored is kept', async () => {
+    const { a: typing, plan } = await pair()
+    let stored = () => {}
+    commit.mockImplementationOnce(() => new Promise<void>(resolve => { stored = resolve }))
+    typing.find(plan.id).patterns[0].notes = 'One'
+    await settle()
+    typing.find(plan.id).patterns[0].notes = 'One two'
+    await vi.advanceTimersByTimeAsync(1)
+    stored()
+    await settle()
+    expect(storedBreakdowns().find(item => item.id === plan.id)!.patterns[0].notes).toBe('One two')
+
+    // An undo also survives a crash, whether or not the edit was stored.
     for (const outcome of ['commits', 'is aborted']) {
       kv.resetKv()
       storage.items.clear()
@@ -275,6 +288,18 @@ describe('data from older versions', () => {
     await settle()
     await tab.look()
     expect(tab.titles()).toEqual(['New'])
+
+    // Nor does it after a reset.
+    const list = structuredClone(db.get('plans'))
+    await tab.wipeAllData()
+    db.set('plans', list)
+    expect((await open()).titles()).toEqual([])
+
+    // A Move Library that was emptied on purpose stays empty.
+    kv.resetKv()
+    db.set('plans', plans)
+    db.set('library', [])
+    expect((await open()).names()).toEqual([])
   })
 
   it('offers everything as a backup when the migration cannot be stored', async () => {
@@ -315,10 +340,19 @@ describe('several tabs', () => {
     expect(titles()).toEqual(['Other, edited', 'Turn, edited'])
     expect(a.titles().sort()).toEqual(['Other, edited', 'Turn, edited'])
     expect(a.names().sort()).toEqual(['Pivot, edited', 'Spin, edited'])
+
+    // One that wasn't edited goes, and later saves don't bring it back.
+    await b.look()
+    a.deleteBreakdown(a.find(other.id))
+    await settle()
+    await b.look()
+    b.find(plan.id).title = 'Turn, again'
+    await settle()
+    expect([titles(), b.titles()]).toEqual([['Turn, again'], ['Turn, again']])
   })
 
   it('combines a new URL or folder with edits from another tab', async () => {
-    const { a, b, plan } = await pair()
+    const { a, b, plan, other } = await pair()
     a.setSlug(a.find(plan.id), 'lesson')
     a.moveBreakdown(a.find(plan.id), ['Lessons'])
     await settle()
@@ -329,11 +363,25 @@ describe('several tabs', () => {
     expect(titles()).toEqual(['Other', 'Turn'])
     expect(storedBreakdowns().find(item => item.id === plan.id)).toMatchObject({ slug: 'lesson', folder: ['Workshop'], patterns: [{ notes: 'Slower' }, {}] })
 
+    // Typing goes on while an address is combined with the other tab's notes.
+    a.find(plan.id).patterns[0].notes = 'From A'
+    await settle()
+    b.setSlug(b.find(plan.id), 'class')
+    let stored = () => {}
+    commit.mockImplementationOnce(() => new Promise<void>(resolve => { stored = resolve }))
+    await settle()
+    b.find(plan.id).patterns[1].notes = 'From B'
+    await vi.advanceTimersByTimeAsync(1)
+    stored()
+    await settle()
+    expect(storedBreakdowns().filter(item => item.id !== other.id).flatMap(item => item.patterns.map(pattern => pattern.notes)))
+      .toEqual(expect.arrayContaining(['From A', 'From B']))
+
     // Two new Breakdowns with one title never share an address.
     a.nameSlug(a.createBreakdown({ title: 'Same' }))
     b.nameSlug(b.createBreakdown({ title: 'same' }))
     await settle()
-    expect(storedBreakdowns().map(item => item.slug!.toLowerCase()).sort()).toEqual(['lesson', 'other', 'same', 'same_2'])
+    expect(storedBreakdowns().map(item => item.slug!.toLowerCase()).sort()).toEqual(expect.arrayContaining(['class', 'other', 'same', 'same_2']))
   })
 })
 

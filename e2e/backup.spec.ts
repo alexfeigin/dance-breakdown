@@ -1,7 +1,7 @@
 import { makeBreakdown, makePattern } from '../src/lib/seed'
-import { connect, refuseSaves, person, useDrive } from './fakeGoogle'
+import { connect, expectSynced, hold, refuseSaves, person, useDrive } from './fakeGoogle'
 import {
-  breakIndexedDB, choose, downloadFrom, expect, expectPatterns, expectSaved, importFile, newFolder, openFolder, openMenu, openWith,
+  anotherTab, breakIndexedDB, choose, downloadFrom, expect, expectPatterns, expectSaved, importFile, newFolder, openFolder, openMenu, openWith,
   place, practiceVideo, readDownload, seedStorage, test, tile,
 } from './fixtures'
 
@@ -14,6 +14,11 @@ test('a backup restores everything after a reset', async ({ page }) => {
   await useDrive(page, ana)
   await openWith(page, [lesson('Turn', ['Lessons'])])
   const local = place(page, 'On this browser')
+  const reset = async (answer: string) => {
+    await choose(page, 'Backup', 'Reset local data')
+    await page.getByRole('dialog').getByRole('button', { name: answer }).click()
+  }
+  await reset('Cancel')
   await newFolder(local, 'Empty')
   await page.goto('#/library')
   await page.getByLabel('New pattern name').fill('My own drill')
@@ -23,16 +28,29 @@ test('a backup restores everything after a reset', async ({ page }) => {
   const backup = await readDownload(await downloadFrom(page, () =>
     page.getByRole('button', { name: 'Export everything (.json)' }).click()))
 
+  // Edits that Drive doesn't have yet are not local data.
   await connect(page, ana)
-  await choose(page, 'Backup', 'Reset local data')
-  await page.getByRole('dialog').getByRole('button', { name: 'Reset local data' }).click()
+  const allowSaves = await refuseSaves(page)
+  await tile(page, 'Routine').getByRole('link').click()
+  await page.getByLabel('Breakdown title').fill('Unsent')
+  await page.getByLabel('Breakdown title').press('Enter')
+  await expect(page.getByRole('button', { name: 'Retry save' })).toBeVisible()
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
+  await allowSaves()
+
+  await reset('Reset local data')
   await expect(page.getByText('No Local Breakdowns yet.')).toBeVisible()
   await expect(local.getByRole('button', { name: 'Lessons', exact: true })).toHaveCount(0)
   await connect(page, ana)
-  await expect(tile(page, 'Routine')).toBeVisible()
+  await tile(page, 'Routine').getByRole('link').click()
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Unsent')
+  await expectSynced(page)
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
 
+  await newFolder(local, 'Made since')
   await importFile(page, 'backup.json', backup)
-  await expect(local.getByRole('button', { name: 'Empty', exact: true })).toBeVisible()
+  for (const name of ['Empty', 'Made since']) await expect(local.getByRole('button', { name, exact: true })).toBeVisible()
   await openFolder(local, 'Lessons')
   await tile(page, 'Turn').getByRole('link').click()
   await expectPatterns(page, ['Whip'])
@@ -44,22 +62,32 @@ test('a backup restores everything after a reset', async ({ page }) => {
 test('a Breakdown moves to Drive with its folder and video, and stays here if that fails', async ({ page }) => {
   const ana = person('ana')
   await useDrive(page, ana)
-  await openWith(page, [lesson('Turn', ['Lessons'])])
+  await openWith(page, [lesson('Turn', ['Lessons']), lesson('Deleted meanwhile')])
+  await connect(page, ana)
   const local = place(page, 'On this browser')
+  const other = await anotherTab(page)
+  await choose(tile(page, 'Deleted meanwhile'), 'Actions for Deleted meanwhile', 'Save to Google Drive')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await choose(tile(other, 'Deleted meanwhile'), 'Actions for Deleted meanwhile', 'Delete')
+  await other.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' }).click()
+  await expect(tile(page, 'Deleted meanwhile')).toHaveCount(0)
+  await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
+  await page.getByRole('dialog', { name: 'Not saved to Google Drive' }).getByRole('button', { name: 'OK' }).click()
+
   await openFolder(local, 'Lessons')
+  const saveToDrive = async (answer: string, before = () => {}) => {
+    await choose(tile(page, 'Turn'), 'Actions for Turn', 'Save to Google Drive')
+    const dialog = page.getByRole('dialog', { name: 'Save to Google Drive?' })
+    await expect(dialog).toContainText('Save “Turn” to “Breakdowns / Lessons” in ana@example.test?')
+    before()
+    await dialog.getByRole('button', { name: answer }).click()
+  }
+  await saveToDrive('Cancel')
   await tile(page, 'Turn').getByRole('link').click()
   await openMenu(page, 'Add video')
   await page.getByLabel('Open a video from this device…').setInputFiles(practiceVideo)
   await expectSaved(page)
   await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
-  await connect(page, ana)
-  const saveToDrive = async (answer: string) => {
-    await choose(tile(page, 'Turn'), 'Actions for Turn', 'Save to Google Drive')
-    const dialog = page.getByRole('dialog', { name: 'Save to Google Drive?' })
-    await expect(dialog).toContainText('Save “Turn” to “Breakdowns / Lessons” in ana@example.test?')
-    await dialog.getByRole('button', { name: answer }).click()
-  }
-  await saveToDrive('Cancel')
   expect(ana.names()).toEqual([])
 
   const allowSaves = await refuseSaves(page)
@@ -67,8 +95,12 @@ test('a Breakdown moves to Drive with its folder and video, and stays here if th
   await expect(page.getByText(/Browser copy kept\./)).toBeVisible()
   await expect(tile(page, 'Turn')).toBeVisible()
   await allowSaves()
-  await saveToDrive('Save to Drive')
-  await expect(page.getByText('Saved to Google Drive')).toBeVisible()
+  let release = () => {}
+  await saveToDrive('Save to Drive', () => { release = hold(ana) })
+  await tile(page, 'Turn').getByLabel('Actions for Turn').click()
+  await expect(tile(page, 'Turn').getByRole('button', { name: 'Delete' })).toBeDisabled()
+  release()
+  await expect(page.getByText('Saved to Google Drive', { exact: true })).toBeVisible()
   await expect(tile(page, 'Turn')).toHaveCount(0)
 
   const folder = ana.drive.files.filter(file => file.name === 'Lessons')
@@ -95,8 +127,14 @@ test('with the browser’s database broken, the latest edits can be downloaded a
   await expect(page.getByRole('button', { name: 'Download backup' })).toBeVisible()
 
   const other = await anotherBrowser()
+  await seedStorage(other, { plans: [lesson('Already here')], library: [{ id: 'a', name: 'My own drill' }] })
   await other.goto('')
   await importFile(other, 'pending-backup.json', backup)
   await tile(other, 'Latest edits').getByRole('link').click()
   await expectPatterns(other, ['Whip'])
+  // An import adds to what is there.
+  await other.goto('#/library')
+  await expect(other.getByRole('button', { name: 'Remove My own drill' })).toBeVisible()
+  await other.goto('')
+  await expect(tile(other, 'Already here')).toBeVisible()
 })

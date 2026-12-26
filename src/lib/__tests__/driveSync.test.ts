@@ -3,7 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useDriveSync } from '../../composables/driveSync'
 import { createDocumentCache } from '../../composables/documentCache'
 import { discoverWorkspace } from '../drive'
-import { beginDocument, newDocument } from '../driveCreate'
+import { beginDocument, finishDocument, newDocument } from '../driveCreate'
+import { newDrafts } from '../driveDraft'
 import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
 import { makeBreakdown, makePattern } from '../seed'
 import { FakeDrive } from './fakeDrive'
@@ -13,6 +14,8 @@ beforeEach(() => {
   vi.useFakeTimers()
   entries.clear()
   vi.stubGlobal('localStorage', {
+    get length() { return entries.size },
+    key: (index: number) => [...entries.keys()][index] ?? null,
     getItem: (key: string) => entries.get(key) ?? null,
     setItem: (key: string, value: string) => entries.set(key, value),
     removeItem: (key: string) => entries.delete(key),
@@ -106,6 +109,18 @@ it('retains failed drafts through a different account, a failed retry and loss o
   await vi.waitFor(() => expect(retry.dirty.value).toBe(false))
   expect((await saved()).title).toBe('Recover')
   expect(entries.size).toBe(0)
+
+  // One that never reached Drive is only listed for its account too, before and after a reload.
+  const { id, open: create } = await begun()
+  expect(newDocument('other', id)).toBeUndefined()
+  const creating = await create()
+  creating.plan.value!.title = 'Not in Drive'
+  await nextTick()
+  creating.stop()
+  finishDocument('owner', id)
+  expect(newDrafts('owner')).toMatchObject([{ title: 'Not in Drive' }])
+  expect(newDrafts('other')).toEqual([])
+  expect(newDocument('other', id)).toBeUndefined()
 })
 
 it('warns on quota failure and still saves the current revision to Drive', async () => {
@@ -196,6 +211,18 @@ it('checks the draft base again when Drive changes between reopen and retry', as
   await again.resolveDraft('discard', async () => true)
   expect(again.plan.value!.title).toBe('Newer')
   expect(entries.size).toBe(0)
+
+  // A draft that doesn't say which version it is based on needs a choice too.
+  again.plan.value!.title = 'Legacy'
+  await nextTick()
+  again.stop()
+  const [[key, text]] = [...entries]
+  entries.set(key, JSON.stringify({ ...JSON.parse(text), baseHash: undefined }))
+  const legacy = await open()
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(legacy.conflict.value).toBe(true)
+  expect(legacy.plan.value!.title).toBe('Legacy')
+  expect((await saved()).title).toBe('Newer')
 })
 
 it('recognizes a lost acknowledgement while newer edits still need saving', async () => {
@@ -222,6 +249,24 @@ it('recognizes a lost acknowledgement while newer edits still need saving', asyn
   expect((await saved()).description).toBe('Still typing')
   expect(upload).toHaveBeenCalledTimes(2)
   expect(entries.size).toBe(0)
+
+  // Undoing an edit whose save is unconfirmed is an edit too.
+  upload.mockImplementationOnce(async (...args) => {
+    await FakeDrive.prototype.upload.call(drive, ...args)
+    throw new TypeError('Failed to fetch')
+  })
+  editor.stop()
+  const undoing = await open()
+  undoing.plan.value!.title = 'Landed'
+  await nextTick()
+  await undoing.save()
+  expect((await saved()).title).toBe('Landed')
+  undoing.plan.value!.title = 'Mine'
+  await nextTick()
+  await undoing.save()
+  await vi.advanceTimersByTimeAsync(2000)
+  await vi.waitFor(() => expect(undoing.dirty.value).toBe(false))
+  expect((await saved()).title).toBe('Mine')
 })
 
 async function begun() {
@@ -284,6 +329,18 @@ it('discards only the draft that the question was about', async () => {
   expect(editor.warning.value).toContain('Another tab')
   expect(editor.plan.value!.title).toBe('Initial')
   expect(editor.editable.value).toBe(false)
+
+  // If it can't be removed, nothing is dropped.
+  entries.clear()
+  const kept = await open()
+  kept.plan.value!.title = 'Keep'
+  await nextTick()
+  vi.spyOn(localStorage, 'removeItem').mockImplementationOnce(() => { throw new Error('Unavailable') })
+  await kept.resolveDraft('discard', async () => true)
+  expect(kept.warning.value).toContain('Could not discard')
+  expect(kept.plan.value!.title).toBe('Keep')
+  expect(entries.size).toBe(1)
+  kept.stop()
 
   // One account's failed page can't discard the draft of another.
   entries.clear()

@@ -119,6 +119,29 @@ it('Disconnect ends an attempt in another tab, in the chooser or while it connec
   expect(await connecting).toBeUndefined()
   expectNothing(fourth)
   expect(storage.has(key)).toBe(false)
+
+  // One that finishes before the tab hears of it stores nothing.
+  const fifth = open('a')
+  await fifth.connect()
+  const sixth = open('b')
+  await settle()
+  const late = held('b')
+  const finishing = sixth.switchAccount()
+  await vi.advanceTimersByTimeAsync(1)
+  void fifth.disconnect()
+  writes.length = 0
+  late()
+  expect(await finishing).toBeUndefined()
+  expect(writes).toEqual([])
+  await settle()
+
+  // One that was stored in the same moment is forgotten.
+  const seventh = open('a')
+  await seventh.connect()
+  seventh.tab.events.length = 0
+  seventh.tab.hear({ key, newValue: null })
+  expectNothing(seventh)
+  expect(storage.has(key)).toBe(false)
 })
 
 it('a switch whose account cannot be reached from the other tab never brings the old one back', async () => {
@@ -146,6 +169,14 @@ it('a switch replaces an attempt in the other tab, and its late answer changes n
   await settle()
   expect([first.shows(), second.shows()]).toEqual(['b', 'b'])
   expect(rememberedAccount()).toBe('b')
+
+  // A page that was suspended heard nothing. It catches up when it returns to the screen.
+  first.login.mockResolvedValueOnce({ access_token: 'c', expires_in: hour })
+  await first.switchAccount()
+  second.tab.events.length = 0
+  second.tab.show()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(second.shows()).toBe('c')
 })
 
 it('a tab still loading the old account never stores it over a switch', async () => {
@@ -163,5 +194,3 @@ it('a tab still loading the old account never stores it over a switch', async ()
   // Following a switch writes nothing, so tabs never answer each other.
   expect(writes).toEqual([])
 })
-
-// Google's window hides the page, so it returns to the screen in the middle of every sign-in.

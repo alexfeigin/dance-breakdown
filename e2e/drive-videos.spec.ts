@@ -40,18 +40,24 @@ test('a Drive video is attached, detached and trashed only after a yes', async (
     await expect(player(page)).toBeVisible()
   }
   await attach()
-  await page.getByRole('button', { name: 'Change video' }).click()
-  await dialog(page, 'Change video').getByRole('button', { name: 'Detach video' }).click()
-  await dialog(page, 'Detach video?').getByRole('button', { name: 'Detach video' }).click()
+  for (const answer of ['Cancel', 'Detach video']) {
+    await page.getByRole('button', { name: 'Change video' }).click()
+    await dialog(page, 'Change video').getByRole('button', { name: 'Detach video' }).click()
+    await dialog(page, 'Detach video?').getByRole('button', { name: answer }).click()
+  }
   await dialog(page, 'Keep the previous video?').getByRole('button', { name: 'Keep video' }).click()
   await expect(player(page)).toHaveCount(0)
   expect(ana.file('class').trashed).toBeFalsy()
   expect(await ana.saved('routine')).toMatchObject({ video: null, patterns: plan.patterns })
 
+  const remove = async (answer: string) => {
+    await openMenu(page, 'More')
+    await page.getByRole('button', { name: 'Delete Breakdown' }).click()
+    await dialog(page, 'Delete Breakdown?').getByRole('button', { name: answer }).click()
+  }
+  await remove('Cancel')
   await attach()
-  await openMenu(page, 'More')
-  await page.getByRole('button', { name: 'Delete Breakdown' }).click()
-  await dialog(page, 'Delete Breakdown?').getByRole('button', { name: 'Delete Breakdown' }).click()
+  await remove('Delete Breakdown')
   await expect(dialog(page, 'Keep the previous video?')).toContainText('“class.webm”')
   expect([ana.file('routine').trashed, ana.file('class').trashed]).toEqual([true, undefined])
   await dialog(page, 'Keep the previous video?').getByRole('button', { name: 'Move to trash' }).click()

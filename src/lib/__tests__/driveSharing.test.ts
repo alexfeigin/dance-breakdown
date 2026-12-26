@@ -30,6 +30,10 @@ it('keeps stronger rights and changes or revokes a single file only', async () =
   await changeRole(drive, doc, viewer, undefined, signal)
   expect(await drive.permissions(doc)).toEqual([])
   expect(await drive.permissions(video)).toEqual([{ ...viewer, role: 'writer' }])
+
+  // Access that comes from a folder is the folder's, so it isn't changed here.
+  drive.grants.set(doc.id, [{ ...viewer, permissionDetails: [{ inherited: true, role: 'reader' }] }])
+  for (const role of ['writer', undefined] as const) await expect(changeRole(drive, doc, viewer, role, signal)).rejects.toThrow('changed')
 })
 
 it('reports the denied second grant and retries only missing work', async () => {

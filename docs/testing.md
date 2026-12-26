@@ -70,7 +70,7 @@ Level 1 · target 90% · 6 browser, 12 unit
 | 1 | Patterns are added, named, reordered, deleted and brought back | Browser: patterns are added, reordered, deleted and brought back |
 | 1 | What was typed right before the tab closes is there next time | Browser: an edit made right before the tab closes is there next time |
 | 1 | Data and links from older versions open | Browser: data and links saved by an older version still open |
-| 1 | Damaged unsaved edits can be downloaded, and discarding them brings back what was saved | Browser: damaged unsaved edits can be downloaded, then discarded to reach the saved ones |
+| 1 | Damaged unsaved edits can be downloaded, are discarded only after a yes, and what was saved is back then | Browser: damaged unsaved edits can be downloaded, then discarded to reach the saved ones |
 | 1 | A Breakdown is deleted only after a yes | Browser: a Breakdown is deleted only after the question is answered with yes |
 | 1 | After a failed or damaged read nothing is written or reset | Unit: a failed or damaged read never leads to a write |
 | 1 | A page that is being hidden stores its edits before anything else | Unit: a page that is hidden stores its edits at once |
@@ -79,10 +79,10 @@ Level 1 · target 90% · 6 browser, 12 unit
 | 1 | Recovering never repeats or undoes later work | Unit: applies a Pending Save once, even if its tab lives on or two pages recover it |
 | 1 | Recovering never brings back what was deleted since | Unit: a Pending Save that could not be removed does not bring back what was deleted since |
 | 1 | An older Pending Save never replaces newer work | Unit: recovers an old Pending Save, but not over newer work |
-| 1 | An undo survives a crash while the edit is being stored | Unit: undoing an edit while it is being stored survives a crash |
-| 1 | Old data is converted once, and an interruption loses nothing | Unit: migrates once, leaves the old lists alone and can be interrupted |
+| 1 | What is typed or undone while an edit is being stored is kept, also after a crash | Unit: what is typed or undone while an edit is being stored is kept |
+| 1 | Old data is converted once, an interruption loses nothing, and an old tab brings back nothing that was deleted or reset | Unit: migrates once, leaves the old lists alone and can be interrupted |
 | 1 | Old data that can’t be converted can be downloaded | Unit: offers everything as a backup when the migration cannot be stored |
-| 1 | A reset that fails keeps the data | Unit: a reset that fails keeps the data and goes on saving |
+| 1 | A reset that fails keeps the data, and one that works keeps what belongs to Drive | Unit: a reset that fails keeps the data and goes on saving |
 | 1 | An open tab writes its data again if the browser emptied its storage | Unit: writes everything again if storage was emptied under an open tab |
 
 ### Play a Video and set Cuts
@@ -116,26 +116,26 @@ Level 1 · target 90% · 6 browser, 16 unit
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A new Breakdown becomes one file, follows its title, and opens elsewhere with every edit | Browser: a new Breakdown becomes one file in Drive and opens in another browser |
-| 1 | A new Breakdown that didn’t reach Drive is kept for its account, to open or discard | Browser: a new Breakdown that never reached Drive waits in the library |
+| 1 | A new Breakdown that didn’t reach Drive waits to be opened, and is discarded only after a yes and not while another tab has it open | Browser: a new Breakdown that never reached Drive waits in the library |
 | 1 | Edits made offline arrive when the connection returns | Browser: edits made offline are saved when the connection returns, also after closing the tab |
 | 1 | A version that is newer in Drive is replaced only after a yes | Browser: a newer version in Drive is replaced only after a yes |
 | 1 | A folder that others can see is named before anything is created in it | Browser: creating in a shared folder asks first |
 | 1 | Losing edit rights keeps the unsaved edits, and losing access hides the Breakdown | Browser: losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown |
 | 1 | What is typed during a save is saved after it | Unit: serializes edits during a held acknowledgement and refreshes an idle editor without echoing the change |
-| 1 | A save whose answer was lost is recognized, also with newer edits | Unit: recognizes a lost acknowledgement while newer edits still need saving |
+| 1 | A save whose answer was lost is recognized, also with newer edits or an undo | Unit: recognizes a lost acknowledgement while newer edits still need saving |
 | 1 | An older offline draft never replaces newer notes | Unit: protects phone notes when a laptop reopens an older offline draft |
-| 1 | Drive is checked again right before each save | Unit: checks the draft base again when Drive changes between reopen and retry |
-| 1 | A failed save keeps the edits for their account only | Unit: retains failed drafts through a different account, a failed retry and loss of edit rights |
+| 1 | Drive is checked again right before each save, and a draft without a known base replaces nothing | Unit: checks the draft base again when Drive changes between reopen and retry |
+| 1 | A failed save or create keeps the edits, for their account only | Unit: retains failed drafts through a different account, a failed retry and loss of edit rights |
 | 1 | A late save never lands in what was opened since | Unit: does not route a late save into a reopened document or clear its newer draft |
 | 1 | Full browser storage is reported, and Drive still gets the edits | Unit: warns on quota failure and still saves the current revision to Drive |
-| 1 | Discarding drops only the draft it asked about | Unit: discards only the draft that the question was about |
+| 1 | Discarding drops only the draft it asked about, and nothing if that fails | Unit: discards only the draft that the question was about |
 | 2 | A file follows its title, unless it was renamed in Drive | Unit: renames a file with its title, unless it was renamed in Drive |
 | 1 | A create without an answer ends in one file with the latest edits | Unit: a new Breakdown whose answer was lost becomes one file with the latest edits |
 | 1 | A new Breakdown changed elsewhere before its answer came is a conflict | Unit: a new Breakdown that landed and was then changed elsewhere is a conflict, not overwritten |
-| 1 | Nothing is created without a yes in a folder that was shared meanwhile | Unit: creates nothing without a yes when the folder was shared since the start |
-| 1 | A private save refuses a shared folder, and belongs to one account | Unit: isolates retries by account, rejects unavailable files and refuses shared destinations |
+| 1 | Nothing is created without a yes where others can see it, also through a folder around it or since the start | Unit: creates nothing without a yes when the folder was shared since the start |
+| 1 | A private save refuses a shared folder, reports a file that became shared, and belongs to one account | Unit: isolates retries by account, rejects unavailable files and refuses shared destinations |
 | 1 | Damaged documents are refused before editing | Unit: opens every kind of video reference and refuses damaged documents |
-| 1 | The app’s folders are found again, never guessed or made twice | Unit: finds or creates the workspace folders once, and nothing from uncertain answers |
+| 1 | The app’s folders are found again, never guessed, made twice or taken from someone else | Unit: finds or creates the workspace folders once, and nothing from uncertain answers |
 | 1 | A workspace folder that went missing is replaced only after a yes | Unit: replaces a missing workspace folder only after a yes |
 
 ### Connect, expire, switch account and Disconnect
@@ -146,16 +146,16 @@ Level 1 · target 90% · 5 browser, 8 unit
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | The connection lasts through reloads until it expires, and one click brings it back | Browser: a connection lasts through reloads until it expires, then one click brings it back |
+| 1 | The connection lasts through reloads until it expires, one click brings it back, and a tile of the first account doesn’t open for another | Browser: a connection lasts through reloads until it expires, then one click brings it back |
 | 1 | An expiry keeps the edits of an open Breakdown, and Reconnect saves them | Browser: unsaved edits outlive an expired connection and are saved after Reconnect |
-| 1 | Another account sees and saves nothing of the first | Browser: another account sees nothing of the first one and never saves its edits |
-| 1 | Disconnect clears the account from every tab, and unsaved edits wait for it | Browser: Disconnect clears the account from every tab and keeps its unsaved edits |
+| 1 | Another account sees and saves nothing of the first, also of what it opened or was sent | Browser: another account sees nothing of the first one and never saves its edits |
+| 1 | Disconnect clears the account from every tab and from this browser’s storage, and unsaved edits wait for it | Browser: Disconnect clears the account from every tab and keeps its unsaved edits |
 | 2 | Closing, cancelling or refusing Google’s window changes nothing and says what to do | Browser: closing, refusing or cancelling the sign-in leaves everything as it was |
 | 1 | A late answer for a replaced sign-in changes nothing | Unit: ignores late account results and keeps the previous workspace on denial until expiry |
 | 1 | A cancelled or replaced sign-in is never remembered | Unit: a superseded or cancelled attempt never writes the remembered grant |
 | 1 | A connection that Google ended, or that ran out while the computer slept, ends like any expiry | Unit: a token that Google rejects, or that ran out during sleep, ends the connection like an expiry |
-| 1 | Disconnect also ends a sign-in that is under way in another tab | Unit: Disconnect ends an attempt in another tab, in the chooser or while it connects |
-| 1 | A switch reaches the other tabs, whatever they were doing | Unit: a switch replaces an attempt in the other tab, and its late answer changes nothing |
+| 1 | Disconnect also ends a sign-in in another tab, whether under way or just finished | Unit: Disconnect ends an attempt in another tab, in the chooser or while it connects |
+| 1 | A switch reaches the other tabs, whatever they were doing, and a suspended one when it is back on screen | Unit: a switch replaces an attempt in the other tab, and its late answer changes nothing |
 | 1 | A tab that is still loading never undoes a switch | Unit: a tab still loading the old account never stores it over a switch |
 | 1 | A failed switch never brings the old account back | Unit: a switch whose account cannot be reached from the other tab never brings the old one back |
 | 2 | Sign-in works when storage or Google’s script fails at first | Unit: sign-in recovers from blocked storage and a script that failed to load |
@@ -180,18 +180,18 @@ Level 2 · target 85% · 5 browser, 8 unit
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | Only the chosen files are shared, a half-done share says so, and access can be taken back | Browser: sharing gives access to the chosen files, says when half of it failed, and can be undone |
-| 1 | Leaving the video out leaves its access alone | Browser: sharing without the video leaves its access alone |
+| 1 | Leaving the video out leaves its access alone, and one attached since isn’t included by itself | Browser: sharing without the video leaves its access alone |
 | 2 | The recipient approves both files once, sees the Breakdown and finds it again | Browser: a recipient approves both files once and finds the Breakdown again in any browser |
 | 1 | What someone else shared is hidden until Drive confirms access, and goes when access ends | Browser: a shared Breakdown stays hidden until Drive confirms access, and goes when access ends |
-| 1 | A replaced video is offered to the recipients, never shared by itself | Browser: a replaced video is shared only after a yes |
-| 1 | Changing one file’s access leaves the other’s | Unit: keeps stronger rights and changes or revokes a single file only |
+| 1 | A replaced video is offered to the recipients, never shared by itself or with someone whose access ended | Browser: a replaced video is shared only after a yes |
+| 1 | Changing one file’s access leaves the other’s, and access from a folder can’t be changed here | Unit: keeps stronger rights and changes or revokes a single file only |
 | 1 | A retry shares only what is missing | Unit: reports the denied second grant and retries only missing work |
 | 1 | After a failed check nothing is shared | Unit: does not silently fall back to document only or share after a failed read or expired grant |
 | 1 | The video is not shared while the Breakdown’s share is unconfirmed | Unit: never attempts the video when a new document grant stays absent |
 | 1 | A share without an answer is read back, not repeated | Unit: reads back an uncertain first grant and preserves stronger video access under a Gmail alias |
 | 2 | A move out of a shared folder keeps people’s access or says it couldn’t | Unit: restores only lost inherited roles after a move and reports unsafe copies |
 | 2 | Shared Breakdowns stay listed unless Drive says that access is gone | Unit: keeps a shared Breakdown through every failure except lost access |
-| 1 | Only the files the link names can be approved | Unit: offers linked files in one window and accepts any of them, but nothing else |
+| 1 | Only the files the link names can be approved, and only while connected | Unit: offers linked files in one window and accepts any of them, but nothing else |
 
 ### Find and organise
 
@@ -204,9 +204,9 @@ Level 2 · target 85% · 4 browser, 6 unit
 | 2 | Folders on this browser: make, move, open, and all of it after a reload | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
 | 1 | Folders in Drive: browse, make, move, and a move names who gains or loses access | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
 | 2 | Search covers this browser, the open Drive folder and shared Breakdowns | Browser: one search finds Breakdowns on this browser, in Drive and shared by others |
-| 1 | A tile’s menu acts on that Breakdown only, and never deletes a version the user hasn’t seen | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
+| 1 | A tile’s menu acts on that Breakdown only, deletes only after a yes, and never a version the user hasn’t seen or edits that another tab has | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
 | 2 | Search looks at every part of a Breakdown | Unit: finds a word in any part of a Breakdown, or in the name of one that is not loaded |
-| 1 | A move or deletion checks the item and the rights again | Unit: refuses to move or trash an item that changed place or rights |
+| 1 | A move, a deletion or a new video checks the item and the rights again | Unit: refuses to move, trash or give a new video to an item that changed |
 | 1 | Moving a folder takes everything in it along | Unit: moves a folder with everything in it, and refuses a name that is taken |
 | 2 | A folder path in Drive is reused, and only what is missing is made | Unit: reuses the folders of a path in Drive and creates each missing one once |
 | 1 | After a failed listing, or in a folder that others see, no folder is made | Unit: creates no folder in Drive after a failed listing or on the way through a shared one |
@@ -220,7 +220,7 @@ Level 2 · target 85% · 4 browser, 6 unit
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | A video is attached, replaced and detached with all Cuts and notes kept, and goes to trash only after a yes | Browser: a Drive video is attached, detached and trashed only after a yes |
+| 1 | A video is attached, replaced and detached with all Cuts and notes kept, and only a yes detaches or trashes anything | Browser: a Drive video is attached, detached and trashed only after a yes |
 | 2 | An uploaded video replaces another, and a failed clean-up is told apart from the change | Browser: an uploaded video replaces the old one and starts a Breakdown of its own |
 | 2 | A video is downloaded once and plays again after a reload | Browser: a video is downloaded once, plays again after a reload and stops when access ends |
 | 2 | Without its video a Breakdown stays usable, and says what can be done | Browser: a video that is missing, too large or interrupted leaves the notes usable |
@@ -228,8 +228,8 @@ Level 2 · target 85% · 4 browser, 6 unit
 | 2 | Incomplete or damaged downloads are never played | Unit: rejects truncated and same-length wrong content and retries without stale bytes |
 | 2 | The size limit holds with and without a listed size | Unit: accepts exactly 250 MB and refuses more, also when Drive omits the size |
 | 1 | A video goes to trash only if nothing uses it, checked again after the yes | Unit: checks nested, shared and newly added uses before a video is trashed |
-| 1 | If the uses can’t be known, the video is kept without asking | Unit: keeps the video without asking when its uses or rights are uncertain |
-| 1 | A video used by a Breakdown that another tab opened is kept | Unit: counts a Breakdown another tab opens while the cleanup question is on screen |
+| 1 | If someone else’s Breakdown uses it or the uses can’t be known, the video is kept without asking | Unit: keeps the video without asking when its uses or rights are uncertain |
+| 1 | A video used by a Breakdown that another tab opened is kept, and Disconnect forgets that Breakdown | Unit: counts a Breakdown another tab opens while the cleanup question is on screen |
 
 ### Backup, and moving between browser and Drive
 
@@ -239,9 +239,9 @@ Level 2 · target 85% · 3 browser, 4 unit
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | A backup brings everything back after a reset, and the reset keeps what is in Drive | Browser: a backup restores everything after a reset |
-| 1 | Saving to Drive takes the folder and video along, and removes the local copy only when Drive has it | Browser: a Breakdown moves to Drive with its folder and video, and stays here if that fails |
-| 1 | With the browser’s database broken, the latest edits can be downloaded and imported elsewhere | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |
+| 1 | A reset happens only after a yes and keeps unsent edits of Drive Breakdowns, and a backup adds everything else again | Browser: a backup restores everything after a reset |
+| 1 | Saving to Drive needs a yes, takes the folder and video along, and removes the local copy only when Drive has it | Browser: a Breakdown moves to Drive with its folder and video, and stays here if that fails |
+| 1 | With the browser’s database broken, the latest edits can be downloaded, and importing them elsewhere adds to what is there | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |
 | 1 | Import and export keep every field, with new identities | Unit: round-trips a backup and a single Breakdown with fresh IDs |
 | 2 | Old and incomplete files open, and other files are refused | Unit: opens old and incomplete files and rejects junk |
 | 1 | A local copy that changed during the save is kept | Unit: removes a Breakdown that Drive confirmed only if nothing changed meanwhile |
@@ -256,17 +256,17 @@ Level 3 · target 80% · 4 browser, 8 unit
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | Tabs show each other’s changes, and competing edits both stay | Browser: two tabs follow each other, and competing edits leave both versions |
-| 1 | Editing a Drive Breakdown moves to the tab that asks, with the last edits | Browser: editing moves to the tab that asks for it, with the last edits |
+| 1 | Editing a Drive Breakdown moves to the tab that asks, with the last edits, unless they exist nowhere else. A draft that another tab left comes up before a deletion | Browser: editing moves to the tab that asks for it, with the last edits |
 | 1 | A tab that doesn’t answer loses editing and writes nothing after that | Browser: a tab that does not answer loses editing and writes nothing more |
 | 1 | Keep both saves the draft beside the changed original | Browser: Keep both saves the draft beside the changed original |
-| 1 | An item edited here and deleted there is kept | Unit: keeps an edited item that another tab deleted, whichever saves first |
-| 1 | A new address or folder and an edit from another tab are combined | Unit: combines a new URL or folder with edits from another tab |
-| 1 | A tab whose edits exist nowhere else is never overruled | Unit: a tab that refuses keeps editing, however long the other waits |
+| 1 | An item edited here and deleted there is kept, and one that wasn’t edited stays deleted | Unit: keeps an edited item that another tab deleted, whichever saves first |
+| 1 | A new address or folder and an edit from another tab are combined, and typing meanwhile overwrites neither | Unit: combines a new URL or folder with edits from another tab |
+| 1 | A tab whose edits exist nowhere else is never overruled, nor one that only just got editing | Unit: a tab that refuses keeps editing, however long the other waits |
 | 1 | Closing the editing tab lets the next one edit | Unit: closing the editing tab frees the lease, and a waiting tab gets it |
 | 1 | A tab that wakes up can’t write over its successor | Unit: a tab that wakes up after losing the lease cannot write to its successor’s draft or to Drive |
 | 1 | A late upload that lands on newer edits doesn’t lose them | Unit: brings a newer version back when the previous tab’s upload lands on top of it |
 | 1 | Edits that couldn’t be stored stay in their tab | Unit: edits the browser cannot store stay in their tab, unsaved, until editing returns |
-| 1 | Keep both without an answer ends in one copy, and never in one that others see | Unit: a retried Keep both finishes the same private copy |
+| 1 | Keep both sends nothing it can’t find again, ends in one copy, and never in one that others see | Unit: a retried Keep both finishes the same private copy |
 
 ### Save a copy
 
@@ -278,10 +278,10 @@ Level 3 · target 80% · 2 browser, 4 unit
 | --- | --- | --- |
 | 1 | A reader’s copy is their own, with the video chosen for it | Browser: a reader makes a copy of their own, with the original video, a copy of it or none |
 | 2 | A copy on this browser plays after Disconnect | Browser: a copy saved on this browser plays after Disconnect |
-| 1 | A retry finishes the same copy, for its own account | Unit: continues the same copy after a lost answer, never in another account |
+| 1 | A retry finishes the same copy, for its own account, and never one that others see | Unit: continues the same copy after a lost answer, never in another account |
 | 2 | Rights decide which choices are offered | Unit: reads the two sets of rights separately and never picks another choice |
 | 1 | A source that changed since the choice is asked about again | Unit: asks again when either file changed since the choice, but ignores a video being left out |
-| 1 | A copy that couldn’t be stored or was cancelled leaves nothing behind | Unit: a local copy that fails or is cancelled leaves nothing behind |
+| 1 | A copy that couldn’t be stored, was cancelled or whose video changed leaves nothing behind | Unit: a local copy that fails or is cancelled leaves nothing behind |
 
 ### Handout and Markdown
 

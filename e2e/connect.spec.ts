@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown } from '../src/lib/seed'
-import { answerSignIn, connect, expectSynced, loseConnection, person, refuseSaves, useDrive } from './fakeGoogle'
-import { anotherTab, choose, driveKeyPrefix, expect, openWith, test, tile } from './fixtures'
+import { answerSignIn, connect, expectSynced, hold, loseConnection, person, reader, refuseSaves, useDrive } from './fakeGoogle'
+import { anotherTab, choose, driveKeyPrefix, expect, openWith, place, test, tile } from './fixtures'
 
 const reconnect = (page: Page) => page.getByRole('button', { name: 'Reconnect', exact: true })
 const hour = '01:00:01'
@@ -21,8 +21,9 @@ async function rename(page: Page, title: string) {
 
 test('a connection lasts through reloads until it expires, then one click brings it back', async ({ page }) => {
   const ana = await dancer('ana', 'Routine')
+  const ben = await dancer('ben', 'Practice')
   await page.clock.install()
-  await useDrive(page, ana)
+  await useDrive(page, ana, ben)
   await page.goto('')
   await connect(page, ana)
   await expect(tile(page, 'Routine')).toBeVisible()
@@ -44,6 +45,15 @@ test('a connection lasts through reloads until it expires, then one click brings
   await answerSignIn(page, { token: 'ana', expiresIn: 3600 })
   await expect(page.getByLabel('Breakdown title')).toHaveValue('Routine')
   await expectSynced(page)
+
+  // If someone else signs in for it, they get their own library.
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  await page.clock.fastForward(hour)
+  await expect(reconnect(page)).toBeVisible()
+  await tile(page, 'Routine').getByRole('link').click()
+  await answerSignIn(page, { token: 'ben', expiresIn: 3600 })
+  await expect(tile(page, 'Practice')).toBeVisible()
+  await expect(tile(page, 'Routine')).toHaveCount(0)
 })
 
 test('unsaved edits outlive an expired connection and are saved after Reconnect', async ({ page }) => {
@@ -72,12 +82,16 @@ test('unsaved edits outlive an expired connection and are saved after Reconnect'
 test('another account sees nothing of the first one and never saves its edits', async ({ page }) => {
   const ana = await dancer('ana', 'Routine')
   const ben = await dancer('ben', 'Practice')
+  await ana.save('sent', makeBreakdown({ title: 'Sent to Ana' }))
+  Object.assign(ana.file('sent'), reader)
   await useDrive(page, ana, ben)
   await page.goto('')
   await connect(page, ana)
+  await expect(tile(page, 'Sent to Ana')).toBeVisible()
   await tile(page, 'Routine').getByRole('link').click()
   await expect(page.locator('video')).toBeVisible()
   const allowSaves = await refuseSaves(page)
+  const anas = /Routine|Private to Ana|Sent to Ana|ana@/
   await rename(page, 'Private to Ana')
   await expect(page.getByText('Unsaved edits')).toBeVisible()
 
@@ -87,13 +101,23 @@ test('another account sees nothing of the first one and never saves its edits', 
   await other.getByRole('button', { name: 'Switch account' }).click()
   await answerSignIn(other, { token: 'ben', expiresIn: 3600 })
   await expect(tile(other, 'Practice')).toBeVisible()
-  await expect(other.getByText(/Routine|Private to Ana|ana@/)).toHaveCount(0)
+  await expect(other.getByText(anas)).toHaveCount(0)
   await tile(other, 'Practice').getByRole('link').click()
   await expect(other.getByLabel('Breakdown title')).toHaveValue('Practice')
   await expectSynced(other)
   await expect(page.getByText(/Routine|Private to Ana/)).toHaveCount(0)
   await expect(page.locator('video')).toHaveCount(0)
   expect((await ben.saved('routine')).title).toBe('Practice')
+
+  // After a reload, what this browser remembers shows before Drive answers. That is Ben's alone.
+  await other.goto('')
+  const release = hold(ben)
+  await other.reload()
+  await expect(tile(other, 'Practice')).toBeVisible()
+  await expect(other.getByText(anas)).toHaveCount(0)
+  await other.getByRole('button', { name: 'Recent on Drive' }).click()
+  await expect(place(other, 'Google Drive').getByRole('link')).toHaveText(['Practice.breakdown'])
+  release()
 
   await other.close()
   await allowSaves()
@@ -107,6 +131,12 @@ test('another account sees nothing of the first one and never saves its edits', 
   await expectSynced(page)
   expect((await ana.saved('routine')).title).toBe('Private to Ana')
   expect((await ben.saved('routine')).title).toBe('Practice')
+  // Ben's stays out of what is remembered for Ana.
+  await page.goto('')
+  hold(ana)
+  await page.reload()
+  await expect(tile(page, 'Private to Ana')).toBeVisible()
+  await expect(page.getByText(/Practice|ben@/)).toHaveCount(0)
 })
 
 test('Disconnect clears the account from every tab and keeps its unsaved edits', async ({ page }) => {
@@ -136,9 +166,17 @@ test('Disconnect clears the account from every tab and keeps its unsaved edits',
     const folder = await navigator.storage.getDirectory().then(root => root.getDirectoryHandle('drive-videos', { create: true }))
     const videos: string[] = []
     for await (const name of (folder as unknown as { keys(): AsyncIterable<string> }).keys()) videos.push(name)
+    const remembered = await new Promise<IDBValidKey[]>((resolve, reject) => {
+      const database = indexedDB.open('dance-breakdown-drive')
+      database.onerror = () => reject(database.error)
+      database.onsuccess = () => {
+        const keys = database.result.transaction('views').objectStore('views').getAllKeys()
+        keys.onsuccess = () => { database.result.close(); resolve(keys.result) }
+      }
+    })
     const drafts = Object.keys(localStorage).filter(key => key.startsWith(prefix + 'draft:'))
-    return { videos, drafts: drafts.length, session: localStorage.getItem(prefix + 'session') }
-  }, driveKeyPrefix)).toEqual({ videos: [], drafts: 1, session: null })
+    return { videos, remembered, drafts: drafts.length, session: localStorage.getItem(prefix + 'session') }
+  }, driveKeyPrefix)).toEqual({ videos: [], remembered: [], drafts: 1, session: null })
 
   await allowSaves()
   await connect(open, ana)

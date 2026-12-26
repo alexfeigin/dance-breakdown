@@ -64,6 +64,16 @@ it('a local copy that fails or is cancelled leaves nothing behind', async () => 
   await expect(saveLocally(target, source, 'download', signal, vi.fn())).rejects.toThrow('Connection lost')
   expect(titles()).toEqual(['Unsaved work'])
 
+  // The recording is replaced between the choice and the download.
+  const metadata = drive.metadata.bind(drive)
+  let reads = 0
+  vi.spyOn(drive, 'metadata').mockImplementation(async ref => {
+    if (ref.id === 'clip' && ++reads === 2) await drive.upload({ id: 'clip', data: new Blob(['different recording'], { type: 'video/mp4' }) }, signal)
+    return metadata(ref)
+  })
+  await expect(saveLocally(target, source, 'download', signal, vi.fn())).rejects.toThrow('changed in Drive')
+  expect(titles()).toEqual(['Unsaved work'])
+
   // The browser is full, and the page is hidden while it tries.
   let fail!: (error: Error) => void
   commit.mockClear()

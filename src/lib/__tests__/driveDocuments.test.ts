@@ -37,9 +37,20 @@ it('isolates retries by account, rejects unavailable files and refuses shared de
   const { file: doc } = await saveLocal(other, plan, file, other.signal, vi.fn())
   const opened = await openDocument(other.drive, doc, other.signal)
   expect(opened.plan.video).toMatchObject({ id: expect.stringContaining(other.account.permissionId) })
+
+  // A file that others can see by the time of a retry is reported, not taken for the private one.
+  const { drive, signal, breakdowns, ...third } = await connect()
+  const upload = drive.upload.bind(drive)
+  vi.spyOn(drive, 'upload').mockImplementationOnce(async (...args) => {
+    await upload(...args)
+    throw new Error('Connection lost')
+  })
+  const save = () => saveLocal({ ...third, drive, signal, breakdowns }, { ...plan, video: null }, undefined, signal, vi.fn())
+  await expect(save()).rejects.toThrow('Connection lost')
+  drive.files.find(item => item.parents?.includes(breakdowns.id))!.shared = true
+  await expect(save()).rejects.toThrow('now shared')
+  expect((await save()).file.shared).toBe(false)
 })
-
-
 
 it('opens every kind of video reference and refuses damaged documents', () => {
   const plan = sample()
