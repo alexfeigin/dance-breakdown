@@ -19,11 +19,9 @@ function run(command, env = {}) {
   const { status } = spawnSync('npx', command, { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } })
   if (status) process.exit(status)
 }
-if (!process.env.COVERAGE_KEEP) {
-  rmSync(join(root, 'coverage'), { recursive: true, force: true })
-  run(['vitest', 'run', '--coverage', ...(process.env.UNIT ?? '').split(' ').filter(Boolean)])
-  run(['playwright', 'test', ...process.argv.slice(2)], { COVERAGE_RAW: raw })
-}
+rmSync(join(root, 'coverage'), { recursive: true, force: true })
+run(['vitest', 'run', '--coverage'])
+run(['playwright', 'test'], { COVERAGE_RAW: raw })
 
 const report = new CoverageReport({
   outputDir: join(root, 'coverage/browser'),
