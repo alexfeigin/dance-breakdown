@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, type BrowserContext, type Page, type Route } from '@playwright/test'
-import { DriveError, FolderUnavailable } from '../src/lib/drive'
+import { DriveError, FolderUnavailable, type DriveFile } from '../src/lib/drive'
 import { readDocument } from '../src/lib/driveDocuments'
 import { exportBreakdown } from '../src/lib/transfer'
 import type { Breakdown } from '../src/lib/types'
@@ -247,8 +247,8 @@ export function person(name: string) {
 export type Person = ReturnType<typeof person>
 
 /** What Drive lets someone do with a file that another person shared with them. */
-export const reader = { ownedByMe: false, shared: true, parents: undefined, capabilities: { canCopy: true, canDownload: true } }
-export const editor = { ...reader, capabilities: { ...reader.capabilities, canEdit: true, canShare: true } }
+export const reader: Partial<DriveFile> = { ownedByMe: false, shared: true, parents: undefined, capabilities: { canCopy: true, canDownload: true } }
+export const editor: Partial<DriveFile> = { ...reader, capabilities: { ...reader.capabilities, canEdit: true, canShare: true } }
 
 /** Signs in with Google's window, from the library or from a Breakdown's page. */
 export async function connect(page: Page, { name }: Person, expiresIn = 3600) {
@@ -272,6 +272,14 @@ export async function loseConnection(page: Page) {
     await context.unroute('https://www.googleapis.com/**', fail)
     await context.setOffline(false)
   }
+}
+
+/** Saves from this one tab fail until the returned function is called. Its other requests are answered. */
+export async function refuseSaves(page: Page) {
+  const uploads = 'https://www.googleapis.com/upload/drive/v3/**'
+  const fail = (route: Route) => route.abort('internetdisconnected')
+  await page.route(uploads, fail)
+  return () => page.unroute(uploads, fail)
 }
 
 export const expectSynced = (page: Page) => expect(page.getByText('Synced', { exact: true })).toBeVisible()

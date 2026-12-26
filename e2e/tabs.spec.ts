@@ -1,131 +1,134 @@
-import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
-import { expect, openMenu, seedStorage, storedItem, test, pendingKey } from './fixtures'
-import { installFakeSignIn } from './fakeGoogle'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { readDocument } from '../src/lib/driveDocuments'
+import { connect, expectSynced, loseConnection, person, refuseSaves, useDrive } from './fakeGoogle'
+import { anotherTab, expect, expectPatterns, expectSaved, openMenu, openWith, pattern, practiceVideo, test, tile } from './fixtures'
 
-const status = (page: Page) => page.locator('header [role="status"]')
-const cards = (page: Page) => page.locator('.breakdown-card h2')
-const notes = (page: Page) => page.getByLabel('Pattern notes')
+const title = (page: Page) => page.getByLabel('Breakdown title')
+const moved = (page: Page) => page.getByText('Editing moved to another tab.')
+async function rename(page: Page, text: string) {
+  await title(page).fill(text)
+  await title(page).press('Enter')
+}
+const plan = makeBreakdown({ title: 'Routine', patterns: [makePattern({ title: 'Whip' }), makePattern({ title: 'Anchor' })] })
 
-/** Another tab of the same browser. */
-async function second(page: Page) {
-  const tab = await page.context().newPage()
-  await installFakeSignIn(tab)
-  return tab
+/** Ana's Breakdown in Drive, open in the editor of one tab. */
+async function openRoutine(page: Page) {
+  const ana = person('ana')
+  await ana.save('routine', plan)
+  await useDrive(page, ana)
+  await page.goto('')
+  await connect(page, ana)
+  await tile(page, 'Routine').getByRole('link').click()
+  await expect(title(page)).toHaveValue('Routine')
+  return ana
 }
 
-test('two tabs keep each other’s new Breakdowns and follow each other’s edits', async ({ page }) => {
-  await seedStorage(page, { plans: [], library: [] })
+test('two tabs follow each other, and competing edits leave both versions', async ({ page }) => {
+  await openWith(page, [plan], '#/breakdown/Routine')
+  await openMenu(page, 'Add video')
+  await page.getByLabel('Open a video from this device…').setInputFiles(practiceVideo)
+  await expectSaved(page)
+  const other = await anotherTab(page, '#/breakdown/Routine')
+  await rename(other, 'Renamed')
+  await expect(title(page)).toHaveValue('Renamed')
+
+  // A Cut session ends when its patterns change, because its Undo no longer fits.
+  await page.getByRole('button', { name: 'Cut times' }).click()
+  await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible()
+  await other.getByRole('button', { name: '+ Add pattern at end' }).click()
+  await expectPatterns(page, ['Whip', 'Anchor', 'New pattern'])
+
+  // Neither hears of the other's edit, as when both save at once.
+  for (const tab of [page, other]) await tab.evaluate(() => { BroadcastChannel.prototype.postMessage = () => {} })
+  for (const [tab, notes] of [[page, 'From here'], [other, 'From there']] as const) {
+    await (await pattern(tab, 'Whip')).getByRole('button', { name: '+ Notes' }).click()
+    await tab.getByLabel('Pattern notes').fill(notes)
+    if (tab === page) await expectSaved(page)
+  }
+  await expect(other.getByText('“Renamed (conflicting copy)” has your edits. Another tab changed the original too, and both were kept.')).toBeVisible()
   await page.goto('')
-  const other = await second(page)
-  await other.goto('')
-  for (const [tab, title] of [[page, 'First tab'], [other, 'Second tab']] as const) {
-    await tab.getByRole('button', { name: 'Create on this browser' }).click()
-    await tab.getByLabel('Breakdown title').fill(title)
-    await expect(status(tab)).toHaveText('Saved on this browser')
-    await tab.getByRole('link', { name: 'Breakdowns', exact: true }).click()
+  await page.reload()
+  await expect(tile(page, 'Renamed')).toBeVisible()
+  const notes: string[] = []
+  for (const name of ['Renamed', 'Renamed (conflicting copy)']) {
+    await tile(page, name).getByRole('link').click()
+    notes.push(await page.getByLabel('Pattern notes').inputValue())
+    await page.goto('')
   }
-  for (const tab of [page, other]) {
-    await expect(cards(tab)).toHaveText(['Second tab', 'First tab'])
-    await tab.reload()
-    await expect(cards(tab)).toHaveText(['Second tab', 'First tab'])
-  }
-  // Both editors show the same Breakdown. Following must not count as editing and bounce back.
-  for (const tab of [page, other]) {
-    await tab.locator('.card-link').first().click()
-  }
-  await other.getByLabel('Breakdown title').fill('Renamed')
-  await expect(page.getByLabel('Breakdown title')).toHaveValue('Renamed')
-  await expect(status(page)).toHaveText('Saved on this browser')
-  const revision = () => page.evaluate(() => new Promise<string>(resolve => {
-    const request = indexedDB.open('wcs-sequence-planner')
-    request.onsuccess = () => {
-      const all = request.result.transaction('kv').objectStore('kv').getAll(IDBKeyRange.bound('breakdown:', 'breakdown;'))
-      all.onsuccess = () => { request.result.close(); resolve(all.result.map(record => record.revision).join()) }
-    }
-  }))
-  const before = await revision()
-  await page.waitForTimeout(1500)
-  expect(await revision()).toBe(before)
+  expect(notes.sort()).toEqual(['From here', 'From there'])
 })
 
-test('competing edits leave both versions, and the typing tab keeps its focus and its playing video', async ({ page }) => {
-  const plan = makeBreakdown({
-    title: 'Practice', video: { kind: 'local', fileName: 'practice.webm' }, patterns: [makePattern({ title: 'Turn', notes: 'Start.', timestamp: 0 })],
+test('editing moves to the tab that asks for it, with the last edits', async ({ page }) => {
+  const ana = await openRoutine(page)
+  const other = await anotherTab(page, '#/drive/routine')
+  await expect(other.getByRole('button', { name: 'Edit Breakdown' })).toBeVisible()
+  await title(page).fill('Typed in the first tab')
+  await other.getByRole('button', { name: 'Edit Breakdown' }).click()
+  await expect(title(other)).toHaveValue('Typed in the first tab')
+  await expect(moved(page)).toBeVisible()
+  await expect(title(page)).toHaveCount(0)
+  expect((await ana.saved('routine')).title).toBe('Typed in the first tab')
+
+  // Edits that Drive couldn't take move along.
+  const reconnect = await loseConnection(page)
+  await rename(other, 'Typed offline')
+  await expect(other.getByText('Unsaved edits')).toBeVisible()
+  await page.getByRole('button', { name: 'Edit here' }).click()
+  await expect(title(page)).toHaveValue('Typed offline')
+  await expect(moved(other)).toBeVisible()
+  await reconnect()
+  await expectSynced(page)
+  await expect(other.getByRole('heading', { name: 'Typed offline' })).toBeVisible()
+  expect((await ana.saved('routine')).title).toBe('Typed offline')
+})
+
+test('a tab that does not answer loses editing and writes nothing more', async ({ page }) => {
+  const ana = await openRoutine(page)
+  const sent: string[] = []
+  page.on('request', request => { if (request.method() === 'PUT') sent.push(readDocument(request.postData()!).title) })
+  const other = await anotherTab(page, '#/drive/routine')
+  await expect(other.getByRole('button', { name: 'Edit Breakdown' })).toBeVisible()
+  const allowSaves = await refuseSaves(page)
+  await rename(page, 'Before freezing')
+  await expect(page.getByRole('button', { name: 'Retry save' })).toBeEnabled()
+  // Busy, so it neither answers nor hears that it lost editing. Then it saves right away.
+  const started = page.waitForEvent('console', message => message.text() === 'frozen')
+  const frozen = page.getByRole('button', { name: 'Retry save' }).evaluate((save: HTMLButtonElement) => {
+    console.log('frozen')
+    const until = Date.now() + 4000
+    while (Date.now() < until);
+    save.click()
   })
-  await seedStorage(page, { plans: [plan], library: [] })
-  await page.goto('')
-  await page.locator('.card-link').click()
-  await page.getByLabel('Re-open video').setInputFiles({ name: 'practice.webm', mimeType: 'video/webm', buffer: await readFile('e2e/practice.webm') })
-  await expect(status(page)).toHaveText('Saved on this browser')
-  const other = await second(page)
-  await other.goto('#/breakdown/Practice')
-  await expect(notes(other)).toBeVisible()
-  const player = await page.locator('video').elementHandle()
-  await player!.evaluate(video => { (video as HTMLVideoElement).muted = true; return (video as HTMLVideoElement).play() })
-
-  // Both tabs type before either hears about the other's save.
-  await page.evaluate(() => { BroadcastChannel.prototype.postMessage = () => {} })
-  await other.evaluate(() => { BroadcastChannel.prototype.postMessage = () => {} })
-  await notes(other).fill('Theirs')
-  await expect(status(other)).toHaveText('Saved on this browser')
-  await notes(page).click()
-  await page.keyboard.press('End')
-  await page.keyboard.type(' Mine')
-  await expect(status(page)).toContainText('“Practice (conflicting copy)” has your edits')
-  await page.keyboard.type(' too')
-
-  await expect(page).toHaveURL(/#\/breakdown\/Practice_conflicting_copy$/)
-  await expect(notes(page)).toHaveValue('Start. Mine too')
-  await expect(notes(page)).toBeFocused()
-  expect(await player!.evaluate(video => video.isConnected && !(video as HTMLVideoElement).paused)).toBe(true)
-
-  await other.goto('#/')
-  await other.reload()
-  await expect(cards(other)).toHaveText(['Practice (conflicting copy)', 'Practice'])
-  await other.goto('#/breakdown/Practice')
-  await expect(notes(other)).toHaveValue('Theirs')
-  await other.goto('#/plan/' + plan.id)
-  await expect(notes(other)).toHaveValue('Theirs')
+  await started
+  await allowSaves()
+  await other.getByRole('button', { name: 'Edit Breakdown' }).click()
+  await expect(title(other)).toHaveValue('Before freezing')
+  await rename(other, 'Successor')
+  await expectSynced(other)
+  await frozen
+  await expect(moved(page)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Successor' })).toBeVisible()
+  expect(sent).toEqual([])
+  expect((await ana.saved('routine')).title).toBe('Successor')
 })
 
-test('an edit made right before the tab closes is there when the app opens again', async ({ page }) => {
-  await seedStorage(page, { plans: [makeBreakdown({ title: 'Practice' })], library: [] })
-  await page.goto('')
-  await page.locator('.card-link').click()
-  // IndexedDB never answers this tab again, so only its Pending Save can carry the edit.
-  await page.evaluate(() => { IDBObjectStore.prototype.getAll = () => new EventTarget() as never })
-  await page.getByLabel('Breakdown title').fill('Last words')
-  await page.waitForTimeout(50)
-  await page.close({ runBeforeUnload: false })
-  const reopened = await page.context().newPage()
-  await installFakeSignIn(reopened)
-  await reopened.goto('')
-  await expect(cards(reopened)).toHaveText(['Last words'])
-  expect(await reopened.evaluate(prefix => Object.keys(localStorage).filter(key => key.startsWith(prefix)), pendingKey)).toEqual([])
-  expect(await storedItem(reopened, pendingKey)).toBeNull()
-})
-
-test('an open Cut session ends when another tab changes the Segments, even with other changes after it', async ({ page }) => {
-  await seedStorage(page, {
-    plans: [makeBreakdown({ title: 'Practice', patterns: [makePattern({ title: 'Turn' })] }), makeBreakdown({ title: 'Last' })], library: [],
-  })
-  await page.goto('#/breakdown/Practice/cut')
-  const other = await second(page)
-  // Autosave waits, so both changes are in the same save.
-  await other.clock.install()
-  await other.goto('#/breakdown/Practice')
-  await expect(other.getByRole('combobox', { name: /^Pattern \d name$/ })).toHaveCount(1)
-  await other.clock.pauseAt(Date.now() + 60_000)
-  await openMenu(other, '+ Add pattern')
-  await other.getByRole('button', { name: 'Blank pattern' }).click()
-  await other.goto('#/breakdown/Last')
-  await expect(other.getByLabel('Breakdown title')).toHaveValue('Last')
-  await openMenu(other, '+ Add pattern')
-  await other.getByRole('button', { name: 'Blank pattern' }).click()
-  await expect(page).toHaveURL(/cut$/)
-  await other.clock.runFor(1_000)
-  await expect(page).toHaveURL(/#\/breakdown\/Practice$/)
-  await expect(page.getByRole('combobox', { name: /^Pattern \d name$/ })).toHaveCount(2)
+test('Keep both saves the draft beside the changed original', async ({ page }) => {
+  const ana = await openRoutine(page)
+  const reconnect = await loseConnection(page)
+  await rename(page, 'Mine')
+  await expect(page.getByText('Unsaved edits')).toBeVisible()
+  await ana.save('routine', { ...plan, description: 'From the phone' })
+  await reconnect()
+  await page.getByRole('button', { name: 'Keep both' }).click()
+  await expect(page.getByText('Both versions are saved. This is the one from Drive.')).toBeVisible()
+  await expect(title(page)).toHaveValue('Routine')
+  await expect(page.getByLabel('Breakdown description')).toHaveValue('From the phone')
+  expect(await ana.saved('routine')).toMatchObject({ title: 'Routine', description: 'From the phone' })
+  await page.getByRole('link', { name: 'Open “Mine (conflicting copy)”' }).click()
+  await expect(page.getByRole('heading', { name: 'Mine (conflicting copy)' })).toBeVisible()
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  await expect(tile(page, 'Routine')).toBeVisible()
+  await expect(tile(page, 'Mine (conflicting copy)')).toBeVisible()
+  expect(ana.names()).toHaveLength(2)
 })
