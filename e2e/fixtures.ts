@@ -177,3 +177,16 @@ export async function importFile(page: Page, name: string, contents: string) {
 export function storedItem(page: Page, key: string) {
   return page.evaluate(key => localStorage.getItem(key), key)
 }
+
+/** One of the two halves of the Breakdowns page. */
+export const place = (page: Page, name: 'Google Drive' | 'On this browser') =>
+  page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) })
+
+/** Opens a folder's tile, or goes back up to a folder in the trail above the tiles. */
+export const openFolder = (owner: Locator, name: string) => owner.getByRole('button', { name, exact: true }).click()
+
+export async function newFolder(owner: Locator, name: string) {
+  await owner.getByRole('button', { name: 'New folder' }).click()
+  await owner.getByLabel('Folder name').fill(name)
+  await owner.getByLabel('Folder name').press('Enter')
+}

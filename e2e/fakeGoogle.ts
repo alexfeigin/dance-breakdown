@@ -255,7 +255,7 @@ export async function connect(page: Page, { name }: Person, expiresIn = 3600) {
   const button = page.getByRole('button', { name: /^(Google Drive|Reconnect|Switch account)$/ })
   await button.click()
   await answerSignIn(page, { token: name, expiresIn })
-  await expect(button).toHaveCount(0)
+  await expect(button.or(page.getByText('Connecting…'))).toHaveCount(0)
 }
 
 /** Serves these people's Drives to every tab of the page's browser. */

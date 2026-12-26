@@ -1,0 +1,63 @@
+import type { Page } from '@playwright/test'
+import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { connect, hold, person, useDrive } from './fakeGoogle'
+import { expect, place, seedStorage, test, tile } from './fixtures'
+
+const lesson = (title: string) => makeBreakdown({ title, patterns: [makePattern({ title: 'Whip' })] })
+
+test('Recent and the tiles seen before show at once after a reload', async ({ page }) => {
+  const ana = person('ana')
+  for (const title of ['Routine', 'Warmup']) await ana.save(title.toLowerCase(), lesson(title))
+  await useDrive(page, ana)
+  await page.goto('')
+  await connect(page, ana)
+  await tile(page, 'Routine').getByRole('link').click()
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Routine')
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  const recent = page.getByRole('button', { name: 'Recent on Drive' })
+  await expect(recent).toBeVisible()
+
+  const release = hold(ana)
+  await page.reload()
+  await expect(tile(page, 'Routine')).toContainText('Whip')
+  await expect(tile(page, 'Warmup')).toBeVisible()
+  await recent.click()
+  await expect(place(page, 'Google Drive').getByRole('link')).toHaveText(['Routine.breakdown'])
+  ana.file('warmup').trashed = true
+  release()
+  await place(page, 'Google Drive').getByRole('button', { name: 'Breakdowns', exact: true }).click()
+  await expect(tile(page, 'Warmup')).toHaveCount(0)
+  await expect(tile(page, 'Routine')).toBeVisible()
+})
+
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+
+test('every main screen fits a small phone, a phone and a desktop', async ({ page }) => {
+  const name = 'A pattern with quite a long name that has to share its row'
+  const plan = makeBreakdown({
+    title: 'A class with a title that needs more than one line',
+    patterns: [makePattern({ title: name, notes: 'Stay low', leaders: 'Lead left', followers: 'Follow right', timestamp: 1 }), makePattern({ title: 'Whip' })],
+  })
+  const ana = person('ana')
+  await ana.save('drive', plan)
+  await useDrive(page, ana)
+  await seedStorage(page, { plans: [{ ...plan, id: 'class' }], library: [{ id: 'a', name }] })
+  await page.goto('')
+  await connect(page, ana)
+  for (const [address, content] of [
+    ['', page.getByRole('heading', { name: 'Breakdowns', level: 1 })],
+    ['#/library', page.getByRole('button', { name: 'Remove ' + name })],
+    ['#/breakdown/class', page.getByLabel('Breakdown title')],
+    ['#/breakdown/class/view', page.getByRole('article')],
+    ['#/breakdown/class/cut', page.getByRole('button', { name: 'Done' })],
+    ['#/breakdown/class/print', page.getByRole('heading', { name: plan.title })],
+    ['#/drive/drive', page.getByRole('button', { name: 'Edit Breakdown' })],
+  ] as const) {
+    await page.goto(address)
+    await expect(content).toBeVisible()
+    for (const [width, height] of [[360, 740], [390, 844], [1280, 800]]) {
+      await page.setViewportSize({ width, height })
+      expect(await overflow(page), (address || 'the library') + ' at ' + width).toBe(0)
+    }
+  }
+})
