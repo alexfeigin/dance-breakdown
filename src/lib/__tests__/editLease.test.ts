@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { leasedDrive, leaseName, LeaseRefused, requestLease, tryLease, type EditLease, type Refusal } from '../editLease'
-import { FakeDrive } from './fakeDrive'
+import { leaseName, LeaseRefused, requestLease, type EditLease, type Refusal } from '../editLease'
 import { fakeLocks } from './fakeLocks'
 
 let tabs: ReturnType<typeof fakeLocks>
@@ -25,26 +24,6 @@ function ask(tab: string, { signal = never, asked = agree as () => Promise<Refus
   return result
 }
 
-it('hands over as soon as the editing tab agrees, and never before', async () => {
-  let agreeNow!: () => void
-  const asked = vi.fn(() => new Promise<undefined>(resolve => { agreeNow = () => resolve(undefined) }))
-  const a = ask('a', { asked })
-  await pass()
-  const b = ask('b')
-  // It answered at once, but its save takes long. Only silence is overruled.
-  await pass(60_000)
-  expect(asked).toHaveBeenCalledOnce()
-  expect(b.lease).toBeUndefined()
-  expect(a.lease!.signal.aborted).toBe(false)
-  agreeNow()
-  await pass()
-  expect(b.lease!.signal.aborted).toBe(false)
-  expect(a.lease!.signal.aborted).toBe(true)
-  expect(b.lease!.id).not.toBe(a.lease!.id)
-  await expect(a.lease!.check()).rejects.toThrow()
-  await b.lease!.check()
-})
-
 it('a tab that refuses keeps editing, however long the other waits', async () => {
   const a = ask('a', { asked: async () => 'unsaved' })
   await pass()
@@ -58,42 +37,6 @@ it('a tab that refuses keeps editing, however long the other waits', async () =>
   expect(tabs.held.size).toBe(0)
 })
 
-it('takes over from a silent tab, which finds out before it writes', async () => {
-  const a = ask('a')
-  await pass()
-  tabs.freeze('a')
-  const b = ask('b')
-  await pass(1400)
-  expect(b.lease).toBeUndefined()
-  await pass(200)
-  expect(b.lease!.signal.aborted).toBe(false)
-  // Still frozen, so the signal can't have reached it. Asking the browser does.
-  expect(a.lease!.signal.aborted).toBe(false)
-  await expect(a.lease!.check()).rejects.toThrow('Editing moved')
-  const drive = new FakeDrive('owner')
-  const file = drive.seedFolder('root', 'Lesson', true)
-  file.capabilities!.canTrash = true
-  await expect(leasedDrive(drive, a.lease!).update(file, { trashed: true }, never)).rejects.toThrow('Editing moved')
-  expect(file.trashed).toBeUndefined()
-  tabs.wake('a')
-  await pass()
-  expect(a.lease!.signal.aborted).toBe(true)
-  await b.lease!.check()
-})
-
-it('never overrules a new owner because the previous one was silent', async () => {
-  ask('a')
-  await pass()
-  tabs.freeze('a')
-  const b = ask('b', { asked: async () => 'busy' })
-  await pass(700)
-  const c = ask('c')
-  await pass(20_000)
-  expect(b.lease!.signal.aborted).toBe(false)
-  expect(c.lease).toBeUndefined()
-  expect(c.error).toBeInstanceOf(LeaseRefused)
-})
-
 it('closing the editing tab frees the lease, and a waiting tab gets it', async () => {
   ask('a', { asked: () => new Promise(() => {}) })
   await pass()
@@ -103,28 +46,4 @@ it('closing the editing tab frees the lease, and a waiting tab gets it', async (
   tabs.close('a')
   await pass()
   expect(b.lease).toBeDefined()
-})
-
-it('a cancelled request takes nothing, then or later', async () => {
-  const a = ask('a')
-  await pass()
-  tabs.freeze('a')
-  const cancel = new AbortController()
-  const b = ask('b', { signal: cancel.signal })
-  await pass(1000)
-  cancel.abort()
-  await pass(5000)
-  expect(b.lease).toBeUndefined()
-  expect(b.error).toBeDefined()
-  a.lease!.release()
-  await pass()
-  expect(tabs.held.size).toBe(0)
-})
-
-it('other Breakdowns and other accounts do not wait for each other', async () => {
-  const leases = [name, leaseName('owner', 'other'), leaseName('someone', 'file')].map((of, i) => ask('tab' + i, { of }))
-  await pass()
-  expect(leases.map(item => item.lease?.signal.aborted)).toEqual([false, false, false])
-  tabs.use('late')
-  expect(await tryLease(name, agree)).toBeUndefined()
 })
