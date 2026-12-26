@@ -155,11 +155,5 @@ Preserve link discovery settings. Report failures and skip grants whose
 conditions cannot be reproduced, including expiring grants. A move and its
 permission writes are separate operations. Review Drive if interrupted.
 
-[Unit checks](../../src/lib/__tests__/driveSharing.test.ts) cover pagination,
-role preservation, independent revocation, partial success, uncertain responses,
-rejected invitations, aborts and moves with delayed permission reads. [Picker checks](../../src/lib/__tests__/googlePicker.test.ts)
-cover cancellation, stale callbacks and selecting several files. [Shared list checks](../../src/lib/__tests__/sharedBreakdowns.test.ts)
-cover list lag, lost access, failed lists, entries from before #17, several tabs and links. [Browser checks](../../e2e/sharing.spec.ts)
-exercise links, hidden notes until access is confirmed, Video resource keys, one approval for both files, the shared list across browsers, delayed discovery, replacement, dialog refresh after a remote
-edit, retry, revoked cards and account switches with delayed shared reads.
+Tests: [Share, and open a shared Breakdown](../testing.md#share-and-open-a-shared-breakdown).
 See the [live walkthrough](../drive-probe.md#sharing-walkthrough--2026-12-22).

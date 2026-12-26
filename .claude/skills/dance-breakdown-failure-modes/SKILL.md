@@ -32,35 +32,41 @@ passes found were pairs of them.
   expires.
 - Late responses from a superseded attempt.
 
+## What to test
+
+Use this list to look for bugs while you write and review. It is not a list of
+tests to add. [`docs/testing.md`](../../../docs/testing.md) has one test for each
+outcome that matters to users, and a limit on their number. Add a test only for a new
+outcome or a bug that reached the user, and extend an existing test first.
+
 ## Map
 
 - **Behaviour**: [`docs/contracts/`](../../../docs/contracts/) states the
-  desired behaviour, current limitations and covering tests for local
-  persistence, the Drive session and the Drive Workspace.
-- **Unit-level fakes** run thousands of permutations in seconds:
-  - `src/lib/__tests__/fakeDrive.ts`: one Drive per account, with page size,
-    write denial, incomplete listings and per-file errors.
-  - `fakeKv.ts` and `fakeViews.ts` there: the local database and the Drive view database, in memory.
+  desired behaviour and current limitations, and links to the flows that test it.
+- **Fakes for unit tests**, in `src/lib/__tests__/`:
+  - `fakeDrive.ts`: one Drive per account, with page size, write denial,
+    incomplete listings and per-file errors. The browser tests use it too.
+  - `fakeKv.ts` and `fakeViews.ts`: the local database and the Drive view database, in memory.
+  - `fakeLocks.ts`: Web Locks and BroadcastChannel, shared by several tabs.
   - Vitest fake timers handle grant expiry.
-- **Browser helpers** for visible workflows at phone and desktop widths:
+- **Helpers for browser tests**:
   - `e2e/fixtures.ts`:
-    - `test`: blocks and fails any request that leaves the machine, and
-      installs fake sign-in
-    - `seedStorage`: legacy IndexedDB data and a Pending Save
-    - `breakIndexedDB`
-    - `downloadFrom` / `readDownload`
-    - `importFile`, `openMenu`, `storedItem`
-    - Confirm destructive actions with `page.getByRole('dialog')` and the action button.
+    - `test`: fakes sign-in, and blocks and fails any request that leaves the machine
+    - `anotherBrowser`, `anotherTab`: a second person or device, or a second tab
+    - `openWith`, `seedStorage`, `breakIndexedDB`: what the browser has stored
+    - `tile`, `pattern`, `place`, `choose`, `openMenu`: find and use things on the page
+    - `expectSaved`, `expectPatterns`, `downloadFrom` / `readDownload`, `importFile`
   - `e2e/fakeGoogle.ts`:
-    - `fakeDriveApi`: the Drive endpoints, backed by `FakeDrive`
-    - `account`
+    - `person`: someone with a Drive, and `useDrive` and `connect` to sign them in
+    - `reader`, `editor`: the rights to a file that someone else shared
+    - `hold`, `loseConnection`, `refuseSaves`: late answers, no network, failed saves
     - `answerSignIn`: grant, deny or close
-    - `hold`: late responses
-  - Playwright's `page.clock` handles expiry.
+    - `installFakePicker`
+  - `e2e/fakeYouTube.ts`: a YouTube player that follows Playwright's `page.clock`.
 - **Pitfall:** the e2e build has a placeholder client ID, so a page loads
   Google's real sign-in script unless the fake is installed. Lint requires
   specs to import `test` from `e2e/fixtures.ts`.
 - **Manual only**: live Google, real sharing and mobile Safari (see
   [`docs/drive-setup.md`](../../../docs/drive-setup.md)).
 
-What must end tested or stated: [`docs/agents/bar.md`](../../../docs/agents/bar.md).
+What a PR must test or state: [`docs/agents/bar.md`](../../../docs/agents/bar.md).

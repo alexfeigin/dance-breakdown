@@ -85,9 +85,7 @@ Known limits: a new Breakdown whose unconfirmed file was put in the trash can't 
 shared between the last check and the upload gets the document without a notice. The page and the library then say that others may see it
 ([`createNotice.ts`](../../src/composables/createNotice.ts)).
 
-[Create tests](../../src/lib/__tests__/driveCreate.test.ts) cover each row, accounts, Videos and changes in sharing.
-[Sync tests](../../src/lib/__tests__/driveSync.test.ts) cover typing during the create and after a lost answer.
-Browser tests cover the journey at both widths, [from the heading](../../e2e/create.spec.ts) and [from a video](../../e2e/tiles.spec.ts).
+Tests: [Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive).
 
 ### The title and the filename
 
@@ -138,8 +136,7 @@ Locks (Safari before 15.4). A connection lost while Drive creates a folder leave
 The document's reservation includes its folder. If its answer was lost and the user then confirms another destination, the earlier
 document stays where it is.
 
-[Destination tests](../../src/lib/__tests__/driveFolders.test.ts) cover each row, retries, lost responses, pages,
-cancelling and two saves at once. [Browser tests](../../e2e/folders.spec.ts) cover the confirmation and Picker.
+Tests: [Find and organise](../testing.md#find-and-organise), [Backup, and moving between browser and Drive](../testing.md#backup-and-moving-between-browser-and-drive).
 
 ## Autosave and recovery
 
@@ -195,13 +192,7 @@ saves the two versions side by side.
   tab open and still allows an online save. Browser data clearing or eviction
   can lose unsynced work. Manual repair of damaged drafts is unsupported (unfiled).
 
-[Sync tests](../../src/lib/__tests__/driveSync.test.ts) cover delayed saves, typing a title, renaming,
-stale reads, lost responses, changes on another device, guarded discard,
-draft replacement, quota and changing access.
-[Browser tests](../../e2e/drive.spec.ts) close a tab offline and reopen the
-same file ID with two accounts. They also cover cancellation and discard
-after a downgrade and subsequent reader updates. [Two-browser tests](../../e2e/documents.spec.ts)
-time a change reaching a second Chromium context and check player retention.
+Tests: [Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive).
 
 ### Keeping both versions
 
@@ -227,8 +218,7 @@ and then shows the one from Drive with a link to the new one. Code: `copyDraft` 
 - The attempt belongs to that draft. Once the draft is saved, discarded or found in
   Drive, edits start a new draft, and its conflict never touches the earlier document.
 
-[Conflict tests](../../src/lib/__tests__/keepBoth.test.ts) cover these cases, and
-[browser tests](../../e2e/conflicts.spec.ts) the journey.
+Tests: [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
 
 ### One editing tab
 
@@ -279,10 +269,7 @@ it replaces it. The next tab recognizes that upload while the Breakdown stays op
 connected there, on a refresh or when it starts editing again, and brings the newer
 version back as a draft in conflict.
 
-[Lease tests](../../src/lib/__tests__/editLease.test.ts) cover handover, refusal, silence,
-closing and cancelling. [Draft tests](../../src/lib/__tests__/exclusiveSync.test.ts) cover
-late saves and tabs that wake up. [Browser tests](../../e2e/editing.spec.ts) repeat the
-main cases with two real tabs and real locks.
+Tests: [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
 
 ## Opening
 
@@ -338,10 +325,7 @@ If the reported size is absent or stale, a transfer can start. The stream
 stops before passing more than 250 MB to disk or the temporary Blob.
 Streaming larger recordings is deferred to [#2](https://github.com/alexfeigin/dance-breakdown/issues/2).
 
-[Library tests](../../src/lib/__tests__/driveLibrary.test.ts) cover refusal
-before hashing, uploading or writing a reference. [Playback tests](../../src/lib/__tests__/driveVideo.test.ts)
-check the boundary, uncached retry and missing size. [Browser tests](../../e2e/library.spec.ts)
-check local replacement, external playback links and editable annotations.
+Tests: [Videos in Drive](../testing.md#videos-in-drive).
 
 ## Reusing a Drive Video
 
@@ -380,11 +364,7 @@ Drive** offers external preview during a download or playback failure.
 Drive handles access and playback there. The external player has no app
 Cut, loop or mirror controls. See the [measurements and device checks](../drive-video-checks.md).
 
-[Video tests](../../src/lib/__tests__/driveVideo.test.ts) cover concurrent
-readers, account boundaries, cancellation, changed or missing checksums and
-denial. [Browser tests](../../e2e/library.spec.ts) count requests across
-Breakdowns and reloads, damage and evict entries, interrupt transfers, inject
-quota errors, simulate foregrounding and check cleanup.
+Tests: [Videos in Drive](../testing.md#videos-in-drive).
 
 ## Saving a copy
 
@@ -438,9 +418,7 @@ another decision. The source document, Video and permissions are never written.
   where the Video copy is. Changing the choice leaves that file there.
 - Cancel cannot stop a duplicate Drive has already started.
 
-[Copy tests](../../src/lib/__tests__/driveCopy.test.ts) cover both choices, lost
-responses, cancellation, accounts, rights and changed sources.
-[Browser tests](../../e2e/copies.spec.ts) cover the reader's journey.
+Tests: [Save a copy](../testing.md#save-a-copy).
 
 ## Changing videos, deleting and retiming
 
@@ -477,10 +455,7 @@ imported on any device, so scanning only this browser's storage would suggest
 certainty the app cannot have. The prompt names exported files instead. Verify with disposable
 files before relying on cleanup. The scan cost grows with workspace size.
 
-[Library tests](../../src/lib/__tests__/driveLibrary.test.ts) cover moves, shared
-references, edits, permissions, incomplete results and failed trash.
-[Browser tests](../../e2e/library.spec.ts) cover both editors, attachment,
-upload, retiming, detachment, deletion and explicit trash decisions.
+Tests: [Videos in Drive](../testing.md#videos-in-drive).
 
 ## Limits and checks
 
@@ -496,14 +471,5 @@ upload, retiming, detachment, deletion and explicit trash decisions.
   A concurrent external permission change after a folder check remains possible
   (unfiled). Verify effective access in Drive after a concurrent change.
 
-[Document tests](../../src/lib/__tests__/driveDocuments.test.ts) cover identity,
-retry, damaged files, separate capabilities, resource keys and account isolation.
-[Reconnect tests](../../e2e/drive.spec.ts) and [expiry tests](../../e2e/expired.spec.ts) cover expiry with and without edits.
-[Browser tests](../../e2e/documents.spec.ts) run single exports through fresh
-Chromium contexts with fake Drive at narrow and desktop widths. They exercise
-immediate read-only display during delayed metadata and JSON responses,
-playback using a six-second synthetic WebM test pattern, editing, read-only
-access, modal cancellation and a held acknowledgement during a local edit followed by a second save.
-[Library tests](../../e2e/library.spec.ts) check that a video 404 leaves the notes
-and access link visible without Reconnect.
+Tests: [Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive), [Videos in Drive](../testing.md#videos-in-drive).
 For live checks use disposable files and [Drive setup](../drive-setup.md).

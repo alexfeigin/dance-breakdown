@@ -1,0 +1,158 @@
+import type { Page } from '@playwright/test'
+import type { DriveFile } from '../src/lib/drive'
+import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { connect, hold, installFakePicker, person, pickerWindows, reader, useDrive, type Person } from './fakeGoogle'
+import { choose, expect, secondVideo, test, tile } from './fixtures'
+
+const plan = makeBreakdown({ title: 'Feedback', patterns: [makePattern({ title: 'Turn' })], video: { kind: 'drive', id: 'clip' } })
+
+/** Someone whose Drive has a Breakdown with a video. */
+async function teacher() {
+  const ana = person('ana')
+  await ana.saveVideo('clip')
+  await ana.save('feedback', plan)
+  return ana
+}
+/** Who can open a file besides its owner, and how. */
+const access = async (owner: Person, id: string) =>
+  Object.fromEntries((await owner.drive.permissions(owner.file(id))).map(grant => [grant.emailAddress, grant.role]))
+
+async function openShare(page: Page, ana: Person) {
+  await useDrive(page, ana)
+  await page.goto('#/drive/feedback')
+  await connect(page, ana)
+  await expect(page.locator('video')).toBeVisible()
+  await page.getByRole('button', { name: 'Share', exact: true }).click()
+  return page.getByRole('dialog', { name: 'Share Breakdown' })
+}
+
+/** A recipient whose Drive has nothing of the teacher's until `approve`. */
+async function recipient() {
+  const ben = person('ben')
+  await ben.saveVideo('clip')
+  await ben.save('feedback', plan)
+  const files = ['feedback', 'clip'].map(id => Object.assign(ben.file(id), reader) as DriveFile)
+  const revoke = () => { ben.drive.files = ben.drive.files.filter(file => !files.includes(file)) }
+  return { ben, revoke, approve: () => { ben.drive.files.push(...files) } }
+}
+
+test('sharing gives access to the chosen files, says when half of it failed, and can be undone', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const ana = await teacher()
+  const dialog = await openShare(page, ana)
+  await dialog.getByRole('button', { name: 'Copy link' }).click()
+  await expect(dialog.getByText('App link copied. Access unchanged.')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/#\/drive\/feedback\?video=clip$/)
+
+  ana.drive.deniedShares.add('clip')
+  await dialog.getByLabel('Email').fill('ben@example.test')
+  await dialog.getByLabel('Role').selectOption('Editor')
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click()
+  await expect(dialog.getByText('Video: Access unconfirmed')).toBeVisible()
+  expect([await access(ana, 'feedback'), await access(ana, 'clip')]).toEqual([{ 'ben@example.test': 'writer' }, {}])
+  ana.drive.deniedShares.clear()
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click()
+  await expect(dialog.getByText('Video: Viewer granted')).toBeVisible()
+  expect([await access(ana, 'feedback'), await access(ana, 'clip')]).toEqual([{ 'ben@example.test': 'writer' }, { 'ben@example.test': 'reader' }])
+
+  await dialog.getByRole('button', { name: 'Editor access for ben@example.test on Feedback.breakdown' }).click()
+  await dialog.getByRole('button', { name: 'Make Viewer' }).click()
+  await expect(dialog.getByText('Role changed.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Viewer access for ben@example.test on Feedback.breakdown' }).click()
+  await dialog.getByRole('button', { name: 'Remove access' }).click()
+  await expect(dialog.getByText('Grant removed. Other files unchanged.')).toBeVisible()
+  expect([await access(ana, 'feedback'), await access(ana, 'clip')]).toEqual([{}, { 'ben@example.test': 'reader' }])
+})
+
+test('sharing without the video leaves its access alone', async ({ page }) => {
+  const ana = await teacher()
+  ana.drive.grants.set('clip', [{ id: 'cleo', type: 'user', role: 'reader', emailAddress: 'cleo@example.test' }])
+  const dialog = await openShare(page, ana)
+  await dialog.getByLabel('Email').fill('ben@example.test')
+  await dialog.getByRole('checkbox', { name: /Include video/ }).uncheck()
+  await expect(dialog.getByText('Video access stays unchanged.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click()
+  await expect(dialog.getByText('ben@example.test')).toBeVisible()
+  expect(await access(ana, 'feedback')).toEqual({ 'ben@example.test': 'reader' })
+
+  // A video that can't be shared needs a choice of its own.
+  ana.file('clip').capabilities!.canShare = false
+  await dialog.getByRole('button', { name: 'Refresh' }).click()
+  await expect(dialog.getByText(/^Video sharing unavailable/)).toBeVisible()
+  await dialog.getByLabel('Email').fill('dana@example.test')
+  await dialog.getByRole('button', { name: 'Share without video' }).click()
+  await expect(dialog.getByText('dana@example.test')).toBeVisible()
+  expect(await access(ana, 'clip')).toEqual({ 'cleo@example.test': 'reader' })
+})
+
+test('a recipient approves both files once and finds the Breakdown again in any browser', async ({ page, anotherBrowser }) => {
+  const { ben, approve, revoke } = await recipient()
+  revoke()
+  await useDrive(page, ben)
+  await page.goto('#/drive/feedback?video=clip')
+  await installFakePicker(page, [['clip'], ['feedback', 'clip']])
+  await connect(page, ben)
+  const authorize = page.getByRole('button', { name: 'Authorize Breakdown and video' })
+  await authorize.click()
+  await expect(page.getByText('The video is authorized. Now authorize the Breakdown to open it.')).toBeVisible()
+  approve()
+  await authorize.click()
+  await expect(page.getByRole('heading', { name: 'Feedback', exact: true })).toBeVisible()
+  await expect(page.locator('video')).toBeVisible()
+  expect((await pickerWindows(page)).at(-1)).toMatchObject({ ids: ['feedback', 'clip'], multiple: true })
+
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  await expect(tile(page, 'Feedback')).toBeVisible()
+  const phone = await anotherBrowser()
+  await useDrive(phone, ben)
+  await phone.goto('')
+  await connect(phone, ben)
+  await expect(phone.getByRole('heading', { name: 'Shared with you' })).toBeVisible()
+  await expect(tile(phone, 'Feedback')).toBeVisible()
+})
+
+test('a shared Breakdown stays hidden until Drive confirms access, and goes when access ends', async ({ page }) => {
+  const { ben, revoke } = await recipient()
+  await useDrive(page, ben)
+  await page.goto('')
+  await connect(page, ben)
+  await expect(tile(page, 'Feedback')).toBeVisible()
+  await expect(tile(page, 'Feedback')).toContainText('Turn')
+
+  const release = hold(ben)
+  await choose(tile(page, 'Feedback'), 'Actions for Feedback.breakdown', 'View mode')
+  await expect(page.getByText('Opening Breakdown…')).toBeVisible()
+  await expect(page.getByRole('article')).toHaveCount(0)
+  release()
+  await expect(page.getByRole('article')).toContainText('Turn')
+
+  revoke()
+  await expect(page.getByText('Feedback')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('This Breakdown is no longer available to you.')).toBeVisible()
+  await expect(page.getByText('Turn')).toHaveCount(0)
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await expect(tile(page, 'Feedback')).toHaveCount(0)
+})
+
+test('a replaced video is shared only after a yes', async ({ page }) => {
+  const ana = await teacher()
+  ana.file('feedback').shared = true
+  ana.drive.grants.set('feedback', [{ id: 'ben', type: 'user', role: 'reader', emailAddress: 'ben@example.test' }])
+  await useDrive(page, ana)
+  await page.goto('#/drive/feedback')
+  await connect(page, ana)
+  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
+  await page.getByRole('button', { name: 'Change video' }).click()
+  await page.getByLabel('Upload video').setInputFiles(secondVideo)
+  await page.getByRole('dialog').getByRole('button', { name: 'Save video' }).click()
+  await page.getByRole('dialog', { name: 'Keep the previous video?' }).getByRole('button', { name: 'Keep video' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Share the new video?' })
+  await expect(dialog.getByText('Video access is unchanged.')).toBeVisible()
+  const replacement = ana.drive.files.find(file => file.name === 'second.webm')!.id
+  expect(await access(ana, replacement)).toEqual({})
+  await dialog.getByRole('button', { name: 'Share video as Viewer' }).click()
+  await expect(dialog.getByText('Video: Viewer granted')).toBeVisible()
+  expect(await access(ana, replacement)).toEqual({ 'ben@example.test': 'reader' })
+})

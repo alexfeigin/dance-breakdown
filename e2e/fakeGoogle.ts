@@ -1,21 +1,21 @@
-import type { Page, Route } from '@playwright/test'
-import { DriveError, FolderUnavailable } from '../src/lib/drive'
+import { readFileSync } from 'node:fs'
+import { expect, type BrowserContext, type Page, type Route } from '@playwright/test'
+import { DriveError, FolderUnavailable, type DriveFile } from '../src/lib/drive'
+import { readDocument } from '../src/lib/driveDocuments'
+import { exportBreakdown } from '../src/lib/transfer'
+import type { Breakdown } from '../src/lib/types'
 import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 
 interface Account {
-  drive: FakeDrive; email: string; gate?: Promise<void>; answered: number
-  /** Content that Drive has taken waits here for its answer. */
-  saveGate?: Promise<void>; savesWaiting?: number
-  /** Files that answer 404 unless the request carries this resource key. Drive's answers never include it. */
-  requiredKeys?: Record<string, string>
+  drive: FakeDrive; email: string; gate?: Promise<void>
 }
 
 /**
  * Google Identity Services, replaced before the app loads. Each sign-in request
  * waits in the page until the test grants, cancels or fails it.
  */
-export async function installFakeSignIn(page: Page) {
-  await page.addInitScript(() => {
+export async function installFakeSignIn(target: Page | BrowserContext) {
+  await target.addInitScript(() => {
     type Config = { callback: (grant: object) => void; error_callback: () => void }
     const state = { requests: [] as Config[] }
     Object.assign(window, {
@@ -45,24 +45,19 @@ export async function answerSignIn(page: Page, outcome: Outcome) {
  * The Drive v3 endpoints the app uses, served from in-memory FakeDrives keyed by
  * access token. Hold an account's responses with `hold` to make them arrive late.
  */
-export async function fakeDriveApi(page: Page, accounts: Record<string, Account>) {
-  await page.route('https://www.googleapis.com/upload/drive/v3/**', async route => {
+async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<string, Account>) {
+  await target.route('https://www.googleapis.com/upload/drive/v3/**', async route => {
     const request = route.request()
     const token = request.headers().authorization?.replace('Bearer ', '') ?? ''
     const { drive } = accounts[token]
     const metadata = request.postDataJSON()
     const id = metadata.id ?? new URL(request.url()).pathname.split('/').pop()
     const session = 'https://www.googleapis.com/session/' + id
-    await page.route(session, async put => {
+    await target.route(session, async put => {
       const data = new Blob([new Uint8Array(put.request().postDataBuffer()!)], { type: put.request().headers()['content-type'] })
       const create = metadata.parents && { parent: metadata.parents[0], name: metadata.name }
       const file = await drive.upload({ id, create, rename: create ? undefined : metadata.name, data }, new AbortController().signal)
-      const { saveGate } = accounts[token]
-      if (!saveGate) return put.fulfill({ json: file })
-      accounts[token].savesWaiting = (accounts[token].savesWaiting ?? 0) + 1
-      await saveGate
-      // The page may have given up on it.
-      await put.fulfill({ json: file }).catch(() => {})
+      return put.fulfill({ json: file })
     }, { times: 1 })
     await route.fulfill({ status: 200, headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } })
   })
@@ -72,13 +67,9 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
     const account = accounts[token]
     if (!account) return route.fulfill({ status: 401, json: { error: { errors: [{ reason: 'authError' }] } } })
     await account.gate
-    account.answered++
     const url = new URL(request.url())
     const path = url.pathname.replace('/drive/v3/', '')
     const { drive } = account
-    const id = path.split('/')[1]
-    const required = account.requiredKeys?.[id]
-    if (required && request.headers()['x-goog-drive-resource-keys'] !== id + '/' + required) return route.fulfill({ status: 404, json: {} })
     try {
       if (path === 'files/generateIds') return route.fulfill({ json: { ids: [await drive.reserve()] } })
       if (url.searchParams.get('alt') === 'media') {
@@ -137,23 +128,12 @@ export async function fakeDriveApi(page: Page, accounts: Record<string, Account>
     }
   }
   // A request the app aborted (a superseded attempt) can no longer be answered.
-  await page.route('https://www.googleapis.com/drive/v3/**', route => respond(route).catch(() => {}))
-}
-
-export function account(permissionId: string, email: string, documents: string[] = []): Account {
-  const drive = new FakeDrive(permissionId, 2)
-  if (documents.length) {
-    const root = drive.seedFolder('root', 'Dance Breakdown', true)
-    const breakdowns = drive.seedFolder(root.id, 'Breakdowns', true)
-    drive.seedFolder(root.id, 'Videos', true)
-    for (const name of documents) drive.files.push({ id: permissionId + '-' + name, name, mimeType: 'application/json', parents: [breakdowns.id] })
-  }
-  return { drive, email, answered: 0 }
+  await target.route('https://www.googleapis.com/drive/v3/**', route => respond(route).catch(() => {}))
 }
 
 /** Google Picker, replaced after the page loads. Each window records its files and selects the next answer. */
-export async function installFakePicker(page: Page, answers: Array<string[] | 'cancel'>, keys: Record<string, string> = {}) {
-  await page.evaluate(({ answers, keys }) => {
+export async function installFakePicker(page: Page, answers: Array<string[] | 'cancel'>) {
+  await page.evaluate(answers => {
     const windows: Array<{ ids: string[]; multiple: boolean; parent?: string }> = []
     class DocsView {
       ids = ''
@@ -180,7 +160,7 @@ export async function installFakePicker(page: Page, answers: Array<string[] | 'c
           setVisible: () => {
             windows.push({ ids: this.view.ids.split(',').filter(Boolean), multiple: this.multiple, parent: this.view.parent })
             const answer = answers.shift() ?? 'cancel'
-            this.callback(answer === 'cancel' ? { action: 'cancel' } : { action: 'picked', docs: answer.map(id => ({ id, resourceKey: keys[id] })) })
+            this.callback(answer === 'cancel' ? { action: 'cancel' } : { action: 'picked', docs: answer.map(id => ({ id })) })
           },
         }
       }
@@ -188,7 +168,7 @@ export async function installFakePicker(page: Page, answers: Array<string[] | 'c
     const target = window as unknown as { google: object; __pickerWindows: typeof windows }
     target.__pickerWindows = windows
     Object.assign(target.google, { picker: { PickerBuilder, DocsView, Feature: { MULTISELECT_ENABLED: 'multiple' } } })
-  }, { answers, keys })
+  }, answers)
 }
 export function pickerWindows(page: Page) {
   return page.evaluate(() => (window as unknown as { __pickerWindows: Array<{ ids: string[]; multiple: boolean; parent?: string }> }).__pickerWindows)
@@ -201,9 +181,74 @@ export function hold(target: Account) {
   return () => { target.gate = undefined; release() }
 }
 
-/** Drive takes every save, but its answers wait until released. `savesWaiting` counts them. */
-export function holdSaves(target: Account) {
-  let release!: () => void
-  target.saveGate = new Promise(resolve => { release = resolve })
-  return () => { target.saveGate = undefined; release() }
+const { signal } = new AbortController()
+
+/**
+ * Someone with a Google account, whose Drive has the app's folders. The name is
+ * also the token that signs them in: `connect(page, ana)`.
+ */
+export function person(name: string) {
+  const drive = new FakeDrive(name, 2)
+  const me: Account = { drive, email: name + '@example.test' }
+  const workspace = drive.seedFolder('root', 'Dance Breakdown', true)
+  const breakdowns = drive.seedFolder(workspace.id, 'Breakdowns', true)
+  const videos = drive.seedFolder(workspace.id, 'Videos', true)
+  return Object.assign(me, {
+    name, breakdowns, videos,
+    /** Puts a Breakdown in their Drive, or a newer version of it, as another device would. Its ID is `id`. */
+    async save(id: string, plan: Breakdown, folder = breakdowns.id) {
+      const data = new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' })
+      const create = drive.contents.has(id) ? undefined : { parent: folder, name: plan.title + '.breakdown' }
+      return drive.upload({ id, create, data }, signal)
+    },
+    /** Puts the six-second practice video in their Drive. */
+    saveVideo: (id: string, folder = videos.id) => drive.upload({
+      id, create: { parent: folder, name: id + '.webm' },
+      data: new Blob([new Uint8Array(readFileSync('e2e/practice.webm'))], { type: 'video/webm' }),
+    }, signal),
+    file: (id: string) => drive.files.find(file => file.id === id)!,
+    /** What Drive has of a Breakdown now. */
+    saved: async (id: string) => readDocument(await drive.contents.get(id)!.text()),
+    /** The names in their Breakdowns folder. */
+    names: () => drive.files.filter(file => file.parents?.includes(breakdowns.id) && !file.trashed).map(file => file.name),
+  })
 }
+export type Person = ReturnType<typeof person>
+
+/** What Drive lets someone do with a file that another person shared with them. */
+export const reader: Partial<DriveFile> = { ownedByMe: false, shared: true, parents: undefined, capabilities: { canCopy: true, canDownload: true } }
+export const editor: Partial<DriveFile> = { ...reader, capabilities: { ...reader.capabilities, canEdit: true, canShare: true } }
+
+/** Signs in with Google's window, from the library or from a Breakdown's page. */
+export async function connect(page: Page, { name }: Person, expiresIn = 3600) {
+  const button = page.getByRole('button', { name: /^(Google Drive|Reconnect|Switch account)$/ })
+  await button.click()
+  await answerSignIn(page, { token: name, expiresIn })
+  await expect(button.or(page.getByText('Connecting…'))).toHaveCount(0)
+}
+
+/** Serves these people's Drives to every tab of the page's browser. */
+export const useDrive = (page: Page, ...people: Person[]) =>
+  fakeDriveApi(page.context(), Object.fromEntries(people.map(me => [me.name, me])))
+
+/** Requests to Google fail until the returned function is called. The pages also hear that they are offline. */
+export async function loseConnection(page: Page) {
+  const context = page.context()
+  const fail = (route: Route) => route.abort('internetdisconnected')
+  await context.route('https://www.googleapis.com/**', fail)
+  await context.setOffline(true)
+  return async () => {
+    await context.unroute('https://www.googleapis.com/**', fail)
+    await context.setOffline(false)
+  }
+}
+
+/** Saves from this one tab fail until the returned function is called. Its other requests are answered. */
+export async function refuseSaves(page: Page) {
+  const uploads = 'https://www.googleapis.com/upload/drive/v3/**'
+  const fail = (route: Route) => route.abort('internetdisconnected')
+  await page.route(uploads, fail)
+  return () => page.unroute(uploads, fail)
+}
+
+export const expectSynced = (page: Page) => expect(page.getByText('Synced', { exact: true })).toBeVisible()

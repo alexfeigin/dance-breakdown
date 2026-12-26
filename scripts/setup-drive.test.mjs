@@ -32,7 +32,16 @@ function checkout() {
   return { local, run }
 }
 
-it('retrieves the configured key from the explicit project and keeps it private on disk', () => {
+it('stops a Pages build containing a browser key before it enters the publication repository', () => {
+  checkout()
+  const bundle = join(root, 'scripts', 'app.js')
+  writeFileSync(bundle, config.clientId)
+  expect(() => checkPagesBuild(root)).not.toThrow()
+  writeFileSync(bundle, 'const browserKey = "' + key + '"')
+  expect(() => checkPagesBuild(root)).toThrow('Refusing to copy')
+})
+
+it('sets up the key privately and never overwrites another configuration', () => {
   const { local, run } = checkout()
   writeFileSync(join(root, 'gcloud'), `#!/bin/sh
 echo "$@" > args
@@ -46,40 +55,21 @@ echo "${key}"
     VITE_DRIVE_PROJECT: config.projectNumber, VITE_DRIVE_CLIENT: config.clientId, VITE_DRIVE_KEY: key,
   })
   expect(statSync(local).mode & 0o777).toBe(0o600)
-})
-
-it('supports CI injection and reuses an existing configuration without the CLI', () => {
-  const { local, run } = checkout()
-  expect(run({ DRIVE_API_KEY: key }).status).toBe(0)
   const original = readFileSync(local, 'utf8')
   expect(run().status).toBe(0)
   expect(readFileSync(local, 'utf8')).toBe(original)
-})
-
-it('never overwrites an unrelated configuration', () => {
-  const { local, run } = checkout()
   writeFileSync(local, 'CUSTOM=keep')
   expect(run({ DRIVE_API_KEY: key }).status).toBe(1)
   expect(readFileSync(local, 'utf8')).toBe('CUSTOM=keep')
-})
 
-it('fails safely on a missing CLI, denied access or malformed key', () => {
-  const { local, run } = checkout()
-  expect(run().output).toContain('gcloud auth login')
+  // Without access to the key, it says what to do and writes nothing.
+  rmSync(local)
   writeFileSync(join(root, 'gcloud'), `#!/bin/sh
 echo "${key}" >&2
 exit 1
 `, { mode: 0o700 })
   expect(run().output).toContain('apikeys.keys.getKeyString')
-  expect(run({ DRIVE_API_KEY: key + '\nEXTRA=value' }).status).toBe(1)
+  rmSync(join(root, 'gcloud'))
+  expect(run().output).toContain('gcloud auth login')
   expect(existsSync(local)).toBe(false)
-})
-
-it('stops a Pages build containing a browser key before it enters the publication repository', () => {
-  checkout()
-  const bundle = join(root, 'scripts', 'app.js')
-  writeFileSync(bundle, config.clientId)
-  expect(() => checkPagesBuild(root)).not.toThrow()
-  writeFileSync(bundle, 'const browserKey = "' + key + '"')
-  expect(() => checkPagesBuild(root)).toThrow('Refusing to copy')
 })

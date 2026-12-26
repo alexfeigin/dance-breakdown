@@ -93,29 +93,6 @@ function expectNothing(session: ReturnType<typeof open>) {
   expect(session.error.value + session.info.value).toBe('')
 }
 
-it('Disconnect ends the session in the other tab, with its requests, and offers a first connection', async () => {
-  const [first, second] = await twoTabs()
-  const { signal } = second.workspace.value!
-  void first.disconnect()
-  await settle()
-  expect(signal.aborted).toBe(true)
-  expectNothing(first)
-  expectNothing(second)
-  expect(storage.has(key)).toBe(false)
-  await second.connect()
-  expect(second.login).toHaveBeenCalledWith(expect.any(AbortSignal), undefined)
-})
-
-it('Disconnect also ends what a tab shows without a connection', async () => {
-  const [first, second] = await twoTabs()
-  await vi.advanceTimersByTimeAsync(hour * 1000)
-  await settle()
-  expect(second.lapsed.value?.account).toBe('a')
-  void first.disconnect()
-  await settle()
-  expectNothing(second)
-})
-
 it('Disconnect ends an attempt in another tab, in the chooser or while it connects', async () => {
   const [first, second] = await twoTabs()
   let choose!: (grant: { access_token: string; expires_in: number }) => void
@@ -144,70 +121,6 @@ it('Disconnect ends an attempt in another tab, in the chooser or while it connec
   expect(storage.has(key)).toBe(false)
 })
 
-it('an attempt that finishes before the tab hears of the Disconnect stores nothing', async () => {
-  const [first] = await twoTabs()
-  // A reload that is still connecting, and a click that is.
-  const answer = held('a')
-  const reload = open()
-  const click = open('b')
-  await vi.advanceTimersByTimeAsync(1)
-  const answerClick = held('b')
-  const clicked = click.switchAccount()
-  await vi.advanceTimersByTimeAsync(1)
-  void first.disconnect()
-  writes.length = 0
-  answer()
-  answerClick()
-  expect(await clicked).toBeUndefined()
-  await vi.advanceTimersByTimeAsync(1)
-  expect(writes).toEqual([])
-  for (const tab of [reload, click]) expectNothing(tab)
-  await settle()
-})
-
-it('a connection stored in the same moment as a Disconnect elsewhere is forgotten too', async () => {
-  const [, second] = await twoTabs()
-  second.login.mockResolvedValueOnce({ access_token: 'b', expires_in: hour })
-  await second.switchAccount()
-  // The removal came first, but this tab wrote before it could see it.
-  second.tab.events.length = 0
-  second.tab.hear({ key, newValue: null })
-  expectNothing(second)
-  expect(storage.has(key)).toBe(false)
-})
-
-it('a Disconnect heard late leaves a newer connection of another tab alone', async () => {
-  const [first, second] = await twoTabs('b')
-  second.tab.frozen = true
-  void first.disconnect()
-  first.tab.events.length = 0
-  await first.connect()
-  second.tab.frozen = false
-  await settle()
-  expectNothing(second)
-  expect(first.shows()).toBe('b')
-  expect(rememberedAccount()).toBe('b')
-  expect(rememberedToken()).toMatchObject({ token: 'b' })
-})
-
-it('a switch takes the other tab to the new account without a popup, connected or not', async () => {
-  const [first, second] = await twoTabs('b', 'a2')
-  const old = second.workspace.value!
-  await first.switchAccount()
-  await settle()
-  expect(old.signal.aborted).toBe(true)
-  expect([first.shows(), second.shows()]).toEqual(['b', 'b'])
-  expect(second.login).not.toHaveBeenCalled()
-
-  await vi.advanceTimersByTimeAsync(hour * 1000)
-  await settle()
-  expect(second.lapsed.value?.account).toBe('b')
-  await first.switchAccount()
-  await settle()
-  expect([first.shows(), second.shows()]).toEqual(['a', 'a'])
-  expect(second.lapsed.value).toBeUndefined()
-})
-
 it('a switch whose account cannot be reached from the other tab never brings the old one back', async () => {
   const [first, second] = await twoTabs('b')
   await first.switchAccount()
@@ -219,24 +132,6 @@ it('a switch whose account cannot be reached from the other tab never brings the
   expect(second.error.value).toContain('Check your connection')
   // The connection is the other tab's, so it stays remembered. A reload here tries it again.
   expect(rememberedToken()).toMatchObject({ token: 'b' })
-})
-
-it('cancelling while following a switch keeps the remembered connection, and a token that Google rejects goes', async () => {
-  for (const rejected of [false, true]) {
-    storage.clear()
-    tabs = []
-    const [first, second] = await twoTabs('b')
-    await first.switchAccount()
-    if (rejected) vi.mocked(drives.b.account).mockRejectedValueOnce(new GrantExpired())
-    else held('b')
-    await settle()
-    if (!rejected) second.cancel()
-    expect(second.workspace.value).toBeUndefined()
-    expect(second.lapsed.value?.account).toBe('b')
-    expect(first.shows()).toBe('b')
-    if (rejected) expect(rememberedToken()).toBeUndefined()
-    else expect(rememberedToken()).toMatchObject({ token: 'b' })
-  }
 })
 
 it('a switch replaces an attempt in the other tab, and its late answer changes nothing', async () => {
@@ -269,92 +164,4 @@ it('a tab still loading the old account never stores it over a switch', async ()
   expect(writes).toEqual([])
 })
 
-it('two tabs that switch at once end on the same account', async () => {
-  const [first, second] = await twoTabs('b')
-  await Promise.all([first.switchAccount(), second.switchAccount()])
-  await settle()
-  expect(first.shows()).toBe(rememberedAccount())
-  expect(second.shows()).toBe(rememberedAccount())
-})
-
-it('an expiry, a renewal or a rejected token in one tab leaves the other tab as it is', async () => {
-  const [first, second] = await twoTabs('a2')
-  const { value } = second.workspace
-  // A renewal: the old token is forgotten first, then the new one stored.
-  await first.connect()
-  await settle()
-  expect(second.workspace.value).toBe(value)
-  await vi.advanceTimersByTimeAsync((hour - 5) * 1000)
-  first.cancel()
-  storage.set(key, JSON.stringify({ account: 'a', hint: 'a@example.test' }))
-  second.tab.hear({ key, newValue: storage.get(key)! })
-  expect(second.workspace.value).toBe(value)
-  await vi.advanceTimersByTimeAsync(10_000)
-  expect(second.lapsed.value).toMatchObject({ account: 'a', email: 'a@example.test' })
-  // Renewed elsewhere, this tab still waits for its own Reconnect (#37).
-  storage.set(key, JSON.stringify({ token: 'a3', expiresAt: Date.now() + hour * 1000, account: 'a' }))
-  second.tab.hear({ key, newValue: storage.get(key)! })
-  await settle()
-  expect(second.workspace.value).toBeUndefined()
-  expect(second.lapsed.value?.account).toBe('a')
-})
-
-it('a tab without an account does not take one that another tab connects', async () => {
-  const idle = open()
-  const other = open('a')
-  await other.connect()
-  await settle()
-  expectNothing(idle)
-})
-
-it('a page that was suspended catches up when it returns to the screen', async () => {
-  const [first, second] = await twoTabs('b')
-  await first.switchAccount()
-  second.tab.events.length = 0
-  second.tab.show()
-  await vi.advanceTimersByTimeAsync(1)
-  expect(second.shows()).toBe('b')
-  void first.disconnect()
-  second.tab.events.length = 0
-  second.tab.show()
-  expectNothing(second)
-})
-
 // Google's window hides the page, so it returns to the screen in the middle of every sign-in.
-for (const during of ['chooser', 'discovery'] as const) {
-  for (const ended of ['its own Disconnect', 'a connection it had to forget'] as const) {
-    it('after ' + ended + ', returning to the screen in the ' + during + ' keeps the new sign-in', async () => {
-      const [, second] = await twoTabs()
-      if (ended === 'its own Disconnect') void second.disconnect()
-      else second.tab.hear({ key, newValue: null })
-      // A browser never sends a tab its own changes.
-      second.tab.events.length = 0
-      expectNothing(second)
-
-      let choose!: (grant: { access_token: string; expires_in: number }) => void
-      second.login.mockReturnValueOnce(new Promise(resolve => { choose = resolve }))
-      const answer = held('b')
-      const connected = second.connect()
-      if (during === 'chooser') second.tab.show()
-      choose({ access_token: 'b', expires_in: hour })
-      await vi.advanceTimersByTimeAsync(1)
-      if (during === 'discovery') second.tab.show()
-      answer()
-      expect((await connected)?.account.permissionId).toBe('b')
-      expect(second.shows()).toBe('b')
-      expect(rememberedAccount()).toBe('b')
-    })
-  }
-}
-
-it('without browser storage, returning to the screen keeps the connection', async () => {
-  const blocked = (name: string) => {
-    if (name === key) throw Error('blocked')
-    return null
-  }
-  vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
-  const session = open('a')
-  await session.connect()
-  session.tab.show()
-  expect(session.shows()).toBe('a')
-})

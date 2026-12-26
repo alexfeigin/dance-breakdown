@@ -80,4 +80,4 @@ reverse gets an ADR.
 
 A PR delivers its ticket. A related fix or copy change found along the way
 becomes its own ticket, as [the bar](docs/agents/bar.md) describes. Scope creep that also changes
-behaviour gets a test and a mention, like any other change.
+behaviour gets a mention, and a test if [the flow map](docs/testing.md) calls for one.

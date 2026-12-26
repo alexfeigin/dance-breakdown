@@ -1,0 +1,333 @@
+# Testing
+
+What the app must do for its users, how much each part matters, and the one test that checks it.
+
+The suite is small on purpose: **at most 50 browser tests and 90 unit tests**, counted as Playwright and Vitest
+report them. A test stays only if it is the chosen check for an outcome below.
+Owner decision, 26 December 2026 ([#79](https://github.com/alexfeigin/dance-breakdown/issues/79)).
+
+## Rules
+
+- **Each outcome has one test, at one level.** Use a browser test if a person can reach the outcome in a normal
+  task. Use a unit test for a failure that a browser test can't bring about simply, such as an answer that
+  arrives late or storage that breaks halfway.
+- **Extend before adding.** A new outcome usually fits a task that a test already walks through. A new test needs a new
+  outcome, or a bug that reached the user, and room in the budget. Budget can move between flows. Going over a total needs the owner.
+- **Examples of one rule go in one test**, in a loop or as several expectations.
+- **A browser test follows one person through a whole task.** Its title says what the user gets. Find things by role, label or text.
+  Look into storage or Drive only if what is stored is the outcome.
+- **Fake only what is outside the app**: Google, YouTube, the clock, and storage when it must fail. No fixed waits.
+- **One width, a phone's.** A test about layout sets the other widths itself.
+
+**Examples to follow:**
+
+- A whole task on this browser: “a first Breakdown is written offline and is there after a reload” in
+  [`e2e/write.spec.ts`](../e2e/write.spec.ts).
+- Two devices and Drive: “a new Breakdown becomes one file in Drive and opens in another browser” in
+  [`e2e/drive.spec.ts`](../e2e/drive.spec.ts).
+- Rules without a page: [`cutting.test.ts`](../src/lib/__tests__/cutting.test.ts).
+- Answers that arrive late or never: [`driveSync.test.ts`](../src/lib/__tests__/driveSync.test.ts).
+
+Shared steps are in [`e2e/fixtures.ts`](../e2e/fixtures.ts) and [`e2e/fakeGoogle.ts`](../e2e/fakeGoogle.ts).
+
+**Levels** say how unusable the app is if the outcome breaks, and set how much of the flow's code the tests must run:
+
+| Level | If it breaks | Coverage |
+| --- | --- | --- |
+| 1 | Work is lost, accounts mix, something is shared or deleted unasked, or the app has no use | 90% |
+| 2 | A main task can't be done | 85% |
+| 3 | There is a way around it | 80% |
+| 4 | It is only less pleasant | 75% |
+
+An outcome can have a higher level than its flow. Losing work, mixing up accounts, and unasked sharing or deletion
+are level 1 everywhere.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | The unit tests. |
+| `npm run test:browser` | The browser tests, on a fresh build. |
+| `npm run coverage` | Both, and then the lines of each flow's files that either ran, against its target. `UNCOVERED=1` also lists the lines that nothing ran. |
+
+`npm run check:docs` compares this page with the code: every file in `src/` belongs to one flow, every outcome names a
+test that exists, and every test belongs to an outcome. The scripts read the headings, the **Files** lines and the tables
+below, so keep their form.
+
+## Flows
+
+A file belongs to the highest-level flow that relies on it.
+
+### Write a Breakdown on this browser
+
+Level 1 · target 90% · 6 browser, 12 unit
+
+**Files**: `views/BreakdownEditorView.vue` `components/PatternCard.vue` `components/PatternTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 1 | A first Breakdown is written without a connection and is there after a reload | Browser: a first Breakdown is written offline and is there after a reload |
+| 1 | Patterns are added, named, reordered, deleted and brought back | Browser: patterns are added, reordered, deleted and brought back |
+| 1 | What was typed right before the tab closes is there next time | Browser: an edit made right before the tab closes is there next time |
+| 1 | Data and links from older versions open | Browser: data and links saved by an older version still open |
+| 1 | Damaged unsaved edits can be downloaded, and discarding them brings back what was saved | Browser: damaged unsaved edits can be downloaded, then discarded to reach the saved ones |
+| 1 | A Breakdown is deleted only after a yes | Browser: a Breakdown is deleted only after the question is answered with yes |
+| 1 | After a failed or damaged read nothing is written or reset | Unit: a failed or damaged read never leads to a write |
+| 1 | A page that is being hidden stores its edits before anything else | Unit: a page that is hidden stores its edits at once |
+| 1 | A damaged Pending Save stays until the user discards that one | Unit: a damaged Pending Save stays until the user discards that one |
+| 1 | Every tab that closed with unsaved edits gets them back | Unit: recovers the edits of two tabs that closed together |
+| 1 | Recovering never repeats or undoes later work | Unit: applies a Pending Save once, even if its tab lives on or two pages recover it |
+| 1 | Recovering never brings back what was deleted since | Unit: a Pending Save that could not be removed does not bring back what was deleted since |
+| 1 | An older Pending Save never replaces newer work | Unit: recovers an old Pending Save, but not over newer work |
+| 1 | An undo survives a crash while the edit is being stored | Unit: undoing an edit while it is being stored survives a crash |
+| 1 | Old data is converted once, and an interruption loses nothing | Unit: migrates once, leaves the old lists alone and can be interrupted |
+| 1 | Old data that can’t be converted can be downloaded | Unit: offers everything as a backup when the migration cannot be stored |
+| 1 | A reset that fails keeps the data | Unit: a reset that fails keeps the data and goes on saving |
+| 1 | An open tab writes its data again if the browser emptied its storage | Unit: writes everything again if storage was emptied under an open tab |
+
+### Play a Video and set Cuts
+
+Level 1 · target 90% · 5 browser, 8 unit
+
+**Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/cutting.ts` `lib/time.ts` `lib/youtube.ts` `lib/youtubeApi.ts` `lib/playhead.ts` `composables/localVideos.ts` `lib/browser.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 1 | A video file plays, and a pattern plays once or loops | Browser: a video file plays, and a pattern plays once or loops |
+| 1 | A YouTube link plays, and its patterns too | Browser: a YouTube link plays, and a pattern of it plays or loops |
+| 1 | Cuts are set while the video plays, skipped and undone | Browser: Cuts are set while the video plays, skipped and undone |
+| 1 | A start time is typed, corrected and cleared, and clearing all asks first | Browser: a start time is typed, corrected and cleared |
+| 2 | After a reload the file is asked for by name, and one that is too large leaves the video alone | Browser: after a reload the video file is asked for again, and a file that is too large changes nothing |
+| 1 | Cutting an empty Breakdown adds a pattern each time | Unit: adds a blank pattern at each cut and never ends by itself |
+| 1 | Undo takes the added pattern away | Unit: undo removes the added pattern and rewinds a little before it |
+| 1 | Cutting goes on at the first pattern without a time | Unit: starts at the first untimed pattern and seeks to the one before |
+| 1 | Each pattern gets its time in turn | Unit: sets each time in turn and ends after the last |
+| 1 | Skip and undo keep and restore times | Unit: skip keeps the time; undo restores it and does not rewind past the previous start |
+| 2 | Almost any key cuts, but not the ones that do something else | Unit: cuts on almost any key, but not on control keys, shortcuts or held keys |
+| 2 | Times are understood however they are typed | Unit: reads and writes times in every form people type |
+| 2 | Every kind of YouTube link is recognized, and nothing else | Unit: recognizes every kind of YouTube link and nothing else |
+
+### Create, save and reopen in Drive
+
+Level 1 · target 90% · 6 browser, 16 unit
+
+**Files**: `views/DriveView.vue` `lib/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `lib/driveDraft.ts` `lib/driveDocuments.ts` `lib/driveCreate.ts` `lib/driveResponse.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 1 | A new Breakdown becomes one file, follows its title, and opens elsewhere with every edit | Browser: a new Breakdown becomes one file in Drive and opens in another browser |
+| 1 | A new Breakdown that didn’t reach Drive is kept for its account, to open or discard | Browser: a new Breakdown that never reached Drive waits in the library |
+| 1 | Edits made offline arrive when the connection returns | Browser: edits made offline are saved when the connection returns, also after closing the tab |
+| 1 | A version that is newer in Drive is replaced only after a yes | Browser: a newer version in Drive is replaced only after a yes |
+| 1 | A folder that others can see is named before anything is created in it | Browser: creating in a shared folder asks first |
+| 1 | Losing edit rights keeps the unsaved edits, and losing access hides the Breakdown | Browser: losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown |
+| 1 | What is typed during a save is saved after it | Unit: serializes edits during a held acknowledgement and refreshes an idle editor without echoing the change |
+| 1 | A save whose answer was lost is recognized, also with newer edits | Unit: recognizes a lost acknowledgement while newer edits still need saving |
+| 1 | An older offline draft never replaces newer notes | Unit: protects phone notes when a laptop reopens an older offline draft |
+| 1 | Drive is checked again right before each save | Unit: checks the draft base again when Drive changes between reopen and retry |
+| 1 | A failed save keeps the edits for their account only | Unit: retains failed drafts through a different account, a failed retry and loss of edit rights |
+| 1 | A late save never lands in what was opened since | Unit: does not route a late save into a reopened document or clear its newer draft |
+| 1 | Full browser storage is reported, and Drive still gets the edits | Unit: warns on quota failure and still saves the current revision to Drive |
+| 1 | Discarding drops only the draft it asked about | Unit: discards only the draft that the question was about |
+| 2 | A file follows its title, unless it was renamed in Drive | Unit: renames a file with its title, unless it was renamed in Drive |
+| 1 | A create without an answer ends in one file with the latest edits | Unit: a new Breakdown whose answer was lost becomes one file with the latest edits |
+| 1 | A new Breakdown changed elsewhere before its answer came is a conflict | Unit: a new Breakdown that landed and was then changed elsewhere is a conflict, not overwritten |
+| 1 | Nothing is created without a yes in a folder that was shared meanwhile | Unit: creates nothing without a yes when the folder was shared since the start |
+| 1 | A private save refuses a shared folder, and belongs to one account | Unit: isolates retries by account, rejects unavailable files and refuses shared destinations |
+| 1 | Damaged documents are refused before editing | Unit: opens every kind of video reference and refuses damaged documents |
+| 1 | The app’s folders are found again, never guessed or made twice | Unit: finds or creates the workspace folders once, and nothing from uncertain answers |
+| 1 | A workspace folder that went missing is replaced only after a yes | Unit: replaces a missing workspace folder only after a yes |
+
+### Connect, expire, switch account and Disconnect
+
+Level 1 · target 90% · 5 browser, 8 unit
+
+**Files**: `lib/googleAuth.ts` `lib/rememberedGrant.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 1 | The connection lasts through reloads until it expires, and one click brings it back | Browser: a connection lasts through reloads until it expires, then one click brings it back |
+| 1 | An expiry keeps the edits of an open Breakdown, and Reconnect saves them | Browser: unsaved edits outlive an expired connection and are saved after Reconnect |
+| 1 | Another account sees and saves nothing of the first | Browser: another account sees nothing of the first one and never saves its edits |
+| 1 | Disconnect clears the account from every tab, and unsaved edits wait for it | Browser: Disconnect clears the account from every tab and keeps its unsaved edits |
+| 2 | Closing, cancelling or refusing Google’s window changes nothing and says what to do | Browser: closing, refusing or cancelling the sign-in leaves everything as it was |
+| 1 | A late answer for a replaced sign-in changes nothing | Unit: ignores late account results and keeps the previous workspace on denial until expiry |
+| 1 | A cancelled or replaced sign-in is never remembered | Unit: a superseded or cancelled attempt never writes the remembered grant |
+| 1 | A connection that Google ended, or that ran out while the computer slept, ends like any expiry | Unit: a token that Google rejects, or that ran out during sleep, ends the connection like an expiry |
+| 1 | Disconnect also ends a sign-in that is under way in another tab | Unit: Disconnect ends an attempt in another tab, in the chooser or while it connects |
+| 1 | A switch reaches the other tabs, whatever they were doing | Unit: a switch replaces an attempt in the other tab, and its late answer changes nothing |
+| 1 | A tab that is still loading never undoes a switch | Unit: a tab still loading the old account never stores it over a switch |
+| 1 | A failed switch never brings the old account back | Unit: a switch whose account cannot be reached from the other tab never brings the old one back |
+| 2 | Sign-in works when storage or Google’s script fails at first | Unit: sign-in recovers from blocked storage and a script that failed to load |
+
+### View mode
+
+Level 2 · target 85% · 2 browser, 0 unit
+
+**Files**: `views/BreakdownWatchView.vue`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 2 | The patterns follow the video, and stepping through them moves it | Browser: View mode follows the video, and stepping through the patterns moves it |
+| 1 | Someone with read rights can’t change anything | Browser: a reader sees everything in View mode and can change nothing |
+
+### Share, and open a shared Breakdown
+
+Level 2 · target 85% · 5 browser, 8 unit
+
+**Files**: `components/DriveShare.vue` `lib/driveSharing.ts` `lib/googlePicker.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 1 | Only the chosen files are shared, a half-done share says so, and access can be taken back | Browser: sharing gives access to the chosen files, says when half of it failed, and can be undone |
+| 1 | Leaving the video out leaves its access alone | Browser: sharing without the video leaves its access alone |
+| 2 | The recipient approves both files once, sees the Breakdown and finds it again | Browser: a recipient approves both files once and finds the Breakdown again in any browser |
+| 1 | What someone else shared is hidden until Drive confirms access, and goes when access ends | Browser: a shared Breakdown stays hidden until Drive confirms access, and goes when access ends |
+| 1 | A replaced video is offered to the recipients, never shared by itself | Browser: a replaced video is shared only after a yes |
+| 1 | Changing one file’s access leaves the other’s | Unit: keeps stronger rights and changes or revokes a single file only |
+| 1 | A retry shares only what is missing | Unit: reports the denied second grant and retries only missing work |
+| 1 | After a failed check nothing is shared | Unit: does not silently fall back to document only or share after a failed read or expired grant |
+| 1 | The video is not shared while the Breakdown’s share is unconfirmed | Unit: never attempts the video when a new document grant stays absent |
+| 1 | A share without an answer is read back, not repeated | Unit: reads back an uncertain first grant and preserves stronger video access under a Gmail alias |
+| 2 | A move out of a shared folder keeps people’s access or says it couldn’t | Unit: restores only lost inherited roles after a move and reports unsafe copies |
+| 2 | Shared Breakdowns stay listed unless Drive says that access is gone | Unit: keeps a shared Breakdown through every failure except lost access |
+| 1 | Only the files the link names can be approved | Unit: offers linked files in one window and accepts any of them, but nothing else |
+
+### Find and organise
+
+Level 2 · target 85% · 4 browser, 6 unit
+
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `composables/driveDelete.ts` `lib/breakdownActions.ts` `composables/driveView.ts` `composables/createNotice.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 2 | Folders on this browser: make, move, open, and all of it after a reload | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
+| 1 | Folders in Drive: browse, make, move, and a move names who gains or loses access | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
+| 2 | Search covers this browser, the open Drive folder and shared Breakdowns | Browser: one search finds Breakdowns on this browser, in Drive and shared by others |
+| 1 | A tile’s menu acts on that Breakdown only, and never deletes a version the user hasn’t seen | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
+| 2 | Search looks at every part of a Breakdown | Unit: finds a word in any part of a Breakdown, or in the name of one that is not loaded |
+| 1 | A move or deletion checks the item and the rights again | Unit: refuses to move or trash an item that changed place or rights |
+| 1 | Moving a folder takes everything in it along | Unit: moves a folder with everything in it, and refuses a name that is taken |
+| 2 | A folder path in Drive is reused, and only what is missing is made | Unit: reuses the folders of a path in Drive and creates each missing one once |
+| 1 | After a failed listing, or in a folder that others see, no folder is made | Unit: creates no folder in Drive after a failed listing or on the way through a shared one |
+| 1 | A listing asked for before a move or deletion doesn’t undo it on screen | Unit: a listing asked for before something left keeps it out, and one asked for afterwards decides again |
+
+### Videos in Drive
+
+Level 2 · target 85% · 4 browser, 6 unit
+
+**Files**: `lib/driveVideo.ts` `lib/videoCache.ts` `lib/fileTransfers.ts` `components/DriveVideoDialog.vue` `lib/videoSize.ts` `lib/videoChecksum.ts` `lib/videoChecksum.worker.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 1 | A video is attached, replaced and detached with all Cuts and notes kept, and goes to trash only after a yes | Browser: a Drive video is attached, detached and trashed only after a yes |
+| 2 | An uploaded video replaces another, and a failed clean-up is told apart from the change | Browser: an uploaded video replaces the old one and starts a Breakdown of its own |
+| 2 | A video is downloaded once and plays again after a reload | Browser: a video is downloaded once, plays again after a reload and stops when access ends |
+| 2 | Without its video a Breakdown stays usable, and says what can be done | Browser: a video that is missing, too large or interrupted leaves the notes usable |
+| 1 | Every reader of a cached video is checked for access | Unit: shares one transfer across consumers but checks each permission and revision |
+| 2 | Incomplete or damaged downloads are never played | Unit: rejects truncated and same-length wrong content and retries without stale bytes |
+| 2 | The size limit holds with and without a listed size | Unit: accepts exactly 250 MB and refuses more, also when Drive omits the size |
+| 1 | A video goes to trash only if nothing uses it, checked again after the yes | Unit: checks nested, shared and newly added uses before a video is trashed |
+| 1 | If the uses can’t be known, the video is kept without asking | Unit: keeps the video without asking when its uses or rights are uncertain |
+| 1 | A video used by a Breakdown that another tab opened is kept | Unit: counts a Breakdown another tab opens while the cleanup question is on screen |
+
+### Backup, and moving between browser and Drive
+
+Level 2 · target 85% · 3 browser, 4 unit
+
+**Files**: `lib/transfer.ts` `components/SaveToDrive.vue` `lib/storageKeys.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 1 | A backup brings everything back after a reset, and the reset keeps what is in Drive | Browser: a backup restores everything after a reset |
+| 1 | Saving to Drive takes the folder and video along, and removes the local copy only when Drive has it | Browser: a Breakdown moves to Drive with its folder and video, and stays here if that fails |
+| 1 | With the browser’s database broken, the latest edits can be downloaded and imported elsewhere | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |
+| 1 | Import and export keep every field, with new identities | Unit: round-trips a backup and a single Breakdown with fresh IDs |
+| 2 | Old and incomplete files open, and other files are refused | Unit: opens old and incomplete files and rejects junk |
+| 1 | A local copy that changed during the save is kept | Unit: removes a Breakdown that Drive confirmed only if nothing changed meanwhile |
+| 1 | A backup from a broken database has every tab’s edits | Unit: the backup offered when the database cannot be read has the edits of every tab |
+
+### Several tabs and conflicts
+
+Level 3 · target 80% · 4 browser, 8 unit
+
+**Files**: `composables/driveEditing.ts` `lib/editLease.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 1 | Tabs show each other’s changes, and competing edits both stay | Browser: two tabs follow each other, and competing edits leave both versions |
+| 1 | Editing a Drive Breakdown moves to the tab that asks, with the last edits | Browser: editing moves to the tab that asks for it, with the last edits |
+| 1 | A tab that doesn’t answer loses editing and writes nothing after that | Browser: a tab that does not answer loses editing and writes nothing more |
+| 1 | Keep both saves the draft beside the changed original | Browser: Keep both saves the draft beside the changed original |
+| 1 | An item edited here and deleted there is kept | Unit: keeps an edited item that another tab deleted, whichever saves first |
+| 1 | A new address or folder and an edit from another tab are combined | Unit: combines a new URL or folder with edits from another tab |
+| 1 | A tab whose edits exist nowhere else is never overruled | Unit: a tab that refuses keeps editing, however long the other waits |
+| 1 | Closing the editing tab lets the next one edit | Unit: closing the editing tab frees the lease, and a waiting tab gets it |
+| 1 | A tab that wakes up can’t write over its successor | Unit: a tab that wakes up after losing the lease cannot write to its successor’s draft or to Drive |
+| 1 | A late upload that lands on newer edits doesn’t lose them | Unit: brings a newer version back when the previous tab’s upload lands on top of it |
+| 1 | Edits that couldn’t be stored stay in their tab | Unit: edits the browser cannot store stay in their tab, unsaved, until editing returns |
+| 1 | Keep both without an answer ends in one copy, and never in one that others see | Unit: a retried Keep both finishes the same private copy |
+
+### Save a copy
+
+Level 3 · target 80% · 2 browser, 4 unit
+
+**Files**: `components/SaveCopy.vue` `lib/driveCopy.ts` `composables/localCopy.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 1 | A reader’s copy is their own, with the video chosen for it | Browser: a reader makes a copy of their own, with the original video, a copy of it or none |
+| 2 | A copy on this browser plays after Disconnect | Browser: a copy saved on this browser plays after Disconnect |
+| 1 | A retry finishes the same copy, for its own account | Unit: continues the same copy after a lost answer, never in another account |
+| 2 | Rights decide which choices are offered | Unit: reads the two sets of rights separately and never picks another choice |
+| 1 | A source that changed since the choice is asked about again | Unit: asks again when either file changed since the choice, but ignores a video being left out |
+| 1 | A copy that couldn’t be stored or was cancelled leaves nothing behind | Unit: a local copy that fails or is cancelled leaves nothing behind |
+
+### Handout and Markdown
+
+Level 3 · target 80% · 1 browser, 2 unit
+
+**Files**: `views/BreakdownPrintView.vue` `components/HandoutSheet.vue` `lib/markdown.ts` `lib/splitParts.ts` `components/CopyDialog.vue`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 3 | The handout and the copied text have everything on screen | Browser: the handout and the copied text have every pattern with its notes |
+| 3 | The text has every field, in order | Unit: writes every field of a Breakdown as Markdown, in order |
+| 3 | A long handout is split between patterns, and nothing is left out | Unit: splits a long handout between patterns without leaving any out |
+
+### Move Library
+
+Level 3 · target 80% · 1 browser, 0 unit
+
+**Files**: `views/LibraryView.vue`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 3 | Names are added, changed and deleted, and offered while writing | Browser: names in the Move Library are added, changed, deleted and offered while writing |
+
+### Conveniences and layout
+
+Level 4 · target 75% · 2 browser, 3 unit
+
+**Files**: `components/DriveRecent.vue` `lib/driveViewCache.ts` `components/DriveThumbnail.vue` `lib/lookalikes.ts` `lib/autocap.ts` `components/SlugDialog.vue` `lib/slug.ts` `composables/settings.ts` `composables/flash.ts` `components/AppMessage.vue` `components/ConfirmationDialog.vue` `composables/confirmation.ts` `lib/objectKey.ts` `lib/userFacingError.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 4 | Recent and the tiles seen before show at once, before Drive answers | Browser: Recent and the tiles seen before show at once after a reload |
+| 4 | Every main screen fits a small phone, a phone and a desktop | Browser: every main screen fits a small phone, a phone and a desktop |
+| 4 | Text is tidied without changing what was meant | Unit: tidies text without changing names and abbreviations |
+| 4 | Tiles that look the same are told apart | Unit: names what differs between tiles that look the same, or numbers them |
+| 4 | Recent keeps what can’t be checked and drops what is gone | Unit: Recent drops what Drive no longer finds and keeps what could not be checked |
+
+### Publishing and docs scripts
+
+0 browser, 5 unit
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 1 | A build that contains the browser key is stopped | Unit: stops a Pages build containing a browser key before it enters the publication repository |
+| 3 | Drive setup keeps the key private and never overwrites other settings | Unit: sets up the key privately and never overwrites another configuration |
+| 4 | Broken links in the docs are found | Unit: reports missing files and headings but skips external links and code |
+| 4 | Words the glossary avoids are found | Unit: flags avoided glossary terms in UI and docs, but not in exempt fixtures |
+| 4 | Repo skills work for every agent | Unit: requires each repo skill to have valid frontmatter and a Codex symlink |
+
