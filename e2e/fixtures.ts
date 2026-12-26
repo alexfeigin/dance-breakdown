@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { test as base, expect, type Download, type Locator, type Page } from '@playwright/test'
+import { test as base, expect, type BrowserContext, type Download, type Locator, type Page } from '@playwright/test'
+import type { Breakdown } from '../src/lib/types'
 import { recordCoverage } from './coverage'
 import { installFakeSignIn } from './fakeGoogle'
 
@@ -9,27 +11,76 @@ export const pendingKey = 'wcs-sequence-planner:pending'
 export const driveKeyPrefix = 'wcs-sequence-planner:drive:'
 
 /**
- * Each test gets a fresh context with fake Google sign-in. Any request that
+ * Each test gets a fresh browser with fake Google sign-in. Any request that
  * would leave the local server is blocked and fails the test.
  */
-export const test = base.extend<{ escapes: string[] }>({
+export const test = base.extend<{ escapes: string[]; anotherBrowser: () => Promise<Page> }>({
   // The e2e build has a placeholder client ID, so every page would otherwise load Google sign-in.
-  escapes: [async ({ browser, context, page, baseURL }, use) => {
+  escapes: [async ({ browser, context, page }, use) => {
     const finishCoverage = await recordCoverage(browser, context, page)
-    await installFakeSignIn(page)
     const escapes: string[] = []
-    const local = new URL(baseURL!).host
-    await context.route('**/*', route => {
-      const url = new URL(route.request().url())
-      if (url.host === local) return route.continue()
-      escapes.push(url.href)
-      return route.abort('blockedbyclient')
-    })
+    await stayLocal(context, escapes)
     await use(escapes)
     await finishCoverage()
     expect(escapes, 'requests that would have left the machine').toEqual([])
   }, { auto: true }],
+  /** A page in a browser that shares nothing with the first one, for a second person or device. */
+  anotherBrowser: async ({ browser, contextOptions, escapes }, use) => {
+    const contexts: BrowserContext[] = []
+    await use(async () => {
+      const context = await browser.newContext(contextOptions)
+      contexts.push(context)
+      await stayLocal(context, escapes)
+      return context.newPage()
+    })
+    for (const context of contexts) await context.close()
+  },
 })
+
+async function stayLocal(context: BrowserContext, escapes: string[]) {
+  await installFakeSignIn(context)
+  await context.route(url => url.hostname !== '127.0.0.1', route => {
+    escapes.push(route.request().url())
+    return route.abort('blockedbyclient')
+  })
+}
+
+/** The app in another tab of the same browser. */
+export async function anotherTab(page: Page, address = '') {
+  const tab = await page.context().newPage()
+  await tab.goto(address)
+  return tab
+}
+
+/** A six-second test video that Chromium can play. */
+export const practiceVideo = { name: 'practice.webm', mimeType: 'video/webm', buffer: readFileSync('e2e/practice.webm') }
+
+/** Opens the app with these Breakdowns saved on this browser. */
+export async function openWith(page: Page, plans: Breakdown[], address = '') {
+  await seedStorage(page, { plans, library: [] })
+  await page.goto(address)
+}
+
+export const expectSaved = (page: Page) => expect(page.getByRole('banner').getByRole('status')).toHaveText('Saved on this browser')
+
+/** The names in the editor's sequence, top to bottom. */
+export const expectPatterns = (page: Page, names: string[]) => expect.poll(() =>
+  page.getByRole('combobox', { name: /^Pattern \d+ name$/ }).evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))).toEqual(names)
+
+/** One pattern in the editor, by its name. */
+export async function pattern(page: Page, name: string) {
+  const cards = page.getByRole('article')
+  const names = await cards.getByRole('combobox').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))
+  return cards.nth(names.indexOf(name))
+}
+
+/** The Breakdown's tile in the library. */
+export const tile = (page: Page, title: string) => page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+
+export async function chooseInMenu(menuOwner: Locator, menu: string, choice: string | RegExp) {
+  await menuOwner.locator('summary', { hasText: menu }).click()
+  await menuOwner.getByRole('button', { name: choice }).click()
+}
 
 export interface LegacySegment {
   id: string

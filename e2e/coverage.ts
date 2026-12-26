@@ -16,17 +16,16 @@ export async function recordCoverage(browser: Browser, context: BrowserContext, 
 
   async function record(page: Page) {
     await page.coverage.startJSCoverage({ resetOnNavigation: false })
-    const stop = async () => {
+    let stopped: Promise<void> | undefined
+    const stop = () => stopped ??= (async () => {
       const entries = await page.coverage.stopJSCoverage().catch(() => [])
       const app = entries.filter(entry => entry.url.includes('/assets/')).map(({ url, functions }) => ({ url, functions }))
       if (app.length) writeFileSync(`${folder}/${randomUUID()}.json`, JSON.stringify(app))
-    }
-    const once = () => { const result = stop(); once.done = () => result; return result }
-    once.done = once
-    finish.push(() => once.done())
+    })()
+    finish.push(stop)
     // What a page ran is lost once it closes.
     const close = page.close.bind(page)
-    page.close = async options => { await once.done(); await close(options) }
+    page.close = async options => { await stop(); await close(options) }
     return page
   }
   function recordContext(context: BrowserContext) {

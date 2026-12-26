@@ -1,4 +1,4 @@
-import type { Page, Route } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
 import { DriveError, FolderUnavailable } from '../src/lib/drive'
 import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 
@@ -14,8 +14,8 @@ interface Account {
  * Google Identity Services, replaced before the app loads. Each sign-in request
  * waits in the page until the test grants, cancels or fails it.
  */
-export async function installFakeSignIn(page: Page) {
-  await page.addInitScript(() => {
+export async function installFakeSignIn(target: Page | BrowserContext) {
+  await target.addInitScript(() => {
     type Config = { callback: (grant: object) => void; error_callback: () => void }
     const state = { requests: [] as Config[] }
     Object.assign(window, {
