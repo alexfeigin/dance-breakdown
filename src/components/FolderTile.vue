@@ -8,7 +8,7 @@ defineEmits<{ open: [] }>()
 </script>
 
 <template>
-  <li class="tile">
+  <li class="tile" :class="{ with-menu: !up }">
     <button v-if="up" class="file" :disabled="disabled" :aria-label="'Up to ' + name" @click="$emit('open')">
       <FontAwesomeIcon :icon="faArrowTurnUp" /> ..
     </button>
@@ -20,5 +20,5 @@ defineEmits<{ open: [] }>()
 </template>
 
 <style scoped>
-.tile { padding-right: 5px; }
+.with-menu { padding-right: 5px; }
 </style>
