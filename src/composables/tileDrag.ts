@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, shallowRef, type Ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 import { folderHover, type Place } from '../lib/folderHover'
 import { flash } from './flash'
 
@@ -9,7 +9,7 @@ import { flash } from './flash'
  * whenever a folder opens. Touch events go on for a tile that is gone, and a mouse is followed through the library.
  *
  * In the page, `data-drag` marks a tile that can be dragged and `data-place` a folder to drop on. The library says
- * what they stand for right now, so either can turn out to be nothing.
+ * what they stand for right now, so either can turn out to be nothing. `data-bin` marks the bin of `DragPreview.vue`.
  */
 
 /** How long a finger rests on a tile to pick it up. Shorter than the browsers' own long press. */
@@ -17,7 +17,7 @@ const pressDelay = 400
 /** How far a mouse goes before it drags, and how far a finger may tremble during the press. */
 const mouseSlop = 5
 const touchSlop = 10
-/** The page scrolls when the pointer is this close to the top or bottom. The app's bar covers some of the top. */
+/** The page scrolls when the pointer is this close to the top or bottom. The app's bar covers some of the top, and the bin stays above the bottom one. */
 const edge = { top: 110, bottom: 70 }
 const fastest = 14
 
@@ -32,6 +32,10 @@ export function useTileDrag<Item, Path>(root: Ref<HTMLElement | undefined>, libr
   open(path: Path): Promise<unknown> | void
   /** `into` is missing if it was dropped in the folder on screen. */
   drop(item: Item, into?: Path): void
+  /** Whether the user can delete it right now. Only then is there a bin. */
+  deletable(item: Item): boolean
+  /** Dropped on the bin. Show the folder again that the drag started in, and delete the item. */
+  remove(item: Item): void
   /** Nothing moves. Show the folder again that the drag started in. */
   cancel(item: Item): void
 }) {
@@ -45,6 +49,16 @@ export function useTileDrag<Item, Path>(root: Ref<HTMLElement | undefined>, libr
       mark()
     }
   })
+  const bin = computed(() => !!dragged.value && library.deletable(dragged.value.item))
+  /** A drop now would delete. */
+  const overBin = ref(false)
+  /** The bin can appear under the pointer. It counts once the pointer has been outside it, so that letting go right there deletes nothing. */
+  let binReady = false
+  let binAppearedAt: Point = { x: 0, y: 0 }
+  watch(bin, () => {
+    binReady = overBin.value = false
+    binAppearedAt = point.value
+  }, { flush: 'sync' })
   /** From pressing a tile until the button or finger is up, also after the drag was cancelled. */
   let press: { id: string; start: Point; release: AbortController } | undefined
   let frame = 0
@@ -64,15 +78,24 @@ export function useTileDrag<Item, Path>(root: Ref<HTMLElement | undefined>, libr
   function follow(at: Point) {
     if (!dragged.value) return
     point.value = at
+    overBin.value = onBin(at)
     const element = under(at)?.closest<HTMLElement>('[data-place]')
     const place = element ? library.place(element.dataset.place!, dragged.value.item) : undefined
     mark(hover.move(at, place) && element ? element : undefined)
+  }
+  function onBin(at: Point) {
+    const box = bin.value && document.querySelector('[data-bin]')?.getBoundingClientRect()
+    if (!box) return false
+    const inside = ({ x, y }: Point) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+    binReady ||= !inside(at) || !inside(binAppearedAt)
+    return binReady && inside(at)
   }
   function pickUp(at: Point) {
     const found = press && library.item(press.id)
     if (!found || !root.value) return end()
     // Opening a shorter folder must not pull the library away from under the pointer.
     root.value.style.minHeight = root.value.offsetHeight + 'px'
+    point.value = at
     dragged.value = found
     document.documentElement.classList.add('dragging-tile')
     window.getSelection()?.removeAllRanges()
@@ -103,9 +126,11 @@ export function useTileDrag<Item, Path>(root: Ref<HTMLElement | undefined>, libr
     if (item === undefined) return
     follow(at)
     const { into, settled } = hover.drop()
+    const binned = overBin.value
     // A folder that just opened takes the drop wherever the pointer is.
     const inside = !settled || !!under(at)
     finish()
+    if (binned) return library.remove(item)
     if (inside) return library.drop(item, into)
     library.cancel(item)
     flash('Nothing was moved.')
@@ -250,5 +275,5 @@ export function useTileDrag<Item, Path>(root: Ref<HTMLElement | undefined>, libr
     cancel()
     end()
   })
-  return { dragged, point, cancel }
+  return { dragged, point, bin, overBin, cancel }
 }

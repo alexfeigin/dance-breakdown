@@ -1,7 +1,7 @@
 # Delete, Undo and the Trash
 
 Deleting works the same for every item, here and in Drive ([#85](https://github.com/alexfeigin/dance-breakdown/issues/85)). Code:
-[`deleting.ts`](../../src/composables/deleting.ts) (the one Delete, used by the editors and every menu),
+[`deleting.ts`](../../src/composables/deleting.ts) (the one Delete, used by the editors, every menu and [the bin](drive-workspace.md#dragging-tiles)),
 [`undo.ts`](../../src/composables/undo.ts) (the message), [`localTrash.ts`](../../src/lib/localTrash.ts)
 (this browser), [`driveLibrary.ts`](../../src/lib/driveLibrary.ts) (Drive) and
 [`TrashView.vue`](../../src/views/TrashView.vue).

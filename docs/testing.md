@@ -263,8 +263,8 @@ Level 2 · target 85%
 | --- | --- | --- |
 | 2 | Folders on this browser: make, move, undo a move, open, and all of it after a reload | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
 | 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
-| 2 | On this browser, a tile is dragged through folders and out again, a cancelled drag changes nothing, Undo works, and pressing a tile still opens it | Browser: tiles on this browser are dragged through folders and stay there after a reload |
-| 1 | In Drive, a drag that changes who has access moves only after a yes, by the sharing at that moment. A drop in an opened folder goes there, and an expiry ends the drag | Browser: a tile dragged into a shared Drive folder moves only after a yes |
+| 1 | On this browser, a tile is dragged through folders and out again, a cancelled drag changes nothing, Undo works, and pressing a tile still opens it. Dropping on the bin deletes that item only, never by letting go where the bin appeared, and Undo puts it back in its folder | Browser: tiles on this browser are dragged through folders and stay there after a reload |
+| 1 | In Drive, a drag that changes who has access moves only after a yes, by the sharing at that moment. A drop in an opened folder goes there, and an expiry ends the drag. Dropping on the bin deletes that item only, in the version the user saw, and Undo puts it back in its folder | Browser: a tile dragged into a shared Drive folder moves only after a yes |
 | 1 | A move asks again if the sharing changes while it asks, and not if the same people have access | Unit: a move asks only about other people, by the sharing at that moment |
 | 1 | Undo of a move takes back the access it added, no other, and never opens the item to others | Unit: Undo takes back the access that a move added, and no other |
 | 1 | Access that Undo couldn’t take back is said, and an Undo message goes with its account | Unit: says whose access Undo could not take back, and to nobody after Disconnect |
@@ -279,7 +279,7 @@ Level 2 · target 85%
 | 1 | After a failed listing, or in a folder that others see, no folder is made | Unit: creates no folder in Drive after a failed listing or on the way through a shared one |
 | 1 | A listing asked for before a move, deletion or restoration doesn’t undo it on screen | Unit: a listing asked for before something left keeps it out, and one asked for afterwards decides again |
 
-Unprotected on purpose: how a drag looks, scrolling near the edges and the exact timing, which are judged by eye, and a long press on real phones,
+Unprotected on purpose: how a drag and the bin look, where the bin is, that it is missing for what the user can't delete (Drive refuses that too), scrolling near the edges and the exact timing, which are judged by eye, and a long press on real phones,
 which is part of the MVP phone pass.
 
 ### Delete, undo and restore

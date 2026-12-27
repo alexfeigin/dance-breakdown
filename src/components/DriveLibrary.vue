@@ -309,13 +309,15 @@ function returnTo(from: DriveFile[]) {
   refreshing.value = false
   showRemembered(from)
 }
-const { dragged, point, cancel: cancelDrag } = useTileDrag<{ item: DriveFile; from: DriveFile[] }, DriveFile[]>(root, {
+/** `seen`: the version that the tile showed when it was picked up. */
+interface Held { item: DriveFile; from: DriveFile[]; seen?: string }
+const { dragged, point, bin, overBin, cancel: cancelDrag } = useTileDrag<Held, DriveFile[]>(root, {
   item(id) {
     if (locked.value || props.selecting || moving.value || searching.value) return
     const item = files.value.find(file => file.id === id)
     if (!item) return
     creating.value = false
-    return { name: itemName(item), item: { item, from: path.value } }
+    return { name: itemName(item), item: { item, from: path.value, seen: shownVersion(item) } }
   },
   place(key, { item }) {
     const index = path.value.findIndex(({ id }) => id === key)
@@ -338,6 +340,16 @@ const { dragged, point, cancel: cancelDrag } = useTileDrag<{ item: DriveFile; fr
     if (into.at(-1)!.id === from.at(-1)!.id) return
     void runNext(async () => {
       if (!await moveTo(item, from, into)) returnTo(from)
+    }, unconfirmed).then(settled)
+  },
+  deletable: ({ item }) => isDocument(item) ? !hiddenActions(item, true).includes('delete')
+    : !!item.capabilities?.canTrash && !(item.mimeType === folderType && props.saving),
+  remove({ item, from, seen }) {
+    // A folder that is still loading doesn't open any more.
+    returnTo(from)
+    void runNext(async () => {
+      if (item.mimeType === folderType && props.saving) throw new UserFacingError(staysDuringSave)
+      await (isDocument(item) ? removeDocument(item, seen) : remove(item))
     }, unconfirmed).then(settled)
   },
   cancel: ({ from }) => returnTo(from),
@@ -461,35 +473,45 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
   if (action === 'view') return visit()
   if (action === 'print') return visit('print')
   if (action === 'move') return startMove(listed)
-  // What the tile shows, before the fresh read below replaces it.
-  const seen = target.documents.revision(file.id) ?? file.sha256Checksum
+  if (action === 'delete') {
+    const seen = shownVersion(file)
+    await run(() => removeDocument(listed, seen), unconfirmed)
+    return settled()
+  }
   await run(async () => {
     checkDraft(target, file)
     if (action === 'duplicate') {
       copying.value = file
       return
     }
-    const current = await target.documents.read(file, true).catch(cause => {
-      // Nobody can read it, but it can be deleted. Its checksum is compared with Drive's before that.
-      if (action === 'delete' && cause instanceof DamagedDocument) return undefined
-      throw cause
-    })
+    const current = await target.documents.read(file, true)
     signal.throwIfAborted()
-    if (!current) await remove({ ...file, sha256Checksum: seen })
-    else if (action === 'export') {
+    if (action === 'export') {
       downloadText(fileSlug(current.plan.title) + '.json', JSON.stringify(exportBreakdown(current.plan), null, 2), 'application/json')
     } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.plan, videoKeys) }
-    else if (action === 'delete') {
-      if (!seen || seen !== current.file.sha256Checksum) {
-        throw new UserFacingError('“' + file.name + '” changed in Drive since this page loaded it, so it was not deleted. '
-          + (found(listed) ? 'Its tile is up to date now. Check it, then delete it again.'
-            : 'It no longer matches your search. Clear the search to check it.'))
-      }
-      await remove(current.file)
-    }
-  }, action === 'delete' ? unconfirmed : undefined)
+  })
   await settled()
 }
+/** What the tile shows. A fresh read replaces it. */
+const shownVersion = (file: DriveFile) => target.documents.revision(file.id) ?? file.sha256Checksum
+/** Delete a Breakdown if Drive still has the version that the user saw. */
+async function removeDocument(listed: DriveFile, seen: string | undefined) {
+  const file = withKey(listed, target.known.get(listed.id))
+  checkDraft(target, file)
+  const current = await target.documents.read(file, true).catch(cause => {
+    // Nobody can read it, but it can be deleted. Its checksum is compared with Drive's before that.
+    if (cause instanceof DamagedDocument) return undefined
+    throw cause
+  })
+  signal.throwIfAborted()
+  if (current && (!seen || seen !== current.file.sha256Checksum)) {
+    throw new UserFacingError('“' + file.name + '” changed in Drive since this page loaded it, so it was not deleted. '
+      + (found(listed) ? 'Its tile is up to date now. Check it, then delete it again.'
+        : 'It no longer matches your search. Clear the search to check it.'))
+  }
+  await remove(current?.file ?? { ...file, sha256Checksum: seen })
+}
+const staysDuringSave = 'It can’t be deleted while a Breakdown is being saved to Google Drive.'
 const unconfirmed = 'Change unconfirmed. Check Drive before retrying.'
 /** Show what went wrong and, if the focus was on a tile that is gone, keep it in the library. */
 async function settled() {
@@ -588,7 +610,7 @@ function openLibrary(root: DriveFile) {
         <FolderTile v-for="file in folders" :key="file.id" :name="file.name" :data-drag="file.id" :data-place="file.id" :class="{ 'being-dragged': isDragged(file) }"
           :disabled="busy || moving?.item.id === file.id || !visited([...path, file])" @open="navigate([...path, file])">
           <ItemMenu v-if="!moving && !selecting" :name="file.name" :busy="locked" :note="menuNote" :keep="!file.capabilities?.canTrash"
-            :stays="saving ? 'It can’t be deleted while a Breakdown is being saved to Google Drive.' : undefined" @move="startMove(file)" @delete="removeListed(file)" />
+            :stays="saving ? staysDuringSave : undefined" @move="startMove(file)" @delete="removeListed(file)" />
         </FolderTile>
       </ul>
       <ul v-if="!moving && shownItems.length" class="grid" :class="{ videos: !documents && !selecting }">
@@ -643,7 +665,7 @@ function openLibrary(root: DriveFile) {
         </ul>
       </section>
     </template>
-    <DragPreview :name="dragged?.name" :point="point" />
+    <DragPreview :name="dragged?.name" :point="point" :bin="bin" :over-bin="overBin" />
   </div>
 </template>
 
