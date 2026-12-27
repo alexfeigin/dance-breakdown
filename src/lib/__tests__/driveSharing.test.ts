@@ -164,8 +164,10 @@ it('a move asks only about other people, by the sharing at that moment', async (
   expect(video.parents).toEqual([second.id])
   expect(await moveItem(drive, [root, course, second], video, [root, course, open], signal, ask)).toBeUndefined()
   expect(ask).toHaveBeenCalledOnce()
-  // The same people with another role, or people that can't be read, aren't the same. Someone else's item is no exception.
+  // The same people with another role or an end date, or people that can't be read, aren't the same. Someone else's item is no exception.
   drive.grants.set(first.id, [{ ...viewer, role: 'writer' }])
+  expect(await moveItem(drive, [root, course, second], video, [root, course, first], signal, ask)).toBeUndefined()
+  drive.grants.set(first.id, [{ ...viewer, expirationTime: '2030' }])
   expect(await moveItem(drive, [root, course, second], video, [root, course, first], signal, ask)).toBeUndefined()
   drive.grants.set(first.id, [viewer])
   vi.spyOn(drive, 'permissions').mockRejectedValueOnce(new DriveError('Unavailable'))
@@ -173,7 +175,7 @@ it('a move asks only about other people, by the sharing at that moment', async (
   video.ownedByMe = false
   expect(await moveItem(drive, [root, course, second], video, [root, course, open], signal, ask)).toBeUndefined()
   video.ownedByMe = true
-  expect(ask).toHaveBeenCalledTimes(4)
+  expect(ask).toHaveBeenCalledTimes(5)
   expect(video.parents).toEqual([second.id])
 
   // The folder gets shared while a question about leaving the other one is open.

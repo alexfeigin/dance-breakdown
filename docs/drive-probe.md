@@ -128,7 +128,11 @@ Desktop Chrome on localhost with disposable content, for [#84](https://github.co
 - **Undo** put it back. Its only grant was inherited again, at once and 3 seconds later. Nothing was left to take back.
 - **Into the shared folder and Undo:** the Viewer gained inherited access, and had none after Undo.
 
-The folder's grant was removed and both folders moved to trash.
+- **A weaker role of one's own doesn't last under a stronger folder role.** A Viewer of the Breakdown who was an Editor of its folder had only the inherited
+  Editor role in Drive's answer. It didn't matter whether the folder was shared before or after the Breakdown was in it. The Viewer role didn't return when the folder's grant was removed.
+- **Editor through one folder, Commenter through the other:** after the move the person was a Commenter, and the app flagged that it couldn't confirm the access. Undo made them an Editor again.
+
+All grants were removed and the files moved to trash.
 
 ## Sharing walkthrough · 2026-12-22
 

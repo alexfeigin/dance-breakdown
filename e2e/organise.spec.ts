@@ -52,6 +52,8 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   const course = ana.drive.seedFolder(ana.breakdowns.id, 'Course', true)
   course.shared = true
   await ana.save('turn', lesson('Turn'), course.id)
+  // Drive goes on listing this access after the move, so whether it lasts is unknown.
+  for (const id of [course.id, 'turn']) ana.drive.grants.set(id, [{ id: 'ben', type: 'user', role: 'reader', emailAddress: 'ben@example.test' }])
   await useDrive(page, ana)
   await page.goto('')
   await connect(page, ana)
@@ -72,6 +74,7 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await page.getByRole('button', { name: 'Move here' }).click()
   await dialog.getByRole('button', { name: 'Move' }).click()
   await expect(tile(page, 'Turn')).toBeVisible()
+  await expect(drive.getByText('Could not confirm continued access. Check Drive for ben@example.test.')).toBeVisible()
   expect(ana.file('turn').parents).toEqual([target.id])
 
   await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
@@ -275,6 +278,8 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await dragOver(page, wayUp(drive, 'Videos'), drive.getByText('clip.webm', { exact: true }))
   await page.clock.fastForward(3_600_000)
   await expect(page.getByRole('button', { name: 'Reconnect' })).toBeVisible()
+  // Only the tile has the name, and nothing beside the pointer.
+  await expect(page.getByText('clip.webm', { exact: true })).toHaveCount(1)
   await page.mouse.up()
   await expect(drive.getByText('clip.webm', { exact: true })).toBeVisible()
   expect(ana.file('clip').parents).toEqual([clips.id])
