@@ -27,7 +27,7 @@ A **Breakdown** saved in one browser on one device.
 A place for **Local Breakdowns** and other Local Folders in one browser, with the same controls as a folder in the **Drive Workspace**.
 
 **Trash**:
-Where deleted **Breakdowns**, folders and **Videos** stay for 30 days and can be restored. Each browser has one, and items in Google Drive use Drive's own.
+Where deleted **Breakdowns**, folders and **Videos** stay for 30 days and can be restored. Each browser has one, and items in Google Drive use Drive's own. The bin that appears while a tile is dragged is only where to drop it to delete it.
 
 **Drive Workspace**:
 The “Dance Breakdown” folder in a connected Google account and its “Breakdowns” and “Videos” folders.

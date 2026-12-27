@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { connect, expectSynced, hold, person, reader, refuseSaves, useDrive } from './fakeGoogle'
-import { anotherTab, choose, downloadFrom, dragOver, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile, wayUp } from './fixtures'
+import { anotherTab, bin, choose, downloadFrom, dragOver, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile, wayUp } from './fixtures'
 
 const lesson = (title: string, folder?: string[]) =>
   makeBreakdown({ title, folder, patterns: [makePattern({ title: title + ' turn' })] })
@@ -92,7 +92,7 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
 
 test('tiles on this browser are dragged through folders and stay there after a reload', async ({ page }) => {
   await page.clock.install()
-  await openWith(page, [lesson('Turn'), lesson('Spin'), lesson('Whip', ['Lessons', 'Week 1']), lesson('Tuck', ['Archive', 'Lessons'])])
+  await openWith(page, [lesson('Turn'), lesson('Spin'), lesson('Basic', ['Lessons', 'Week 1']), lesson('Whip', ['Lessons', 'Week 1']), lesson('Tuck', ['Archive', 'Lessons'])])
   const local = place(page, 'On this browser')
   const trail = local.getByRole('navigation', { name: 'Local folders' })
   const folder = (name: string) => local.getByRole('button', { name, exact: true })
@@ -163,6 +163,58 @@ test('tiles on this browser are dragged through folders and stay there after a r
   await openFolder(local, 'Week 1')
   await expect(tile(page, 'Whip')).toBeVisible()
 
+  // Over the bin and away again: Escape there changes nothing, and a drop on a folder only moves.
+  await expect(bin(page)).toHaveCount(0)
+  await dragOver(page, bin(page), tile(page, 'Whip').getByRole('link'))
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(bin(page)).toHaveCount(0)
+  await expect(tile(page, 'Whip')).toBeVisible()
+  await dragOver(page, bin(page), tile(page, 'Whip').getByRole('link'))
+  await dragOver(page, wayUp(local, 'Archive'))
+  await page.mouse.up()
+  await expect(page.getByText('“Whip” moved to “Archive”.').last()).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(tile(page, 'Whip')).toBeVisible()
+
+  // Dropped on the bin after another folder opened: it goes from where it was, and nothing else does.
+  await dragOver(page, wayUp(local, 'Archive'), tile(page, 'Whip').getByRole('link'))
+  await openHeld()
+  await expect(trail).toHaveText(/On this browser\s*Archive$/)
+  await dragOver(page, bin(page))
+  await page.mouse.up()
+  await expect(page.getByText('“Whip” moved to trash.').last()).toBeVisible()
+  await expect(bin(page)).toHaveCount(0)
+  await expect(trail).toHaveText(/On this browser\s*Archive\s*Week 1$/)
+  await expect(tile(page, 'Whip')).toHaveCount(0)
+  await expect(tile(page, 'Basic')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(tile(page, 'Whip')).toBeVisible()
+  await wayUp(local, 'Archive').click()
+  await dragOver(page, bin(page), folder('Week 1'))
+  await page.mouse.up()
+  await expect(folder('Week 1')).toHaveCount(0)
+  await expect(folder('Lessons')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(folder('Week 1')).toBeVisible()
+
+  // Let go where the bin appeared under the pointer: nothing is deleted until the pointer came from outside.
+  const size = page.viewportSize()!
+  const box = (await folder('Week 1').boundingBox())!
+  const [x, y] = [box.x + box.width - 12, box.y + box.height / 2]
+  await page.setViewportSize({ ...size, height: Math.round(y + 110) })
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + 8, { steps: 4 })
+  const appeared = (await bin(page).boundingBox())!
+  expect(appeared.x < x && appeared.y < y && appeared.y + appeared.height > y + 8).toBe(true)
+  await page.mouse.up()
+  await expect(bin(page)).toHaveCount(0)
+  await expect(folder('Week 1')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+  await page.setViewportSize(size)
+  await folder('Week 1').click()
+
   // Pressing a tile still opens it.
   await tile(page, 'Whip').getByRole('link').click()
   await expect(page.getByLabel('Breakdown title')).toHaveValue('Whip')
@@ -171,7 +223,7 @@ test('tiles on this browser are dragged through folders and stay there after a r
 test('a tile dragged into a shared Drive folder moves only after a yes', async ({ page }) => {
   const ana = person('ana')
   const course = ana.drive.seedFolder(ana.breakdowns.id, 'Course', true)
-  const [week, next, last] = ['Week 1', 'Week 2', 'Week 3'].map(name => ana.drive.seedFolder(course.id, name, true))
+  const [week, next, last, unopened] = ['Week 1', 'Week 2', 'Week 3', 'Week 4'].map(name => ana.drive.seedFolder(course.id, name, true))
   await ana.save('turn', lesson('Turn'))
   await ana.saveVideo('clip')
   const clips = ana.drive.seedFolder(ana.videos.id, 'Clips', true)
@@ -254,8 +306,31 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await expect(tile(page, 'Turn')).toBeVisible()
   expect(ana.file('turn').parents).toEqual([week.id])
 
-  // A folder goes too, and out again.
+  // On the bin, while a folder loads that was never open: it is deleted from where it was, and Undo puts it back there.
+  await page.getByRole('button', { name: 'Undo' }).click()
   await wayUp(drive, 'Course').click()
+  await wayUp(drive, 'Breakdowns').click()
+  await dropWhileLoading('Week 4', bin(page))
+  await expect(page.getByText('“Turn” moved to trash.').last()).toBeVisible()
+  await expect(trail).toHaveCount(0)
+  await expect(tile(page, 'Turn')).toHaveCount(0)
+  expect(ana.file('turn')).toMatchObject({ trashed: true, parents: [ana.breakdowns.id] })
+  expect([course, week, next, last, unopened].some(({ trashed }) => trashed)).toBe(false)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(tile(page, 'Turn')).toBeVisible()
+  expect(ana.file('turn').trashed).toBeFalsy()
+  expect(ana.file('turn').parents).toEqual([ana.breakdowns.id])
+  // Not a version that the user hasn't seen.
+  await dragOver(page, folder('Course'), tile(page, 'Turn').getByRole('link'))
+  await ana.save('turn', lesson('Changed elsewhere'))
+  await dragOver(page, bin(page))
+  await page.mouse.up()
+  await expect(drive.getByRole('alert')).toContainText('changed in Drive since this page loaded it, so it was not deleted')
+  await expect(tile(page, 'Changed elsewhere')).toBeVisible()
+  expect(ana.file('turn').trashed).toBeFalsy()
+
+  // A folder goes too, and out again.
+  await folder('Course').click()
   await dragOver(page, folder('Week 2'), folder('Week 1'))
   await page.mouse.up()
   await expect(folder('Week 1')).toHaveCount(0)
@@ -266,8 +341,24 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await expect(folder('Week 1')).toHaveCount(0)
   expect(week.parents).toEqual([ana.breakdowns.id])
 
+  await wayUp(drive, 'Course').click()
+  await dragOver(page, bin(page), folder('Week 2'))
+  await page.mouse.up()
+  await expect(folder('Week 2')).toHaveCount(0)
+  await expect(folder('Week 3')).toBeVisible()
+  expect([next.trashed, last.trashed]).toEqual([true, undefined])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(folder('Week 2')).toBeVisible()
+  expect(next.trashed).toBeFalsy()
+
   // A video, in its own library.
   await folder('Videos').click()
+  await dragOver(page, bin(page), drive.getByText('clip.webm', { exact: true }))
+  await page.mouse.up()
+  await expect(drive.getByText('clip.webm', { exact: true })).toHaveCount(0)
+  expect(ana.file('clip').trashed).toBe(true)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(drive.getByText('clip.webm', { exact: true })).toBeVisible()
   await dragOver(page, folder('Clips'), drive.getByRole('listitem').filter({ hasText: 'clip.webm' }).getByText('clip.webm'))
   await page.mouse.up()
   await expect(drive.getByText('clip.webm', { exact: true })).toHaveCount(0)
