@@ -120,6 +120,16 @@ tokens, API keys, file IDs and resource keys out of reports. Record evidence on 
 matching ticket. If another scope appears necessary, document the failed case before
 changing authorization.
 
+## Undo of a move · 2026-12-27
+
+Desktop Chrome on localhost with disposable content, for [#84](https://github.com/alexfeigin/dance-breakdown/issues/84). A second account was a Viewer of one folder.
+
+- **Out of the shared folder:** the app asked, then gave the Viewer a direct grant on the Breakdown. The grant that Drive created had the same ID as the inherited one.
+- **Undo** put it back. Its only grant was inherited again, at once and 3 seconds later. Nothing was left to take back.
+- **Into the shared folder and Undo:** the Viewer gained inherited access, and had none after Undo.
+
+The folder's grant was removed and both folders moved to trash.
+
 ## Sharing walkthrough · 2026-12-22
 
 Desktop Chrome on localhost with two approved accounts and disposable content.
