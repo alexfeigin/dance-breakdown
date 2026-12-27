@@ -1,4 +1,5 @@
-import { inherited, removeAccess, restoreAccess, sameAudience, type AddedAccess } from './driveSharing'
+import { audience, inherited, removeAccess, restoreAccess, sameAudience, widened, type AddedAccess } from './driveSharing'
+import type { Permission } from './fileTransfers'
 import { checkVideoSize } from './videoSize'
 import { children, DriveError, everyPage, folderType, FolderUnavailable, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
 import { cannotOpen } from './fileTransfers'
@@ -89,6 +90,8 @@ export interface Moved {
   /** Both paths as they were at the move. */
   from: DriveFile[]
   to: DriveFile[]
+  /** Who could open the old folder, unless that couldn't be read. */
+  audience?: Permission[]
   /** Direct access the move gave to people who had it through the old folder. */
   added: AddedAccess[]
   /** The item moved, but this didn't go with it. */
@@ -115,7 +118,8 @@ export async function moveItem(
     }
     // Shared folders are allowed. Drive itself refuses a move the user cannot make.
     if (!folder.capabilities?.canAddChildren) throw new DriveError('Choose a writable destination.')
-    const same = !!oldFolder.shared && !!folder.shared && await sameAudience(drive, oldFolder, folder, signal)
+    const people = oldFolder.shared ? await audience(drive, oldFolder, signal) : []
+    const same = !!oldFolder.shared && !!folder.shared && sameAudience(people, await audience(drive, folder, signal))
     const change = same ? '' : accessChange(from, to, !!current.ownedByMe)
     signal.throwIfAborted()
     if (change && change !== agreed) {
@@ -123,7 +127,7 @@ export async function moveItem(
       agreed = change
       continue
     }
-    const move = async () => ({ file: await drive.update(current, { addParents: folder.id, removeParents: oldFolder.id }, signal), from, to })
+    const move = async () => ({ file: await drive.update(current, { addParents: folder.id, removeParents: oldFolder.id }, signal), from, to, audience: people })
     const leaving = same ? [] : from.filter(({ id, shared }) => shared && !to.some(next => next.id === id))
     if (!current.ownedByMe || !leaving.length) return { ...await move(), added: [] }
     const previous = await inherited(drive, leaving, current, signal).catch(() => undefined)
@@ -139,13 +143,16 @@ export async function moveItem(
 }
 
 /** Put a moved item back, and take back the access that the move added. Changes nothing if it moved on since, or if others could now see it there. */
-export async function undoMove(drive: Drive, { file, from, to, added }: Moved, signal: AbortSignal) {
+export async function undoMove(drive: Drive, { file, from, to, audience: before, added }: Moved, signal: AbortSignal) {
   const back = await checkPath(drive, from, signal)
   const current = await drive.metadata(file, signal)
   const [folder, left] = [back.at(-1)!, to.at(-1)!]
   if (!current.parents?.includes(left.id)) throw new DriveError('It was moved again since, so nothing was changed.')
-  const opened = back.find((item, i) => item.shared && !from[i].shared)
-  if (opened) throw new DriveError('“' + opened.name + '” was shared since, so nothing was changed. Use Move to folder instead.')
+  if (folder.shared) {
+    const now = await audience(drive, folder, signal)
+    if (!before || !now) throw new DriveError('Could not check who can open “' + folder.name + '”, so nothing was changed. Use Move to folder instead.')
+    if (widened(before, now)) throw new DriveError('“' + folder.name + '” was shared with more people since, so nothing was changed. Use Move to folder instead.')
+  }
   if (!folder.capabilities?.canAddChildren) throw new DriveError('You can’t add to “' + folder.name + '” any more, so nothing was changed.')
   signal.throwIfAborted()
   const restored = await drive.update(current, { addParents: folder.id, removeParents: left.id }, signal)

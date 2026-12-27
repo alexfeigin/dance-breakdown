@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { confirmation } from '../../composables/confirmation'
+import { createDriveSession } from '../../composables/drive'
+import { moveInDrive } from '../../composables/moving'
+import { undoNow, undoOffer } from '../../composables/undo'
+import type { DriveFile } from '../drive'
+import { folderHover, openDelay } from '../folderHover'
+import { exportBreakdown } from '../transfer'
+import { makeBreakdown } from '../seed'
+import { FakeDrive } from './fakeDrive'
+
+vi.mock('idb-keyval', () => import('./fakeViews'))
+// Files of this browser play in a page, which there is none of here.
+vi.mock('../../composables/localVideos', () => ({}))
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+/** A connected library with a Breakdown beside two folders. */
+async function setup() {
+  const storage = new Map<string, string>()
+  vi.stubGlobal('IDBKeyRange', { bound: (from: string, to: string) => [from, to] })
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key),
+  })
+  const drive = new FakeDrive('owner')
+  const session = createDriveSession(async () => ({ access_token: 'owner', expires_in: 3600 }), () => drive)
+  await session.connect()
+  const workspace = session.workspace.value!
+  const { breakdowns } = workspace
+  const [course, other] = ['Course', 'Other'].map(name => drive.seedFolder(breakdowns.id, name, true))
+  const item = await drive.upload({
+    id: 'turn', create: { parent: breakdowns.id, name: 'Turn.breakdown' },
+    data: new Blob([JSON.stringify(exportBreakdown(makeBreakdown({ title: 'Turn' })))], { type: 'application/json' }),
+  }, new AbortController().signal)
+  workspace.browsed([breakdowns], [item, course, other])
+  workspace.listed([breakdowns, course], [])
+  return { drive, session, workspace, breakdowns, course, other, item }
+}
+
+it('a dropped item goes where it was dropped, even if a listing arrives late', async () => {
+  const { session, workspace, breakdowns, course, other, item } = await setup()
+  // Both folders were asked for before the drop, and Course is still loading then.
+  const late = workspace.asking()
+  let loaded!: () => void
+  const hover = folderHover<DriveFile[]>(() => new Promise<void>(resolve => { loaded = resolve }))
+  hover.move({ x: 0, y: 0 }, { key: course.id, path: [breakdowns, course] })
+  await vi.advanceTimersByTimeAsync(openDelay)
+  const { into, settled } = hover.drop()
+  expect(settled).toBe(false)
+  loaded()
+  // From there on it counts where the pointer goes: over another folder, or over none.
+  const elsewhere = async (place?: { key: string; path: DriveFile[] }) => {
+    hover.move({ x: 0, y: 0 }, { key: course.id, path: [breakdowns, course] })
+    await vi.advanceTimersByTimeAsync(openDelay)
+    hover.move({ x: 50, y: 0 }, place)
+    return hover.drop()
+  }
+  expect(await elsewhere({ key: other.id, path: [breakdowns, other] })).toEqual({ into: [breakdowns, other], settled: true })
+  expect(await elsewhere()).toEqual({ into: [breakdowns, course], settled: true })
+  await moveInDrive(workspace, item, [breakdowns], into!)
+  expect(item.parents).toEqual([course.id])
+  const names = (files: DriveFile[]) => files.map(file => file.name)
+  expect(names(workspace.remembered([breakdowns])!)).toEqual(['Course', 'Other'])
+  expect(names(workspace.remembered([breakdowns, course])!)).toEqual(['Turn.breakdown'])
+  expect(names(late(breakdowns, [item, course, other]))).toEqual(['Course', 'Other'])
+  expect(names(late(course, []))).toEqual(['Turn.breakdown'])
+  await session.disconnect()
+})
+
+it('says whose access Undo could not take back, and to nobody after Disconnect', async () => {
+  const { drive, session, workspace, breakdowns, course, item } = await setup()
+  const guest = { id: 'guest', type: 'user', role: 'reader', emailAddress: 'guest@example.test' }
+  course.shared = true
+  item.parents = [course.id]
+  drive.grants.set(course.id, [guest])
+  drive.grants.set(item.id, [guest])
+  // What people have through a folder ends when the item leaves it.
+  const update = drive.update.bind(drive)
+  vi.spyOn(drive, 'update').mockImplementationOnce(async (...args) => {
+    drive.grants.delete(item.id)
+    return update(...args)
+  })
+  const move = async (from: DriveFile[], to: DriveFile[]) => {
+    const moved = moveInDrive(workspace, item, from, to)
+    await vi.waitFor(() => confirmation.value!.finish({ alternative: false }))
+    return moved
+  }
+  expect((await move([breakdowns, course], [breakdowns]))!.added).toHaveLength(1)
+  drive.deniedShares.add(item.id)
+  const undone = undoNow()
+  await vi.waitFor(() => expect(confirmation.value?.message).toContain('guest@example.test'))
+  confirmation.value!.finish(false)
+  await undone
+  expect(item.parents).toEqual([course.id])
+
+  // The message names a file of this account.
+  await move([breakdowns, course], [breakdowns])
+  expect(undoOffer.value?.message).toContain('Turn')
+  await session.disconnect()
+  expect(undoOffer.value).toBeUndefined()
+})
