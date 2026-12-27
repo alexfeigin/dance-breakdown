@@ -353,6 +353,18 @@ describe('several tabs', () => {
     b.find(plan.id).title = 'Turn, again'
     await settle()
     expect([titles(), b.titles()]).toEqual([['Turn, again'], ['Turn, again']])
+
+    // Nor do edits that were undone before they were stored.
+    await a.look()
+    b.find(plan.id).title = 'Turn, mistyped'
+    await nextTick()
+    commit.mockRejectedValueOnce(Error('Full'))
+    b.page.hide()
+    await vi.advanceTimersByTimeAsync(1)
+    b.find(plan.id).title = 'Turn, again'
+    await a.trashLocal(a.find(plan.id))
+    await b.look()
+    expect([titles(), b.titles()]).toEqual([[], []])
   })
 
   it('combines a new URL or folder with edits from another tab', async () => {

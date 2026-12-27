@@ -73,11 +73,18 @@ export class FakeDrive implements Drive {
     return this.files.filter(file => file.parents?.includes(folder.id)).flatMap(file => [file, ...this.inside(file)])
   }
 
-  /** As Drive, also lists what is inside a trashed folder. The real adapter leaves that out, so this does too. */
+  /** What this account put in the trash itself, as the real adapter answers. */
   async listTrashed(pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['listTrashed']> {
     attempt?.throwIfAborted()
+    const page = this.trashPage(pageToken)
+    return { ...page, files: page.files.filter(file => file.explicitlyTrashed) }
+  }
+
+  /** Drive's own answer also has everything inside a trashed folder. */
+  trashPage(pageToken = '0') {
     if (this.listError) throw this.listError
-    return this.pageOf(this.files.filter(file => file.trashed).map(file => ({ ...file, explicitlyTrashed: true })), pageToken, false)
+    const files = this.files.filter(file => this.inTrash(file)).map(file => ({ ...file, trashed: true, explicitlyTrashed: !!file.trashed }))
+    return this.pageOf(files, pageToken, false)
   }
 
   async deleteForever(ref: DriveReference, signal: AbortSignal) {

@@ -25,7 +25,7 @@ Each kind of write has one owner:
 - Drive Workspace folders and their cached IDs: `discoverWorkspace`
 - new Drive Breakdowns from **Create**, with or without a Video: `driveCreate`, called by `driveSync` for the first save
 - folders created or moved inside a library: `driveLibrary`, and those a private save needs: `driveFolders`
-- everything that goes to a trash, comes back or is deleted forever: `deleting`, through `store` or `driveLibrary`
+- what goes to a trash: `deleting`, and what leaves it: `TrashView` and Undo, both through `store` or `driveLibrary`
 - the Google grant: the Drive session
 - the grant's library state (shared Breakdowns, known documents, Recent
   and its view times in Drive, last path and root listing): the `Workspace` methods in `composables/drive.ts`
