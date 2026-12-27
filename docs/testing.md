@@ -279,7 +279,7 @@ Level 2 · target 85%
 | 1 | After a failed listing, or in a folder that others see, no folder is made | Unit: creates no folder in Drive after a failed listing or on the way through a shared one |
 | 1 | A listing asked for before a move, deletion or restoration doesn’t undo it on screen | Unit: a listing asked for before something left keeps it out, and one asked for afterwards decides again |
 
-Unprotected on purpose: how a drag and the bin look, where the bin is, that it is missing for what the user can't delete (Drive refuses that too), scrolling near the edges and the exact timing, which are judged by eye, and a long press on real phones,
+Unprotected on purpose: how a drag and the bin look, where the bin is, that it is missing for what the user can’t delete (Drive refuses that too) and for a Drive folder during a save to Drive, scrolling near the edges and the exact timing, which are judged by eye, and a long press on real phones,
 which is part of the MVP phone pass.
 
 ### Delete, undo and restore
