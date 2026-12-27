@@ -16,6 +16,7 @@ dist
 /.agents/skills/*
 !/.agents/skills/dance-breakdown-*
 /.claude/agents/
+/.codex/agents/
 /skills-lock.json
 
 # Browser regression output (npm run test:browser).
