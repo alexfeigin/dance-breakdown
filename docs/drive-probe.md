@@ -267,3 +267,14 @@ localhost port 5174. Checks for [#85](https://github.com/alexfeigin/dance-breakd
 | Any restored file | Left the trash list after about 1.2 s |
 
 The owner of a file had `canTrash`, `canUntrash` and `canDelete`, in the trash and outside it.
+
+Then with the app's own buttons, and a synthetic 2 kB WebM recorded in the page:
+
+- **A folder** was deleted, came back with Undo, and later from the Trash view. Each took 2 to 4 seconds.
+- **A used video** was deleted. The message said “1 Breakdown uses it.” The Breakdown opened without a player and
+  offered its usual retry actions. After Restore the video played again.
+- **A folder inside a trashed folder** was restored to the top of Breakdowns and was still there after Refresh.
+- Items deleted with the app showed their date. Those deleted earlier were listed without one.
+
+Not tried: **Delete forever**, and restoring an item whose folder had been deleted forever.
+All disposable files are in Drive's trash.
