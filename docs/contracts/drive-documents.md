@@ -437,8 +437,8 @@ does not offer Reconnect.
 Cut mode retimes the existing Segments in order, including undo and skip.
 Drive autosaves the new times. Local persistence works as before.
 
-**More → Delete Breakdown**, or **Delete** in the tile's menu, moves only that document to trash after confirmation,
-a revision check and live edit and trash checks. After a confirmed deletion,
+**More → Delete Breakdown**, or **Delete** in the tile's menu, moves only that document to the [Trash](trash.md), after
+a revision check and live edit and trash checks. Its video stays in Videos. After a confirmed
 replacement or detachment, check the old video's ownership, trash capability,
 video type, size and checksum. Read every visible workspace folder and known
 document, including external selections. Incomplete or failed reads stop cleanup.

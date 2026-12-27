@@ -80,8 +80,8 @@ every saved Breakdown, so a change here is a migration.
   damaged, nothing is written.
 
 **Confirmation and Drive saves**
-- Local deletion, reset and damaged Pending Save discard use an in-app
-  dialog. Cancel receives focus first. Escape cancels without deleting data.
+- Deleting forever, reset and damaged Pending Save discard use an in-app
+  dialog. [Delete](trash.md) doesn't ask, because it can be undone. Cancel receives focus first. Escape cancels without deleting data.
   If one of them or an import fails, the same kind of dialog says so and what to do,
   after any other dialog that is open.
 - A [private save](drive-documents.md) removes only the matching Local
@@ -106,7 +106,7 @@ every saved Breakdown, so a change here is a migration.
   is gone, and the player asks for that file like any other local recording.
 
 **Reset**
-- Reset deletes Local Breakdowns, Local Folders, the Move Library, the Pending Save and
+- Reset deletes Local Breakdowns, Local Folders, this browser's [Trash](trash.md), the Move Library, the Pending Save and
   preferences. It keeps Drive folder IDs and ends the Drive session, like
   Disconnect: the remembered connection, listings and previews are forgotten
   before the page reloads. Local players release cached Drive recordings first,
@@ -127,7 +127,7 @@ Local Breakdowns can be in Local Folders ([#36](https://github.com/alexfeigin/da
   contain a slash. The field is left out at the top level. Old data has none and opens there.
 - **Every folder has a record**, not only empty ones. The transaction that stores a path adds the
   missing records, so a folder stays when its last Breakdown is moved, deleted or saved to Drive.
-  Folders can't be deleted yet.
+- **Deleting** a folder moves it to the [Trash](trash.md) with everything in it.
 - **Names** that differ only in capitals or surrounding spaces are one folder. Creating a second one, or
   moving a folder to where its name is taken, is refused.
 - **Moving** changes neither the content, the time of the last edit nor the URL. Moving a folder moves
@@ -154,7 +154,7 @@ and to Breakdowns and Move Library entries one at a time.
 | Tabs changed different items | Both are saved. |
 | Another tab changed it, no unsaved edits here | This tab shows the newer version. Following it is not an edit. |
 | Both tabs changed it | The stored version stays. This tab's edits become a [conflicting copy](../../GLOSSARY.md), and the user is told. |
-| Deleted in one tab, edited in the other | The edited version is kept. |
+| Deleted in one tab, edited in the other | The edited version is kept, and leaves the [Trash](trash.md). |
 | Only the URL or the folder changed in one of them | Both changes are combined. If both moved it, the later save decides. |
 | Both tabs created the same folder | One folder. |
 

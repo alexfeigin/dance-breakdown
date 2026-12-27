@@ -1,6 +1,6 @@
 import { clearVideoCache } from '../lib/videoCache'
 import { ref, shallowRef, type Ref, type ShallowRef } from 'vue'
-import { discoverWorkspace, folderType, googleDrive, type DriveFile, type ConnectedWorkspace } from '../lib/drive'
+import { discoverWorkspace, everyPage, folderType, FolderUnavailable, googleDrive, type DriveFile, type ConnectedWorkspace } from '../lib/drive'
 import { isDocument, sharedDocuments, viewedDocuments, withKey } from '../lib/driveLibrary'
 import { cannotOpen, MissingFile, TrashedFile } from '../lib/fileTransfers'
 import { createDocumentCache } from './documentCache'
@@ -51,6 +51,8 @@ export type Workspace = ConnectedWorkspace & {
    * was moved or trashed here in between, which a late answer still contains, and puts in what was added.
    */
   asking(): (folder: DriveFile, files: DriveFile[]) => DriveFile[]
+  /** Set while Drive can't be asked yet for a folder that was just restored, or for one inside it. */
+  returning(path: readonly DriveFile[]): Promise<void> | undefined
   /** The remembered children of this exact path, if it was visited. */
   remembered(path: readonly DriveFile[]): DriveFile[] | undefined
   /** A document selected outside the library, such as in Google Picker. */
@@ -70,8 +72,14 @@ export type Workspace = ConnectedWorkspace & {
   moved(item: DriveFile, from: DriveFile, to: DriveFile): void
   /** A document whose file has a new name. */
   renamed(file: DriveFile): void
-  /** A document moved to Drive trash. */
-  removed(id: string): void
+  /** An item moved to Drive's trash. `inside` is everything that went with a folder. */
+  removed(id: string, inside?: readonly DriveFile[]): void
+  /** An item that came back from Drive's trash. */
+  restored(file: DriveFile): void
+  /** An item in the trash that was deleted forever. */
+  purged(id: string): void
+  /** What is in Drive's trash and can be restored or deleted by this account, most recently deleted first. */
+  trash(attempt: AbortSignal): Promise<DriveFile[]>
   /** Folders and root listing confirmed by discovery after a remembered view was shown. */
   discovered(result: Pick<ConnectedWorkspace, 'root' | 'videos' | 'breakdowns' | 'files'>): void
   /** Changes when the root listing is replaced or added to outside the library view. */
@@ -79,6 +87,10 @@ export type Workspace = ConnectedWorkspace & {
 }
 
 const recentLimit = 6
+/** Drive's listings were late by one to two seconds after a change. A listing requested within this time doesn't undo one. */
+const listingLag = 10_000
+/** How long the contents of a restored folder are left alone, because Drive still answers that they are trashed. */
+const returnTime = 3000
 
 /**
  * The account this tab belongs to, while it has no connection. `view` is its library as last seen. Its
@@ -108,6 +120,22 @@ function library(
   const left = new Map<string, Map<string | typeof trashed, number>>()
   /** Counts what left and arrived, to tell what happened after a listing was requested. */
   let changes = 0
+  /** The changes that Drive's listings can still miss, with when they were made. */
+  const fresh: { change: number; time: number }[] = []
+  let old = 0
+  function changed() {
+    fresh.push({ change: ++changes, time: Date.now() })
+    return changes
+  }
+  /** The last change that a listing requested now has for certain. */
+  function listedUntil() {
+    while (fresh.length && Date.now() - fresh[0].time >= listingLag) old = fresh.shift()!.change
+    return old
+  }
+  // Folders restored here, with when. What is in them stays marked as trashed for a moment.
+  const returned = new Map<string, number>()
+  // What went to the trash with each folder, to know it again when the folder is restored.
+  const trashedWith = new Map<string, readonly DriveFile[]>()
   const leftSince = (id: string, from: string | typeof trashed, since: number) => (left.get(id)?.get(from) ?? 0) > since
   // Documents and folders added here, with when. A listing requested before that misses them.
   const arrivals = new Map<string, { file: DriveFile; folder: string; at: number }>()
@@ -120,13 +148,15 @@ function library(
   }
   // Keep remembered listings in step with a change the library made itself.
   function withoutItem(id: string, from?: string) {
-    left.set(id, (left.get(id) ?? new Map()).set(from ?? trashed, ++changes))
+    left.set(id, (left.get(id) ?? new Map()).set(from ?? trashed, changed()))
     for (const folder of folders.values()) {
       if ((from === undefined || folder.path.at(-1)!.id === from) && folder.files.some(file => file.id === id)) {
         keepFolder(folder.path, folder.files.filter(file => file.id !== id))
       }
     }
   }
+  /** Trashed, restored or deleted forever here. Drive's own list of the trash can lag behind, but the file itself answers at once. */
+  const touched = new Set<string>()
   const shared = shallowRef<readonly DriveFile[]>(cached.shared.filter((file): file is DriveFile => !!file.name && file.ownedByMe === false))
   const findShared = (id: string) => shared.value.find(file => file.id === id)
   // Remembered without a tile, because they can still use a Video: files opened before #17, of which only
@@ -206,8 +236,12 @@ function library(
       keepFolder(next, items)
     },
     asking() {
-      const since = changes
+      const since = listedUntil()
       return (folder: DriveFile, files: DriveFile[]) => upToDate(folder.id, files, since)
+    },
+    returning(path: readonly DriveFile[]) {
+      const wait = Math.max(0, ...path.map(({ id }) => (returned.get(id) ?? 0) + returnTime - Date.now()))
+      return wait ? new Promise<void>(resolve => setTimeout(resolve, wait)) : undefined
     },
     remembered(path: readonly DriveFile[]) {
       if (samePath(path, [state.breakdowns])) return state.files
@@ -280,7 +314,7 @@ function library(
       const signal = AbortSignal.any([connected.signal, attempt])
       const since = Date.now()
       const before = recent.value
-      const asked = changes
+      const asked = listedUntil()
       // Another tab can hold the only record of a view that Drive refused.
       const remembered = new Map(newestFirst([...await readRecent(state.account.permissionId), ...before]).reverse()
         .map(file => [file.id, file]))
@@ -341,9 +375,9 @@ function library(
       const files = this.remembered(path)
       if (file.mimeType === folderType && files?.some(item => item.id === file.id)) return
       if (isDocument(file)) state.known.set(file.id, file)
-      arrivals.set(file.id, { file, folder: path.at(-1)!.id, at: ++changes })
+      arrivals.set(file.id, { file, folder: path.at(-1)!.id, at: changed() })
       const next = files && [file, ...files.filter(item => item.id !== file.id)]
-      if (next && path.length === 1) setRoot(next)
+      if (next && path.length === 1 && path[0].id === state.breakdowns.id) setRoot(next)
       // A folder never visited loads from Drive when it is opened.
       else if (next) keepFolder([...path], next)
       state.listing.value++
@@ -365,10 +399,58 @@ function library(
       if (borrowed) keepShared(named(borrowed))
       state.listing.value++
     },
-    removed(id: string) {
+    removed(id: string, inside: readonly DriveFile[] = []) {
+      touched.add(id)
+      trashedWith.set(id, inside)
       withoutItem(id)
       setRoot(state.files.filter(item => item.id !== id))
       lost(id)
+      // The remembered listings of the folder itself stay, for when it comes back.
+      for (const item of inside) {
+        left.set(item.id, (left.get(item.id) ?? new Map()).set(trashed, changed()))
+        lost(item.id)
+      }
+    },
+    restored(file: DriveFile) {
+      touched.add(file.id)
+      // A listing asked for before the deletion has it, rightly by now. One asked for in between gets it below.
+      left.get(file.id)?.delete(trashed)
+      if (file.mimeType === folderType) returned.set(file.id, Date.now())
+      for (const item of trashedWith.get(file.id) ?? []) {
+        left.get(item.id)?.delete(trashed)
+        arrivals.set(item.id, { file: item, folder: item.parents?.[0] ?? '', at: changed() })
+        if (isDocument(item)) state.known.set(item.id, item)
+      }
+      trashedWith.delete(file.id)
+      const parent = file.parents?.[0] ?? ''
+      const path = [state.breakdowns, state.videos].find(root => root.id === parent) ?? folders.get(parent)?.path
+      if (path) this.added(file, 'id' in path ? [path] : path)
+      else {
+        arrivals.set(file.id, { file, folder: parent, at: changed() })
+        state.listing.value++
+      }
+      if (isDocument(file)) documents.read(file).catch(() => {})
+    },
+    purged(id: string) {
+      touched.add(id)
+    },
+    async trash(attempt: AbortSignal) {
+      const signal = AbortSignal.any([connected.signal, attempt])
+      const { drive } = connected
+      const files = new Map((await everyPage((token, attempt) => drive.listTrashed(token, attempt), signal)).map(file => [file.id, file]))
+      for (const id of touched) {
+        const file = await drive.get(id).catch(cause => {
+          if (cause instanceof FolderUnavailable) return undefined
+          throw cause
+        })
+        signal.throwIfAborted()
+        if (file?.explicitlyTrashed) files.set(id, file)
+        else files.delete(id)
+      }
+      const deletedAt = (file: DriveFile) => Date.parse(file.appProperties?.deletedAt ?? '') || 0
+      // Someone else's file that its owner put in the trash is none of this account's business.
+      return [...files.values()].filter(({ capabilities }) => capabilities?.canUntrash || capabilities?.canDelete)
+        .sort((a, b) => deletedAt(b) - deletedAt(a) || a.name.localeCompare(b.name))
     },
   })
 }

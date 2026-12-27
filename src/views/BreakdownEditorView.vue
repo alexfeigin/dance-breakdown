@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ask, confirmDelete } from '../composables/confirmation'
+import { ask } from '../composables/confirmation'
+import { deleteLocal } from '../composables/deleting'
 import { useDriveView } from '../composables/driveView'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -15,7 +16,7 @@ import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
 import { exportBreakdown, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
 import { objectKey } from '../lib/objectKey'
-import { addLibraryEntry, copyPattern, deleteBreakdown, duplicateBreakdown, findBreakdown, isStored, nameSlug, patternFromLibrary, routeKey, state } from '../composables/store'
+import { addLibraryEntry, copyPattern, duplicateBreakdown, findBreakdown, isStored, nameSlug, patternFromLibrary, routeKey, state } from '../composables/store'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 import { flash } from '../composables/flash'
 import { settings } from '../composables/settings'
@@ -271,13 +272,10 @@ function duplicateThisBreakdown() {
   flash('Breakdown duplicated')
 }
 async function deleteThisBreakdown() {
-  const original = breakdown.value
-  if (!original || !await confirmDelete(original.title)) return
-  releaseLocalVideo(original.id)
-  deleteBreakdown(original)
-  router.push({ name: 'breakdowns' })
-  flash('Breakdown deleted')
+  if (breakdown.value && await deleteLocal(breakdown.value)) router.push({ name: 'breakdowns' })
 }
+
+const saver = ref<InstanceType<typeof SaveToDrive>>()
 
 const vFocus = { mounted: (el: HTMLElement) => el.focus() }
 
@@ -295,7 +293,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
 <template>
   <div v-if="!breakdown" class="page">
     <div class="empty-state">
-      This Breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your Breakdowns</RouterLink>
+      This Breakdown isn’t here. If it was deleted, look in the <RouterLink to="/trash">Trash</RouterLink>. <RouterLink to="/">Back to your Breakdowns</RouterLink>
     </div>
   </div>
 
@@ -344,7 +342,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           <button v-else type="button" class="add-description" @click="revealDescription">+ Add description</button>
         </div>
         <div class="actions">
-          <SaveToDrive v-if="!drive" :breakdown="breakdown" :saved="file => router.replace({ name: 'drive', params: { fileId: file.id } })" />
+          <SaveToDrive v-if="!drive" ref="saver" :breakdown="breakdown" :saved="file => router.replace({ name: 'drive', params: { fileId: file.id } })" />
           <DropMenu v-if="!drive" ref="videoMenu" :label="videoLabel" align="right">
             <div class="menu-label">Local file</div>
             <label class="btn">
@@ -409,7 +407,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             <div class="menu-divider" />
             <button type="button" :disabled="!breakdown.patterns.some(p => p.timestamp != null)" @click="clearCuts"><FontAwesomeIcon :icon="faScissors" fixed-width /> Clear all Cuts</button>
             <button type="button" :disabled="drive?.needsSave" :title="drive?.needsSave ? 'Save changes first' : undefined" @click="duplicateThisBreakdown"><FontAwesomeIcon :icon="faCopy" fixed-width /> Duplicate Breakdown</button>
-            <button v-if="!drive" type="button" class="danger" @click="deleteThisBreakdown"><FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete Breakdown</button>
+            <button v-if="!drive" type="button" class="danger" :disabled="saver?.busy" :title="saver?.busy ? 'It is being saved to Google Drive.' : undefined" @click="deleteThisBreakdown"><FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete Breakdown</button>
             <button v-if="drive?.canDelete" class="danger" :disabled="drive.needsSave" :title="drive.needsSave ? 'Save changes first' : undefined" @click="drive.deleteDocument()">
               <FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete Breakdown
             </button>

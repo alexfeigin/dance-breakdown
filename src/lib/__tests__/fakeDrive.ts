@@ -55,10 +55,59 @@ export class FakeDrive implements Drive {
   }
 
   private page(files: DriveFile[], pageToken: string, incompleteSearch: boolean) {
-    const items = files.filter(file => !file.trashed)
+    return this.pageOf(files.filter(file => !(this.late(file) ?? this.inTrash(file))), pageToken, incompleteSearch)
+  }
+
+  private pageOf(items: DriveFile[], pageToken: string, incompleteSearch: boolean) {
     const start = Number(pageToken)
     const end = start + this.pageSize
     return { incompleteSearch, files: items.slice(start, end), nextPageToken: end < items.length ? String(end) : undefined }
+  }
+
+  /** The trashed file or folder that has this one in the trash. `trashed` on a stored file means it was put there itself. */
+  private inTrash(file?: DriveFile): DriveFile | undefined {
+    return !file || file.trashed ? file : this.inTrash(this.files.find(item => file.parents?.includes(item.id)))
+  }
+
+  /** How long listings, and what a file says about a folder around it, miss that something was trashed or restored. Drive took over a second. */
+  lag = 0
+  private before = new Map<string, { trashed: boolean; until: number }>()
+  private late({ id }: DriveFile) {
+    const before = this.before.get(id)
+    return before && Date.now() < before.until ? before.trashed : undefined
+  }
+  /** The file that was trashed or restored says so at once. */
+  private changedItself = new Set<string>()
+  private remember(file: DriveFile) {
+    this.changedItself.add(file.id)
+    for (const item of [file, ...this.inside(file)]) this.before.set(item.id, { trashed: !!this.inTrash(item), until: Date.now() + this.lag })
+  }
+
+  private inside(folder: DriveFile): DriveFile[] {
+    return this.files.filter(file => file.parents?.includes(folder.id)).flatMap(file => [file, ...this.inside(file)])
+  }
+
+  /** What this account put in the trash itself, as the real adapter answers. */
+  async listTrashed(pageToken = '0', attempt?: AbortSignal): ReturnType<Drive['listTrashed']> {
+    attempt?.throwIfAborted()
+    const page = this.trashPage(pageToken)
+    return { ...page, files: page.files.filter(file => file.explicitlyTrashed) }
+  }
+
+  /** Drive's own answer also has everything inside a trashed folder. */
+  trashPage(pageToken = '0') {
+    if (this.listError) throw this.listError
+    const files = this.files.filter(file => this.inTrash(file)).map(file => ({ ...file, trashed: true, explicitlyTrashed: !!file.trashed }))
+    return this.pageOf(files, pageToken, false)
+  }
+
+  async deleteForever(ref: DriveReference, signal: AbortSignal) {
+    signal.throwIfAborted()
+    const file = this.files.find(item => item.id === ref.id)
+    if (!file) throw new MissingFile('Missing')
+    if (!this.writable || !file.capabilities?.canDelete) throw new DriveError('Denied')
+    const gone = [file, ...this.inside(file)]
+    this.files = this.files.filter(item => !gone.includes(item))
   }
 
   async get(id: string) {
@@ -66,7 +115,7 @@ export class FakeDrive implements Drive {
     if (error) throw error
     const file = this.files.find(item => item.id === id)
     if (!file) throw new FolderUnavailable('Unavailable')
-    return file
+    return file.trashed || (this.changedItself.has(id) ? this.inTrash(file) : this.late(file) ?? this.inTrash(file)) ? { ...file, trashed: true, explicitlyTrashed: !!file.trashed } : file
   }
 
   async createFolder(parent: string, name: string): Promise<DriveFile> {
@@ -78,15 +127,35 @@ export class FakeDrive implements Drive {
 
   async update(ref: DriveFile, change: FileChange, signal: AbortSignal) {
     signal.throwIfAborted()
+    if ('trashed' in change && !change.trashed) return this.untrash(ref.id, change)
     const file = await this.live(ref)
     if (!this.writable) throw new DriveError('Denied')
     if ('trashed' in change) {
       if (!file.capabilities?.canTrash) throw new DriveError('Denied')
+      this.remember(file)
       file.trashed = true
-    } else {
-      if (!file.parents?.includes(change.removeParents)) throw new DriveError('Moved')
-      file.parents = [change.addParents]
-    }
+      file.appProperties = { deletedAt: new Date().toISOString() }
+    } else this.move(file, change)
+    return file
+  }
+
+  private move(file: DriveFile, change: { addParents?: string; removeParents?: string }) {
+    if (!change.addParents) return
+    if (change.removeParents && !file.parents?.includes(change.removeParents)) throw new DriveError('Moved')
+    file.parents = [change.addParents]
+  }
+
+  /** What Drive did in the live checks: a file whose folder is still in the trash lands outside the library, and a folder brings back everything in it. */
+  private untrash(id: string, change: object) {
+    const file = this.files.find(item => item.id === id)
+    if (!file) throw new MissingFile('Missing')
+    if (!this.writable || !file.capabilities?.canUntrash) throw new DriveError('Denied')
+    this.remember(file)
+    delete file.trashed
+    delete file.appProperties
+    this.move(file, change)
+    if (this.inTrash(file)) file.parents = ['root']
+    for (const item of this.inside(file)) delete item.trashed
     return file
   }
 
@@ -146,7 +215,7 @@ export class FakeDrive implements Drive {
     const file: DriveFile = create ? {
       id, name: create.name, parents: [create.parent], mimeType: data.type, ownedByMe: true,
       shared: !!this.files.find(folder => folder.id === create.parent)?.shared,
-      capabilities: { canCopy: true, canDownload: true, canEdit: true, canShare: true, canTrash: true },
+      capabilities: { canCopy: true, canDownload: true, canEdit: true, canShare: true, canTrash: true, canUntrash: true, canDelete: true },
     } : await this.live({ id, resourceKey })
     if (!file.capabilities?.canEdit) throw new DriveError('Denied')
     const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())
@@ -169,7 +238,7 @@ export class FakeDrive implements Drive {
 
   seedFolder(parent: string, name: string, ownedByMe: boolean): DriveFile {
     const file = {
-      id: this.permissionId + '-' + this.nextId++, parents: [parent], name, ownedByMe, shared: false, capabilities: { canAddChildren: ownedByMe }, mimeType: folderType,
+      id: this.permissionId + '-' + this.nextId++, parents: [parent], name, ownedByMe, shared: false, capabilities: { canAddChildren: ownedByMe, canTrash: ownedByMe, canUntrash: ownedByMe, canDelete: ownedByMe }, mimeType: folderType,
     }
     this.files.push(file)
     return file

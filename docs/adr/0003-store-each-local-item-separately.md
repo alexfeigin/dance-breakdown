@@ -8,6 +8,8 @@ A record is `{ revision, history, position, value }`. The revision stays outside
 
 We first expected the folder path to sit on the record. [#36](https://github.com/alexfeigin/dance-breakdown/issues/36) put it in `value` instead, as `folder`, because autosave, the Pending Save, conflicts and backups all carry `value`. It is taken out of single exports and Drive documents, so their format is unchanged.
 
+[#85](https://github.com/alexfeigin/dance-breakdown/issues/85) added a trash the same way: one `trash:<id>` record per deletion, holding the whole records of what was deleted with their `revision` and `history`. That lets a late edit from another tab or a Pending Save recognize the version it goes on from. We could have marked the records as deleted in place, but older tabs would then show deleted items as live ones.
+
 ## Consequences
 
 The old `plans` and `library` lists stay in the database after the migration, as they were. Going back to an earlier release therefore shows the data from before the migration, plus whatever tabs with that release wrote since. The text is stored twice, and a Breakdown deleted later stays in the old list until **Reset local data**, although the app no longer shows it.
