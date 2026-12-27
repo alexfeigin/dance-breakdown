@@ -31,7 +31,7 @@ one with the first, in the ticket, before the code. It answers:
 
 | Outcome | Level | Change | Test |
 | --- | --- | --- | --- |
-| A Breakdown is deleted only after a yes | 1 | new | Browser, new: a Breakdown is deleted only after the question is answered with yes |
+| A deleted Breakdown comes back with Undo or from the trash | 1 | new | Browser, new: a deleted Breakdown comes back with Undo or from the trash |
 
 A bug fix needs a design only if it reached the user: which outcome was missing or badly checked, and which test catches it now.
 A refactoring needs none, because the outcomes stay the same.
@@ -132,7 +132,6 @@ Level 1 · target 90%
 | 1 | What was typed right before the tab closes is there next time | Browser: an edit made right before the tab closes is there next time |
 | 1 | Data and links from older versions open | Browser: data and links saved by an older version still open |
 | 1 | Damaged unsaved edits can be downloaded, are discarded only after a yes, and what was saved is back then | Browser: damaged unsaved edits can be downloaded, then discarded to reach the saved ones |
-| 1 | A Breakdown is deleted only after a yes | Browser: a Breakdown is deleted only after the question is answered with yes |
 | 1 | After a failed or damaged read nothing is written or reset | Unit: a failed or damaged read never leads to a write |
 | 1 | A page that is being hidden stores its edits before anything else | Unit: a page that is hidden stores its edits at once |
 | 1 | A damaged Pending Save stays until the user discards that one | Unit: a damaged Pending Save stays until the user discards that one |
@@ -258,20 +257,39 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `composables/driveDelete.ts` `lib/breakdownActions.ts` `composables/driveView.ts` `composables/createNotice.ts`
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `lib/breakdownActions.ts` `composables/driveView.ts` `composables/createNotice.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 2 | Folders on this browser: make, move, open, and all of it after a reload | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
 | 1 | Folders in Drive: browse, make, move, and a move names who gains or loses access | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
 | 2 | Search covers this browser, the open Drive folder and shared Breakdowns | Browser: one search finds Breakdowns on this browser, in Drive and shared by others |
-| 1 | A tile’s menu acts on that Breakdown only, deletes only after a yes, and never a version the user hasn’t seen or edits that another tab has | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
+| 1 | A tile’s menu acts on that Breakdown only, and never deletes a version the user hasn’t seen or edits that another tab has | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
 | 2 | Search looks at every part of a Breakdown | Unit: finds a word in any part of a Breakdown, or in the name of one that is not loaded |
 | 1 | A move, a deletion or a new video checks the item and the rights again | Unit: refuses to move, trash or give a new video to an item that changed |
 | 1 | Moving a folder takes everything in it along | Unit: moves a folder with everything in it, and refuses a name that is taken |
 | 2 | A folder path in Drive is reused, and only what is missing is made | Unit: reuses the folders of a path in Drive and creates each missing one once |
 | 1 | After a failed listing, or in a folder that others see, no folder is made | Unit: creates no folder in Drive after a failed listing or on the way through a shared one |
-| 1 | A listing asked for before a move or deletion doesn’t undo it on screen | Unit: a listing asked for before something left keeps it out, and one asked for afterwards decides again |
+| 1 | A listing asked for before a move, deletion or restoration doesn’t undo it on screen | Unit: a listing asked for before something left keeps it out, and one asked for afterwards decides again |
+
+### Delete, undo and restore
+
+Level 1 · target 90%
+
+**Files**: `composables/deleting.ts` `composables/undo.ts` `components/UndoMessage.vue` `lib/localTrash.ts` `views/TrashView.vue`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 1 | A Breakdown or folder deleted on this browser comes back with all its content, and is gone for good only after a yes | Browser: a deleted Breakdown comes back with Undo or from the trash |
+| 1 | A Breakdown, folder or video deleted in Drive comes back, and a Breakdown stays usable without its video | Browser: what is deleted in Drive comes back from the trash |
+| 1 | Nothing leaves this browser’s trash before 30 days | Unit: the trash keeps an item for 30 days |
+| 1 | Undo never overwrites what happened to the item since | Unit: Undo changes nothing if the item changed since |
+| 1 | A folder comes back whole, and overwrites nothing that took its name or URL | Unit: a folder comes back whole, around what took its place meanwhile |
+| 1 | An item whose Drive folder is in the trash too stays in the library when it is restored | Unit: an item whose folder is in the trash too comes back to the top of its library |
+| 2 | The message about a deleted video never claims uses that weren’t checked | Unit: counts the uses of a deleted video only when all of them can be read |
+
+Unprotected on purpose: how the message looks and exactly how long it stays, because that changes after use, and how the
+real Drive restores into a missing folder. That is in the [live checks](drive-probe.md#trash--2026-12-27).
 
 ### Videos in Drive
 

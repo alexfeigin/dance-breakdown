@@ -14,15 +14,14 @@ import { tellApart } from '../lib/lookalikes'
 import { matchesSearch } from '../lib/breakdownSearch'
 import { downloadText } from '../lib/browser'
 import { hasDraft, newDrafts, takeDraft } from '../lib/driveDraft'
-import { leasedWorkspace, leaseName, leasesSupported, requestLease, tryLease } from '../lib/editLease'
+import { leaseName, leasesSupported, tryLease } from '../lib/editLease'
 import { beginDocument, finishDocument } from '../lib/driveCreate'
 import { fileSlug } from '../lib/markdown'
 import { exportBreakdown } from '../lib/transfer'
 import type { DriveReference } from '../lib/types'
-import { confirmTrash, offerUnusedVideo, trashBreakdown } from '../composables/driveDelete'
+import { checkDraft, deleteInDrive } from '../composables/deleting'
 import { ask } from '../composables/confirmation'
 import { createNotice } from '../composables/createNotice'
-import { flash } from '../composables/flash'
 import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
 import AppMessage from './AppMessage.vue'
@@ -42,6 +41,8 @@ const props = defineProps<{
   workspace: Workspace; selecting?: boolean; search?: string
   /** The connection ended. The workspace stays on screen as last seen, and nothing here asks Drive. */
   lapsed?: boolean
+  /** A Local Breakdown is being saved to Drive, into any folder. */
+  saving?: boolean
   /** The address of the Breakdown that opens once Drive is connected again. */
   opening?: string
 }>()
@@ -306,7 +307,7 @@ if (!props.selecting && documents.value && path.value.length === 1) {
 } else void navigate(path.value)
 // Discovery can confirm a newer root listing after a remembered one was shown.
 watch(target.listing, () => {
-  if (!props.selecting && documents.value && !busy.value && !moving.value) {
+  if (!props.selecting && !busy.value && !moving.value) {
     files.value = target.remembered(path.value) ?? files.value
   }
 })
@@ -365,13 +366,6 @@ function hiddenActions({ capabilities }: DriveFile, movable: boolean) {
   ]
 }
 
-/** The tile shows Drive's version. Acting on it would leave out, or orphan, edits that only this browser has. */
-function checkDraft(file: DriveFile) {
-  if (hasDraft(target.account.permissionId, file.id)) {
-    throw new UserFacingError('“' + file.name + '” has unsaved edits in this browser. Open it to save or discard them first.')
-  }
-}
-
 async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') {
   const file = withKey(listed, target.known.get(listed.id))
   const visit = (screen?: 'print', edit?: '1') => router.push({
@@ -384,7 +378,7 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
   // What the tile shows, before the fresh read below replaces it.
   const seen = target.documents.revision(file.id) ?? file.sha256Checksum
   await run(async () => {
-    checkDraft(file)
+    checkDraft(target, file)
     if (action === 'duplicate') {
       copying.value = file
       return
@@ -400,33 +394,31 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
           + (found(listed) ? 'Its tile is up to date now. Check it, then delete it again.'
             : 'It no longer matches your search. Clear the search to check it.'))
       }
-      await remove(current.file, current.plan.video)
+      await remove(current.file)
     }
-  }, action === 'delete' ? 'Change unconfirmed. Check Drive before retrying.' : undefined)
+  }, action === 'delete' ? unconfirmed : undefined)
+  await settled()
+}
+const unconfirmed = 'Change unconfirmed. Check Drive before retrying.'
+/** Show what went wrong and, if the focus was on a tile that is gone, keep it in the library. */
+async function settled() {
   await nextTick()
   if (message.value) (alert.value?.$el as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' })
+  else if (document.activeElement === document.body) root.value?.focus({ preventScroll: true })
 }
+const root = ref<HTMLElement>()
 
-async function remove(file: DriveFile, video: DriveReference | object | null) {
-  if (!await confirmTrash(file, signal)) return
-  // As in the editor, a tab that is editing saves and hands over first, or refuses.
-  const lease = leasesSupported()
-    ? await requestLease(leaseName(target.account.permissionId, file.id), async () => 'busy', signal) : undefined
-  try {
-    // Another tab can have started editing while the dialog was open, or left its edits behind just now.
-    checkDraft(file)
-    await trashBreakdown(leasedWorkspace(target, lease), file, signal)
-  } finally {
-    lease?.release()
-  }
+async function remove(file: DriveFile) {
+  await deleteInDrive(target, file, signal)
   // A listing requested before the deletion must not bring the tile back.
   latest++
   refreshing.value = false
   files.value = files.value.filter(item => item.id !== file.id)
-  flash('Breakdown moved to trash.', 8000)
-  if (!video || !('id' in video)) return
-  const problem = await offerUnusedVideo(target, video, signal)
-  if (problem) warn('Breakdown moved to trash. ' + problem)
+}
+/** A folder or a file that isn't a Breakdown. */
+async function removeListed(file: DriveFile) {
+  await run(() => remove(file), unconfirmed)
+  await settled()
 }
 
 function startMove(item: DriveFile) {
@@ -441,7 +433,7 @@ function openLibrary(root: DriveFile) {
 </script>
 
 <template>
-  <div class="library" @click.capture="acted">
+  <div ref="root" class="library" tabindex="-1" @click.capture="acted">
     <DriveShare v-if="sharing" :workspace="target" :document="sharing.file" :video="sharing.video" :video-keys="videoKeys"
       :replacement="false" @close="sharing = undefined" />
     <SaveCopy v-if="copying" :workspace="target" :document="copying" :video-keys="videoKeys" persist @close="copying = undefined" />
@@ -501,7 +493,8 @@ function openLibrary(root: DriveFile) {
       <ul v-if="folders.length" class="folders">
         <FolderTile v-for="file in folders" :key="file.id" :name="file.name"
           :disabled="busy || moving?.item.id === file.id || !visited([...path, file])" @open="navigate([...path, file])">
-          <ItemMenu v-if="!moving && !selecting" :name="file.name" :busy="locked" :note="menuNote" @move="startMove(file)" />
+          <ItemMenu v-if="!moving && !selecting" :name="file.name" :busy="locked" :note="menuNote" :keep="!file.capabilities?.canTrash"
+            :stays="saving ? 'It can’t be deleted while a Breakdown is being saved to Google Drive.' : undefined" @move="startMove(file)" @delete="removeListed(file)" />
         </FolderTile>
       </ul>
       <ul v-if="!moving && shownItems.length" class="grid" :class="{ videos: !documents && !selecting }">
@@ -530,7 +523,7 @@ function openLibrary(root: DriveFile) {
                 :aria-label="'Create Breakdown with ' + file.name" @click="startFor(file)">
                 <FontAwesomeIcon :icon="startingFor === file.id ? faRotateRight : faPlus" :spin="startingFor === file.id" /> Create Breakdown
               </button>
-              <ItemMenu :name="file.name" :busy="locked" :note="menuNote" @move="startMove(file)" />
+              <ItemMenu :name="file.name" :busy="locked" :note="menuNote" :keep="!file.capabilities?.canTrash" @move="startMove(file)" @delete="removeListed(file)" />
             </div>
           </li>
         </template>
@@ -562,7 +555,7 @@ function openLibrary(root: DriveFile) {
 <style scoped>
 .shared h3 { display: flex; align-items: center; gap: 9px; margin: 24px 0 12px; font-size: 17px; }
 .shared h3 svg { color: var(--accent); }
-.library { min-width: 0; overflow-wrap: anywhere; }
+.library { min-width: 0; overflow-wrap: anywhere; outline: none; }
 .tabs, .tools, .icons { display: flex; align-items: center; }
 .tabs { gap: 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tabs button { background: transparent; border: 0; }

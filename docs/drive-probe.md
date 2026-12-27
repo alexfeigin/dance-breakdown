@@ -249,3 +249,21 @@ under many visitors. Recommendation for [#39](https://github.com/alexfeigin/danc
 release without it. The owner decides there, and [#69](https://github.com/alexfeigin/dance-breakdown/issues/69) holds the work.
 
 Both files were set back to Restricted and moved to trash.
+
+## Trash · 2026-12-27
+
+Disposable folders and `.breakdown` files made by the app, in one test account, in desktop Chrome on
+localhost port 5174. Checks for [#85](https://github.com/alexfeigin/dance-breakdown/issues/85).
+
+| Step | What Drive did |
+| --- | --- |
+| List `trashed=true` with `drive.file` | Only files of this app. What is inside a trashed folder is listed too, with `explicitlyTrashed: false` |
+| Trash with `appProperties.deletedAt` in the same request | Both stored. Sending `null` while restoring removes it |
+| Trash a folder | In the trash list after about 0.7 s. The files in it still said `trashed: false` right after, and `true` later |
+| Restore a folder | The files in it still said `trashed: true` right after, and were listed as live after about 1.1 s |
+| Restore a file whose folder is in the trash | Drive moved it out of the library, to another parent |
+| The same with `addParents` and `removeParents` in that request | It landed in the chosen folder and was listed there |
+| Trash a file, then its folder, then restore the folder | The file came back too, although it had been deleted on its own |
+| Any restored file | Left the trash list after about 1.2 s |
+
+The owner of a file had `canTrash`, `canUntrash` and `canDelete`, in the trash and outside it.
