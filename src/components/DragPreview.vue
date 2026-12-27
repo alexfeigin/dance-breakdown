@@ -13,7 +13,7 @@ defineProps<{ name?: string; point: { x: number; y: number }; bin: boolean; /** 
     <div v-if="bin" class="bin" :class="{ over: overBin }" data-bin aria-hidden="true">
       <FontAwesomeIcon :icon="faTrashCan" /> Delete
     </div>
-    <div v-if="name !== undefined" class="drag-preview" :class="{ left: overBin }" aria-hidden="true" :style="{ transform: `translate(${point.x}px, ${point.y}px)` }">
+    <div v-if="name !== undefined" class="drag-preview" aria-hidden="true" :style="{ transform: `translate(${point.x}px, ${point.y}px)` }">
       <span><FontAwesomeIcon :icon="faFolderTree" /> {{ name }}</span>
     </div>
   </Teleport>
@@ -21,9 +21,9 @@ defineProps<{ name?: string; point: { x: number; y: number }; bin: boolean; /** 
 
 <style scoped>
 .room { height: 72px; }
-/* In a corner, so that a folder behind it keeps most of its width, and above the edge where the page scrolls (`edge` in `tileDrag.ts`). */
+/* At the bottom center, above the edge where the page scrolls (`edge` in `tileDrag.ts`). */
 .bin {
-  position: fixed; z-index: 38; right: max(14px, calc((100vw - 1212px) / 2)); bottom: calc(78px + env(safe-area-inset-bottom));
+  position: fixed; z-index: 38; left: 0; right: 0; margin-inline: auto; bottom: calc(78px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 72px; height: 64px;
   background: var(--paper); border: 2px dashed var(--danger); border-radius: var(--radius);
   /* A light ring and a red glow, so that it hovers over the tiles instead of looking like one. */
@@ -31,6 +31,11 @@ defineProps<{ name?: string; point: { x: number; y: number }; bin: boolean; /** 
   color: var(--danger); font-size: 13px; font-weight: 600; user-select: none; -webkit-user-select: none;
 }
 .bin svg { font-size: 18px; }
+/* On a phone, lower than a folder's tile and much narrower. */
+@media (max-width: 600px), (max-height: 500px) {
+  .bin { width: 56px; height: 42px; gap: 1px; font-size: 11px; line-height: 1.2; }
+  .bin svg { font-size: 15px; }
+}
 .bin.over { background: var(--danger); border-style: solid; color: #fff; }
 @media (prefers-reduced-motion: no-preference) {
   .bin { transition: transform .12s; }
@@ -42,7 +47,5 @@ span {
   position: absolute; left: 10px; bottom: 14px; max-width: 220px; padding: 8px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   background: var(--paper); border: 1px solid var(--focus); border-radius: 8px; box-shadow: var(--shadow); font-size: 14px; font-weight: 600;
 }
-/* The bin is at the right edge, where the name would leave the screen. */
-.left span { left: auto; right: 10px; width: max-content; }
 span svg { margin-right: 4px; color: var(--accent); }
 </style>
