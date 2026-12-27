@@ -133,11 +133,11 @@ async function describeUses(target: Workspace, videos: ReadonlySet<string>, seve
 }
 
 /** The questions of the trash itself. */
-export function confirmForever(name: string, note: string) {
+export function confirmForever(name: string, note: string, signal?: AbortSignal) {
   return ask({
     title: 'Delete forever?', message: quoted(name) + ' will be deleted' + note + '. This can’t be undone.',
     action: 'Delete forever', destructive: true,
-  })
+  }, signal)
 }
 
 export async function restoreInDrive(target: Workspace, file: DriveFile) {

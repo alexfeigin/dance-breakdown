@@ -46,9 +46,10 @@ Deleting works the same for every item, here and in Drive ([#85](https://github.
 - **A video** goes although it is used. The message says how many Breakdowns use it, or that this couldn't be checked. They keep their Cuts
   and notes and act as if the video had been deleted in Drive.
 - **Restore** uses the old folder. If that or one above it is in the trash, Drive would put the item at the top of My Drive. The app
-  puts it at the top of its library instead, in the same request. If the app can't see the old folder, Drive decides.
+  puts it at the top of its library instead, in the same request. If the old folder doesn't exist any more and Drive picks another place, the app moves the item to the top of its library after that.
 - Restoring a folder brings back everything in it. Drive then also restores what had been deleted from it earlier, on its own.
-- **Rights.** Delete, Restore and Delete forever are offered only where Drive allows them. Each checks again when it runs.
+- **Rights.** Delete, Restore and Delete forever are offered only where Drive allows them. Each checks again when it runs. Something that by now is only part of a deleted folder is left alone.
+- **Another account.** The question before Delete forever closes when the connection ends, and an answer never reaches another account.
 - Drive's lists lag behind by a second or more. The app asks for every file that it deleted, restored or deleted forever in this session by itself.
 - What Drive really did is in the [live checks](../drive-probe.md#trash--2026-12-27).
 

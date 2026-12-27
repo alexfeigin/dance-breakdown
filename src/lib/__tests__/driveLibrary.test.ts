@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { discoverWorkspace, DriveError } from '../drive'
-import { changeVideo, deleteDocument, moveItem, offerVideoTrash, restoreItem, trashItem, videoUses } from '../driveLibrary'
+import { changeVideo, deleteDocument, deleteItemForever, moveItem, offerVideoTrash, restoreItem, trashItem, videoUses } from '../driveLibrary'
 import { openDocument, saveLocal } from '../driveDocuments'
 import { makeBreakdown, makePattern } from '../seed'
 import { FakeDrive } from './fakeDrive'
@@ -116,6 +116,21 @@ it('an item whose folder is in the trash too comes back to the top of its librar
   expect(await restoreItem(target, video.id, signal)).toMatchObject({ moved: true, file: { parents: [target.videos.id] } })
   await expect(restoreItem(target, video.id, signal)).rejects.toThrow('already restored')
   expect(file.trashed).toBeFalsy()
+
+  // Restored elsewhere, then deleted with its folder. An older list must not take it out of there, or for good.
+  const folder = drive.seedFolder(target.breakdowns.id, 'Course', true)
+  file.parents = [folder.id]
+  await trashItem(drive, folder, signal)
+  await expect(restoreItem(target, file.id, signal)).rejects.toThrow('part of a folder')
+  await expect(deleteItemForever(drive, file.id, signal)).rejects.toThrow('part of a folder')
+  expect(drive.files).toContain(file)
+
+  // Its folder doesn't exist any more, and Drive puts it somewhere outside the library.
+  await trashItem(drive, video, signal)
+  video.parents = ['deleted forever']
+  const update = drive.update.bind(drive)
+  vi.spyOn(drive, 'update').mockImplementationOnce(async (...args) => Object.assign(await update(...args), { parents: ['root'] }))
+  expect(await restoreItem(target, video.id, signal)).toMatchObject({ moved: true, file: { parents: [target.videos.id] } })
 })
 
 it('keeps the video without asking when its uses or rights are uncertain', async () => {

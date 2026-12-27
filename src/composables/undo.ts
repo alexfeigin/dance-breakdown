@@ -58,7 +58,8 @@ export function offerUndo(offer: Offer) {
   if (offer.signal?.aborted) return offer.ended?.()
   if (undoOffer.value) close(undoOffer.value.id)
   const id = ++opened
-  holds.clear()
+  // The pointer or focus stays on the message when only its text changes.
+  holds.delete('more')
   left = undoSeconds * 1000
   undoOffer.value = { ...offer, id, undoing: false }
   offer.signal?.addEventListener('abort', () => close(id), { once: true })
