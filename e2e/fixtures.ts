@@ -161,10 +161,15 @@ export async function dragOver(page: Page, over: Locator, held?: Locator) {
   if (held) {
     await held.hover()
     await page.mouse.down()
+    // Far enough to pick it up, so that the bin is there.
+    const { x, y, width, height } = (await held.boundingBox())!
+    await page.mouse.move(x + width / 2 + 8, y + height / 2)
   }
   const box = (await over.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
 }
+/** Where a dragged tile can be dropped to delete it. It is on the page only during the drag. */
+export const bin = (page: Page) => page.getByText('Delete', { exact: true }).filter({ visible: true })
 /** What the way up is called in every folder. */
 export const wayUp = (owner: Locator, name: string) => owner.getByRole('button', { name: 'Up to ' + name, exact: true })
 

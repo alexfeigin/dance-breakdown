@@ -189,6 +189,7 @@ Breakdowns, folders and videos can be dragged into a folder, on this browser and
 | A folder tile, `..` or a part of the folder trail | The item moves there. The folder on screen stays. |
 | Anywhere else, after another folder opened during the drag | The item moves into the folder on screen, which stays open. |
 | Anywhere else in the folder it started in | Nothing moves. |
+| The bin | The item is [deleted](trash.md), and the starting folder is back. |
 | Outside the library, or Escape | Nothing moves, and the starting folder is back, also after a reload. |
 
 - **Holding a tile over a folder for 1 second** opens it, and the drag goes on inside. The folder fills while it waits. After that the pointer must move before anything
@@ -196,6 +197,10 @@ Breakdowns, folders and videos can be dragged into a folder, on this browser and
 - **The destination is fixed at the drop.** While a Drive folder is still loading, a drop on another folder goes there and one outside the library moves nothing.
   Any other drop goes into the folder that is loading, once Drive answers. A late listing changes neither the destination nor
   what is on screen.
+- **The bin** ([#86](https://github.com/alexfeigin/dance-breakdown/issues/86)) shows only during a drag, and only while the user can delete the item. It runs the Delete of the menu, on the item in the folder
+  the drag started in, and wins over a folder that is still loading. In Drive it deletes only the version that the tile showed when it was picked up.
+- **The bin can appear under the pointer.** It counts only once the pointer has been outside it, so letting go right there changes nothing.
+- **Its place** is a corner above the edge where the page scrolls, so scrolling never ends on it. It moves no tile of the library, and every folder can be scrolled clear of it.
 - **On a phone** a long press picks a tile up and a swipe scrolls. Near the top and bottom of the screen the page scrolls by itself.
 - **Can't be dragged:** Shared with you, Recent, anything while searching, a Breakdown being saved to Drive or a folder with one, and Drive tiles without a connection or while Drive is loading.
 - **Not a target:** the dragged folder and what is in it, a Drive folder that the last listing said the user can't add to, and the other library.

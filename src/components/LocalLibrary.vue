@@ -102,7 +102,7 @@ const exists = (item: Breakdown | FolderPath) => isFolder(item) ? samePath(exist
 watch(() => moving.value && !exists(moving.value.item), now => { if (now) moving.value = undefined })
 
 const root = ref<HTMLElement>()
-const { dragged, point, cancel } = useTileDrag<Moving, FolderPath>(root, {
+const { dragged, point, bin, overBin, cancel } = useTileDrag<Moving, FolderPath>(root, {
   item(id) {
     if (moving.value || searching.value) return
     const folder = folders.value.find(path => place(path) === id)
@@ -119,6 +119,11 @@ const { dragged, point, cancel } = useTileDrag<Moving, FolderPath>(root, {
   open,
   drop({ item, from }, into = openFolder.value) {
     if (!samePath(into, from)) attempt(() => moveLocal(item, into))
+  },
+  deletable: ({ item }) => isFolder(item) ? !saving(item) : !props.unavailable(item)?.delete,
+  remove({ item, from }) {
+    showFolder(from)
+    void remove(item)
   },
   cancel: ({ from }) => showFolder(from),
 })
@@ -175,7 +180,7 @@ watch(() => {
         </BreakdownCard>
       </ul>
     </template>
-    <DragPreview :name="dragged?.name" :point="point" />
+    <DragPreview :name="dragged?.name" :point="point" :bin="bin" :over-bin="overBin" />
   </section>
 </template>
 
