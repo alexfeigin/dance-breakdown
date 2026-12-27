@@ -330,6 +330,11 @@ const { dragged, point, cancel: cancelDrag } = useTileDrag<{ item: DriveFile; fr
     await navigate(next)
   },
   drop({ item, from }, into = path.value) {
+    // Dropped somewhere else than in the folder that is still loading, so that one doesn't open any more.
+    if (wanted && wanted.at(-1)!.id !== path.value.at(-1)!.id && wanted.at(-1)!.id !== into.at(-1)!.id) {
+      latest++
+      wanted = undefined
+    }
     if (into.at(-1)!.id === from.at(-1)!.id) return
     void runNext(async () => {
       if (!await moveTo(item, from, into)) returnTo(from)

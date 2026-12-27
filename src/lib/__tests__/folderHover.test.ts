@@ -71,10 +71,18 @@ it('a dropped item goes where it was dropped, even if a listing arrives late', a
   const hover = folderHover<DriveFile[]>(() => new Promise<void>(resolve => { loaded = resolve }))
   hover.move({ x: 0, y: 0 }, { key: course.id, path: [breakdowns, course] })
   await vi.advanceTimersByTimeAsync(openDelay)
-  hover.move({ x: 50, y: 0 }, { key: other.id, path: [breakdowns, other] })
   const { into, settled } = hover.drop()
   expect(settled).toBe(false)
   loaded()
+  // From there on it counts where the pointer goes: over another folder, or over none.
+  const elsewhere = async (place?: { key: string; path: DriveFile[] }) => {
+    hover.move({ x: 0, y: 0 }, { key: course.id, path: [breakdowns, course] })
+    await vi.advanceTimersByTimeAsync(openDelay)
+    hover.move({ x: 50, y: 0 }, place)
+    return hover.drop()
+  }
+  expect(await elsewhere({ key: other.id, path: [breakdowns, other] })).toEqual({ into: [breakdowns, other], settled: true })
+  expect(await elsewhere()).toEqual({ into: [breakdowns, course], settled: true })
   await moveInDrive(workspace, item, [breakdowns], into!)
   expect(item.parents).toEqual([course.id])
   const names = (files: DriveFile[]) => files.map(file => file.name)
