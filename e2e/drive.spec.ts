@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { connect, expectSynced, loseConnection, person, useDrive } from './fakeGoogle'
-import { anotherTab, choose, expect, expectPatterns, test, tile } from './fixtures'
+import { anotherTab, choose, expect, expectPatterns, newFolder, openFolder, place, test, tile } from './fixtures'
 
 const title = (page: Page) => page.getByLabel('Breakdown title')
 const create = (page: Page) => page.getByRole('button', { name: 'Create in Google Drive' })
@@ -88,6 +88,8 @@ test('a new Breakdown that never reached Drive waits in the library', async ({ p
 
   // One that was left behind by closing the tab, and is not wanted.
   await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  await newFolder(place(page, 'Google Drive'), 'Lessons')
+  await openFolder(place(page, 'Google Drive'), 'Lessons')
   await create(page).click()
   await expect(title(page)).toBeFocused()
   await page.keyboard.type('Not wanted')
@@ -103,12 +105,17 @@ test('a new Breakdown that never reached Drive waits in the library', async ({ p
   await answer(later, 'Cancel')
   await later.getByRole('button', { name: 'Refresh' }).click()
   await expect(later.getByRole('button', { name: 'Refresh' })).toBeEnabled()
+  // Its folder can't be deleted from under it.
+  await openFolder(later.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
+  await choose(later, 'Actions for Lessons', 'Delete')
+  await expect(later.getByRole('alert')).toContainText('“Not wanted” in this folder isn’t in Google Drive yet')
+  expect(ana.names()).toContain('Lessons')
   await later.reload()
   await discard.click()
   await answer(later, 'Discard')
   await expect(later.getByText('Not wanted')).toHaveCount(0)
   await expect(tile(later, 'Sugar push')).toBeVisible()
-  expect(ana.names()).toEqual(['Sugar push.breakdown'])
+  expect(ana.names()).toEqual(['Sugar push.breakdown', 'Lessons'])
 })
 
 test('edits made offline are saved when the connection returns, also after closing the tab', async ({ page }) => {

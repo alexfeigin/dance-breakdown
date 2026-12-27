@@ -16,7 +16,8 @@ Deleting works the same for every item, here and in Drive ([#85](https://github.
 
 ## Undo
 
-- The message stays for 10 seconds, one constant in `undo.ts`. The countdown waits while the pointer or the focus is on it.
+- The message stays for 10 seconds, one constant in `undo.ts`. The countdown waits while the pointer or the focus is on it,
+  and while the app counts the Breakdowns that use a deleted video.
   A new message replaces the last one. Screen readers hear it, and it never takes the focus.
 - Ctrl+Z or ⌘Z does the same, except in a text field or a dialog.
 - Any action can offer it: `offerUndo` takes what to say and how to undo it.
@@ -50,7 +51,9 @@ Deleting works the same for every item, here and in Drive ([#85](https://github.
 - Restoring a folder brings back everything in it. Drive then also restores what had been deleted from it earlier, on its own.
 - **Rights.** Delete, Restore and Delete forever are offered only where Drive allows them. Each checks again when it runs. Something that by now is only part of a deleted folder is left alone.
 - **Another account.** The question before Delete forever closes when the connection ends, and an answer never reaches another account.
-- Drive's lists lag behind by a second or more. The app asks for every file that it deleted, restored or deleted forever in this session by itself.
+- **Drive's lists lag behind** by a second or more. For 10 seconds after a change here, a listing can't bring back what was deleted or leave out
+  what was restored, also inside a folder. A folder that was just restored opens once its contents can be read, after up to 3 seconds. In the Trash view the app
+  also asks Drive for each file that it deleted, restored or deleted forever in this session by itself.
 - What Drive really did is in the [live checks](../drive-probe.md#trash--2026-12-27).
 
 Tests: [Delete, undo and restore](../testing.md#delete-undo-and-restore).

@@ -111,8 +111,10 @@ describe('writing', () => {
     await settle()
     expect((await open()).titles()).toEqual(['After failure', 'Turn', 'Other'])
 
+    await tab.trashLocal(tab.state.breakdowns[0])
     await tab.wipeAllData()
     expect(titles()).toEqual([])
+    expect((await open()).localTrash.value).toEqual([])
     // What Google Drive needs belongs to the account, not to the data on this browser.
     expect([...storage.items.keys()]).toEqual(drive)
   })

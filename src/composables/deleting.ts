@@ -102,7 +102,7 @@ export async function deleteInDrive(target: Workspace, file: DriveFile, signal: 
   // It is in the trash, whatever happens to the page that asked for it.
   for (const item of inside) forgetTrashedFile(item.id)
   if (target.signal.aborted) return
-  target.removed(file.id, documents.map(item => item.id))
+  target.removed(file.id, folder ? inside : [])
   const name = itemName(file)
   const offer = offerUndo({
     message: quoted(name) + (folder ? ' and everything in it' : '') + ' moved to trash.',
@@ -156,13 +156,14 @@ export async function deleteForeverInDrive(target: Workspace, file: DriveFile) {
  */
 export async function offerUnusedVideo(target: Workspace, video: DriveReference, signal: AbortSignal) {
   try {
-    await offerVideoTrash(target, target.references, video, signal, found => ask({
+    const trashed = await offerVideoTrash(target, target.references, video, signal, found => ask({
       title: 'Keep the previous video?',
       message: '“' + found.name + '” (' + fileSize(Number(found.size)) + '). No other use found in visible files. '
         + 'Others may still rely on this video outside the visible workspace, including exported Breakdown files. '
         + 'Moving it to trash can break their playback.',
       cancelLabel: 'Keep video', action: 'Move to trash', destructive: true,
     }, signal))
+    if (trashed && !target.signal.aborted) target.removed(trashed.id)
   } catch (cause) {
     signal.throwIfAborted()
     return cause instanceof VideoCleanupError ? cause.message : 'Could not check all video references. Video kept.'
