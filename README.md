@@ -21,7 +21,7 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
   on this browser and in Google Drive: Open (the editor), View mode, Printable handout, Duplicate, Export, Move to folder and Delete.
   Drive adds Share, and this browser adds Save to Google Drive.
 - **Folders** for Breakdowns in this browser and in Google Drive. Saving to Drive keeps the same path and reuses the folders there.
-  Each one gets a readable URL from its name the first time it is named (`#/breakdown/Footwork_Variations`:
+- **Readable URLs**: a Breakdown gets one the first time it is named (`#/breakdown/Footwork_Variations`:
   spaces become underscores, other non-URL characters are dropped). Renaming keeps the URL;
   *More → Edit URL…* changes it, refusing one another Breakdown already uses. Old id links and links from the app's earlier `#/plan/…` URLs still work.
 - **Pattern cards**: drag (mouse or touch) or use the ⋯ menu to reorder, insert,
@@ -30,7 +30,7 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
 - **Move Library**: reusable pattern names (no notes: notes belong to each Breakdown), used by the
   *+ Add pattern* menu (searchable; typing an unknown name creates it). *Save to Move Library*
   from any card.
-- **Video**: a local file (played in the browser, never uploaded) or a YouTube link.
+- **Video**: a local file (played in the browser, and uploaded only if you save it to Google Drive) or a YouTube link.
   ±5s, restart, speed, and *Mirror* (flips the picture like a studio mirror).
   - **Timestamps** (to hundredths, `mm:ss.cc`): set them with *Cut times* below, or with the
     clock (or pen) beside a pattern's name to type one (the × next to it clears it).
@@ -62,7 +62,7 @@ lists the Breakdowns and videos in the Drive workspace, next to those on this br
 **Create** starts a Breakdown in the open Drive folder. Use
 **Backup → Export everything** to move Breakdowns between devices or browsers.
 
-Known limitation: editing in two tabs at once means the tab that saves last wins.
+If two tabs change the same Local Breakdown, both versions are kept, one as a conflicting copy. A Breakdown in Drive is edited in one tab at a time.
 
 ## Stack
 
@@ -90,7 +90,7 @@ Behaviour that survives failures is specified in [`docs/contracts/`](docs/contra
 
 `dist/` is plain static files and can be deployed to GitHub Pages, Netlify, Cloudflare Pages, etc.
 
-For the Google Drive MVP, see the [implementation handoff and test results](docs/drive-probe.md)
+For the Google Drive MVP, see the [live checks](docs/drive-probe.md)
 and [how to configure a new machine](docs/drive-setup.md). The current app runs locally
 without credentials.
 

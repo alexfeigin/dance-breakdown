@@ -41,9 +41,12 @@ authorization. Neither Drive preview nor authenticated streaming was timed.
 
 ## Physical device protocol
 
+Use a recording of about 50 MB, the size the MVP supports on phones (owner decision in
+[#1](https://github.com/alexfeigin/dance-breakdown/issues/1), 22 December 2026).
+
 1. Use an approved HTTPS origin and disposable account per
-   [Drive setup](drive-setup.md). Use the same test recording and two
-   Breakdowns with distinct Cuts linked to it. Record device model, OS,
+   [Drive setup](drive-setup.md). Link two
+   Breakdowns with distinct Cuts to the recording. Record device model, OS,
    browser version, format, exact bytes, network and storage estimate.
 2. Compare integration commit 3a47f7a and the PR head. Start with unused
    storage or **Clear video cache** on the new build. Measure from opening
