@@ -280,5 +280,8 @@ Then with the app's own buttons, and a synthetic 2 kB WebM recorded in the page:
 - Items deleted with the app showed their date. Those deleted earlier were listed without one.
 - A file of 0 bytes has no checksum in Drive, so the app doesn't delete it. The app never writes one.
 
-Not tried: **Delete forever**, and restoring an item whose folder had been deleted forever.
-All disposable files are in Drive's trash.
+- **Delete forever** removed a folder from Drive and from the Trash after the yes.
+- **A Breakdown whose folder was deleted forever** had been deleted on its own before. It survived in Drive's trash, without any parent.
+  Restore put it at the top of Breakdowns, and it was still there after Refresh.
+
+One disposable folder is gone for good. All other disposable files are in Drive's trash.
