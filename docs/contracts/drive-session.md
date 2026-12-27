@@ -140,8 +140,7 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
   tab is on its own.
 - The rules live in six variables (`attempt`, `active`, `connecting`,
   `lapsed`, `failure`, `info`). An explicit state model was suggested in
-  review and deferred. Consider it before #4 adds document operations to the
-  session.
+  review and deferred.
 - A connected workspace holds its Drive client and the active grant's signal.
   [Document operations](drive-documents.md) also observe their own cancellation
   signal for UI updates and video playback. The shared
@@ -155,4 +154,4 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
 
 ## Tests
 
-Tests: [Connect, expire, switch account and Disconnect](../testing.md#connect-expire-switch-account-and-disconnect), [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
+[Connect, expire, switch account and Disconnect](../testing.md#connect-expire-switch-account-and-disconnect), [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).

@@ -15,8 +15,7 @@ What the passes ran into:
 
 - **The local checkout wasn't the PR.** It sat on the base branch, with an
   uncommitted copy of the PR's files and extra probe tests. Code review tools
-  that diff the working tree, such as the optional `code-review` skill, saw
-  that mix. The passes that worked read the head commit in a disposable
+  that diff the working tree saw that mix. The passes that worked read the head commit in a disposable
   checkout.
 - **References drifted.** One track cited positions in diff output, and every
   reference had to be found again by hand. References to file lines at a named
@@ -33,8 +32,7 @@ What the passes ran into:
 - **Standards and Spec findings differed in kind.** The Standards findings
   that mattered were domain vocabulary, and each rename revealed more uses.
   Generic code smells produced mostly low-value judgement calls.
-- **Every pass re-ran the suites by hand.** The PR names the commit its local
-  results came from, so an unchanged head doesn't need another run.
+- **Suites were re-run on an unchanged head.** Run them once for each head commit, and name the commit with the result.
 - **The passes converged once blocking was separated from optional.** Pass 3's
   "nothing further blocking once these two are done" ended the loop. The
   Standards axis can always find another smell. Blocking means short of
@@ -61,6 +59,17 @@ Lessons from the #27 review:
   say straight and short what you tried, what happened and what you expected.
   Skip the prescribed fix. An implementer who sees the case will look for the
   wider problem. Say which findings were traced in code rather than tested.
+
+Lessons from the #80 review, which replaced the test suite:
+
+- **The reviewer's own faults found what the author's couldn't.** The author broke the app once for each of 104 outcomes and
+  every test failed as it should. The reviewer then broke it in other ways, and nine faults went unnoticed. For the level 1
+  outcomes a PR touches, pick your own faults, and run both suites against each.
+- **Findings came from comparing three things:** the outcome's wording, what its test really checks, and the contract. A gap between
+  any two is a finding. Green suites, coverage and `check:docs` show none of them.
+- **One lost check meant more.** Two findings had the same cause, so the reviewer asked for all rows of that kind to be checked, and
+  the implementer found dozens in one pass.
+- **Review the test design too:** does each outcome deserve its test, and did scaffolding slip in?
 
 One-call answers (head checkout, running the checks, review comments):
 [`docs/agents/shortcuts.md`](../../../docs/agents/shortcuts.md).

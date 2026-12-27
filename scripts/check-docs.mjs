@@ -3,7 +3,7 @@
 // - relative Markdown links and their #anchors resolve;
 // - each repo skill is named dance-breakdown-*, has valid frontmatter and is reachable
 //   by both Claude Code (.claude/skills/<name>/) and Codex (.agents/skills/<name>, a symlink to it);
-// - the flow map in docs/testing.md names every file in src/ and every test once, within its budget.
+// - the flow map in docs/testing.md names every file in src/ and every test once.
 import { spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -103,8 +103,8 @@ export function findSkillProblems(root, paths) {
 }
 
 const suites = [
-  { suite: 'Browser', limit: 50, pattern: /^e2e\/.*\.spec\.ts$/ },
-  { suite: 'Unit', limit: 90, pattern: /\.test\.(ts|mjs)$/ },
+  { suite: 'Browser', pattern: /^e2e\/.*\.spec\.ts$/ },
+  { suite: 'Unit', pattern: /\.test\.(ts|mjs)$/ },
 ]
 
 export function findFlowProblems(root, paths) {
@@ -114,29 +114,35 @@ export function findFlowProblems(root, paths) {
     for (const item of new Set([...listed, ...existing])) {
       const count = listed.filter(other => other === item).length
       if (!existing.includes(item)) problems.push(`docs/testing.md: ${name} “${item}” does not exist`)
-      else if (!count) problems.push(`docs/testing.md: ${name} “${item}” is missing`)
+      else if (!count) problems.push(`docs/testing.md: ${name} “${item}” is missing${name === 'file' ? '' : '. If it is scaffolding, move, rewrite or delete it. If the test design has it, add its outcome'}`)
       else if (count > 1) problems.push(`docs/testing.md: ${name} “${item}” is listed ${count} times`)
       if (existing.filter(other => other === item).length > 1) problems.push(`Two tests are named “${item}”`)
     }
   }
   compare('file', flows.flatMap(flow => flow.files), paths.filter(path => /^src\/.*\.(ts|vue)$/.test(path) && !path.includes('__tests__')))
-  for (const { suite, limit, pattern } of suites) {
+  for (const { suite, pattern } of suites) {
     const kind = suite.toLowerCase()
     const titles = []
     for (const path of paths.filter(path => pattern.test(path))) {
-      for (const [, each, title] of readFileSync(join(root, path), 'utf8').matchAll(/^\s*(?:it|test)(\.(?:each|for|only|skip|fixme|fails|todo))?\((?:'([^'\n]*)')?/gm)) {
+      const text = readFileSync(join(root, path), 'utf8')
+      if (/\bdescribe(\.\w+)*\.(each|for)\b/.test(text)) problems.push(`${path}: put examples of one rule in a loop inside one test, not in describe.each`)
+      for (const [, each, title] of text.matchAll(/^\s*(?:it|test)(\.(?:each|for|only|skip|fixme|fails|todo))?\((?:'([^'\n]*)')?/gm)) {
         if (each || title === undefined) problems.push(`${path}: give each test one plain title, and put examples of one rule in a loop inside it`)
         else titles.push(title)
       }
     }
     compare(`${kind} test`, flows.flatMap(flow => flow.outcomes).filter(outcome => outcome.suite === suite).map(({ test }) => test), titles)
-    if (titles.length > limit) problems.push(`${titles.length} ${kind} tests, and docs/testing.md allows ${limit}`)
-    for (const { name, budget, outcomes } of flows) {
-      const count = outcomes.filter(outcome => outcome.suite === suite).length
-      if (count !== budget[kind]) problems.push(`docs/testing.md: “${name}” says ${budget[kind]} ${kind} tests and lists ${count}`)
-    }
   }
   return problems
+}
+
+/** How much test code there is for each line of app code. Shown, not limited: see “Proportion” in docs/testing.md. */
+export function testProportion(root, paths) {
+  const lines = files => files.reduce((sum, path) => sum + readFileSync(join(root, path), 'utf8').split('\n').length - 1, 0)
+  const isTest = path => /^e2e\/.*\.ts$|__tests__\/|\.test\.(ts|mjs)$/.test(path)
+  const tests = lines(paths.filter(isTest))
+  const app = lines(paths.filter(path => /^src\/.*\.(ts|vue)$/.test(path) && !isTest(path)))
+  return `${tests} lines of test code for ${app} of app code: ${(tests / app).toFixed(2)}`
 }
 
 export function repoFiles(root) {
@@ -160,5 +166,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const problems = checkDocs(root)
   for (const problem of problems) console.error(problem)
   if (problems.length) process.exit(1)
-  console.log(`Docs check passed (${relative(process.cwd(), root) || '.'}).`)
+  console.log(`Docs check passed (${relative(process.cwd(), root) || '.'}). ${testProportion(root, repoFiles(root))}.`)
 }

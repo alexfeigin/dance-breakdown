@@ -65,7 +65,7 @@ is checked out there. Only the agent whose turn it is touches it.
   the PR's head is checked out.
 - **Before a live check:** confirm that `HEAD` is the PR's head. A check on any
   other commit says nothing about the PR.
-- **The review agent** runs the suites in a disposable worktree, removes it
+- **The review agent** runs the checks in a disposable worktree, removes it
   before handing back, and leaves the PR's branch to the impl agent.
 - **Changes you didn't make** are the owner's. If they are in the way, ask.
 
