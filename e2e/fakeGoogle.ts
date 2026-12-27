@@ -90,7 +90,7 @@ async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<stri
       }
       if (path === 'files') {
         const q = url.searchParams.get('q') ?? ''
-        if (q === 'trashed=true') return route.fulfill({ json: await drive.listTrashed(url.searchParams.get('pageToken') ?? undefined) })
+        if (q === 'trashed=true') return route.fulfill({ json: drive.trashPage(url.searchParams.get('pageToken') ?? undefined) })
         if (q.includes("not 'me' in owners")) return route.fulfill({ json: await drive.listShared(url.searchParams.get('pageToken') ?? undefined) })
         if (url.searchParams.get('orderBy')?.startsWith('viewedByMeTime')) {
           return route.fulfill({ json: await drive.listViewed(url.searchParams.get('pageToken') ?? undefined) })
