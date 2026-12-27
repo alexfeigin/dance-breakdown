@@ -92,7 +92,7 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
 
 test('tiles on this browser are dragged through folders and stay there after a reload', async ({ page }) => {
   await page.clock.install()
-  await openWith(page, [lesson('Turn'), lesson('Spin'), lesson('Whip', ['Lessons', 'Week 1']), lesson('Tuck', ['Archive', 'Lessons'])])
+  await openWith(page, [lesson('Turn'), lesson('Spin'), lesson('Basic', ['Lessons', 'Week 1']), lesson('Whip', ['Lessons', 'Week 1']), lesson('Tuck', ['Archive', 'Lessons'])])
   const local = place(page, 'On this browser')
   const trail = local.getByRole('navigation', { name: 'Local folders' })
   const folder = (name: string) => local.getByRole('button', { name, exact: true })
@@ -174,6 +174,7 @@ test('tiles on this browser are dragged through folders and stay there after a r
   await expect(bin(page)).toHaveCount(0)
   await expect(trail).toHaveText(/On this browser\s*Archive\s*Week 1$/)
   await expect(tile(page, 'Whip')).toHaveCount(0)
+  await expect(tile(page, 'Basic')).toBeVisible()
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(tile(page, 'Whip')).toBeVisible()
   await wayUp(local, 'Archive').click()
@@ -209,7 +210,7 @@ test('tiles on this browser are dragged through folders and stay there after a r
 test('a tile dragged into a shared Drive folder moves only after a yes', async ({ page }) => {
   const ana = person('ana')
   const course = ana.drive.seedFolder(ana.breakdowns.id, 'Course', true)
-  const [week, next, last] = ['Week 1', 'Week 2', 'Week 3'].map(name => ana.drive.seedFolder(course.id, name, true))
+  const [week, next, last, unopened] = ['Week 1', 'Week 2', 'Week 3', 'Week 4'].map(name => ana.drive.seedFolder(course.id, name, true))
   await ana.save('turn', lesson('Turn'))
   await ana.saveVideo('clip')
   const clips = ana.drive.seedFolder(ana.videos.id, 'Clips', true)
@@ -292,16 +293,16 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await expect(tile(page, 'Turn')).toBeVisible()
   expect(ana.file('turn').parents).toEqual([week.id])
 
-  // On the bin: it is deleted from where it was, and Undo puts it back there.
+  // On the bin, while a folder loads that was never open: it is deleted from where it was, and Undo puts it back there.
   await page.getByRole('button', { name: 'Undo' }).click()
   await wayUp(drive, 'Course').click()
   await wayUp(drive, 'Breakdowns').click()
-  await dropWhileLoading('Week 3', bin(page))
+  await dropWhileLoading('Week 4', bin(page))
   await expect(page.getByText('“Turn” moved to trash.').last()).toBeVisible()
   await expect(trail).toHaveCount(0)
   await expect(tile(page, 'Turn')).toHaveCount(0)
   expect(ana.file('turn')).toMatchObject({ trashed: true, parents: [ana.breakdowns.id] })
-  expect([course, week, next, last].some(({ trashed }) => trashed)).toBe(false)
+  expect([course, week, next, last, unopened].some(({ trashed }) => trashed)).toBe(false)
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(tile(page, 'Turn')).toBeVisible()
   expect(ana.file('turn').trashed).toBeFalsy()

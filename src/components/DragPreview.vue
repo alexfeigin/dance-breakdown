@@ -7,7 +7,7 @@ defineProps<{ name?: string; point: { x: number; y: number }; bin: boolean; /** 
 </script>
 
 <template>
-  <div v-if="name !== undefined" class="room" :class="{ 'with-bin': bin }" />
+  <div v-if="name !== undefined" class="room" />
   <Teleport to="body">
     <!-- Only for the pointer that drags. The menu of each tile has Delete too. -->
     <div v-if="bin" class="bin" :class="{ over: overBin }" data-bin aria-hidden="true">
@@ -21,8 +21,6 @@ defineProps<{ name?: string; point: { x: number; y: number }; bin: boolean; /** 
 
 <style scoped>
 .room { height: 72px; }
-/* So that every folder can be scrolled clear of the bin. */
-.room.with-bin { height: calc(150px + env(safe-area-inset-bottom)); }
 /* In a corner, so that a folder behind it keeps most of its width, and above the edge where the page scrolls (`edge` in `tileDrag.ts`). */
 .bin {
   position: fixed; z-index: 38; right: max(14px, calc((100vw - 1212px) / 2)); bottom: calc(78px + env(safe-area-inset-bottom));
