@@ -182,6 +182,8 @@ async function trashedFile(drive: Drive, id: string, signal: AbortSignal) {
   })
   signal.throwIfAborted()
   if (!file.trashed) throw new DriveError('It was already restored.')
+  // Restored elsewhere, and then its folder was deleted. It belongs to that folder now.
+  if (!file.explicitlyTrashed) throw new DriveError('It is now part of a folder in the trash. Restore or delete that folder.')
   return file
 }
 
@@ -219,8 +221,12 @@ export async function restoreItem(
     next = folder.parents?.[0]
   }
   signal.throwIfAborted()
-  const restored = await drive.update(file, gone ? { trashed: false, addParents: library.id, removeParents: file.parents?.[0] } : { trashed: false }, signal)
-  return { file: restored, moved: gone }
+  const [parent] = file.parents ?? []
+  const restored = await drive.update(file, gone ? { trashed: false, addParents: library.id, removeParents: parent } : { trashed: false }, signal)
+  const [landed] = restored.parents ?? []
+  if (gone || !file.ownedByMe || (landed && landed === parent)) return { file: restored, moved: gone }
+  // The old folder doesn't exist any more, and Drive chose another place, outside the library.
+  return { file: await drive.update(restored, { addParents: library.id, removeParents: landed }, signal), moved: true }
 }
 
 export async function deleteItemForever(drive: Drive, id: string, signal: AbortSignal) {

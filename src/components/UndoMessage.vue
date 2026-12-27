@@ -15,6 +15,8 @@ function left(event: FocusEvent) {
   if (!box.value?.contains(event.relatedTarget as Node | null)) releaseUndo('focus')
 }
 watch(undoOffer, async (offer, previous) => {
+  // The element is gone, and says nothing more about the pointer or the focus.
+  if (!offer) ['pointer', 'focus'].forEach(releaseUndo)
   if (offer?.id === previous?.id || !box.value?.contains(document.activeElement)) return
   await nextTick()
   if (document.activeElement === document.body && before instanceof HTMLElement && before.isConnected) before.focus()

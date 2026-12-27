@@ -251,6 +251,8 @@ h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
   display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100vw - 28px); padding: 6px;
   background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
 }
+/* Above the Undo message. */
+body:has(.undo-message) .floating { bottom: calc(84px + env(safe-area-inset-bottom)); }
 .floating .message { margin: 0; border: 0; background: transparent; }
 .account :deep(summary) { background: transparent; border-color: transparent; color: var(--accent); padding-inline: 5px; }
 .account span { overflow: hidden; text-overflow: ellipsis; }
