@@ -171,7 +171,7 @@ This browser adds **Save to Google Drive**. Folders, **New folder**, moving and 
   hand over, or its save changed the Breakdown, nothing is deleted.
 - **Delete** goes ahead only if Drive still has the revision that the tile shows. Otherwise it
   updates the tile and asks the user to check it first. It moves the file to Drive's [Trash](trash.md) under the
-  same checks as the editor.
+  same checks as the editor. One that is damaged can be deleted too, if Drive still has the listed checksum.
 - **Save to Google Drive** follows the [private save](drive-documents.md#saving). It shows its
   progress above the local tiles. A local video that must be re-opened is re-opened in the editor.
   Deleting the Breakdown, here or in another tab, ends a save that hasn't started uploading. Its

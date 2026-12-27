@@ -270,11 +270,15 @@ The owner of a file had `canTrash`, `canUntrash` and `canDelete`, in the trash a
 
 Then with the app's own buttons, and a synthetic 2 kB WebM recorded in the page:
 
-- **A folder** was deleted, came back with Undo, and later from the Trash view. Each took 2 to 4 seconds.
+- **Undo** in the library and on the Trash page brought a Breakdown back, and its row left the Trash. Each took 2 to 4 seconds.
+- **A folder** stayed away when switching between Videos and Breakdowns right after deleting it. Opened right after Undo, it
+  showed the Breakdown in it after 4.4 seconds and kept it.
 - **A used video** was deleted. The message said “1 Breakdown uses it.” The Breakdown opened without a player and
   offered its usual retry actions. After Restore the video played again.
-- **A folder inside a trashed folder** was restored to the top of Breakdowns and was still there after Refresh.
+- **A Breakdown whose folder is in the trash too** was restored to the top of Breakdowns, and the message said why.
+- **A file in a folder that the app can't see** went back there.
 - Items deleted with the app showed their date. Those deleted earlier were listed without one.
+- A file of 0 bytes has no checksum in Drive, so the app doesn't delete it. The app never writes one.
 
 Not tried: **Delete forever**, and restoring an item whose folder had been deleted forever.
 All disposable files are in Drive's trash.

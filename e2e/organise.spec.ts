@@ -97,6 +97,7 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   await ana.save('warmup', lesson('Warmup'))
   await ana.save('feedback', lesson('Feedback'))
   Object.assign(ana.file('feedback'), reader)
+  await ana.drive.upload({ id: 'broken', create: { parent: ana.breakdowns.id, name: 'Broken.breakdown' }, data: new Blob([], { type: 'application/json' }) }, new AbortController().signal)
   const course = ana.drive.seedFolder(ana.breakdowns.id, 'Course', true)
   await useDrive(page, ana)
   await openWith(page, [lesson('Local')])
@@ -115,6 +116,11 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   await act('Warmup', 'Printable handout')
   await expect(page.getByRole('heading', { name: 'Warmup', exact: true })).toBeVisible()
   await page.goBack()
+
+  // One that can't be read can still be deleted.
+  await choose(page, 'Actions for Broken.breakdown', 'Delete')
+  await expect(page.getByLabel('Actions for Broken.breakdown')).toHaveCount(0)
+  expect(ana.file('broken').trashed).toBe(true)
 
   // A reader isn't offered what they have no right to.
   await tile(page, 'Feedback').getByLabel('Actions for Feedback.breakdown').click()

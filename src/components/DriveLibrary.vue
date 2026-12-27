@@ -13,6 +13,7 @@ import type { BreakdownAction } from '../lib/breakdownActions'
 import { tellApart } from '../lib/lookalikes'
 import { matchesSearch } from '../lib/breakdownSearch'
 import { downloadText } from '../lib/browser'
+import { DamagedDocument } from '../lib/driveDocuments'
 import { hasDraft, newDrafts, takeDraft } from '../lib/driveDraft'
 import { leaseName, leasesSupported, tryLease } from '../lib/editLease'
 import { beginDocument, finishDocument } from '../lib/driveCreate'
@@ -385,9 +386,14 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
       copying.value = file
       return
     }
-    const current = await target.documents.read(file, true)
+    const current = await target.documents.read(file, true).catch(cause => {
+      // Nobody can read it, but it can be deleted. Its checksum is compared with Drive's before that.
+      if (action === 'delete' && cause instanceof DamagedDocument) return undefined
+      throw cause
+    })
     signal.throwIfAborted()
-    if (action === 'export') {
+    if (!current) await remove({ ...file, sha256Checksum: seen })
+    else if (action === 'export') {
       downloadText(fileSlug(current.plan.title) + '.json', JSON.stringify(exportBreakdown(current.plan), null, 2), 'application/json')
     } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.plan, videoKeys) }
     else if (action === 'delete') {
