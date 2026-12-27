@@ -163,8 +163,21 @@ test('tiles on this browser are dragged through folders and stay there after a r
   await openFolder(local, 'Week 1')
   await expect(tile(page, 'Whip')).toBeVisible()
 
-  // Dropped on the bin after another folder opened: it goes from where it was, and nothing else does.
+  // Over the bin and away again: Escape there changes nothing, and a drop on a folder only moves.
   await expect(bin(page)).toHaveCount(0)
+  await dragOver(page, bin(page), tile(page, 'Whip').getByRole('link'))
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(bin(page)).toHaveCount(0)
+  await expect(tile(page, 'Whip')).toBeVisible()
+  await dragOver(page, bin(page), tile(page, 'Whip').getByRole('link'))
+  await dragOver(page, wayUp(local, 'Archive'))
+  await page.mouse.up()
+  await expect(page.getByText('“Whip” moved to “Archive”.').last()).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(tile(page, 'Whip')).toBeVisible()
+
+  // Dropped on the bin after another folder opened: it goes from where it was, and nothing else does.
   await dragOver(page, wayUp(local, 'Archive'), tile(page, 'Whip').getByRole('link'))
   await openHeld()
   await expect(trail).toHaveText(/On this browser\s*Archive$/)
