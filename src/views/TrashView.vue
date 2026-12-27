@@ -143,7 +143,7 @@ const places = computed(() => [
             <button v-if="item.restore" type="button" class="small" :disabled="!!busy" :aria-label="'Restore ' + item.name" @click="restore(key, item)">
               <FontAwesomeIcon :icon="faTrashCanArrowUp" /> Restore
             </button>
-            <button v-if="item.forever" type="button" class="small danger" :disabled="!!busy" :aria-label="'Delete ' + item.name + ' forever'" @click="deleteForever(key, item)">
+            <button v-if="item.forever" type="button" class="small quiet danger-text" :disabled="!!busy" :aria-label="'Delete ' + item.name + ' forever'" @click="deleteForever(key, item)">
               <FontAwesomeIcon :icon="faTrashCan" /> Delete forever
             </button>
           </span>
