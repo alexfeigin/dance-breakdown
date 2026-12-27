@@ -8,7 +8,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
-import { accessChange, addFolder, checkPath, isDocument, moveItem, videoReference, withKey } from '../lib/driveLibrary'
+import { accessChange, addFolder, checkPath, isDocument, videoReference, withKey } from '../lib/driveLibrary'
 import type { BreakdownAction } from '../lib/breakdownActions'
 import { tellApart } from '../lib/lookalikes'
 import { matchesSearch } from '../lib/breakdownSearch'
@@ -20,12 +20,15 @@ import { beginDocument, finishDocument } from '../lib/driveCreate'
 import { fileSlug } from '../lib/markdown'
 import { exportBreakdown } from '../lib/transfer'
 import type { DriveReference } from '../lib/types'
-import { checkDraft, deleteInDrive } from '../composables/deleting'
-import { ask } from '../composables/confirmation'
+import { checkDraft, deleteInDrive, itemName } from '../composables/deleting'
+import { moveInDrive } from '../composables/moving'
+import { useTileDrag } from '../composables/tileDrag'
+import { ask, tell } from '../composables/confirmation'
 import { createNotice } from '../composables/createNotice'
 import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { UserFacingError } from '../lib/userFacingError'
 import AppMessage from './AppMessage.vue'
+import DragPreview from './DragPreview.vue'
 import DriveThumbnail from './DriveThumbnail.vue'
 import DriveRecent from './DriveRecent.vue'
 import ItemMenu from './ItemMenu.vue'
@@ -60,8 +63,10 @@ const path = shallowRef(props.selecting ? [videos] : [...target.path])
 const folder = computed(() => path.value.at(-1)!)
 const documents = computed(() => path.value[0].id === breakdowns.id)
 const files = shallowRef<DriveFile[]>([])
+const folders = computed(() => files.value.filter(file => file.mimeType === folderType))
 const moving = shallowRef<{ item: DriveFile; from: DriveFile[] }>()
 const busy = ref(false)
+const root = ref<HTMLElement>()
 const refreshing = ref(false)
 const message = ref('')
 /** What was asked for happened, but `message` says what didn't go with it. */
@@ -76,10 +81,22 @@ const recent = target.recent
 const locked = computed(() => busy.value || !!props.lapsed)
 const menuNote = computed(() => props.lapsed ? 'Reconnect to use these.' : undefined)
 const moveNotice = computed(() => moving.value && accessChange(moving.value.from, path.value, !!moving.value.item.ownedByMe))
+const searching = computed(() => !!props.search?.trim())
 const canCreate = computed(() => folder.value.capabilities?.canAddChildren)
 
-async function run(action: () => Promise<void>, uncertain = 'Drive request failed. Refresh and try again.') {
-  if (busy.value) return
+/** What `run` is doing. It never rejects. */
+let running: Promise<void> | undefined
+/** Does nothing while something else is running, which the controls show by being disabled. */
+function run(action: () => Promise<void>, uncertain?: string): Promise<void> {
+  if (busy.value) return Promise.resolve()
+  return running = perform(action, uncertain)
+}
+/** For what the user did while Drive was still answering, such as a drop. */
+async function runNext(action: () => Promise<void>, uncertain?: string) {
+  while (busy.value) await running
+  return run(action, uncertain)
+}
+async function perform(action: () => Promise<void>, uncertain = 'Drive request failed. Refresh and try again.') {
   busy.value = true
   message.value = ''
   try {
@@ -96,6 +113,14 @@ let latest = 0
 async function browse(next: DriveFile[]) {
   creating.value = false
   const request = ++latest
+  try {
+    await load(next, request)
+  } catch (cause) {
+    // The user is somewhere else by now, so this failure is not news.
+    if (request === latest || signal.aborted) throw cause
+  }
+}
+async function load(next: DriveFile[], request: number) {
   const settle = target.asking()
   await target.returning(next)
   signal.throwIfAborted()
@@ -138,7 +163,7 @@ function navigate(next: DriveFile[]) {
 
 /** Without a connection only visited folders can be shown. */
 const visited = (next: DriveFile[]) => !props.lapsed || !!target.remembered(next)
-const trail = computed(() => path.value.map((part, i) => ({ name: part.name, disabled: busy.value || !visited(path.value.slice(0, i + 1)) })))
+const trail = computed(() => path.value.map((part, i) => ({ name: part.name, place: part.id, disabled: busy.value || !visited(path.value.slice(0, i + 1)) })))
 function showRemembered(next: DriveFile[]) {
   path.value = next
   files.value = target.remembered(next) ?? []
@@ -151,6 +176,7 @@ watch(() => props.lapsed, () => {
   refreshing.value = creating.value = false
   message.value = sharedMessage.value = recentMessage.value = ''
   sharing.value = copying.value = undefined
+  cancelDrag()
   const from = moving.value?.from
   moving.value = undefined
   if (from) showRemembered(target.remembered(from) ? from : [breakdowns])
@@ -252,16 +278,70 @@ async function discard({ title, doc }: (typeof drafts.value)[number]) {
 defineExpose({ start, canStart, starting, locked })
 
 async function move() {
-  const choice = moving.value!
-  const moved = await moveItem(drive, choice.from, choice.item, path.value, signal, warning => {
-    if (!signal.aborted) warn(warning)
-  })
-  signal.throwIfAborted()
-  target.moved(moved, choice.from.at(-1)!, folder.value)
-  files.value = [moved, ...files.value.filter(file => file.id !== moved.id)]
-  moving.value = undefined
-  await browse(path.value)
+  const { item, from } = moving.value!
+  if (await moveTo(item, from, path.value)) moving.value = undefined
 }
+/** Returns whether it moved. The folder on screen stays, whatever the destination is. */
+async function moveTo(item: DriveFile, from: DriveFile[], to: DriveFile[]) {
+  const moved = await moveInDrive(target, item, from, to).catch(cause => {
+    // Nobody would see it on this page any more.
+    if (lifetime.signal.aborted && !target.signal.aborted) {
+      void tell('Couldn’t move “' + itemName(item) + '”', cause instanceof UserFacingError ? cause.message : unconfirmed)
+    }
+    throw cause
+  })
+  if (moved?.problem && lifetime.signal.aborted) void tell('Check who has access', moved.problem)
+  signal.throwIfAborted()
+  if (!moved) return false
+  // A listing requested before the move was corrected by the Workspace, or will be when it arrives.
+  files.value = target.remembered(path.value) ?? files.value
+  if (moved.problem) warn(moved.problem)
+  return true
+}
+
+/* ---------- dragging a tile, through folders if it is held over them ---------- */
+/** The folder that opens during the drag. It can still be loading. */
+let wanted: DriveFile[] | undefined
+/** Leave whatever opened during the drag, also if it is still loading. */
+function returnTo(from: DriveFile[]) {
+  latest++
+  wanted = undefined
+  refreshing.value = false
+  showRemembered(from)
+}
+const { dragged, point, cancel: cancelDrag } = useTileDrag<{ item: DriveFile; from: DriveFile[] }, DriveFile[]>(root, {
+  item(id) {
+    if (locked.value || props.selecting || moving.value || searching.value) return
+    const item = files.value.find(file => file.id === id)
+    if (!item) return
+    creating.value = false
+    return { name: itemName(item), item: { item, from: path.value } }
+  },
+  place(key, { item }) {
+    const index = path.value.findIndex(({ id }) => id === key)
+    const next = index < 0 ? [...path.value, ...folders.value.filter(({ id }) => id === key)] : path.value.slice(0, index + 1)
+    if (next.length === path.value.length || key === item.id || !next.at(-1)!.capabilities?.canAddChildren) return
+    return { key, path: next }
+  },
+  async open(next) {
+    wanted = next
+    while (busy.value) await running
+    if (wanted !== next || signal.aborted) return
+    await navigate(next)
+  },
+  drop({ item, from }, into = path.value) {
+    if (into.at(-1)!.id === from.at(-1)!.id) return
+    void runNext(async () => {
+      if (!await moveTo(item, from, into)) returnTo(from)
+    }, unconfirmed).then(settled)
+  },
+  cancel: ({ from }) => returnTo(from),
+})
+/** Another tab, or an answer that arrives during the drag, can take the item away. */
+watch(files, now => {
+  const held = dragged.value?.item
+  if (held && path.value.at(-1)!.id === held.from.at(-1)!.id && !now.some(({ id }) => id === held.item.id)) cancelDrag()
+}, { flush: 'sync' })
 
 async function pick() {
   const [selection] = await target.pick(signal)
@@ -322,7 +402,6 @@ watch(showShared, visible => {
 // A Breakdown someone else keeps in this folder already has a tile above.
 const sharedFiles = computed(() => target.shared.value.filter(file => !files.value.some(item => item.id === file.id))
   .sort((a, b) => a.name.localeCompare(b.name)))
-const folders = computed(() => files.value.filter(file => file.mimeType === folderType))
 const items = computed(() => files.value.filter(file => file.mimeType !== folderType
   && (!props.selecting || file.mimeType.startsWith('video/'))))
 
@@ -345,7 +424,6 @@ const address = (file: DriveFile, from?: 'shared') => ({ name: 'drive', params: 
 const isOpening = (file: DriveFile, from?: 'shared') => !!props.opening && router.resolve(address(file, from)).fullPath === props.opening
 
 /* ---------- search: the tiles on screen. Folders stay, because what is inside them isn't searched. ---------- */
-const searching = computed(() => !!props.search?.trim())
 const found = (file: DriveFile) => matchesSearch(props.search ?? '', isDocument(file) ? target.documents.preview(file.id) : undefined, file.name)
 const shownItems = computed(() => items.value.filter(found))
 const shownShared = computed(() => sharedFiles.value.filter(found))
@@ -414,7 +492,6 @@ async function settled() {
   if (message.value) (alert.value?.$el as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' })
   else if (document.activeElement === document.body) root.value?.focus({ preventScroll: true })
 }
-const root = ref<HTMLElement>()
 
 async function remove(file: DriveFile) {
   await deleteInDrive(target, file, signal)
@@ -433,6 +510,8 @@ function startMove(item: DriveFile) {
   creating.value = false
   moving.value = { item, from: path.value }
 }
+
+const isDragged = (file: DriveFile) => dragged.value?.item.item.id === file.id
 
 function openLibrary(root: DriveFile) {
   showRecent.value = false
@@ -466,7 +545,7 @@ function openLibrary(root: DriveFile) {
     </template>
     <template v-else>
       <MoveBar v-if="moving" :name="moving.item.name" :busy="busy" :allowed="!!canCreate && moving.from.at(-1)?.id !== folder.id"
-        :notice="moveNotice || undefined" @move="run(move)" @cancel="moving = undefined" />
+        :notice="moveNotice || undefined" @move="run(move, unconfirmed)" @cancel="moving = undefined" />
       <div class="tools">
         <button v-if="!selecting && !moving && documents" :disabled="locked" class="quiet open" @click="run(pick)">
           <FontAwesomeIcon :icon="faFolderOpen" /> Open another Breakdown
@@ -498,8 +577,10 @@ function openLibrary(root: DriveFile) {
           <button class="small quiet" :disabled="locked" :aria-label="'Discard ' + (draft.title || 'Untitled')" @click="run(() => discard(draft))">Discard</button>
         </li>
       </ul>
-      <ul v-if="folders.length" class="folders">
-        <FolderTile v-for="file in folders" :key="file.id" :name="file.name"
+      <ul v-if="folders.length || path.length > 1" class="folders">
+        <FolderTile v-if="path.length > 1" key="up" up :name="path.at(-2)!.name" :data-place="path.at(-2)!.id"
+          :disabled="busy || !visited(path.slice(0, -1))" @open="navigate(path.slice(0, -1))" />
+        <FolderTile v-for="file in folders" :key="file.id" :name="file.name" :data-drag="file.id" :data-place="file.id" :class="{ 'being-dragged': isDragged(file) }"
           :disabled="busy || moving?.item.id === file.id || !visited([...path, file])" @open="navigate([...path, file])">
           <ItemMenu v-if="!moving && !selecting" :name="file.name" :busy="locked" :note="menuNote" :keep="!file.capabilities?.canTrash"
             :stays="saving ? 'It can’t be deleted while a Breakdown is being saved to Google Drive.' : undefined" @move="startMove(file)" @delete="removeListed(file)" />
@@ -507,7 +588,7 @@ function openLibrary(root: DriveFile) {
       </ul>
       <ul v-if="!moving && shownItems.length" class="grid" :class="{ videos: !documents && !selecting }">
         <template v-for="file in shownItems" :key="file.id">
-          <BreakdownCard v-if="documents && isDocument(file)" :to="address(file)" :opening="isOpening(file)"
+          <BreakdownCard v-if="documents && isDocument(file)" :to="address(file)" :opening="isOpening(file)" :data-drag="file.id" :class="{ 'being-dragged': isDragged(file) }"
             :file-name="file.name" :breakdown="preview(file)" :detail="itemDetails.get(file.id)">
             <BreakdownMenu place="drive" :name="file.name" :busy="locked" :note="menuNote" :hidden="hiddenActions(file, true)" @choose="act($event, file)" />
           </BreakdownCard>
@@ -517,7 +598,7 @@ function openLibrary(root: DriveFile) {
               <span>{{ file.name }}<small v-if="exceedsVideoLimit(Number(file.size))">Over {{ videoLimitLabel }}</small></span>
             </button>
           </li>
-          <li v-else class="panel footer-tile video-tile">
+          <li v-else class="panel footer-tile video-tile" :data-drag="file.id" :class="{ 'being-dragged': isDragged(file) }">
             <div>
               <DriveThumbnail v-if="isVideo(file)" :file="file" />
               <span class="file">
@@ -557,6 +638,7 @@ function openLibrary(root: DriveFile) {
         </ul>
       </section>
     </template>
+    <DragPreview :name="dragged?.name" :point="point" />
   </div>
 </template>
 
