@@ -175,6 +175,8 @@ test('what is deleted in Drive comes back from the trash', async ({ page }) => {
   const course = ana.drive.seedFolder(ana.breakdowns.id, 'Course', true)
   await ana.save('routine', lesson('Routine', 'class'))
   await ana.save('turn', lesson('Turn', 'class'), course.id)
+  // Longer than Drive's listings were late, so that every step below meets an old one.
+  ana.drive.lag = 1500
   await open(page, ana)
   const drive = place(page, 'Google Drive')
   const trash = page.getByRole('region', { name: 'Google Drive' })
@@ -202,10 +204,31 @@ test('what is deleted in Drive comes back from the trash', async ({ page }) => {
   await choose(drive, 'Actions for Course', 'Delete')
   await said('“Course” and everything in it moved to trash.')
   await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
+  // Another tab of the library doesn't bring it back, and Undo brings back what is in it.
+  await drive.getByRole('button', { name: 'Videos', exact: true }).click()
+  await drive.getByRole('button', { name: 'Breakdowns', exact: true }).click()
+  await expect(drive.getByRole('button', { name: 'Refresh' })).toBeEnabled()
+  await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await openFolder(drive, 'Course')
+  await expect(tile(page, 'Turn')).toContainText('Whip')
+  await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
+  await choose(drive, 'Actions for Course', 'Delete')
+  await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
+
+  // Undo also works in the Trash itself.
+  await page.getByRole('link', { name: 'Trash' }).click()
+  await expect(trash.getByRole('button', { name: 'Restore Course' })).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(trash.getByRole('button', { name: 'Restore Course' })).toHaveCount(0)
+  await home(page)
+  await choose(drive, 'Actions for Course', 'Delete')
+  await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
 
   await page.reload()
   await page.getByRole('link', { name: 'Trash' }).click()
   await expect(trash.getByRole('listitem')).toHaveCount(3)
+  await expect(trash.getByRole('listitem').getByText(/^Deleted /)).toHaveCount(3)
   await expect(trash.getByRole('button', { name: /^Restore/ })).toHaveText([/Restore/, /Restore/, /Restore/])
   // The folder with the other Breakdown is still in the trash, so what was in it can't be seen here.
   await expect(trash.getByText('Turn')).toHaveCount(0)

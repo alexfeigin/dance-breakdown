@@ -55,7 +55,7 @@ export class FakeDrive implements Drive {
   }
 
   private page(files: DriveFile[], pageToken: string, incompleteSearch: boolean) {
-    return this.pageOf(files.filter(file => !this.inTrash(file)), pageToken, incompleteSearch)
+    return this.pageOf(files.filter(file => !(this.late(file) ?? this.inTrash(file))), pageToken, incompleteSearch)
   }
 
   private pageOf(items: DriveFile[], pageToken: string, incompleteSearch: boolean) {
@@ -67,6 +67,20 @@ export class FakeDrive implements Drive {
   /** The trashed file or folder that has this one in the trash. `trashed` on a stored file means it was put there itself. */
   private inTrash(file?: DriveFile): DriveFile | undefined {
     return !file || file.trashed ? file : this.inTrash(this.files.find(item => file.parents?.includes(item.id)))
+  }
+
+  /** How long listings, and what a file says about a folder around it, miss that something was trashed or restored. Drive took over a second. */
+  lag = 0
+  private before = new Map<string, { trashed: boolean; until: number }>()
+  private late({ id }: DriveFile) {
+    const before = this.before.get(id)
+    return before && Date.now() < before.until ? before.trashed : undefined
+  }
+  /** The file that was trashed or restored says so at once. */
+  private changedItself = new Set<string>()
+  private remember(file: DriveFile) {
+    this.changedItself.add(file.id)
+    for (const item of [file, ...this.inside(file)]) this.before.set(item.id, { trashed: !!this.inTrash(item), until: Date.now() + this.lag })
   }
 
   private inside(folder: DriveFile): DriveFile[] {
@@ -101,7 +115,7 @@ export class FakeDrive implements Drive {
     if (error) throw error
     const file = this.files.find(item => item.id === id)
     if (!file) throw new FolderUnavailable('Unavailable')
-    return this.inTrash(file) ? { ...file, trashed: true, explicitlyTrashed: !!file.trashed } : file
+    return file.trashed || (this.changedItself.has(id) ? this.inTrash(file) : this.late(file) ?? this.inTrash(file)) ? { ...file, trashed: true, explicitlyTrashed: !!file.trashed } : file
   }
 
   async createFolder(parent: string, name: string): Promise<DriveFile> {
@@ -118,6 +132,7 @@ export class FakeDrive implements Drive {
     if (!this.writable) throw new DriveError('Denied')
     if ('trashed' in change) {
       if (!file.capabilities?.canTrash) throw new DriveError('Denied')
+      this.remember(file)
       file.trashed = true
       file.appProperties = { deletedAt: new Date().toISOString() }
     } else this.move(file, change)
@@ -135,6 +150,7 @@ export class FakeDrive implements Drive {
     const file = this.files.find(item => item.id === id)
     if (!file) throw new MissingFile('Missing')
     if (!this.writable || !file.capabilities?.canUntrash) throw new DriveError('Denied')
+    this.remember(file)
     delete file.trashed
     delete file.appProperties
     this.move(file, change)

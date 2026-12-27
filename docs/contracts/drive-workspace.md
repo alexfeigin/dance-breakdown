@@ -108,7 +108,7 @@ and import never touch it. [Reset](local-persistence.md#desired-behaviour) wipes
   Drive, and a folder never visited loads before it shows. Moves and trash
   update the remembered source listing. An answer requested before one of them, including
   discovery's, can't put the item back in any folder it left, however often it moved, unless it returned there:
-  the Workspace's `asking` takes it out. In the same way, such an answer can't drop what was created or saved here after it was requested. Every write re-checks Drive itself, so
+  the Workspace's `asking` takes it out. An answer requested up to 10 seconds after the change counts too, because Drive's listings lag. In the same way, such an answer can't drop what was created or saved here after it was requested. Every write re-checks Drive itself, so
   nothing acts on a remembered copy.
 - **Shared Breakdowns** are remembered with the view, per account, and checked
   as the [sharing contract](drive-sharing.md#shared-library-and-moves) describes.

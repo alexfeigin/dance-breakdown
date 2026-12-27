@@ -40,6 +40,10 @@ it('refuses to move, trash or give a new video to an item that changed', async (
   file.capabilities!.canTrash = false
   await expect(deleteDocument(drive, file, signal)).rejects.toThrow('Cannot trash')
   expect(file.trashed).toBeFalsy()
+  // Saved from another tab after the tile was checked.
+  file.capabilities!.canTrash = true
+  await expect(deleteDocument(drive, { ...file, sha256Checksum: 'f'.repeat(64) }, signal)).rejects.toThrow('Could not confirm')
+  expect(file.trashed).toBeFalsy()
 
   // A folder or a Video goes only as it was listed.
   const listed = structuredClone(video)

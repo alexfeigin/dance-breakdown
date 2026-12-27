@@ -79,7 +79,7 @@ watch(workspace, () => {
   void load()
 }, { immediate: true })
 /** Something was deleted, restored or changed here or in Drive. */
-watch(() => workspace.value?.listing, () => { if (!busy.value) void load() })
+watch(() => workspace.value?.listing.value, () => void load())
 
 type Place = 'local' | 'drive'
 const headings: Partial<Record<Place, HTMLElement>> = {}

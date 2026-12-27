@@ -96,6 +96,8 @@ async function browse(next: DriveFile[]) {
   creating.value = false
   const request = ++latest
   const settle = target.asking()
+  await target.returning(next)
+  signal.throwIfAborted()
   const checked = await checkPath(drive, next, signal)
   const items = settle(checked.at(-1)!, await children(drive, checked.at(-1)!.id, signal))
   signal.throwIfAborted()
@@ -115,7 +117,7 @@ async function browse(next: DriveFile[]) {
 function navigate(next: DriveFile[]) {
   const remembered = target.remembered(next)
   if (props.lapsed) return showRemembered(remembered ? next : [breakdowns])
-  if (!remembered || busy.value) return run(() => browse(next))
+  if (!remembered || busy.value || target.returning(next)) return run(() => browse(next))
   creating.value = false
   message.value = ''
   path.value = next

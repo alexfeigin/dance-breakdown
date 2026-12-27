@@ -115,10 +115,13 @@ async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<stri
           await drive.view(file, time, new AbortController().signal)
           return route.fulfill({ json: { id: file.id } })
         }
-        const { trashed } = request.postDataJSON()
+        const { trashed, appProperties } = request.postDataJSON()
         const parents = { addParents: url.searchParams.get('addParents')!, removeParents: url.searchParams.get('removeParents')! }
         const change = trashed ? { trashed: true as const } : trashed === false ? { trashed: false as const, ...parents } : parents
-        return route.fulfill({ json: await drive.update(file, change, new AbortController().signal) })
+        const updated = await drive.update(file, change, new AbortController().signal)
+        // Only what the app sent.
+        if (trashed !== undefined) updated.appProperties = appProperties
+        return route.fulfill({ json: updated })
       }
       if (path.startsWith('files/') && request.method() === 'DELETE') {
         await drive.deleteForever({ id: path.slice(6) }, new AbortController().signal)

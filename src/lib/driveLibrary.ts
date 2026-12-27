@@ -226,7 +226,12 @@ export async function restoreItem(
   const [landed] = restored.parents ?? []
   if (gone || !file.ownedByMe || (landed && landed === parent)) return { file: restored, moved: gone }
   // The old folder doesn't exist any more, and Drive chose another place, outside the library.
-  return { file: await drive.update(restored, { addParents: library.id, removeParents: landed }, signal), moved: true }
+  try {
+    return { file: await drive.update(restored, { addParents: library.id, removeParents: landed }, signal), moved: true }
+  } catch {
+    signal.throwIfAborted()
+    throw new DriveError('Drive restored it outside the library, because its folder is gone. Find it in My Drive and move it to “' + library.name + '”.')
+  }
 }
 
 export async function deleteItemForever(drive: Drive, id: string, signal: AbortSignal) {
@@ -235,9 +240,9 @@ export async function deleteItemForever(drive: Drive, id: string, signal: AbortS
   await drive.deleteForever(file, signal)
 }
 
-/** Every file in these folders, at any depth. Fails if one can't be read in full. */
+/** Every file and folder in these folders, at any depth. Fails if one can't be read in full. */
 export async function filesInside(drive: Drive, roots: readonly DriveFile[], signal: AbortSignal) {
-  const files: DriveFile[] = []
+  const items: DriveFile[] = []
   const folders = [...roots]
   const visited = new Set<string>()
   for (const folder of folders) {
@@ -245,9 +250,12 @@ export async function filesInside(drive: Drive, roots: readonly DriveFile[], sig
     visited.add(folder.id)
     const current = await drive.metadata(folder, signal)
     if (current.mimeType !== folderType) throw new DriveError('Check the workspace folders in Drive.')
-    for (const file of await children(drive, current.id, signal)) (file.mimeType === folderType ? folders : files).push(file)
+    for (const file of await children(drive, current.id, signal)) {
+      items.push(file)
+      if (file.mimeType === folderType) folders.push(file)
+    }
   }
-  return files
+  return items
 }
 
 /** Every Breakdown that is known to be able to use a Video. */
@@ -315,7 +323,7 @@ export class VideoCleanupError extends DriveError {}
 export async function offerVideoTrash(
   workspace: ConnectedWorkspace, references: References, ref: DriveReference, signal: AbortSignal,
   confirm: (video: DriveFile) => Promise<boolean>,
-) {
+): Promise<DriveFile | undefined> {
   const video = await unusedVideo(workspace, references, ref, signal)
   signal.throwIfAborted()
   if (!video || !await confirm(video)) return
@@ -331,6 +339,7 @@ export async function offerVideoTrash(
   try {
     await workspace.drive.update(latest, { trashed: true }, signal)
     forgetTrashedFile(latest.id)
+    return latest
   } catch {
     throw new VideoCleanupError('Could not confirm moving the video to trash. Check Drive.')
   }
