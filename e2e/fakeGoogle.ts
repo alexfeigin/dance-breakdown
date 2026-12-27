@@ -105,8 +105,8 @@ async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<stri
         const change = permissions[2]
           ? { id: permissions[2], role: request.method() === 'PATCH' ? request.postDataJSON().role : undefined }
           : { create: request.postDataJSON() }
-        await drive.changePermission(file, change, new AbortController().signal)
-        return route.fulfill({ status: 204 })
+        const id = await drive.changePermission(file, change, new AbortController().signal)
+        return route.fulfill(id ? { json: { id } } : { status: 204 })
       }
       if (path.startsWith('files/') && request.method() === 'PATCH') {
         const file = await drive.get(path.slice(6))

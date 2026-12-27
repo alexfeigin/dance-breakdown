@@ -1,6 +1,6 @@
 import { makeBreakdown, makePattern } from '../src/lib/seed'
-import { connect, expectSynced, person, reader, refuseSaves, useDrive } from './fakeGoogle'
-import { anotherTab, choose, downloadFrom, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile } from './fixtures'
+import { connect, expectSynced, hold, person, reader, refuseSaves, useDrive } from './fakeGoogle'
+import { anotherTab, choose, downloadFrom, dragOver, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile, wayUp } from './fixtures'
 
 const lesson = (title: string, folder?: string[]) =>
   makeBreakdown({ title, folder, patterns: [makePattern({ title: title + ' turn' })] })
@@ -16,6 +16,12 @@ test('Breakdowns and folders on this browser are moved, and stay there after a r
   await page.getByRole('button', { name: 'Move here' }).click()
   await expect(tile(page, 'Turn')).toBeVisible()
   await expect(tile(page, 'Spin')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(tile(page, 'Turn')).toHaveCount(0)
+  await wayUp(local, 'On this browser').click()
+  await choose(tile(page, 'Turn'), 'Actions for Turn', 'Move to folder')
+  await openFolder(local, 'Lessons')
+  await page.getByRole('button', { name: 'Move here' }).click()
 
   // The folder goes into another one, with the Breakdown in it.
   await openFolder(local, 'On this browser')
@@ -55,9 +61,16 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
   await openFolder(drive, 'Private')
   await expect(drive.getByText('through “Course”')).toBeVisible()
-  await page.getByRole('button', { name: 'Move here' }).click()
-  await expect(tile(page, 'Turn')).toBeVisible()
   const target = ana.drive.files.find(file => file.name === 'Private')!
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'Move here' }).click()
+  await expect(dialog).toContainText('through “Course”')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('button', { name: 'Move here' })).toBeEnabled()
+  expect(ana.file('turn').parents).toEqual([course.id])
+  await page.getByRole('button', { name: 'Move here' }).click()
+  await dialog.getByRole('button', { name: 'Move' }).click()
+  await expect(tile(page, 'Turn')).toBeVisible()
   expect(ana.file('turn').parents).toEqual([target.id])
 
   await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
@@ -65,8 +78,145 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await openFolder(drive, 'Course')
   await expect(drive.getByText('People with access to “Course” will gain access to it.')).toBeVisible()
   await page.getByRole('button', { name: 'Move here' }).click()
+  await dialog.getByRole('button', { name: 'Move' }).click()
   await expect(drive.getByRole('button', { name: 'Private', exact: true })).toBeVisible()
   expect(target.parents).toEqual([course.id])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(drive.getByRole('button', { name: 'Private', exact: true })).toHaveCount(0)
+  expect(target.parents).toEqual([ana.breakdowns.id])
+})
+
+test('tiles on this browser are dragged through folders and stay there after a reload', async ({ page }) => {
+  await page.clock.install()
+  await openWith(page, [lesson('Turn'), lesson('Spin'), lesson('Whip', ['Lessons', 'Week 1']), lesson('Tuck', ['Archive', 'Lessons'])])
+  const local = place(page, 'On this browser')
+  const trail = local.getByRole('navigation', { name: 'Local folders' })
+  const folder = (name: string) => local.getByRole('button', { name, exact: true })
+  const openHeld = () => page.clock.runFor(1000)
+
+  // Cancelled inside another folder: nothing moved, and the first folder is back, also after a reload.
+  await dragOver(page, folder('Lessons'), tile(page, 'Turn').getByRole('link'))
+  await openHeld()
+  await expect(trail).toHaveText(/On this browser\s*Lessons/)
+  await page.keyboard.press('Escape')
+  await expect(tile(page, 'Turn')).toBeVisible()
+  await page.mouse.up()
+  await expect(tile(page, 'Turn')).toBeVisible()
+  await page.reload()
+  await expect(tile(page, 'Turn')).toBeVisible()
+  // The same for a drop outside the library.
+  await dragOver(page, folder('Lessons'), tile(page, 'Turn').getByRole('link'))
+  await openHeld()
+  await expect(trail).toBeVisible()
+  await dragOver(page, page.getByRole('heading', { name: 'Breakdowns', exact: true }))
+  await page.mouse.up()
+  await expect(tile(page, 'Turn')).toBeVisible()
+
+  // Through a folder into the one inside, which stays closed. Undo, then again and out through both ways up.
+  const intoWeek = async () => {
+    await dragOver(page, folder('Lessons'), tile(page, 'Turn').getByRole('link'))
+    await openHeld()
+    await dragOver(page, folder('Week 1'))
+    await page.mouse.up()
+    await expect(page.getByText('“Turn” moved to “Week 1”.').last()).toBeVisible()
+    await expect(trail).toHaveText(/On this browser\s*Lessons$/)
+  }
+  await intoWeek()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await wayUp(local, 'On this browser').click()
+  await expect(tile(page, 'Turn')).toBeVisible()
+  await intoWeek()
+  await openFolder(local, 'Week 1')
+  await expect(tile(page, 'Whip')).toBeVisible()
+  await dragOver(page, wayUp(local, 'Lessons'), tile(page, 'Turn').getByRole('link'))
+  await openHeld()
+  // Dropped where it is: the folder that just opened takes it, not the way up that is now under the pointer.
+  await page.mouse.up()
+  await expect(trail).toHaveText(/On this browser\s*Lessons$/)
+  await expect(tile(page, 'Turn')).toBeVisible()
+  await dragOver(page, trail.getByRole('button', { name: 'On this browser' }), tile(page, 'Turn').getByRole('link'))
+  await page.mouse.up()
+  await expect(tile(page, 'Turn')).toHaveCount(0)
+  await wayUp(local, 'On this browser').click()
+  await expect(tile(page, 'Turn')).toBeVisible()
+
+  // A folder goes with everything in it, but not to where its name is taken.
+  await dragOver(page, folder('Archive'), folder('Lessons'))
+  await page.mouse.up()
+  await expect(local.getByRole('alert')).toHaveText('There is already a folder named “Lessons” here.')
+  await openFolder(local, 'Lessons')
+  await dragOver(page, wayUp(local, 'On this browser'), folder('Week 1'))
+  await page.mouse.up()
+  await expect(folder('Week 1')).toHaveCount(0)
+  await wayUp(local, 'On this browser').click()
+  await dragOver(page, folder('Archive'), folder('Week 1'))
+  await page.mouse.up()
+  await expect(folder('Week 1')).toHaveCount(0)
+  await page.clock.runFor(1000)
+  await expectSaved(page)
+  await page.reload()
+  await openFolder(local, 'Archive')
+  await openFolder(local, 'Week 1')
+  await expect(tile(page, 'Whip')).toBeVisible()
+
+  // Pressing a tile still opens it.
+  await tile(page, 'Whip').getByRole('link').click()
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Whip')
+})
+
+test('a tile dragged into a shared Drive folder moves only after a yes', async ({ page }) => {
+  const ana = person('ana')
+  const course = ana.drive.seedFolder(ana.breakdowns.id, 'Course', true)
+  const week = ana.drive.seedFolder(course.id, 'Week 1', true)
+  await ana.save('turn', lesson('Turn'))
+  await ana.saveVideo('clip')
+  const clips = ana.drive.seedFolder(ana.videos.id, 'Clips', true)
+  await page.clock.install()
+  await useDrive(page, ana)
+  await page.goto('')
+  await connect(page, ana)
+  const drive = place(page, 'Google Drive')
+  const dialog = page.getByRole('dialog')
+  const folder = (name: string) => drive.getByRole('button', { name, exact: true })
+  await expect(folder('Course')).toBeEnabled()
+
+  // It became shared after the page listed it.
+  course.shared = true
+  await dragOver(page, folder('Course'), tile(page, 'Turn').getByRole('link'))
+  await page.mouse.up()
+  await expect(dialog).toContainText('People with access to “Course” will gain access to it.')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(tile(page, 'Turn')).toBeVisible()
+  expect(ana.file('turn').parents).toEqual([ana.breakdowns.id])
+  await dragOver(page, folder('Course'), tile(page, 'Turn').getByRole('link'))
+  await page.mouse.up()
+  await dialog.getByRole('button', { name: 'Move' }).click()
+  await expect(tile(page, 'Turn')).toHaveCount(0)
+  expect(ana.file('turn').parents).toEqual([course.id])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(tile(page, 'Turn')).toBeVisible()
+  expect(ana.file('turn').parents).toEqual([ana.breakdowns.id])
+
+  // Without anyone else, nothing is asked. A folder that is still loading takes the drop.
+  course.shared = false
+  await dragOver(page, folder('Course'), tile(page, 'Turn').getByRole('link'))
+  await page.clock.runFor(1000)
+  await expect(folder('Week 1')).toBeVisible()
+  const release = hold(ana)
+  await dragOver(page, folder('Week 1'))
+  await page.clock.runFor(1000)
+  await page.mouse.up()
+  release()
+  await expect(drive.getByRole('navigation', { name: 'Drive folders' })).toHaveText(/Breakdowns\s*Course\s*Week 1/)
+  await expect(tile(page, 'Turn')).toBeVisible()
+  expect(ana.file('turn').parents).toEqual([week.id])
+
+  // A video, in its own library.
+  await folder('Videos').click()
+  await dragOver(page, folder('Clips'), drive.getByRole('listitem').filter({ hasText: 'clip.webm' }).getByText('clip.webm'))
+  await page.mouse.up()
+  await expect(drive.getByText('clip.webm', { exact: true })).toHaveCount(0)
+  expect(ana.file('clip').parents).toEqual([clips.id])
 })
 
 test('one search finds Breakdowns on this browser, in Drive and shared by others', async ({ page }) => {

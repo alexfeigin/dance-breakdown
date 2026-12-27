@@ -69,7 +69,7 @@ export type Workspace = ConnectedWorkspace & {
    */
   added(file: DriveFile, path?: readonly DriveFile[]): void
   /** An item that left the folder it was listed in for another one. */
-  moved(item: DriveFile, from: DriveFile, to: DriveFile): void
+  moved(item: DriveFile, from: DriveFile, to: readonly DriveFile[]): void
   /** A document whose file has a new name. */
   renamed(file: DriveFile): void
   /** An item moved to Drive's trash. `inside` is everything that went with a folder. */
@@ -382,10 +382,11 @@ function library(
       else if (next) keepFolder([...path], next)
       state.listing.value++
     },
-    moved(item: DriveFile, from: DriveFile, to: DriveFile) {
+    moved(item: DriveFile, from: DriveFile, to: readonly DriveFile[]) {
       if (from.id === state.breakdowns.id) setRoot(state.files.filter(file => file.id !== item.id))
       withoutItem(item.id, from.id)
-      left.get(item.id)!.delete(to.id)
+      left.get(item.id)!.delete(to.at(-1)!.id)
+      this.added(item, to)
     },
     renamed(file: DriveFile) {
       const named = <T extends DriveFile>(item: T) => item.id === file.id ? { ...item, name: file.name } : item

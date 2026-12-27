@@ -253,8 +253,8 @@ export function moveBreakdown(breakdown: Breakdown, to: FolderPath): void {
   else delete breakdown.folder
 }
 
-/** Move a folder with everything in it. */
-export function moveFolder(from: FolderPath, to: FolderPath): void {
+/** Move a folder with everything in it. Returns its new path. */
+export function moveFolder(from: FolderPath, to: FolderPath): string[] {
   const name = from.at(-1)!
   if (isInside(to, from)) throw new UserFacingError('Choose a folder outside “' + name + '”.')
   if (foldersIn(to).some(path => samePath(path, [...to, name]))) throw nameTaken(name)
@@ -262,6 +262,7 @@ export function moveFolder(from: FolderPath, to: FolderPath): void {
   const moved = (path: FolderPath) => [...target, ...path.slice(from.length)]
   for (const folder of state.folders) if (isInside(folder.path, from)) folder.path = moved(folder.path)
   for (const item of state.breakdowns) if (item.folder && isInside(item.folder, from)) item.folder = moved(item.folder)
+  return target
 }
 
 /* ---------- trash ---------- */

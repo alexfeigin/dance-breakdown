@@ -141,6 +141,23 @@ label.field {
 .tile .file:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .tile .file > svg { color: var(--accent); font-size: 17px; }
 .tile .file > svg.go { margin-left: auto; color: var(--muted); font-size: 12px; }
+/* A tile that can be dragged. The browser's own drag, selection and link preview would get in the way. */
+[data-drag] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+[data-drag] a, [data-drag] img { -webkit-user-drag: none; }
+.dragging-tile, .dragging-tile * { cursor: grabbing !important; }
+.dragging-tile .library { user-select: none; -webkit-user-select: none; }
+.being-dragged { opacity: 0.45; }
+/* The folder a drop goes into. It fills until the folder opens, which takes `openDelay` in `folderHover.ts`. */
+[data-over] {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+  background: linear-gradient(#cfe3d5, #cfe3d5) no-repeat left / 100% 100% var(--paper);
+  animation: about-to-open 1s linear;
+}
+[data-over].tile .file { background: transparent; }
+@keyframes about-to-open { from { background-size: 0 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-over] { animation: none; }
+}
 .empty-state {
   padding: 28px;
   border: 1px dashed var(--line);
