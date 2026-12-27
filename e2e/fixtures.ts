@@ -156,6 +156,18 @@ export const place = (page: Page, name: 'Google Drive' | 'On this browser') =>
 /** Opens a folder's tile, or goes back up to a folder in the trail above the tiles. */
 export const openFolder = (owner: Locator, name: string) => owner.getByRole('button', { name, exact: true }).click()
 
+/** Picks a tile up with the mouse and holds it over something. It can already be held. */
+export async function dragOver(page: Page, over: Locator, held?: Locator) {
+  if (held) {
+    await held.hover()
+    await page.mouse.down()
+  }
+  const box = (await over.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
+}
+/** What the way up is called in every folder. */
+export const wayUp = (owner: Locator, name: string) => owner.getByRole('button', { name: 'Up to ' + name, exact: true })
+
 export async function newFolder(owner: Locator, name: string) {
   await owner.getByRole('button', { name: 'New folder' }).click()
   await owner.getByLabel('Folder name').fill(name)

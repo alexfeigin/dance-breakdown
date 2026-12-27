@@ -170,10 +170,12 @@ export class FakeDrive implements Drive {
     signal.throwIfAborted()
     if (this.deniedShares.has(ref.id)) throw new DriveError('Denied')
     const grants = structuredClone(this.grants.get(ref.id) ?? [])
-    if ('create' in change) grants.push({ ...change.create, id: await this.reserve() })
+    const created = 'create' in change ? await this.reserve() : undefined
+    if ('create' in change) grants.push({ ...change.create, id: created! })
     else if (change.role) grants.find(p => p.id === change.id)!.role = change.role
     else grants.splice(grants.findIndex(p => p.id === change.id), 1)
     this.grants.set(ref.id, grants)
+    return created
   }
 
   // Bound, so objects derived from this one never hand out the same ID.

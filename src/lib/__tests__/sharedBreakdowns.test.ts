@@ -108,7 +108,7 @@ it('a listing asked for before something left keeps it out, and one asked for af
   const settle = workspace.asking()
   const clock = vi.spyOn(Date, 'now')
   workspace.removed('trashed')
-  workspace.moved(moved, course, root)
+  workspace.moved(moved, course, [root])
   expect(settle(course, [trashed, moved])).toEqual([])
   // It left Course only, so the folder it went to keeps it.
   expect(settle(root, [trashed, moved])).toEqual([moved])
@@ -118,11 +118,11 @@ it('a listing asked for before something left keeps it out, and one asked for af
   expect(workspace.asking()(course, [trashed, moved])).toEqual([trashed, moved])
   // Each folder it left keeps it out until it comes back there.
   const other = drive.seedFolder(root.id, 'Other', true)
-  workspace.moved(moved, root, other)
+  workspace.moved(moved, root, [root, other])
   expect([course, root, other].map(folder => settle(folder, [moved]).length)).toEqual([0, 0, 1])
-  workspace.moved(moved, other, course)
+  workspace.moved(moved, other, [root, course])
   expect([course, root, other].map(folder => settle(folder, [moved]).length)).toEqual([1, 0, 0])
-  workspace.moved(moved, course, root)
+  workspace.moved(moved, course, [root])
   // Discovery can answer after a tile from the remembered view was deleted.
   workspace.discovered({ ...workspace, files: [trashed, moved] })
   expect(workspace.files).toEqual([moved])

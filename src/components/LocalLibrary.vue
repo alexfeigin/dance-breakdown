@@ -4,7 +4,9 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolderPlus, faLaptop } from '@fortawesome/free-solid-svg-icons'
 import { deleteLocal } from '../composables/deleting'
 import { openFolder, showFolder } from '../composables/localFolder'
-import { createFolder, existingFolder, foldersIn, moveBreakdown, moveFolder, routeKey, state } from '../composables/store'
+import { moveLocal } from '../composables/moving'
+import { createFolder, existingFolder, foldersIn, routeKey, state } from '../composables/store'
+import { useTileDrag } from '../composables/tileDrag'
 import type { BreakdownAction } from '../lib/breakdownActions'
 import { matchesSearch } from '../lib/breakdownSearch'
 import { isInside, pathLabel, samePath, type FolderPath } from '../lib/folders'
@@ -13,6 +15,7 @@ import { UserFacingError } from '../lib/userFacingError'
 import AppMessage from './AppMessage.vue'
 import BreakdownCard from './BreakdownCard.vue'
 import CreateButton from './CreateButton.vue'
+import DragPreview from './DragPreview.vue'
 import BreakdownMenu from './BreakdownMenu.vue'
 import ItemMenu from './ItemMenu.vue'
 import FolderForm from './FolderForm.vue'
@@ -27,7 +30,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ create: []; choose: [action: BreakdownAction, breakdown: Breakdown] }>()
 
-type Moving = { name: string; from: FolderPath } & ({ breakdown: Breakdown } | { folder: FolderPath })
+type Moving = { name: string; from: FolderPath; item: Breakdown | FolderPath }
 const moving = shallowRef<Moving>()
 const creating = ref(false)
 const message = ref('')
@@ -40,7 +43,10 @@ const folders = computed(() => foldersIn(openFolder.value))
 const shown = computed(() => state.breakdowns
   .filter(item => searching.value ? matchesSearch(props.search, item) : samePath(item.folder ?? [], openFolder.value))
   .sort((a, b) => b.updatedAt - a.updatedAt))
-const trail = computed(() => ['On this browser', ...openFolder.value].map(name => ({ name })))
+const place = (path: FolderPath) => JSON.stringify(path)
+const trail = computed(() => ['On this browser', ...openFolder.value].map((name, i) => ({ name, place: place(openFolder.value.slice(0, i)) })))
+/** The folder that the first tile goes up to. */
+const parent = computed(() => openFolder.value.length ? openFolder.value.slice(0, -1) : undefined)
 
 function open(path: FolderPath) {
   creating.value = false
@@ -62,6 +68,9 @@ function create(name: string) {
     creating.value = false
   })
 }
+const isFolder = (item: Breakdown | FolderPath): item is FolderPath => 'length' in item
+const moveOf = (item: Breakdown | FolderPath): Moving => isFolder(item)
+  ? { name: item.at(-1)!, from: item.slice(0, -1), item } : { name: item.title || 'Untitled Breakdown', from: item.folder ?? [], item }
 function start(item: Moving) {
   open(item.from)
   moving.value = item
@@ -69,13 +78,12 @@ function start(item: Moving) {
 function move() {
   const item = moving.value!
   attempt(() => {
-    if ('breakdown' in item) moveBreakdown(item.breakdown, openFolder.value)
-    else moveFolder(item.folder, openFolder.value)
+    moveLocal(item.item, openFolder.value)
     moving.value = undefined
   })
 }
 function act(action: BreakdownAction, breakdown: Breakdown) {
-  if (action === 'move') start({ name: breakdown.title || 'Untitled Breakdown', from: breakdown.folder ?? [], breakdown })
+  if (action === 'move') start(moveOf(breakdown))
   else if (action === 'delete') void remove(breakdown)
   else emit('choose', action, breakdown)
 }
@@ -90,15 +98,43 @@ async function remove(item: Breakdown | FolderPath) {
 /** Moving or deleting the folder would take a Breakdown along that is being saved. */
 const saving = (path: FolderPath) => state.breakdowns.some(item => item.folder && isInside(item.folder, path) && props.unavailable(item)?.move)
 /** Another tab can delete or move the item meanwhile, and a save to Drive removes it. */
-const gone = computed(() => {
-  const item = moving.value
-  return !!item && ('breakdown' in item ? !state.breakdowns.includes(item.breakdown) : !samePath(existingFolder(item.folder), item.folder))
+const exists = (item: Breakdown | FolderPath) => isFolder(item) ? samePath(existingFolder(item), item) : state.breakdowns.includes(item)
+watch(() => moving.value && !exists(moving.value.item), now => { if (now) moving.value = undefined })
+
+const root = ref<HTMLElement>()
+const { dragged, point, cancel } = useTileDrag<Moving, FolderPath>(root, {
+  item(id) {
+    if (moving.value || searching.value) return
+    const folder = folders.value.find(path => place(path) === id)
+    const item = folder ?? shown.value.find(breakdown => breakdown.id === id)
+    if (!item || (isFolder(item) ? saving(item) : props.unavailable(item)?.move)) return
+    creating.value = false
+    const found = moveOf(item)
+    return { name: found.name, item: found }
+  },
+  place(key, { item }) {
+    const path = JSON.parse(key) as FolderPath
+    return isFolder(item) && isInside(path, item) ? undefined : { key, path }
+  },
+  open,
+  drop({ item, from }, into = openFolder.value) {
+    if (!samePath(into, from)) attempt(() => moveLocal(item, into))
+  },
+  cancel: ({ from }) => showFolder(from),
 })
-watch(gone, now => { if (now) moving.value = undefined })
+const isDragged = (item: Breakdown | FolderPath) => {
+  const held = dragged.value?.item.item
+  return !!held && (isFolder(held) ? isFolder(item) && samePath(held, item) : held === item)
+}
+watch(() => {
+  if (!dragged.value) return false
+  const { item, from } = dragged.value.item
+  return !exists(item) || (isFolder(item) ? saving(item) : props.unavailable(item)?.move || !samePath(item.folder ?? [], from))
+}, stop => { if (stop) cancel() })
 </script>
 
 <template>
-  <section class="local">
+  <section ref="root" class="local library">
     <div class="heading">
       <h2 ref="heading" tabindex="-1"><FontAwesomeIcon :icon="faLaptop" /> On this browser</h2>
       <CreateButton v-if="canStart" place="on this browser" @click="emit('create')" />
@@ -116,11 +152,12 @@ watch(gone, now => { if (now) moving.value = undefined })
     <p v-if="moving && !folders.length && samePath(moving.from, openFolder)" class="muted">
       {{ openFolder.length ? 'Go up a level or create a new folder.' : 'Create a new folder to move this item into.' }}
     </p>
-    <ul v-if="!searching && folders.length" class="folders">
-      <FolderTile v-for="path in folders" :key="JSON.stringify(path)" :name="path.at(-1)!"
-        :disabled="!!moving && 'folder' in moving && samePath(moving.folder, path)" @open="open(path)">
+    <ul v-if="!searching && (folders.length || parent)" class="folders">
+      <FolderTile v-if="parent" key="up" up :name="parent.at(-1) ?? 'On this browser'" :data-place="place(parent)" @open="open(parent)" />
+      <FolderTile v-for="path in folders" :key="place(path)" :name="path.at(-1)!" :data-drag="place(path)" :data-place="place(path)"
+        :class="{ 'being-dragged': isDragged(path) }" :disabled="!!moving && isFolder(moving.item) && samePath(moving.item, path)" @open="open(path)">
         <ItemMenu v-if="!moving" :name="path.at(-1)!" :busy="saving(path)"
-          :note="saving(path) ? 'A Breakdown in it is being saved to Google Drive.' : undefined" @move="start({ name: path.at(-1)!, from: openFolder, folder: path })" @delete="remove(path)" />
+          :note="saving(path) ? 'A Breakdown in it is being saved to Google Drive.' : undefined" @move="start(moveOf(path))" @delete="remove(path)" />
       </FolderTile>
     </ul>
     <template v-if="!moving">
@@ -130,7 +167,7 @@ watch(gone, now => { if (now) moving.value = undefined })
       </div>
       <div v-else-if="!shown.length && !folders.length" class="empty-state">Nothing in “{{ openFolder.at(-1) }}” yet.</div>
       <ul class="grid">
-        <BreakdownCard v-for="breakdown in shown" :key="breakdown.id" :breakdown="breakdown"
+        <BreakdownCard v-for="breakdown in shown" :key="breakdown.id" :breakdown="breakdown" :data-drag="breakdown.id" :class="{ 'being-dragged': isDragged(breakdown) }"
           :folder="searching && breakdown.folder ? pathLabel(breakdown.folder) : undefined"
           :to="{ name: 'breakdown', params: { id: routeKey(breakdown) } }">
           <BreakdownMenu place="browser" :name="breakdown.title || 'Untitled Breakdown'"
@@ -138,6 +175,7 @@ watch(gone, now => { if (now) moving.value = undefined })
         </BreakdownCard>
       </ul>
     </template>
+    <DragPreview :name="dragged?.name" :point="point" />
   </section>
 </template>
 
