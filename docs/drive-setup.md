@@ -80,8 +80,7 @@ account has [apikeys.keys.getKeyString](https://docs.cloud.google.com/api-keys/d
 If the key is replaced, update the key ID in Git, move the old local file aside,
 run setup again and restart the development server. The script checks the format
 of an existing key. It does not contact Google to check whether that key is still active.
-The setup tests exercise a simulated CLI, invalid output, permission errors,
-configuration reuse and CI injection. Live retrieval on a new machine remains
+The setup test uses a simulated CLI. Live retrieval on a new machine remains
 to be verified. Confirm file creation and a working Google request separately.
 
 ## Browser and publishing boundaries

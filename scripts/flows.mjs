@@ -2,14 +2,13 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** Every flow with its files in `src/`, target, budget and outcomes. */
+/** Every flow with its files in `src/`, target and outcomes. */
 export function readFlows(root) {
   const [, ...sections] = readFileSync(join(root, 'docs/testing.md'), 'utf8').split(/^### /m)
   return sections.map(section => {
     const [name] = section.split('\n')
-    const [, browser, unit] = /(\d+) browser, (\d+) unit/.exec(section)
     return {
-      name, budget: { browser: +browser, unit: +unit },
+      name,
       target: Number(/target (\d+)%/.exec(section)?.[1] ?? 0),
       files: [...(/^\*\*Files\*\*: (.+)$/m.exec(section)?.[1] ?? '').matchAll(/`([^`]+)`/g)].map(([, file]) => 'src/' + file),
       outcomes: [...section.matchAll(/^\| \d \| (.+?) \| (Browser|Unit): (.+?) \|$/gm)]

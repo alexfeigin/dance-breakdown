@@ -88,8 +88,8 @@ The owner expects a refresh to change nothing on screen
 ([#21](https://github.com/alexfeigin/dance-breakdown/issues/21)). The last root
 listing and every confirmed preview are kept per account in the
 `dance-breakdown-drive` IndexedDB database, which
-[`driveViewCache.ts`](../../src/lib/driveViewCache.ts) owns. Local backup, import
-and reset never touch it.
+[`driveViewCache.ts`](../../src/lib/driveViewCache.ts) owns. Local backup
+and import never touch it. [Reset](local-persistence.md#desired-behaviour) wipes it, because it disconnects.
 
 - **A page loads with a remembered token** ([session contract](drive-session.md#remembered-connection)):
   that account's listing and previews show at once, inside the restored grant.
@@ -235,7 +235,7 @@ item. A view that Drive refused shows only in the browser that opened it. Listed
 the workspace folders aren't counted by video cleanup ([#47](https://github.com/alexfeigin/dance-breakdown/issues/47)).
 
 Browse and Refresh check the breadcrumb IDs and read every page. A visited
-folder shows its remembered listing while that check runs (see below). If a folder
+folder shows its [remembered listing](#remembered-across-reloads) while that check runs. If a folder
 has moved, browse again from the library root. A new folder requires permission
 to add children. Move checks both paths and the current parent, then changes
 parents within one library. The destination must allow adding children.
@@ -286,4 +286,4 @@ can remain until refresh, navigation or grant loss.
 
 ## Tests
 
-Tests: [Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive), [Find and organise](../testing.md#find-and-organise), [Conveniences and layout](../testing.md#conveniences-and-layout).
+[Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive), [Find and organise](../testing.md#find-and-organise), [Conveniences and layout](../testing.md#conveniences-and-layout).

@@ -10,6 +10,7 @@
     "test": "vitest run",
     "pretest:browser": "playwright install chromium",
     "test:browser": "playwright test",
+    "precoverage": "playwright install chromium",
     "coverage": "node scripts/coverage.mjs",
     "typecheck": "vue-tsc --noEmit && tsc -p tsconfig.e2e.json",
     "lint": "eslint .",

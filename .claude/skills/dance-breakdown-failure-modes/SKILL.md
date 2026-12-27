@@ -32,12 +32,8 @@ passes found were pairs of them.
   expires.
 - Late responses from a superseded attempt.
 
-## What to test
-
-Use this list to look for bugs while you write and review. It is not a list of
-tests to add. [`docs/testing.md`](../../../docs/testing.md) has one test for each
-outcome that matters to users, and a limit on their number. Add a test only for a new
-outcome or a bug that reached the user, and extend an existing test first.
+Use this list to look for bugs, with as much scaffolding as you like. What gets committed is in the
+[test design](../../../docs/testing.md#test-design).
 
 ## Map
 
@@ -49,24 +45,12 @@ outcome or a bug that reached the user, and extend an existing test first.
   - `fakeKv.ts` and `fakeViews.ts`: the local database and the Drive view database, in memory.
   - `fakeLocks.ts`: Web Locks and BroadcastChannel, shared by several tabs.
   - Vitest fake timers handle grant expiry.
-- **Helpers for browser tests**:
-  - `e2e/fixtures.ts`:
-    - `test`: fakes sign-in, and blocks and fails any request that leaves the machine
-    - `anotherBrowser`, `anotherTab`: a second person or device, or a second tab
-    - `openWith`, `seedStorage`, `breakIndexedDB`: what the browser has stored
-    - `tile`, `pattern`, `place`, `choose`, `openMenu`: find and use things on the page
-    - `expectSaved`, `expectPatterns`, `downloadFrom` / `readDownload`, `importFile`
-  - `e2e/fakeGoogle.ts`:
-    - `person`: someone with a Drive, and `useDrive` and `connect` to sign them in
-    - `reader`, `editor`: the rights to a file that someone else shared
-    - `hold`, `loseConnection`, `refuseSaves`: late answers, no network, failed saves
-    - `answerSignIn`: grant, deny or close
-    - `installFakePicker`
-  - `e2e/fakeYouTube.ts`: a YouTube player that follows Playwright's `page.clock`.
+- **Helpers for browser tests**, each described where it is defined:
+  - `e2e/fixtures.ts`: a second person, device or tab, what the browser has stored, and finding things on the page
+  - `e2e/fakeGoogle.ts`: people with a Drive, their rights, sign-in, Picker, late answers, no network and failed saves
+  - `e2e/fakeYouTube.ts`: a YouTube player that follows Playwright's `page.clock`
 - **Pitfall:** the e2e build has a placeholder client ID, so a page loads
   Google's real sign-in script unless the fake is installed. Lint requires
   specs to import `test` from `e2e/fixtures.ts`.
 - **Manual only**: live Google, real sharing and mobile Safari (see
   [`docs/drive-setup.md`](../../../docs/drive-setup.md)).
-
-What a PR must test or state: [`docs/agents/bar.md`](../../../docs/agents/bar.md).

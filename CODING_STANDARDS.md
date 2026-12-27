@@ -1,7 +1,7 @@
 # Coding standards
 
 These are the judgement calls a reviewer makes. Mechanical rules fail
-`npm run verify` instead (lint, types, avoided glossary terms, links). The
+`npm run verify` instead (lint, types, avoided glossary terms, links, the flow map). The
 vocabulary is defined in [`GLOSSARY.md`](GLOSSARY.md) and settled decisions in
 [`docs/adr/`](docs/adr/). Behaviour lives in [`docs/contracts/`](docs/contracts/).
 
@@ -79,5 +79,5 @@ reverse gets an ADR.
 ## Scope
 
 A PR delivers its ticket. A related fix or copy change found along the way
-becomes its own ticket, as [the bar](docs/agents/bar.md) describes. Scope creep that also changes
-behaviour gets a mention, and a test if [the flow map](docs/testing.md) calls for one.
+becomes its own ticket, as [the bar](docs/agents/bar.md) describes. If one that changes behaviour is
+in the PR anyway, the PR mentions it, and its tests need a [design](docs/testing.md#test-design) too.

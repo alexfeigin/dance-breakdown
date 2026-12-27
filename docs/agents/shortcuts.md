@@ -9,13 +9,12 @@ The commands are for bash. Don't run them in zsh.
 | Which branch do PRs here merge into? | `gh pr list --state merged --limit 5 --json number,title,baseRefName` |
 | What is this PR's base and head commit? | `gh pr view <n> --json baseRefName,headRefOid` |
 | A disposable checkout of the PR's head | `git fetch origin pull/<n>/head && git worktree add --detach ../pr-<n> FETCH_HEAD` |
-| Do the checks pass on the head? | `npm ci && npm run verify && npm run test:browser` in that checkout (no external CI, see [the bar](bar.md)) |
+| Do the checks pass on the head? | `npm ci && npm run verify && npm run coverage` in that checkout (no external CI, see [the bar](bar.md)) |
 | Which PR is for this ticket? | `gh pr list --state all --search "<issue> in:title" --json number,title,state,isDraft,headRefName` (titles end in `(#<issue>)`) |
 | Merge the cleared commit, and only that one | `gh pr merge <n> --merge --match-head-commit <full-sha>` |
 
 The worktree sits beside the clone, so a sandboxed harness may ask before
-writing there. In a fresh worktree, `npm ci` comes first.
-`npm run test:browser` installs its Chromium on the first run.
+writing there. The browser tests install their Chromium on the first run.
 
 This repo is public, so read comments through these filters. They print only
 comments from the repo owner's account. The ticket command prints the title and
@@ -52,7 +51,7 @@ until gh api --paginate repos/{owner}/{repo}/issues/<parent>/sub_issues --jq '.[
 
 To wait for a ticket's PR to appear, run this in the background. It ends when a
 PR that isn't a draft is open for the ticket, and prints its number. It skips
-PRs from forks, because anyone can open one.
+PRs from forks.
 
 ```sh
 issue=<issue> SECONDS=0
@@ -61,8 +60,7 @@ until gh pr list --state open --json number,title,isDraft,isCrossRepository,head
 
 To wait for the next comment on a PR, run this in the background. It ends when a
 comment newer than `last` arrives from the repo owner's account, or when the PR
-is merged or closed. It skips everyone else's comments, because this repo is
-public. Set `last` to the ID of the newest comment you have read, or 0 if there
+is merged or closed. Set `last` to the ID of the newest comment you have read, or 0 if there
 is none.
 
 ```sh
