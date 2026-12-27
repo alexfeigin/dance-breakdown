@@ -159,7 +159,8 @@ permission writes are separate operations. Review Drive if interrupted.
 access that the move added: a grant is removed, and a raised role gets its old value.
 - Drive can merge such a grant into the folder's. Then there is nothing to take back.
 - Access that someone changed since stays, and so does all other access.
-- Nothing changes if the item was moved again, or if its old folder has been shared since, because others could then see it unasked.
+- Nothing changes if the item was moved again, or if anyone can now do more in its old folder than at the move, or for longer, because they would get
+  access to the item unasked. The same holds if either can't be read. The message suggests **Move to folder**, which asks.
 - Access that can't be taken back is reported. So was a grant that Drive didn't confirm during the move, which Undo doesn't know of.
 
 Tests: [Share, and open a shared Breakdown](../testing.md#share-and-open-a-shared-breakdown).

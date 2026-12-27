@@ -198,9 +198,29 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await expect(tile(page, 'Turn')).toBeVisible()
   expect(ana.file('turn').parents).toEqual([ana.breakdowns.id])
 
+  // The same after the folder opened, for a drop anywhere in it. No brings the starting folder back.
+  const trail = drive.getByRole('navigation', { name: 'Drive folders' })
+  const dropInside = async (answer: string) => {
+    await dragOver(page, folder('Course'), tile(page, 'Turn').getByRole('link'))
+    await page.clock.runFor(1000)
+    await expect(folder('Week 1')).toBeEnabled()
+    await dragOver(page, folder('Open another Breakdown'))
+    await page.mouse.up()
+    await dialog.getByRole('button', { name: answer }).click()
+    await expect(tile(page, 'Turn')).toBeVisible()
+  }
+  await dropInside('Cancel')
+  await expect(trail).toHaveCount(0)
+  expect(ana.file('turn').parents).toEqual([ana.breakdowns.id])
+  await dropInside('Move')
+  await expect(trail).toHaveText(/Breakdowns\s*Course$/)
+  expect(ana.file('turn').parents).toEqual([course.id])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(tile(page, 'Turn')).toHaveCount(0)
+  await wayUp(drive, 'Breakdowns').click()
+
   // Without anyone else, nothing is asked. While a folder is still loading, it still counts where the drop is.
   course.shared = false
-  const trail = drive.getByRole('navigation', { name: 'Drive folders' })
   const dropWhileLoading = async (loading: string, over?: Locator) => {
     await dragOver(page, folder('Course'), tile(page, 'Turn').getByRole('link'))
     await page.clock.runFor(1000)
@@ -248,6 +268,15 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await dragOver(page, folder('Clips'), drive.getByRole('listitem').filter({ hasText: 'clip.webm' }).getByText('clip.webm'))
   await page.mouse.up()
   await expect(drive.getByText('clip.webm', { exact: true })).toHaveCount(0)
+  expect(ana.file('clip').parents).toEqual([clips.id])
+
+  // The connection ends during a drag, and nothing moves.
+  await folder('Clips').click()
+  await dragOver(page, wayUp(drive, 'Videos'), drive.getByText('clip.webm', { exact: true }))
+  await page.clock.fastForward(3_600_000)
+  await expect(page.getByRole('button', { name: 'Reconnect' })).toBeVisible()
+  await page.mouse.up()
+  await expect(drive.getByText('clip.webm', { exact: true })).toBeVisible()
   expect(ana.file('clip').parents).toEqual([clips.id])
 })
 

@@ -264,9 +264,10 @@ Level 2 · target 85%
 | 2 | Folders on this browser: make, move, undo a move, open, and all of it after a reload | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
 | 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
 | 2 | On this browser, a tile is dragged through folders and out again, a cancelled drag changes nothing, Undo works, and pressing a tile still opens it | Browser: tiles on this browser are dragged through folders and stay there after a reload |
-| 1 | In Drive, a drag that changes who has access moves only after a yes, by the sharing at that moment | Browser: a tile dragged into a shared Drive folder moves only after a yes |
+| 1 | In Drive, a drag that changes who has access moves only after a yes, by the sharing at that moment. A drop in an opened folder goes there, and an expiry ends the drag | Browser: a tile dragged into a shared Drive folder moves only after a yes |
 | 1 | A move asks again if the sharing changes while it asks, and not if the same people have access | Unit: a move asks only about other people, by the sharing at that moment |
 | 1 | Undo of a move takes back the access it added, no other, and never opens the item to others | Unit: Undo takes back the access that a move added, and no other |
+| 1 | Access that Undo couldn’t take back is said, and an Undo message goes with its account | Unit: says whose access Undo could not take back, and to nobody after Disconnect |
 | 1 | A dropped item goes where it was dropped, even if a listing arrives late | Unit: a dropped item goes where it was dropped, even if a listing arrives late |
 | 3 | A resting pointer opens one folder, not a chain | Unit: a resting pointer opens one folder, not a chain |
 | 2 | Search covers this browser, the open Drive folder and shared Breakdowns | Browser: one search finds Breakdowns on this browser, in Drive and shared by others |

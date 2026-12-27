@@ -37,7 +37,14 @@ export function useTileDrag<Item, Path>(root: Ref<HTMLElement | undefined>, libr
 }) {
   const dragged = shallowRef<Dragged<Item>>()
   const point = shallowRef<Point>({ x: 0, y: 0 })
-  const hover = folderHover<Path>(library.open)
+  const hover = folderHover<Path>(async path => {
+    try {
+      await library.open(path)
+    } finally {
+      // The page can use the same element for a folder of the one that just opened.
+      mark()
+    }
+  })
   /** From pressing a tile until the button or finger is up, also after the drag was cancelled. */
   let press: { id: string; start: Point; release: AbortController } | undefined
   let frame = 0

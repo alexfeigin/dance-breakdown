@@ -176,7 +176,10 @@ function sufficient(current: Permission | undefined, previous: Permission) {
   return current && !current.deleted && roles.indexOf(current.role) >= roles.indexOf(previous.role)
 }
 
-/** Direct access that a move gave someone. `before` is the role that was raised, if they had one. */
+/** The role someone has on the item itself. `role` is the strongest, which can be a folder's. */
+const directRole = (p: Permission) => p.permissionDetails?.find(detail => !detail.inherited)?.role ?? p.role
+
+/** Direct access that a move gave someone. `before` is their own role that was raised, if they had one. */
 export interface AddedAccess { id: string; role: string; before?: string; recipient: string }
 
 /** Returns what it added, and whose access it could not confirm. */
@@ -210,7 +213,7 @@ export async function restoreAccess(
       }
       signal.throwIfAborted()
       const id = await drive.changePermission(state.file, current ? { id: current.id, role: p.role } : { create: grant }, signal)
-      added.push({ id: current?.id ?? id ?? p.id, role: p.role, before: current?.role, recipient: recipient(p) })
+      added.push({ id: current?.id ?? id ?? p.id, role: p.role, before: current && directRole(current), recipient: recipient(p) })
     } catch {
       signal.throwIfAborted()
       failed.push(recipient(p))
@@ -230,7 +233,7 @@ export async function removeAccess(drive: Drive, item: DriveFile, added: readonl
       const grant = (await drive.permissions(item, signal)).find(p => p.id === id && !p.deleted)
       // Drive merges a direct grant into the folder's. Then there is nothing left to take back, and trying is denied.
       if (!grant || inheritedOnly(grant)) return false
-      return (grant.permissionDetails?.find(detail => !detail.inherited)?.role ?? grant.role) === role
+      return directRole(grant) === role
     }
     try {
       if (await remaining()) await drive.changePermission(item, { id, role: before }, signal)
@@ -244,15 +247,24 @@ export async function removeAccess(drive: Drive, item: DriveFile, added: readonl
   return failed
 }
 
-/** Whether exactly the same people can open both folders, with the same roles. False if that can't be read. */
-export async function sameAudience(drive: Drive, a: DriveFile, b: DriveFile, signal: AbortSignal) {
-  const audience = async (folder: DriveFile) => (await drive.permissions(folder, signal)).filter(p => !p.deleted)
-    .map(({ id, role, expirationTime }) => JSON.stringify([id, role, expirationTime])).sort()
+/** Who can open a folder, or nothing if that can't be read. */
+export async function audience(drive: Drive, folder: DriveFile, signal: AbortSignal): Promise<Permission[] | undefined> {
   try {
-    const [first, second] = [await audience(a), await audience(b)]
-    return !!first.length && first.join() === second.join()
+    return (await drive.permissions(folder, signal)).filter(p => !p.deleted)
   } catch {
     signal.throwIfAborted()
-    return false
+    return undefined
   }
+}
+/** Whether they are exactly the same people with the same roles. Not if either is unknown. */
+export function sameAudience(a?: Permission[], b?: Permission[]) {
+  const list = (people: Permission[]) => people.map(({ id, role, expirationTime }) => JSON.stringify([id, role, expirationTime])).sort().join()
+  return !!a?.length && !!b?.length && list(a) === list(b)
+}
+/** Whether someone can do more in a folder than before, or for longer. The owner's own access doesn't count. */
+export function widened(before: Permission[], now: Permission[]) {
+  return now.some(p => {
+    const earlier = before.find(({ id }) => id === p.id)
+    return p.role !== 'owner' && (!sufficient(earlier, p) || earlier?.expirationTime !== p.expirationTime)
+  })
 }
