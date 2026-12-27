@@ -130,8 +130,10 @@ Local Breakdowns can be in Local Folders ([#36](https://github.com/alexfeigin/da
 - **Deleting** a folder moves it to the [Trash](trash.md) with everything in it.
 - **Names** that differ only in capitals or surrounding spaces are one folder. Creating a second one, or
   moving a folder to where its name is taken, is refused.
-- **Moving** changes neither the content, the time of the last edit nor the URL. Moving a folder moves
+- **Moving** is done from the menu or by [dragging a tile](drive-workspace.md#dragging-tiles), and offers [Undo](trash.md#undo). Undo changes nothing if the item was moved or deleted since,
+  and says so if the name is taken by now. It changes neither the content, the time of the last edit nor the URL. Moving a folder moves
   everything in it.
+- **`..`** is the first tile inside every folder and goes up one level.
 - **The open folder** is remembered in this browser. It is shown again after opening a Breakdown and after a reload, as far as
   it still exists. **Create** beside **On this browser** and **Duplicate** use the folder on screen and the original's folder.
 - **Search** covers every folder and names the one each result is in.

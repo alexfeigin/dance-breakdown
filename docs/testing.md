@@ -257,12 +257,18 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `lib/breakdownActions.ts` `composables/driveView.ts` `composables/createNotice.ts`
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `lib/breakdownActions.ts` `composables/driveView.ts` `composables/createNotice.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 2 | Folders on this browser: make, move, open, and all of it after a reload | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
-| 1 | Folders in Drive: browse, make, move, and a move names who gains or loses access | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
+| 2 | Folders on this browser: make, move, undo a move, open, and all of it after a reload | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
+| 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
+| 2 | On this browser, a tile is dragged through folders and out again, a cancelled drag changes nothing, Undo works, and pressing a tile still opens it | Browser: tiles on this browser are dragged through folders and stay there after a reload |
+| 1 | In Drive, a drag that changes who has access moves only after a yes, by the sharing at that moment | Browser: a tile dragged into a shared Drive folder moves only after a yes |
+| 1 | A move asks again if the sharing changes while it asks, and not if the same people have access | Unit: a move asks only about other people, by the sharing at that moment |
+| 1 | Undo of a move takes back the access it added, no other, and never opens the item to others | Unit: Undo takes back the access that a move added, and no other |
+| 1 | A dropped item goes where it was dropped, even if a listing arrives late | Unit: a dropped item goes where it was dropped, even if a listing arrives late |
+| 3 | A resting pointer opens one folder, not a chain | Unit: a resting pointer opens one folder, not a chain |
 | 2 | Search covers this browser, the open Drive folder and shared Breakdowns | Browser: one search finds Breakdowns on this browser, in Drive and shared by others |
 | 1 | A tile’s menu acts on that Breakdown only, and never deletes a version the user hasn’t seen or edits that another tab has | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
 | 2 | Search looks at every part of a Breakdown | Unit: finds a word in any part of a Breakdown, or in the name of one that is not loaded |
@@ -271,6 +277,9 @@ Level 2 · target 85%
 | 2 | A folder path in Drive is reused, and only what is missing is made | Unit: reuses the folders of a path in Drive and creates each missing one once |
 | 1 | After a failed listing, or in a folder that others see, no folder is made | Unit: creates no folder in Drive after a failed listing or on the way through a shared one |
 | 1 | A listing asked for before a move, deletion or restoration doesn’t undo it on screen | Unit: a listing asked for before something left keeps it out, and one asked for afterwards decides again |
+
+Unprotected on purpose: how a drag looks, scrolling near the edges and the exact timing, which are judged by eye, and a long press on real phones,
+which is part of the MVP phone pass.
 
 ### Delete, undo and restore
 
