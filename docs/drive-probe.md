@@ -1,41 +1,11 @@
-# Google Drive MVP handoff
+# Google Drive live checks
 
-The [local-first workspace](https://github.com/alexfeigin/dance-breakdown/issues/3)
-supports local editing and optional Google Drive discovery.
-[#4](https://github.com/alexfeigin/dance-breakdown/issues/4) adds
-[saving and opening private documents](contracts/drive-documents.md). Check GitHub blockers before starting work.
-The experimental probe that produced the first observations below was retired in
-[#12](https://github.com/alexfeigin/dance-breakdown/issues/12). Its results stay
-here as history. Nothing in this document needs it.
+What was seen on live Google Drive, by date, and [what is still unverified](#remaining-verification).
+This is evidence and history. The behaviour the app must have is in the [contracts](contracts/), and
+[#1](https://github.com/alexfeigin/dance-breakdown/issues/1) holds the requirements. The oldest observations come from an
+experimental probe that was retired in [#12](https://github.com/alexfeigin/dance-breakdown/issues/12).
 
-## First session
-
-1. Follow [the clean checkout instructions](drive-setup.md). Get the local tests
-   and build passing before setting up Google. The tests run without credentials.
-2. Read [the glossary](../GLOSSARY.md), [ADR 0001](adr/0001-store-videos-independently.md)
-   and the [two-account report](https://github.com/alexfeigin/dance-breakdown/issues/1#issuecomment-7897135831).
-   [#1](https://github.com/alexfeigin/dance-breakdown/issues/1) holds the full MVP
-   requirements. [#2](https://github.com/alexfeigin/dance-breakdown/issues/2) holds ideas for after the MVP.
-3. Check the current queue with the GitHub CLI. The parent also carries
-   `ready-for-agent`, so select unblocked children.
-
-```sh
-gh api --paginate repos/alexfeigin/dance-breakdown/issues/1/sub_issues \
-  --jq '.[] | select(.state == "open" and .issue_dependencies_summary.blocked_by == 0) | "#\(.number) \(.title)"'
-```
-
-The feature tickets #3 to #9 are closed. [Remaining verification](#remaining-verification)
-lists the live checks that are still open.
-
-### Behaviour after #3
-
-The behaviour #3 established is specified, with its limitations and tests, in
-the [local persistence](contracts/local-persistence.md),
-[Drive session](contracts/drive-session.md) and
-[Drive Workspace](contracts/drive-workspace.md) contracts. This document keeps
-the history of the experiments.
-
-### App verification · 21 December 2026
+## App verification · 21 December 2026
 
 - On macOS Chrome at localhost port 5174, two signed-in profiles connected
   and reconnected. One showed the existing test documents, the other an

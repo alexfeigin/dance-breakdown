@@ -2,24 +2,83 @@
 
 What the app must do for its users, how much each part matters, and the one test that checks it.
 
-The suite is small on purpose: **at most 50 browser tests and 90 unit tests**, counted as Playwright and Vitest
-report them. A test stays only if it is the chosen check for an outcome below.
-Owner decision, 26 December 2026 ([#79](https://github.com/alexfeigin/dance-breakdown/issues/79)).
+The committed suite has one purpose: **to protect behaviour from breaking unintentionally**. It grows with the app, one
+outcome at a time, and its tests are designed together with the feature.
+Owner decisions, 26 and 27 December 2026 ([#79](https://github.com/alexfeigin/dance-breakdown/issues/79)).
+
+## Scaffolding and the suite
+
+**Scaffolding** is any test you write to help you work: to see how code behaves, to reproduce a bug, to prove an idea.
+Write as much of it as you like, in any size and at any level, and run it by itself with `npx vitest run <file>` or
+`npx playwright test <file>`. Its job ends when it has given its answer.
+
+**The suite** is what gets committed, and it comes from the test design below. Before the PR, take each scaffolding test and:
+
+- **move** it to where the design wants it, if it already protects an outcome well,
+- **rewrite** it, if the outcome matters but the test follows the implementation, or
+- **delete** it, if it only proved something or another test covers it.
+
+`npm run check:docs` fails on a test that the flow map doesn't name, so leftover scaffolding shows up there.
+
+## Test design
+
+A feature, or a deliberate change in behaviour, has two designs: how it works, and how it stays working. Write the second
+one with the first, in the ticket, before the code. It answers:
+
+- **Which outcomes are new, changed or gone?** Say each as what the user gets, with its flow and [level](#levels).
+- **Which one test protects each?** Browser or unit, and either a new test or the existing task it becomes a step of.
+- **What is left unprotected on purpose, and why?**
+
+| Outcome | Level | Change | Test |
+| --- | --- | --- | --- |
+| A Breakdown is deleted only after a yes | 1 | new | Browser, new: a Breakdown is deleted only after the question is answered with yes |
+
+A bug fix needs a design only if it reached the user: which outcome was missing or badly checked, and which test catches it now.
+A refactoring needs none, because the outcomes stay the same.
+
+**An existing test that fails is news.** If the design names its outcome as changed, change the test. Otherwise the code
+broke something, so fix the code.
 
 ## Rules
 
 - **Each outcome has one test, at one level.** Use a browser test if a person can reach the outcome in a normal
   task. Use a unit test for a failure that a browser test can't bring about simply, such as an answer that
   arrives late or storage that breaks halfway.
-- **Extend before adding.** A new outcome usually fits a task that a test already walks through. A new test needs a new
-  outcome, or a bug that reached the user, and room in the budget. Budget can move between flows. Going over a total needs the owner.
+- **New test or existing one?** An outcome that is a natural step of a task a test already walks through goes into that test,
+  and into the wording of its row below. An outcome with a task or a setup of its own gets its own test.
 - **Examples of one rule go in one test**, in a loop or as several expectations.
 - **A browser test follows one person through a whole task.** Its title says what the user gets. Find things by role, label or text.
   Look into storage or Drive only if what is stored is the outcome.
-- **Fake only what is outside the app**: Google, YouTube, the clock, and storage when it must fail. No fixed waits.
+- **Expected values are written out**, not calculated the way the app does it.
+- **Fake only what is outside the app**: Google, YouTube, the clock, and storage when it must fail. The app's own modules
+  run for real; `fakeKv` and `fakeViews` stand in for IndexedDB. No fixed waits.
 - **One width, a phone's.** A test about layout sets the other widths itself.
+- **The browser suite stays quick.** After #79 it took 16 seconds with the build. It may take longer as the app grows, but not from waiting.
 
-**Examples to follow:**
+## A test that can fail
+
+Coverage and the flow map can't tell whether a test checks its outcome. In
+[#80](https://github.com/alexfeigin/dance-breakdown/pull/80) both were complete while tests missed what their outcomes promised.
+
+- **Break the app on purpose** for each new or changed level 1 outcome: see its test fail, then restore the code. Do it for every
+  part of the outcome. If nothing fails, either the test has a gap or a second safeguard caught it, so break both.
+- **Answer no as well as yes** to every question the app asks. Tests that only said yes missed an app that ignored the answer.
+- **Set up what could leak** before checking that it doesn't. “The other account sees nothing” passed because there was nothing to see.
+- **When you merge, shorten or delete a test, account for each of its checks**: moved, or dropped for a reason. Most of what #80 had
+  to restore was lost in merges.
+
+## Proportion
+
+The suite may grow as the app does. What went wrong before #79 was tests growing faster than the app, from one more variant for every
+finding: 723 tests, and 1.08 lines of test code for each line of app code. #79 brought that to 0.45. `npm run check:docs` prints the
+current figure. It isn't a limit. When a PR raises it noticeably, the new outcomes should explain why.
+
+To trim, start from the outcomes and keep the chosen test for each. #76 started from the tests, asked for proof that each was useless, and
+removed 6%, because almost any test catches some small fault. This page takes precedence over general testing
+advice. Faults that are [knowingly left uncaught](https://github.com/alexfeigin/dance-breakdown/pull/80#issuecomment-8103050959)
+are listed in #80, and [what the approach is based on](https://github.com/alexfeigin/dance-breakdown/issues/79) in the comments on #79.
+
+## Examples
 
 - A whole task on this browser: “a first Breakdown is written offline and is there after a reload” in
   [`e2e/write.spec.ts`](../e2e/write.spec.ts).
@@ -30,7 +89,9 @@ Owner decision, 26 December 2026 ([#79](https://github.com/alexfeigin/dance-brea
 
 Shared steps are in [`e2e/fixtures.ts`](../e2e/fixtures.ts) and [`e2e/fakeGoogle.ts`](../e2e/fakeGoogle.ts).
 
-**Levels** say how unusable the app is if the outcome breaks, and set how much of the flow's code the tests must run:
+## Levels
+
+Levels say how unusable the app is if the outcome breaks, and set how much of the flow's code the tests must run:
 
 | Level | If it breaks | Coverage |
 | --- | --- | --- |
@@ -48,7 +109,7 @@ are level 1 everywhere.
 | --- | --- |
 | `npm test` | The unit tests. |
 | `npm run test:browser` | The browser tests, on a fresh build. |
-| `npm run coverage` | Both, and then the lines of each flow's files that either ran, against its target. `UNCOVERED=1` also lists the lines that nothing ran. |
+| `npm run coverage` | Both suites, and then the lines of each flow's files that either ran, against its target. `UNCOVERED=1` also lists the lines that nothing ran. |
 
 `npm run check:docs` compares this page with the code: every file in `src/` belongs to one flow, every outcome names a
 test that exists, and every test belongs to an outcome. The scripts read the headings, the **Files** lines and the tables
@@ -60,7 +121,7 @@ A file belongs to the highest-level flow that relies on it.
 
 ### Write a Breakdown on this browser
 
-Level 1 · target 90% · 6 browser, 12 unit
+Level 1 · target 90%
 
 **Files**: `views/BreakdownEditorView.vue` `components/PatternCard.vue` `components/PatternTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
 
@@ -87,7 +148,7 @@ Level 1 · target 90% · 6 browser, 12 unit
 
 ### Play a Video and set Cuts
 
-Level 1 · target 90% · 5 browser, 8 unit
+Level 1 · target 90%
 
 **Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/cutting.ts` `lib/time.ts` `lib/youtube.ts` `lib/youtubeApi.ts` `lib/playhead.ts` `composables/localVideos.ts` `lib/browser.ts`
 
@@ -109,7 +170,7 @@ Level 1 · target 90% · 5 browser, 8 unit
 
 ### Create, save and reopen in Drive
 
-Level 1 · target 90% · 6 browser, 16 unit
+Level 1 · target 90%
 
 **Files**: `views/DriveView.vue` `lib/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `lib/driveDraft.ts` `lib/driveDocuments.ts` `lib/driveCreate.ts` `lib/driveResponse.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
 
@@ -140,7 +201,7 @@ Level 1 · target 90% · 6 browser, 16 unit
 
 ### Connect, expire, switch account and Disconnect
 
-Level 1 · target 90% · 5 browser, 8 unit
+Level 1 · target 90%
 
 **Files**: `lib/googleAuth.ts` `lib/rememberedGrant.ts`
 
@@ -162,7 +223,7 @@ Level 1 · target 90% · 5 browser, 8 unit
 
 ### View mode
 
-Level 2 · target 85% · 2 browser, 0 unit
+Level 2 · target 85%
 
 **Files**: `views/BreakdownWatchView.vue`
 
@@ -173,7 +234,7 @@ Level 2 · target 85% · 2 browser, 0 unit
 
 ### Share, and open a shared Breakdown
 
-Level 2 · target 85% · 5 browser, 8 unit
+Level 2 · target 85%
 
 **Files**: `components/DriveShare.vue` `lib/driveSharing.ts` `lib/googlePicker.ts`
 
@@ -195,7 +256,7 @@ Level 2 · target 85% · 5 browser, 8 unit
 
 ### Find and organise
 
-Level 2 · target 85% · 4 browser, 6 unit
+Level 2 · target 85%
 
 **Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `composables/driveDelete.ts` `lib/breakdownActions.ts` `composables/driveView.ts` `composables/createNotice.ts`
 
@@ -214,7 +275,7 @@ Level 2 · target 85% · 4 browser, 6 unit
 
 ### Videos in Drive
 
-Level 2 · target 85% · 4 browser, 6 unit
+Level 2 · target 85%
 
 **Files**: `lib/driveVideo.ts` `lib/videoCache.ts` `lib/fileTransfers.ts` `components/DriveVideoDialog.vue` `lib/videoSize.ts` `lib/videoChecksum.ts` `lib/videoChecksum.worker.ts`
 
@@ -233,7 +294,7 @@ Level 2 · target 85% · 4 browser, 6 unit
 
 ### Backup, and moving between browser and Drive
 
-Level 2 · target 85% · 3 browser, 4 unit
+Level 2 · target 85%
 
 **Files**: `lib/transfer.ts` `components/SaveToDrive.vue` `lib/storageKeys.ts`
 
@@ -249,7 +310,7 @@ Level 2 · target 85% · 3 browser, 4 unit
 
 ### Several tabs and conflicts
 
-Level 3 · target 80% · 4 browser, 8 unit
+Level 3 · target 80%
 
 **Files**: `composables/driveEditing.ts` `lib/editLease.ts`
 
@@ -270,7 +331,7 @@ Level 3 · target 80% · 4 browser, 8 unit
 
 ### Save a copy
 
-Level 3 · target 80% · 2 browser, 4 unit
+Level 3 · target 80%
 
 **Files**: `components/SaveCopy.vue` `lib/driveCopy.ts` `composables/localCopy.ts`
 
@@ -285,7 +346,7 @@ Level 3 · target 80% · 2 browser, 4 unit
 
 ### Handout and Markdown
 
-Level 3 · target 80% · 1 browser, 2 unit
+Level 3 · target 80%
 
 **Files**: `views/BreakdownPrintView.vue` `components/HandoutSheet.vue` `lib/markdown.ts` `lib/splitParts.ts` `components/CopyDialog.vue`
 
@@ -297,7 +358,7 @@ Level 3 · target 80% · 1 browser, 2 unit
 
 ### Move Library
 
-Level 3 · target 80% · 1 browser, 0 unit
+Level 3 · target 80%
 
 **Files**: `views/LibraryView.vue`
 
@@ -307,7 +368,7 @@ Level 3 · target 80% · 1 browser, 0 unit
 
 ### Conveniences and layout
 
-Level 4 · target 75% · 2 browser, 3 unit
+Level 4 · target 75%
 
 **Files**: `components/DriveRecent.vue` `lib/driveViewCache.ts` `components/DriveThumbnail.vue` `lib/lookalikes.ts` `lib/autocap.ts` `components/SlugDialog.vue` `lib/slug.ts` `composables/settings.ts` `composables/flash.ts` `components/AppMessage.vue` `components/ConfirmationDialog.vue` `composables/confirmation.ts` `lib/objectKey.ts` `lib/userFacingError.ts`
 
@@ -320,8 +381,6 @@ Level 4 · target 75% · 2 browser, 3 unit
 | 4 | Recent keeps what can’t be checked and drops what is gone | Unit: Recent drops what Drive no longer finds and keeps what could not be checked |
 
 ### Publishing and docs scripts
-
-0 browser, 5 unit
 
 | Level | Outcome | Test |
 | --- | --- | --- |

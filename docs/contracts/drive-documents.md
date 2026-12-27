@@ -181,9 +181,8 @@ saves the two versions side by side.
   the last metadata check and upload can still race (unfiled).
 - **Discard draft** asks before dropping unsaved edits, restores the last
   confirmed copy and refreshes it. Viewers can discard too. After a failed
-  open, the matching account can discard without revealing the draft.
-  After a failed open it needs the lease, so a draft that another tab is editing
-  can't be discarded from here. A storage error retains unsaved edits.
+  open, the matching account can discard without revealing the draft. That needs the lease,
+  so a draft that another tab is editing can't be discarded from here. A storage error retains unsaved edits.
 - Visible documents check Drive every three seconds and on return to the tab.
   Replace only clean models. Refreshes never count as edits. A changed video
   restarts playback preparation. A changed recording, Segment order or Cut

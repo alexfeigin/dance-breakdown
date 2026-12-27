@@ -16,17 +16,18 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ### Repo skills
 
-These skills are tracked in [`.claude/skills/`](.claude/skills/), and Codex finds them through symlinks in `.agents/skills/`. Their names start with `dance-breakdown-`. Other skills in those folders are optional local installs, and nothing depends on them.
+These skills are tracked in [`.claude/skills/`](.claude/skills/), and Codex finds them through symlinks in `.agents/skills/`. Their names start with `dance-breakdown-`. Other skills in those folders are the owner's local installs. They aren't part of this repo, so its docs don't refer to them.
 
 - **Told you are the impl agent or the review agent for an issue**: [`dance-breakdown-agent-roles`](.claude/skills/dance-breakdown-agent-roles/SKILL.md).
 - **Before changing or testing behaviour** that touches browser storage, Google sign-in or Drive, permissions, caching or asynchronous UI state, read [`dance-breakdown-failure-modes`](.claude/skills/dance-breakdown-failure-modes/SKILL.md).
 - **Taking a ticket to a PR**: [`dance-breakdown-ticket-to-pr`](.claude/skills/dance-breakdown-ticket-to-pr/SKILL.md).
 - **Reviewing a PR or answering a review**: [`dance-breakdown-review-passes`](.claude/skills/dance-breakdown-review-passes/SKILL.md) and [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
 
-**Before writing or changing a test**, read [`docs/testing.md`](docs/testing.md): the user flows, the one test
-for each outcome, the limit on their number, and examples to follow.
+**Before designing a feature, writing a ticket that changes behaviour, or committing a test**, read
+[`docs/testing.md`](docs/testing.md). Tests are designed with the feature, to protect its behaviour. Tests you write
+to help you work are scaffolding: write them freely, and move, rewrite or delete them before the PR.
 
-They share [the bar for a PR](docs/agents/bar.md).
+Every PR is held to [the bar](docs/agents/bar.md).
 
 ### Where project knowledge lives
 
@@ -40,6 +41,6 @@ method, order and output format to the agent reading them.
 
 ### Google Drive MVP
 
-For #1 and its sub-issues, start with the [implementation handoff](docs/drive-probe.md)
-and [development setup](docs/drive-setup.md). Use the open sub-issues and their
-GitHub blockers to choose work. The local app and tests run without Google credentials.
+#1 holds the requirements and later owner decisions. To run the app against Google, see the
+[development setup](docs/drive-setup.md). How Drive really behaved is in the [live checks](docs/drive-probe.md).
+The local app and tests run without Google credentials.

@@ -7,12 +7,13 @@ description: What this repo expects between picking up a tracker ticket and a re
 
 - **Tracker**: [`docs/agents/issue-tracker.md`](../../../docs/agents/issue-tracker.md).
   Parents such as #1 carry requirements that apply to every ticket under them.
+- **The test design comes before the code.** It is in the ticket's **Tests** section
+  ([what it holds](../../../docs/testing.md#test-design)). If a ticket that changes behaviour has none, post one
+  as a comment on the ticket before you start. If the work shows that the design was wrong, change it and say so in the PR. Before the handoff, [sort your scaffolding](../../../docs/testing.md#scaffolding-and-the-suite).
 - **The base branch may not be `master`.** During the Drive MVP, `master`
   lagged behind the `drive-key-setup` integration branch that #10 targeted.
-- **The local tree is not the PR.** In #10 it held an uncommitted `probe/`,
-  extra probe tests and ignored `.env*.local` files, so a green local run
-  didn't describe what was reviewed. Those files, and installed third-party
-  skills, are the owner's local setup and stay untouched.
+- **The local tree is not the PR.** It can hold the owner's own files, such as `.env*.local`.
+  Leave them as they are, and take evidence from a clean worktree.
 - **Google credentials are never needed for tests.** Live Drive checks follow
   [`docs/drive-setup.md`](../../../docs/drive-setup.md). They are manual and
   stay out of the test suites.

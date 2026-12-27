@@ -198,4 +198,4 @@ becomes a conflicting copy.
 
 ## Tests
 
-Tests: [Write a Breakdown on this browser](../testing.md#write-a-breakdown-on-this-browser), [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts), [Backup, and moving between browser and Drive](../testing.md#backup-and-moving-between-browser-and-drive), [Find and organise](../testing.md#find-and-organise).
+[Write a Breakdown on this browser](../testing.md#write-a-breakdown-on-this-browser), [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts), [Backup, and moving between browser and Drive](../testing.md#backup-and-moving-between-browser-and-drive), [Find and organise](../testing.md#find-and-organise).
