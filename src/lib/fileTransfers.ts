@@ -32,6 +32,8 @@ export interface FileTransfers {
   permissions(file: DriveReference, signal: AbortSignal): Promise<Permission[]>
   changePermission(file: DriveReference, change: PermissionChange, signal: AbortSignal): Promise<void>
   update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile>
+  /** Deletes a file, or a folder with everything in it, at once and without the trash. */
+  deleteForever(file: DriveReference, signal: AbortSignal): Promise<void>
   /** Records when this account last viewed a file. Only metadata that Drive keeps for this account changes. */
   view(file: DriveReference, time: string, signal: AbortSignal): Promise<void>
   reserve(signal: AbortSignal): Promise<string>
@@ -113,17 +115,23 @@ export function fileTransfers(token: string, grant: AbortSignal, rejected?: () =
       }
     },
     async update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile> {
-      const trash = 'trashed' in change
-      const query = new URLSearchParams({ fields, ...(trash ? {} : change) })
+      const trashed = 'trashed' in change ? change.trashed : undefined
+      const { addParents, removeParents } = change as Partial<Record<'addParents' | 'removeParents', string>>
+      const query = new URLSearchParams({ fields, ...(addParents && { addParents }), ...(removeParents && { removeParents }) })
       const response = await request(files + '/' + encodeURIComponent(file.id) + '?' + query, signal, file, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(trash ? change : {}),
+        // Drive has no date of deletion for files in My Drive, so the app keeps one with the file.
+        body: JSON.stringify(trashed === undefined ? {} : { trashed, appProperties: { deletedAt: trashed ? new Date().toISOString() : null } }),
       })
       const result: DriveFile = await response.json()
-      if (result.id !== file.id || (trash ? !result.trashed : !result.parents?.includes(change.addParents))) {
+      if (result.id !== file.id || (trashed !== undefined && !!result.trashed !== trashed)
+        || (addParents && !result.parents?.includes(addParents))) {
         throw new DriveError('Change unconfirmed. Refresh Drive before retrying.')
       }
       return result
+    },
+    async deleteForever(file, signal) {
+      await request(files + '/' + encodeURIComponent(file.id), signal, file, { method: 'DELETE' })
     },
     async view(file, time, signal) {
       // A Viewer's response leaves the time out, although Drive stored it.

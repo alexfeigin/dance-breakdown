@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { useRouter } from 'vue-router'
 import type { BreakdownAction } from '../lib/breakdownActions'
 import type { Breakdown } from '../lib/types'
-import { applyImport, createBreakdown, deleteBreakdown, duplicateBreakdown, routeKey, state, wipeAllData } from '../composables/store'
+import { applyImport, createBreakdown, duplicateBreakdown, routeKey, state, wipeAllData } from '../composables/store'
 import { exportBackup, exportBreakdown, parseImport } from '../lib/transfer'
 import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
@@ -17,8 +17,8 @@ import CreateButton from '../components/CreateButton.vue'
 import LocalLibrary from '../components/LocalLibrary.vue'
 import DropMenu from '../components/DropMenu.vue'
 import SaveToDrive from '../components/SaveToDrive.vue'
-import { ask, confirmDelete, tell } from '../composables/confirmation'
-import { releaseLocalVideo, releaseLocalVideos } from '../composables/localVideos'
+import { ask, tell } from '../composables/confirmation'
+import { releaseLocalVideos } from '../composables/localVideos'
 import { driveSession } from '../composables/drive'
 import { openFolder, showFolder } from '../composables/localFolder'
 import { objectKey } from '../lib/objectKey'
@@ -87,12 +87,6 @@ function duplicate(breakdown: Breakdown) {
   duplicateBreakdown(breakdown)
   flash('Breakdown duplicated')
 }
-async function remove(breakdown: Breakdown) {
-  if (!await confirmDelete(breakdown.title)) return
-  releaseLocalVideo(breakdown.id)
-  deleteBreakdown(breakdown)
-  flash('Breakdown deleted')
-}
 function exportOne(breakdown: Breakdown) {
   downloadText(fileSlug(breakdown.title) + '.json', JSON.stringify(exportBreakdown(breakdown), null, 2), 'application/json')
 }
@@ -127,7 +121,6 @@ function act(action: BreakdownAction, breakdown: Breakdown) {
     case 'duplicate': return duplicate(breakdown)
     case 'export': return exportOne(breakdown)
     case 'save': return saveToDrive(breakdown)
-    case 'delete': return remove(breakdown)
   }
 }
 function exportAll() {
@@ -137,7 +130,7 @@ function exportAll() {
 async function resetEverything() {
   const ok = await ask({
     title: 'Reset local data?',
-    message: 'This deletes all Local Breakdowns, their folders, the Move Library and settings in this browser. Google Drive files stay in Drive. Export a backup first. This can’t be undone.',
+    message: 'This deletes all Local Breakdowns, their folders, the Trash, the Move Library and settings in this browser. Google Drive files stay in Drive. Export a backup first. This can’t be undone.',
     action: 'Reset local data', destructive: true,
   })
   if (!ok) return
@@ -191,6 +184,7 @@ async function clearVideos() {
             <FontAwesomeIcon :icon="faTrashCan" fixed-width /> Reset local data
           </button>
         </DropMenu>
+        <RouterLink class="btn" to="/trash"><FontAwesomeIcon :icon="faTrashCan" /> Trash</RouterLink>
         <button v-if="!workspace && !lapsed" type="button" :disabled="connecting" @click="connect">
           <FontAwesomeIcon :icon="faCloud" /> {{ connecting ? 'Connecting…' : 'Google Drive' }}
         </button>
@@ -229,7 +223,7 @@ async function clearVideos() {
         </div>
       </div>
       <DriveLibrary v-if="library" ref="driveLibrary" :key="objectKey(library)" v-model:show-recent="showRecent" :workspace="library" :lapsed="!workspace"
-        :opening="opening" :search="search" @tiles="driveTiles = $event" />
+        :opening="opening" :search="search" :saving="saver?.busy" @tiles="driveTiles = $event" />
     </section>
     <LocalLibrary :search="search" :unavailable="unavailable" @create="newBreakdown" @choose="act">
       <div v-show="saver?.active" ref="saveRow" class="save-row panel">

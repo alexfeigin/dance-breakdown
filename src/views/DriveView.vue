@@ -27,7 +27,7 @@ import DriveShare from '../components/DriveShare.vue'
 import { driveUrl, linkedFiles } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
 import { changeVideo, checkPath, chosenVideo, videoReference, type VideoKeys } from '../lib/driveLibrary'
-import { confirmTrash, offerUnusedVideo, trashBreakdown } from '../composables/driveDelete'
+import { deleteInDrive, offerUnusedVideo } from '../composables/deleting'
 import type { Breakdown, DriveReference, YouTubeVideo } from '../lib/types'
 import { VideoTooLarge } from '../lib/videoSize'
 import { parseYouTube } from '../lib/youtube'
@@ -200,7 +200,7 @@ const view: DriveView = {
     titleRequested = false
     return start
   },
-  deleteDocument() { void manage('delete') },
+  deleteDocument() { void editing.claim(remove) },
   get position() { return position },
   video,
   navigate(next, time) {
@@ -560,11 +560,11 @@ async function authorize(kind: 'video' | 'document', browse = false) {
   }
 }
 
-type Management = DriveReference | File | YouTubeVideo | 'picker' | 'delete' | null
+type Management = DriveReference | File | YouTubeVideo | 'picker' | null
 /** The Video of a new Breakdown is an edit like any other, so the first save has it. */
 async function changeNew(action: Management) {
   const target = workspace.value
-  if (!target || !editable.value || saving.value || managing.value || wrongAccount.value || action === 'delete') return
+  if (!target || !editable.value || saving.value || managing.value || wrongAccount.value) return
   const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
   managing.value = true
   choosing.value = false
@@ -592,6 +592,29 @@ async function changeNew(action: Management) {
     if (signal.aborted) status.value = ''
   }
 }
+async function remove() {
+  const file = documentFile.value
+  const target = workspace.value
+  if (!target || !file || !editable.value || dirty.value || saving.value || managing.value || wrongAccount.value) return
+  const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
+  // Trashing the file would leave them without a tile to open them from.
+  if (editing.draftWaits()) return
+  sync.invalidateRead()
+  managing.value = true
+  choosing.value = false
+  status.value = ''
+  try {
+    await deleteInDrive(target, file, signal, lease.value)
+    documentFile.value = undefined
+    plan.value = undefined
+    release()
+    if (!signal.aborted) await router.replace('/')
+  } catch (cause) {
+    if (!signal.aborted) fail(cause instanceof UserFacingError ? cause.message : 'Change unconfirmed. Check Drive before retrying.')
+  } finally {
+    managing.value = false
+  }
+}
 const manage = (action: Management) => editing.claim(() => change(action))
 async function change(action: Management) {
   const file = documentFile.value
@@ -599,12 +622,9 @@ async function change(action: Management) {
   if (absent.value) return changeNew(action)
   if (!target || !file || !editable.value || dirty.value || saving.value || managing.value || wrongAccount.value) return
   const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
-  // Trashing the file would leave them without a tile to open them from.
-  if (action === 'delete' && editing.draftWaits()) return
   sync.invalidateRead()
   const original: Breakdown = JSON.parse(JSON.stringify(plan.value))
   const old = original.video
-  const deleting = action === 'delete'
   managing.value = true
   choosing.value = false
   status.value = ''
@@ -616,44 +636,30 @@ async function change(action: Management) {
     }
     const label = action ? 'Save video' : 'Detach video'
     const description = 'Save this change to “' + file.name + '”? Cuts and notes stay in place. Video access is unchanged.'
-    if (!await (deleting ? confirmTrash(file, signal) : ask({ title: label + '?', message: description, action: label }, signal))) return
-    // A tab that woke up meanwhile can have stored its edits.
-    if (deleting && editing.draftWaits()) return
+    if (!await ask({ title: label + '?', message: description, action: label }, signal)) return
     status.value = 'Updating Breakdown…'
-    if (action === 'delete') {
-      await trashBreakdown(target, file, signal)
-      documentFile.value = undefined
-      plan.value = undefined
-      release()
-    } else {
-      const result = await changeVideo(target, file, original, action, signal, text => {
-        if (!signal.aborted) status.value = text
-      })
-      signal.throwIfAborted()
-      target.documents.remember(result.file, result.plan)
-      release()
-      position = result.plan.video?.kind === 'youtube' ? parseYouTube(result.plan.video.url)?.start ?? 0 : 0
-      videoRevision.value++
-      sync.accept(result)
-      void loadVideo()
-    }
-    const completed = deleting ? 'Breakdown moved to trash.' : 'Video change saved.'
+    const result = await changeVideo(target, file, original, action, signal, text => {
+      if (!signal.aborted) status.value = text
+    })
+    signal.throwIfAborted()
+    target.documents.remember(result.file, result.plan)
+    release()
+    position = result.plan.video?.kind === 'youtube' ? parseYouTube(result.plan.video.url)?.start ?? 0 : 0
+    videoRevision.value++
+    sync.accept(result)
+    void loadVideo()
+    const completed = 'Video change saved.'
     status.value = completed
     if (old?.kind === 'drive' && linked.value?.id !== old.id) {
       status.value = completed + ' Checking other references…'
       const problem = await offerUnusedVideo(target, old, signal)
       status.value = completed + (problem ? ' ' + problem : '')
     }
-    if (!deleting && linked.value && (old?.kind !== 'drive' || old.id !== linked.value.id)
+    if (linked.value && (old?.kind !== 'drive' || old.id !== linked.value.id)
       && documentFile.value?.shared && !signal.aborted) sharing.value = 'replacement'
-    if (!deleting && status.value === completed) {
+    if (status.value === completed) {
       status.value = ''
       flash(completed)
-    }
-    if (deleting && !signal.aborted) {
-      if (status.value === completed) flash(completed, 8000)
-      else void tell('Breakdown moved to trash', status.value.slice(completed.length + 1))
-      await router.replace('/')
     }
   } catch (cause) {
     if (signal.aborted) return

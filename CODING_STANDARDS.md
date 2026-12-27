@@ -17,14 +17,15 @@ glossary drift took two passes.
 ## Side-effect ownership
 
 Each kind of write has one owner:
-- Local Breakdowns, Local Folders, the Move Library and the Pending Save: `localStore`, by the
-  rules in `localRecords`
+- Local Breakdowns, Local Folders, the Move Library, this browser's Trash and the Pending Save: `localStore`, by the
+  rules in `localRecords` and `localTrash`
 - drafts of Drive Breakdowns: `driveDraft`, called by `driveSync` while its tab holds
   the lease from `driveEditing`
 - preferences: `settings`
 - Drive Workspace folders and their cached IDs: `discoverWorkspace`
 - new Drive Breakdowns from **Create**, with or without a Video: `driveCreate`, called by `driveSync` for the first save
 - folders created or moved inside a library: `driveLibrary`, and those a private save needs: `driveFolders`
+- everything that goes to a trash, comes back or is deleted forever: `deleting`, through `store` or `driveLibrary`
 - the Google grant: the Drive session
 - the grant's library state (shared Breakdowns, known documents, Recent
   and its view times in Drive, last path and root listing): the `Workspace` methods in `composables/drive.ts`

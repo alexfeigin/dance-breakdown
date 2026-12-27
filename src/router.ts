@@ -5,6 +5,7 @@ import BreakdownPrintView from './views/BreakdownPrintView.vue'
 import BreakdownWatchView from './views/BreakdownWatchView.vue'
 import BreakdownCutView from './views/BreakdownCutView.vue'
 import DriveView from './views/DriveView.vue'
+import TrashView from './views/TrashView.vue'
 import LibraryView from './views/LibraryView.vue'
 
 // Hash history so the built app works from any static host (or a local file server).
@@ -21,6 +22,7 @@ export const router = createRouter({
     // One record, so moving between a Drive Breakdown and its handout keeps the page and its unsaved edits.
     { path: '/drive/:fileId/:screen(print)?', name: 'drive', component: DriveView, props: true },
     { path: '/library', name: 'library', component: LibraryView, meta: { title: 'Move Library' } },
+    { path: '/trash', name: 'trash', component: TrashView, meta: { title: 'Trash' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
   scrollBehavior: () => ({ top: 0 }),

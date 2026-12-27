@@ -90,6 +90,7 @@ async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<stri
       }
       if (path === 'files') {
         const q = url.searchParams.get('q') ?? ''
+        if (q === 'trashed=true') return route.fulfill({ json: await drive.listTrashed(url.searchParams.get('pageToken') ?? undefined) })
         if (q.includes("not 'me' in owners")) return route.fulfill({ json: await drive.listShared(url.searchParams.get('pageToken') ?? undefined) })
         if (url.searchParams.get('orderBy')?.startsWith('viewedByMeTime')) {
           return route.fulfill({ json: await drive.listViewed(url.searchParams.get('pageToken') ?? undefined) })
@@ -114,10 +115,14 @@ async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<stri
           await drive.view(file, time, new AbortController().signal)
           return route.fulfill({ json: { id: file.id } })
         }
-        const change = request.postDataJSON().trashed ? { trashed: true as const } : {
-          addParents: url.searchParams.get('addParents')!, removeParents: url.searchParams.get('removeParents')!,
-        }
+        const { trashed } = request.postDataJSON()
+        const parents = { addParents: url.searchParams.get('addParents')!, removeParents: url.searchParams.get('removeParents')! }
+        const change = trashed ? { trashed: true as const } : trashed === false ? { trashed: false as const, ...parents } : parents
         return route.fulfill({ json: await drive.update(file, change, new AbortController().signal) })
+      }
+      if (path.startsWith('files/') && request.method() === 'DELETE') {
+        await drive.deleteForever({ id: path.slice(6) }, new AbortController().signal)
+        return route.fulfill({ status: 204 })
       }
       if (path.startsWith('files/')) return route.fulfill({ json: drive.withView(await drive.get(decodeURIComponent(path.slice(6)))) })
       return route.fulfill({ status: 400 })

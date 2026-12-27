@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { discoverWorkspace, DriveError } from '../drive'
-import { changeVideo, deleteDocument, moveItem, offerVideoTrash } from '../driveLibrary'
+import { changeVideo, deleteDocument, moveItem, offerVideoTrash, restoreItem, trashItem, videoUses } from '../driveLibrary'
 import { openDocument, saveLocal } from '../driveDocuments'
 import { makeBreakdown, makePattern } from '../seed'
 import { FakeDrive } from './fakeDrive'
@@ -40,6 +40,12 @@ it('refuses to move, trash or give a new video to an item that changed', async (
   file.capabilities!.canTrash = false
   await expect(deleteDocument(drive, file, signal)).rejects.toThrow('Cannot trash')
   expect(file.trashed).toBeFalsy()
+
+  // A folder or a Video goes only as it was listed.
+  const listed = structuredClone(video)
+  video.name = 'Renamed.mp4'
+  await expect(trashItem(drive, listed, signal)).rejects.toThrow('not deleted')
+  expect(video.trashed).toBeFalsy()
 
   // A new video doesn't overwrite a Breakdown that was edited during the upload.
   const edited = await setup()
@@ -82,6 +88,34 @@ it('checks nested, shared and newly added uses before a video is trashed', async
   drive.writable = true
   await check()
   expect(video.trashed).toBe(true)
+})
+
+it('counts the uses of a deleted video only when all of them can be read', async () => {
+  const { target, drive, signal, video, plan } = await setup()
+  await saveLocal(target, { ...plan, title: 'Second' }, undefined, signal, vi.fn())
+  await saveLocal(target, { ...plan, title: 'Without', video: null }, undefined, signal, vi.fn())
+  const count = () => videoUses(target, async () => new Map(), ref => openDocument(drive, ref, signal), new Set([video.id]), signal)
+  await trashItem(drive, video, signal)
+  expect(await count()).toBe(2)
+  drive.incompleteSearch = true
+  await expect(count()).rejects.toThrow()
+})
+
+it('an item whose folder is in the trash too comes back to the top of its library', async () => {
+  const { target, drive, signal, video, file } = await setup()
+  const outer = drive.seedFolder(target.videos.id, 'Outer', true)
+  video.parents = [drive.seedFolder(outer.id, 'Inner', true).id]
+  const inner = video.parents
+  await trashItem(drive, video, signal)
+  expect(await restoreItem(target, video.id, signal)).toMatchObject({ moved: false, file: { parents: inner } })
+  await trashItem(drive, video, signal)
+  await trashItem(drive, outer, signal)
+  // Drive marks the folders inside a trashed one late, so the ones above are checked too.
+  const get = drive.get.bind(drive)
+  vi.spyOn(drive, 'get').mockImplementation(async id => id === inner[0] ? { ...await get(id), trashed: false } : get(id))
+  expect(await restoreItem(target, video.id, signal)).toMatchObject({ moved: true, file: { parents: [target.videos.id] } })
+  await expect(restoreItem(target, video.id, signal)).rejects.toThrow('already restored')
+  expect(file.trashed).toBeFalsy()
 })
 
 it('keeps the video without asking when its uses or rights are uncertain', async () => {

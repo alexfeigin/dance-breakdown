@@ -1,7 +1,8 @@
 import { inherited, restoreAccess } from './driveSharing'
 import { checkVideoSize } from './videoSize'
-import { children, DriveError, everyPage, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
-import { forgetTrashedFile, openDocument, saveEdits, uploadVideo } from './driveDocuments'
+import { children, DriveError, everyPage, folderType, FolderUnavailable, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
+import { cannotOpen } from './fileTransfers'
+import { DamagedDocument, forgetTrashedFile, openDocument, saveEdits, uploadVideo } from './driveDocuments'
 import type { Breakdown, DriveReference, YouTubeVideo } from './types'
 
 export function isDocument(file: DriveFile) {
@@ -160,6 +161,120 @@ export async function deleteDocument(drive: Drive, file: DriveFile, signal: Abor
   forgetTrashedFile(current.id)
 }
 
+/** Move a folder, a Video or another file to Drive's trash, if it is still what the tile shows. A Breakdown uses `deleteDocument`. */
+export async function trashItem(drive: Drive, listed: DriveFile, signal: AbortSignal) {
+  if (isDocument(listed)) return deleteDocument(drive, listed, signal)
+  const current = await drive.metadata(listed, signal)
+  if (current.name !== listed.name || current.sha256Checksum !== listed.sha256Checksum || current.parents?.[0] !== listed.parents?.[0]) {
+    throw new DriveError('“' + listed.name + '” changed in Drive, so it was not deleted. Refresh to check it, then delete it again.')
+  }
+  if (!current.capabilities?.canTrash) throw new DriveError('Cannot trash “' + listed.name + '”. Check Drive permissions.')
+  signal.throwIfAborted()
+  await drive.update(current, { trashed: true }, signal)
+  forgetTrashedFile(current.id)
+}
+
+/** A file in the trash. Drive's `metadata` refuses those. */
+async function trashedFile(drive: Drive, id: string, signal: AbortSignal) {
+  const file = await drive.get(id).catch(cause => {
+    if (cause instanceof FolderUnavailable) throw new DriveError('It was deleted forever, or you no longer have access to it.')
+    throw cause
+  })
+  signal.throwIfAborted()
+  if (!file.trashed) throw new DriveError('It was already restored.')
+  return file
+}
+
+/**
+ * Take a file or folder out of Drive's trash, into its old folder. If that is in the trash too, Drive would
+ * put it at the top of My Drive, outside the library. It goes to the top of its library instead, in the same step.
+ */
+export async function restoreItem(
+  { drive, videos, breakdowns }: Pick<ConnectedWorkspace, 'drive' | 'videos' | 'breakdowns'>, id: string, signal: AbortSignal,
+) {
+  const file = await trashedFile(drive, id, signal)
+  if (file.capabilities?.canUntrash === false) throw new DriveError('Drive doesn’t allow you to restore it.')
+  let library = file.mimeType.startsWith('video/') ? videos : breakdowns
+  // Every folder on the way up counts. Drive marks what is inside a trashed folder only a little later.
+  let gone = !!file.ownedByMe && !file.parents?.length
+  const seen = new Set<string>()
+  for (let next = file.parents?.[0]; next && !seen.has(next);) {
+    seen.add(next)
+    let folder: DriveFile
+    try {
+      folder = await drive.get(next)
+    } catch (cause) {
+      // Outside what this app can see. The item goes back there.
+      if (cause instanceof FolderUnavailable) break
+      throw cause
+    }
+    signal.throwIfAborted()
+    const root = [videos, breakdowns].find(item => item.id === folder.id)
+    if (root && folder.trashed) throw new DriveError('The “' + folder.name + '” folder is in the trash too. Restore that first.')
+    gone ||= !!folder.trashed
+    if (root) {
+      library = root
+      break
+    }
+    next = folder.parents?.[0]
+  }
+  signal.throwIfAborted()
+  const restored = await drive.update(file, gone ? { trashed: false, addParents: library.id, removeParents: file.parents?.[0] } : { trashed: false }, signal)
+  return { file: restored, moved: gone }
+}
+
+export async function deleteItemForever(drive: Drive, id: string, signal: AbortSignal) {
+  const file = await trashedFile(drive, id, signal)
+  if (!file.capabilities?.canDelete) throw new DriveError('Only the owner can delete it forever.')
+  await drive.deleteForever(file, signal)
+}
+
+/** Every file in these folders, at any depth. Fails if one can't be read in full. */
+export async function filesInside(drive: Drive, roots: readonly DriveFile[], signal: AbortSignal) {
+  const files: DriveFile[] = []
+  const folders = [...roots]
+  const visited = new Set<string>()
+  for (const folder of folders) {
+    if (visited.has(folder.id)) continue
+    visited.add(folder.id)
+    const current = await drive.metadata(folder, signal)
+    if (current.mimeType !== folderType) throw new DriveError('Check the workspace folders in Drive.')
+    for (const file of await children(drive, current.id, signal)) (file.mimeType === folderType ? folders : files).push(file)
+  }
+  return files
+}
+
+/** Every Breakdown that is known to be able to use a Video. */
+async function possibleUsers(workspace: ConnectedWorkspace, known: ReadonlyMap<string, DriveReference>, signal: AbortSignal) {
+  const { drive, root, breakdowns, videos } = workspace
+  const result = new Map(known)
+  for (const file of (await filesInside(drive, [root, breakdowns, videos], signal)).filter(isDocument)) result.set(file.id, file)
+  for (const file of await sharedDocuments(drive, signal)) result.set(file.id, withKey(file, known.get(file.id)))
+  return result
+}
+
+/** How many Breakdowns use any of these Videos. Rejects when that can't be told. */
+export async function videoUses(
+  workspace: ConnectedWorkspace, references: References, read: (ref: DriveReference) => Promise<{ plan: Breakdown }>,
+  videos: ReadonlySet<string>, signal: AbortSignal,
+) {
+  const queue = (await possibleUsers(workspace, await references(), signal)).values()
+  let count = 0
+  async function worker() {
+    for (const ref of queue) {
+      signal.throwIfAborted()
+      const plan = await read(ref).then(result => result.plan, cause => {
+        // It can't be opened, so nobody here plays a Video with it.
+        if (cannotOpen(cause) || cause instanceof DamagedDocument) return undefined
+        throw cause
+      })
+      if (plan?.video?.kind === 'drive' && videos.has(plan.video.id)) count++
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, worker))
+  return count
+}
+
 /** Every document known to this browser, read again for each check. A rejection keeps the video. */
 type References = () => Promise<ReadonlyMap<string, DriveReference>>
 
@@ -173,21 +288,7 @@ async function unusedVideo(
   const video = await drive.metadata(ref, signal)
   if (!video.ownedByMe || !video.capabilities?.canTrash || !video.mimeType.startsWith('video/')
     || !video.size || !video.sha256Checksum) return
-  const known = await references()
-  const candidates = new Map(known)
-  const folders = [workspace.root, workspace.breakdowns, workspace.videos]
-  const visited = new Set<string>()
-  for (const folder of folders) {
-    if (visited.has(folder.id)) continue
-    visited.add(folder.id)
-    const current = await drive.metadata(folder, signal)
-    if (current.mimeType !== folderType) throw new DriveError('Check the workspace folders in Drive.')
-    for (const file of await children(drive, current.id, signal)) {
-      if (file.mimeType === folderType) folders.push(file)
-      else if (isDocument(file)) candidates.set(file.id, file)
-    }
-  }
-  for (const file of await sharedDocuments(drive, signal)) candidates.set(file.id, withKey(file, known.get(file.id)))
+  const candidates = await possibleUsers(workspace, await references(), signal)
   const checked = new Set<string>()
   do {
     for (const candidate of candidates.values()) {

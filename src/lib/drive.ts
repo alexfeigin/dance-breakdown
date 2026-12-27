@@ -14,15 +14,22 @@ export interface DriveFile {
   headRevisionId?: string
   size?: string
   thumbnailLink?: string
-  capabilities?: { canShare?: boolean; canCopy?: boolean; canEdit?: boolean; canDownload?: boolean; canTrash?: boolean; canAddChildren?: boolean }
+  capabilities?: { canShare?: boolean; canCopy?: boolean; canEdit?: boolean; canDownload?: boolean; canTrash?: boolean; canUntrash?: boolean; canDelete?: boolean; canAddChildren?: boolean }
+  /** Also set for what is inside a trashed folder. Drive sets that a little later than for the folder itself. */
   trashed?: boolean
+  /** It was moved to the trash itself, not only a folder around it. */
+  explicitlyTrashed?: boolean
+  /** What this app keeps with the file. Only this app can read it. */
+  appProperties?: { deletedAt?: string }
   /** When the connected account last viewed the file. */
   viewedByMeTime?: string
   ownedByMe?: boolean
   parents?: string[]
 }
 
-export type FileChange = { trashed: true } | { addParents: string; removeParents: string }
+interface Move { addParents: string; removeParents?: string }
+/** `trashed: false` takes a file out of the trash and, with a move, into another folder in the same step. */
+export type FileChange = { trashed: true } | ({ trashed: false } & (Move | object)) | Move
 
 export interface Drive extends FileTransfers {
   account(): Promise<{ permissionId: string; emailAddress?: string; displayName?: string }>
@@ -31,6 +38,9 @@ export interface Drive extends FileTransfers {
   listShared(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
   /** Files this account has viewed, newest first, without folders and videos. Files never viewed can follow. */
   listViewed(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
+  /** What was moved to the trash itself, among the files this app may use. */
+  listTrashed(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
+  /** Also answers for a file in the trash. */
   get(id: string): Promise<DriveFile>
   createFolder(parent: string, name: string, attempt?: AbortSignal): Promise<DriveFile>
 }
@@ -58,7 +68,7 @@ export function googleDrive(token: string, signal: AbortSignal, rejected?: () =>
   }
   function list(q: string, fileFields: string, pageToken?: string, attempt?: AbortSignal, orderBy?: string) {
     return request('files', {
-      q: 'trashed=false and ' + q,
+      q,
       fields: 'nextPageToken,incompleteSearch,files(' + fileFields + ')',
       ...(pageToken && { pageToken }),
       ...(orderBy && { orderBy }),
@@ -69,11 +79,16 @@ export function googleDrive(token: string, signal: AbortSignal, rejected?: () =>
     async account() {
       return (await request('about', { fields: 'user(permissionId,emailAddress,displayName)' })).user
     },
-    list: (parent, pageToken, attempt) => list("'" + parent + "' in parents", fields + ',thumbnailLink', pageToken, attempt),
+    list: (parent, pageToken, attempt) => list("trashed=false and '" + parent + "' in parents", fields + ',thumbnailLink', pageToken, attempt),
     // Not `sharedWithMe`: that leaves out files shared only through a folder.
-    listShared: (pageToken, attempt) => list("not 'me' in owners", fields, pageToken, attempt),
-    listViewed: (pageToken, attempt) => list("mimeType != '" + folderType + "' and not mimeType contains 'video/'",
+    listShared: (pageToken, attempt) => list("trashed=false and not 'me' in owners", fields, pageToken, attempt),
+    listViewed: (pageToken, attempt) => list("trashed=false and mimeType != '" + folderType + "' and not mimeType contains 'video/'",
       fields, pageToken, attempt, 'viewedByMeTime desc'),
+    async listTrashed(pageToken, attempt) {
+      const page = await list('trashed=true', fields, pageToken, attempt)
+      // Drive can't search for this. What is inside a trashed folder comes back with the folder.
+      return { ...page, files: page.files.filter((file: DriveFile) => file.explicitlyTrashed) }
+    },
     get: id => request('files/' + encodeURIComponent(id), { fields }),
     createFolder: (parent, name, attempt) => request('files', { fields }, { name, parents: [parent], mimeType: folderType }, attempt),
   }

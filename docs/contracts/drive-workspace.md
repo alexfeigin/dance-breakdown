@@ -147,7 +147,7 @@ Local and Drive Breakdowns offer the same actions, names and order
 ([#35](https://github.com/alexfeigin/dance-breakdown/issues/35)), from one definition in
 [`breakdownActions.ts`](../../src/lib/breakdownActions.ts): **Open**, **View mode**,
 **Printable handout**, **Duplicate**, **Export**, **Move to folder** and **Delete**. Drive adds **Share**.
-This browser adds **Save to Google Drive**. Folders, **New folder** and moving use the same controls on both sides.
+This browser adds **Save to Google Drive**. Folders, **New folder**, moving and [deleting](trash.md) use the same controls on both sides. In Drive, videos and other files can be deleted too.
 
 - **Clicking a tile** opens the editor on both sides, like **Open** in its menu, also in
   Shared with you and Recent (owner decision, 24 December 2026,
@@ -164,19 +164,18 @@ This browser adds **Save to Google Drive**. Folders, **New folder** and moving u
   which reads it too. **Printable handout** opens the [handout](drive-documents.md#handout).
 - **Unsent edits.** If this browser holds a [draft](drive-documents.md#autosave-and-recovery) of
   the Breakdown for this account, Duplicate, Export, Share and Delete stop and say so. They would
-  leave the edits out, or orphan them. Delete checks again after its confirmation. Draft storage
+  leave the edits out, or orphan them. Delete checks again after it took editing over. Draft storage
   that can't be read counts as a draft.
-- **Another tab is editing.** Clicking the tile, **Open** and, after its confirmation, **Delete** take
+- **Another tab is editing.** Clicking the tile, **Open** and **Delete** take
   [editing](drive-documents.md#one-editing-tab) from that tab, which saves first. If it can't
   hand over, or its save changed the Breakdown, nothing is deleted.
 - **Delete** goes ahead only if Drive still has the revision that the tile shows. Otherwise it
-  updates the tile and asks the user to check it first. It moves the file to Drive trash under the
-  [same checks as the editor](drive-documents.md#changing-videos-deleting-and-retiming), then
-  offers to clean up an unused video.
+  updates the tile and asks the user to check it first. It moves the file to Drive's [Trash](trash.md) under the
+  same checks as the editor.
 - **Save to Google Drive** follows the [private save](drive-documents.md#saving). It shows its
   progress above the local tiles. A local video that must be re-opened is re-opened in the editor.
   Deleting the Breakdown, here or in another tab, ends a save that hasn't started uploading. Its
-  tile can't delete or move it during the save, and its folder can't be moved. The document and every folder on its way appear in the Drive tiles at once, also a folder just chosen in Picker.
+  tile can't delete or move it during the save, and its folder can't be moved or deleted. Neither can any folder in Drive. The document and every folder on its way appear in the Drive tiles at once, also a folder just chosen in Picker.
 
 ### Search
 

@@ -60,12 +60,3 @@ const aborted = (signal: AbortSignal) => new Promise<void>(resolve => signal.add
 export function tell(title: string, message: string) {
   return ask({ title, message, action: 'OK', acknowledge: true })
 }
-
-export function confirmDelete(title: string) {
-  return ask({
-    title: 'Delete Breakdown?',
-    message: '“' + title + '” will be removed from this browser. This can’t be undone. Export a backup first if you want to keep it.',
-    action: 'Delete Breakdown',
-    destructive: true,
-  })
-}

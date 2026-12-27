@@ -122,6 +122,11 @@ it('a listing asked for before something left keeps it out, and one asked for af
   // Discovery can answer after a tile from the remembered view was deleted.
   workspace.discovered({ ...workspace, files: [trashed, moved] })
   expect(workspace.files).toEqual([moved])
+  // Drive's list can also be late with something that is back from the trash.
+  const between = workspace.asking()
+  workspace.restored({ ...trashed, parents: [course.id] })
+  expect(between(course, []).map(file => file.id)).toEqual(['trashed'])
+  expect(settle(course, [trashed]).map(file => file.id)).toEqual(['trashed'])
 })
 
 it('keeps a shared Breakdown through every failure except lost access', async () => {

@@ -1,6 +1,6 @@
 import { UserFacingError } from './userFacingError'
 
-export const fields = 'id,name,mimeType,trashed,viewedByMeTime,ownedByMe,parents,shared,resourceKey,size,sha256Checksum,capabilities(canShare,canCopy,canEdit,canDownload,canTrash,canAddChildren)'
+export const fields = 'id,name,mimeType,trashed,explicitlyTrashed,appProperties,viewedByMeTime,ownedByMe,parents,shared,resourceKey,size,sha256Checksum,capabilities(canShare,canCopy,canEdit,canDownload,canTrash,canUntrash,canDelete,canAddChildren)'
 export const folderType = 'application/vnd.google-apps.folder'
 export const driveExpiredMessage = 'Drive access expired. Reconnect to continue.'
 export class DriveError extends UserFacingError {}
