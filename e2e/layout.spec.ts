@@ -46,6 +46,7 @@ test('every main screen fits a small phone, a phone and a desktop', async ({ pag
   await connect(page, ana)
   for (const [address, content] of [
     ['', page.getByRole('heading', { name: 'Breakdowns', level: 1 })],
+    ['#/trash', page.getByRole('heading', { name: 'Trash', level: 1 })],
     ['#/library', page.getByRole('button', { name: 'Remove ' + name })],
     ['#/breakdown/class', page.getByLabel('Breakdown title')],
     ['#/breakdown/class/view', page.getByRole('article')],

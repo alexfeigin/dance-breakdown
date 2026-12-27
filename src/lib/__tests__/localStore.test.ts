@@ -111,8 +111,10 @@ describe('writing', () => {
     await settle()
     expect((await open()).titles()).toEqual(['After failure', 'Turn', 'Other'])
 
+    await tab.trashLocal(tab.state.breakdowns[0])
     await tab.wipeAllData()
     expect(titles()).toEqual([])
+    expect((await open()).localTrash.value).toEqual([])
     // What Google Drive needs belongs to the account, not to the data on this browser.
     expect([...storage.items.keys()]).toEqual(drive)
   })
@@ -183,8 +185,8 @@ describe('Pending Save', () => {
     const { a, b, plan, other } = await pair()
     a.find(plan.id).title = 'From A'
     a.createFolder([], 'Lessons')
+    await b.trashLocal(b.find(plan.id))
     b.moveBreakdown(b.find(other.id), ['Workshop'])
-    b.deleteBreakdown(b.find(plan.id))
     b.createBreakdown({ title: 'From B' })
     await nextTick()
     a.page.hide()
@@ -193,6 +195,7 @@ describe('Pending Save', () => {
     const recovered = await open()
     // An edit is worth more than a deletion.
     expect(recovered.titles().sort()).toEqual(['From A', 'From B', 'Other'])
+    expect(recovered.localTrash.value).toEqual([])
     expect(recovered.find(other.id).folder).toEqual(['Workshop'])
     expect(recovered.folders()).toEqual([['Lessons'], ['Workshop']])
   })
@@ -233,12 +236,13 @@ describe('Pending Save', () => {
     const tab = await open()
     expect(tab.titles()).toEqual(['Recovered', 'Other'])
     expect(storage.items.size).toBe(1)
-    tab.deleteBreakdown(tab.find(plan.id))
+    await tab.trashLocal(tab.find(plan.id))
     tab.state.library.splice(0, 1)
     await settle()
     const reopened = await open()
     expect(reopened.titles()).toEqual(['Other'])
     expect(reopened.names()).toEqual(['Spin'])
+    expect(reopened.localTrash.value).toMatchObject([{ name: 'Recovered' }])
     expect(storage.items.size).toBe(0)
   })
 })
@@ -284,7 +288,7 @@ describe('data from older versions', () => {
     expect(tab.titles()).toEqual(['New', 'Edited in the old tab'])
 
     // The old list still has it, which doesn't bring it back.
-    tab.deleteBreakdown(tab.find(plans[0].id))
+    await tab.trashLocal(tab.find(plans[0].id))
     await settle()
     await tab.look()
     expect(tab.titles()).toEqual(['New'])
@@ -321,7 +325,7 @@ describe('data from older versions', () => {
 describe('several tabs', () => {
   it('keeps an edited item that another tab deleted, whichever saves first', async () => {
     const { a, b, plan, other } = await pair()
-    a.deleteBreakdown(a.find(plan.id))
+    await a.trashLocal(a.find(plan.id))
     a.state.library.splice(0, 1)
     await settle()
     b.find(plan.id).title = 'Turn, edited'
@@ -329,13 +333,16 @@ describe('several tabs', () => {
     await settle()
     expect(titles()).toEqual(['Other', 'Turn, edited'])
     expect(storedEntries().map(item => item.name).sort()).toEqual(['Pivot, edited', 'Spin'])
+    // It went on from the deleted version, so nothing is left in the trash.
+    await a.look()
+    expect(a.localTrash.value).toEqual([])
 
     b.find(other.id).title = 'Other, edited'
     b.entry('spin').name = 'Spin, edited'
     await settle()
     // This tab still has the versions from before both edits.
-    a.deleteBreakdown(a.find(other.id))
-    a.state.library.splice(0, 1)
+    a.state.library.splice(a.state.library.indexOf(a.entry('spin')), 1)
+    await expect(a.trashLocal(a.find(other.id))).rejects.toThrow('changed in another tab')
     await settle()
     expect(titles()).toEqual(['Other, edited', 'Turn, edited'])
     expect(a.titles().sort()).toEqual(['Other, edited', 'Turn, edited'])
@@ -343,12 +350,23 @@ describe('several tabs', () => {
 
     // One that wasn't edited goes, and later saves don't bring it back.
     await b.look()
-    a.deleteBreakdown(a.find(other.id))
-    await settle()
+    await a.trashLocal(a.find(other.id))
     await b.look()
     b.find(plan.id).title = 'Turn, again'
     await settle()
     expect([titles(), b.titles()]).toEqual([['Turn, again'], ['Turn, again']])
+
+    // Nor do edits that were undone before they were stored.
+    await a.look()
+    b.find(plan.id).title = 'Turn, mistyped'
+    await nextTick()
+    commit.mockRejectedValueOnce(Error('Full'))
+    b.page.hide()
+    await vi.advanceTimersByTimeAsync(1)
+    b.find(plan.id).title = 'Turn, again'
+    await a.trashLocal(a.find(plan.id))
+    await b.look()
+    expect([titles(), b.titles()]).toEqual([[], []])
   })
 
   it('combines a new URL or folder with edits from another tab', async () => {
@@ -382,6 +400,76 @@ describe('several tabs', () => {
     b.nameSlug(b.createBreakdown({ title: 'same' }))
     await settle()
     expect(storedBreakdowns().map(item => item.slug!.toLowerCase()).sort()).toEqual(expect.arrayContaining(['class', 'other', 'same', 'same_2']))
+  })
+})
+
+describe('the trash', () => {
+  it('the trash keeps an item for 30 days', async () => {
+    const { a, other } = await pair()
+    const day = 24 * 60 * 60_000
+    const { id } = await a.trashLocal(a.find(other.id))
+    await vi.advanceTimersByTimeAsync(30 * day)
+    expect((await open()).localTrash.value).toMatchObject([{ id, name: 'Other', deletedAt: Date.now() - 30 * day }])
+    await vi.advanceTimersByTimeAsync(1)
+    // Also in a tab that stays open.
+    await a.look()
+    expect(a.localTrash.value).toEqual([])
+    expect((await open()).localTrash.value).toEqual([])
+  })
+
+  it('Undo changes nothing if the item changed since', async () => {
+    const { a, b, plan, other } = await pair()
+    // The other tab goes on editing, which brings it back there. Its version stands.
+    const edited = await a.trashLocal(a.find(plan.id))
+    b.find(plan.id).title = 'Turn, edited'
+    await settle()
+    // Restored in the other tab.
+    const restored = await a.trashLocal(a.find(other.id))
+    await b.restoreLocal(restored.id)
+    const before = structuredClone([...db])
+    for (const { id } of [edited, restored]) await expect(a.restoreLocal(id, true)).rejects.toThrow('nothing was changed')
+    expect([...db]).toEqual(before)
+    expect(a.titles().sort()).toEqual(['Other', 'Turn, edited'])
+
+    // Edits that didn't begin with the deleted version compete with it, so both are kept.
+    const { id } = await a.trashLocal(a.find(plan.id))
+    const [key, live] = ['breakdown:' + plan.id, { ...plan, title: 'Theirs' }]
+    db.set(key, { revision: 'theirs', history: [], position: 0, value: live })
+    await expect(a.restoreLocal(id, true)).rejects.toThrow('nothing was changed')
+    expect(titles()).toEqual(['Other', 'Theirs'])
+    await a.restoreLocal(id)
+    expect(titles()).toEqual(['Other', 'Theirs', 'Turn, edited (conflicting copy)'])
+  })
+
+  it('a folder comes back whole, around what took its place meanwhile', async () => {
+    const { a, b, plan, other } = await pair()
+    a.moveBreakdown(a.find(plan.id), ['Lessons', 'Footwork'])
+    a.createFolder(['Lessons'], 'Empty')
+    a.nameSlug(a.find(plan.id))
+    await settle()
+    await b.look()
+    // Not seen by the first tab yet. It is in the folder, so it goes too.
+    b.moveBreakdown(b.find(other.id), ['Lessons'])
+    await settle()
+    const { id } = await a.trashLocal(['Lessons'])
+    expect([a.titles(), a.folders()]).toEqual([[], []])
+    await b.look()
+    expect([b.titles(), b.folders()]).toEqual([[], []])
+
+    // Its name and a URL are taken by now.
+    b.createFolder([], 'lessons')
+    b.setSlug(b.createBreakdown({ title: 'New' }), 'Turn')
+    await settle()
+    expect(await a.restoreLocal(id)).toEqual({ folder: [], moved: false })
+    expect(a.titles().sort()).toEqual(['New', 'Other', 'Turn'])
+    expect(a.folders()).toEqual([['lessons'], ['lessons', 'Empty'], ['lessons', 'Footwork']])
+    expect(storedBreakdowns().map(item => item.slug).sort()).toEqual(['Other', 'Turn', 'Turn_2'])
+
+    // Without its folder it comes back to the top level.
+    const inside = await a.trashLocal(a.find(plan.id))
+    await a.trashLocal(['lessons'])
+    expect(await a.restoreLocal(inside.id)).toEqual({ folder: [], moved: true })
+    expect(a.find(plan.id).folder).toBeUndefined()
   })
 })
 

@@ -2,6 +2,7 @@
 import { computed, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ConfirmationDialog from './components/ConfirmationDialog.vue'
+import UndoMessage from './components/UndoMessage.vue'
 import { ask, confirmation, tell } from './composables/confirmation'
 import { downloadText } from './lib/browser'
 import { exportBackup } from './lib/transfer'
@@ -121,6 +122,7 @@ watchEffect(() => {
     </template>
   </div>
   <RouterView v-else :key="viewKey" />
+  <UndoMessage />
 </template>
 
 <style scoped>

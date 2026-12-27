@@ -106,11 +106,15 @@ it('a listing asked for before something left keeps it out, and one asked for af
   const course = drive.seedFolder(root.id, 'Course', true)
   const [trashed, moved] = await Promise.all(['trashed', 'moved'].map(id => share(drive, id, { ownedByMe: true })))
   const settle = workspace.asking()
+  const clock = vi.spyOn(Date, 'now')
   workspace.removed('trashed')
   workspace.moved(moved, course, root)
   expect(settle(course, [trashed, moved])).toEqual([])
   // It left Course only, so the folder it went to keeps it.
   expect(settle(root, [trashed, moved])).toEqual([moved])
+  // Drive's listings lag behind, so one asked for right afterwards can still be old.
+  expect(workspace.asking()(course, [trashed, moved])).toEqual([])
+  clock.mockReturnValue(Date.now() + 10_000)
   expect(workspace.asking()(course, [trashed, moved])).toEqual([trashed, moved])
   // Each folder it left keeps it out until it comes back there.
   const other = drive.seedFolder(root.id, 'Other', true)
@@ -122,6 +126,18 @@ it('a listing asked for before something left keeps it out, and one asked for af
   // Discovery can answer after a tile from the remembered view was deleted.
   workspace.discovered({ ...workspace, files: [trashed, moved] })
   expect(workspace.files).toEqual([moved])
+  // Drive's list can also be late with something that is back from the trash.
+  const between = workspace.asking()
+  workspace.restored({ ...trashed, parents: [course.id] })
+  expect(between(course, []).map(file => file.id)).toEqual(['trashed'])
+  expect(settle(course, [trashed]).map(file => file.id)).toEqual(['trashed'])
+  // What was in a restored folder is back with it.
+  const inside = { ...moved, id: 'inside', parents: [course.id] }
+  workspace.removed(course.id, [inside])
+  expect(workspace.asking()(course, [inside]).map(file => file.id)).not.toContain('inside')
+  workspace.restored(course)
+  expect(workspace.asking()(course, []).map(file => file.id)).toContain('inside')
+  clock.mockRestore()
 })
 
 it('keeps a shared Breakdown through every failure except lost access', async () => {

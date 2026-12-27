@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolderPlus, faLaptop } from '@fortawesome/free-solid-svg-icons'
+import { deleteLocal } from '../composables/deleting'
 import { openFolder, showFolder } from '../composables/localFolder'
 import { createFolder, existingFolder, foldersIn, moveBreakdown, moveFolder, routeKey, state } from '../composables/store'
 import type { BreakdownAction } from '../lib/breakdownActions'
@@ -75,9 +76,18 @@ function move() {
 }
 function act(action: BreakdownAction, breakdown: Breakdown) {
   if (action === 'move') start({ name: breakdown.title || 'Untitled Breakdown', from: breakdown.folder ?? [], breakdown })
+  else if (action === 'delete') void remove(breakdown)
   else emit('choose', action, breakdown)
 }
-/** Moving the folder would move a Breakdown that is being saved. */
+const heading = ref<HTMLElement>()
+async function remove(item: Breakdown | FolderPath) {
+  message.value = ''
+  if (!await deleteLocal(item)) return
+  await nextTick()
+  // The focus was on the tile that is gone.
+  if (document.activeElement === document.body) heading.value?.focus({ preventScroll: true })
+}
+/** Moving or deleting the folder would take a Breakdown along that is being saved. */
 const saving = (path: FolderPath) => state.breakdowns.some(item => item.folder && isInside(item.folder, path) && props.unavailable(item)?.move)
 /** Another tab can delete or move the item meanwhile, and a save to Drive removes it. */
 const gone = computed(() => {
@@ -90,7 +100,7 @@ watch(gone, now => { if (now) moving.value = undefined })
 <template>
   <section class="local">
     <div class="heading">
-      <h2><FontAwesomeIcon :icon="faLaptop" /> On this browser</h2>
+      <h2 ref="heading" tabindex="-1"><FontAwesomeIcon :icon="faLaptop" /> On this browser</h2>
       <CreateButton v-if="canStart" place="on this browser" @click="emit('create')" />
       <button v-if="!searching" class="quiet icon-only new-folder" title="New folder" aria-label="New folder" @click="creating = !creating; message = ''">
         <FontAwesomeIcon :icon="faFolderPlus" />
@@ -110,7 +120,7 @@ watch(gone, now => { if (now) moving.value = undefined })
       <FolderTile v-for="path in folders" :key="JSON.stringify(path)" :name="path.at(-1)!"
         :disabled="!!moving && 'folder' in moving && samePath(moving.folder, path)" @open="open(path)">
         <ItemMenu v-if="!moving" :name="path.at(-1)!" :busy="saving(path)"
-          :note="saving(path) ? 'A Breakdown in it is being saved to Google Drive.' : undefined" @move="start({ name: path.at(-1)!, from: openFolder, folder: path })" />
+          :note="saving(path) ? 'A Breakdown in it is being saved to Google Drive.' : undefined" @move="start({ name: path.at(-1)!, from: openFolder, folder: path })" @delete="remove(path)" />
       </FolderTile>
     </ul>
     <template v-if="!moving">
@@ -134,7 +144,7 @@ watch(gone, now => { if (now) moving.value = undefined })
 <style scoped>
 .local { min-width: 0; overflow-wrap: anywhere; }
 .heading { display: flex; align-items: center; gap: 10px; }
-h2 { font-size: 18px; }
+h2 { font-size: 18px; outline: none; }
 h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .new-folder { margin-left: auto; }
 .grid, .folders { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }

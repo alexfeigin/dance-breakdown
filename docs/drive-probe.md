@@ -249,3 +249,39 @@ under many visitors. Recommendation for [#39](https://github.com/alexfeigin/danc
 release without it. The owner decides there, and [#69](https://github.com/alexfeigin/dance-breakdown/issues/69) holds the work.
 
 Both files were set back to Restricted and moved to trash.
+
+## Trash · 2026-12-27
+
+Disposable folders and `.breakdown` files made by the app, in one test account, in desktop Chrome on
+localhost port 5174. Checks for [#85](https://github.com/alexfeigin/dance-breakdown/issues/85).
+
+| Step | What Drive did |
+| --- | --- |
+| List `trashed=true` with `drive.file` | Only files of this app. What is inside a trashed folder is listed too, with `explicitlyTrashed: false` |
+| Trash with `appProperties.deletedAt` in the same request | Both stored. Sending `null` while restoring removes it |
+| Trash a folder | In the trash list after about 0.7 s. The files in it still said `trashed: false` right after, and `true` later |
+| Restore a folder | The files in it still said `trashed: true` right after, and were listed as live after about 1.1 s |
+| Restore a file whose folder is in the trash | Drive moved it out of the library, to another parent |
+| The same with `addParents` and `removeParents` in that request | It landed in the chosen folder and was listed there |
+| Trash a file, then its folder, then restore the folder | The file came back too, although it had been deleted on its own |
+| Any restored file | Left the trash list after about 1.2 s |
+
+The owner of a file had `canTrash`, `canUntrash` and `canDelete`, in the trash and outside it.
+
+Then with the app's own buttons, and a synthetic 2 kB WebM recorded in the page:
+
+- **Undo** in the library and on the Trash page brought a Breakdown back, and its row left the Trash. Each took 2 to 4 seconds.
+- **A folder** stayed away when switching between Videos and Breakdowns right after deleting it. Opened right after Undo, it
+  showed the Breakdown in it after 4.4 seconds and kept it.
+- **A used video** was deleted. The message said “1 Breakdown uses it.” The Breakdown opened without a player and
+  offered its usual retry actions. After Restore the video played again.
+- **A Breakdown whose folder is in the trash too** was restored to the top of Breakdowns, and the message said why.
+- **A file in a folder that the app can't see** went back there.
+- Items deleted with the app showed their date. Those deleted earlier were listed without one.
+- A file of 0 bytes has no checksum in Drive, so the app doesn't delete it. The app never writes one.
+
+- **Delete forever** removed a folder from Drive and from the Trash after the yes.
+- **A Breakdown whose folder was deleted forever** had been deleted on its own before. It survived in Drive's trash, without any parent.
+  Restore put it at the top of Breakdowns, and it was still there after Refresh.
+
+One disposable folder is gone for good. All other disposable files are in Drive's trash.

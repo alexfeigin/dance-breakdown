@@ -69,7 +69,6 @@ test('a Breakdown moves to Drive with its folder and video, and stays here if th
   await choose(tile(page, 'Deleted meanwhile'), 'Actions for Deleted meanwhile', 'Save to Google Drive')
   await expect(page.getByRole('dialog')).toBeVisible()
   await choose(tile(other, 'Deleted meanwhile'), 'Actions for Deleted meanwhile', 'Delete')
-  await other.getByRole('dialog').getByRole('button', { name: 'Delete Breakdown' }).click()
   await expect(tile(page, 'Deleted meanwhile')).toHaveCount(0)
   await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
   await page.getByRole('dialog', { name: 'Not saved to Google Drive' }).getByRole('button', { name: 'OK' }).click()

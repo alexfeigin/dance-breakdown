@@ -1,5 +1,5 @@
 import { reactive, ref, shallowRef, toRaw, watch } from 'vue'
-import { browserLocalStore, PendingSaveRecovery, type LocalData } from '../lib/localStore'
+import { browserLocalStore, PendingSaveRecovery, type LocalData, type TrashChange } from '../lib/localStore'
 import { childFolders, existingPart, isInside, samePath, spelled, type FolderPath } from '../lib/folders'
 import type { LibraryEntry, Pattern, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
@@ -7,6 +7,7 @@ import { UserFacingError } from '../lib/userFacingError'
 import { copyContent, makePattern, makeBreakdown } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { DEFAULT_TITLE, isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
+import { deleteForever, restoreEntry, trashBreakdown, trashFolder, type TrashedItem } from '../lib/localTrash'
 import { flash } from './flash'
 import { moveLocalVideo, releaseLocalVideo } from './localVideos'
 
@@ -30,8 +31,13 @@ const storage = browserLocalStore({
   },
   entryConflict: entry => tell(`“${entry.name}” was changed in another tab too. Both names were kept in the Move Library.`),
   cutsReplaced: ids => { cutsReplaced.value = ids },
-  removed: id => void releaseLocalVideo(id),
+  removed: id => { if (!undoable.has(id)) void releaseLocalVideo(id) },
+  trashed: items => { localTrash.value = items },
 })
+/** What was deleted on this browser and can be restored, newest first. */
+export const localTrash = shallowRef<TrashedItem[]>([])
+/** Deleted here a moment ago. Their local videos stay open for **Undo**. */
+const undoable = new Set<string>()
 export const readFailed = ref(false)
 export const pendingSaveRecovery = ref<PendingSaveRecovery>()
 export function discardDamagedPendingSave() {
@@ -211,11 +217,6 @@ export function duplicateBreakdown(breakdown: Breakdown): Breakdown {
   return copy
 }
 
-export function deleteBreakdown(breakdown: Breakdown): void {
-  const index = state.breakdowns.indexOf(breakdown)
-  if (index >= 0) state.breakdowns.splice(index, 1)
-}
-
 export function copyPattern(pattern: Pattern): Pattern {
   return { ...clone(pattern), id: newId() }
 }
@@ -262,6 +263,65 @@ export function moveFolder(from: FolderPath, to: FolderPath): void {
   for (const folder of state.folders) if (isInside(folder.path, from)) folder.path = moved(folder.path)
   for (const item of state.breakdowns) if (item.folder && isInside(item.folder, from)) item.folder = moved(item.folder)
 }
+
+/* ---------- trash ---------- */
+
+/** Delete or restore in one transaction with the edits of this tab, and show the result. */
+async function changeTrash(change: TrashChange) {
+  const failed = () => new UserFacingError('This browser could not store the change. Check browser storage and retry.')
+  if (readFailed.value || wiped) throw failed()
+  try {
+    await inTurn(async () => {
+      if (wiped) throw failed()
+      if (await storage.sync(state, false, change)) announce()
+    })
+  } catch (error) {
+    console.error('Changing the trash failed', error)
+    throw failed()
+  }
+}
+
+/** Something deleted here. */
+export interface Deletion {
+  /** Its entry in the trash. */
+  id: string
+  /** It can't be undone in place any more, so what was kept for that is let go. */
+  settle(): void
+}
+
+/** Move a Breakdown, or a folder with everything in it, to this browser's trash. */
+export async function trashLocal(item: Breakdown | FolderPath): Promise<Deletion> {
+  const id = newId()
+  const folder = 'length' in item
+  const inside = folder ? state.breakdowns.filter(other => other.folder && isInside(other.folder, item)) : [item]
+  const ids = inside.map(({ id }) => id)
+  const settle = () => ids.forEach(id => {
+    undoable.delete(id)
+    if (!state.breakdowns.some(item => item.id === id)) void releaseLocalVideo(id)
+  })
+  ids.forEach(id => undoable.add(id))
+  let done = false
+  try {
+    await changeTrash((values, knows) => {
+      done = folder ? trashFolder(values, item, id) : trashBreakdown(values, item.id, revision => knows(item.id, revision), id)
+    })
+    if (!done) throw new UserFacingError('It changed in another tab. Check it, then delete it again.')
+  } catch (error) {
+    settle()
+    throw error
+  }
+  return { id, settle }
+}
+
+/** Put it back. `undo` changes nothing if another tab restored it, or edits it, since. */
+export async function restoreLocal(id: string, undo = false): Promise<{ folder: string[]; moved: boolean }> {
+  let result: ReturnType<typeof restoreEntry>
+  await changeTrash(values => { result = restoreEntry(values, id, undo) })
+  if (!result) throw new UserFacingError('It was edited, restored or deleted forever in another tab since, so nothing was changed.')
+  return result
+}
+
+export const deleteLocalForever = (id: string) => changeTrash(values => { deleteForever(values, id) })
 
 /* ---------- library ---------- */
 
@@ -366,7 +426,7 @@ export async function removeSavedLocal(original: Breakdown, saved: Breakdown, cu
     }
     announce()
     // Before the next queued write compares the state.
-    deleteBreakdown(original)
+    state.breakdowns.splice(state.breakdowns.indexOf(original), 1)
     followed = true
     return true
   })
