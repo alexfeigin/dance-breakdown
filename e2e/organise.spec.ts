@@ -334,6 +334,9 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await expect(folder('Week 2')).toHaveCount(0)
   await expect(folder('Week 3')).toBeVisible()
   expect([next.trashed, last.trashed]).toEqual([true, undefined])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(folder('Week 2')).toBeVisible()
+  expect(next.trashed).toBeFalsy()
 
   // A video, in its own library.
   await folder('Videos').click()
