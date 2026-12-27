@@ -200,7 +200,7 @@ Breakdowns, folders and videos can be dragged into a folder, on this browser and
 - **The bin** ([#86](https://github.com/alexfeigin/dance-breakdown/issues/86)) shows only during a drag, and only while the user can delete the item. It runs the Delete of the menu, on the item in the folder
   the drag started in, and wins over a folder that is still loading. In Drive it deletes only the version that the tile showed when it was picked up.
 - **The bin can appear under the pointer.** It counts only once the pointer has been outside it, so letting go right there changes nothing.
-- **It hovers at the bottom center**, above the edge where the page scrolls, so scrolling never ends on it. A halo sets it apart from the tiles. It may cover part of a folder (owner decision, 27 December 2026), but moves no tile, and every folder can be scrolled clear of it.
+- **It hovers at the bottom center**, above the edge where the page scrolls, so scrolling never ends on it. A halo sets it apart from the tiles. On a phone it is smaller than a folder's tile. It may cover part of a folder (owner decision, 27 December 2026), but moves no tile, and every folder can be scrolled clear of it.
 - **On a phone** a long press picks a tile up and a swipe scrolls. Near the top and bottom of the screen the page scrolls by itself.
 - **Can't be dragged:** Shared with you, Recent, anything while searching, a Breakdown being saved to Drive or a folder with one, and Drive tiles without a connection or while Drive is loading.
 - **Not a target:** the dragged folder and what is in it, a Drive folder that the last listing said the user can't add to, and the other library.
