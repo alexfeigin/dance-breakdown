@@ -155,5 +155,13 @@ Preserve link discovery settings. Report failures and skip grants whose
 conditions cannot be reproduced, including expiring grants. A move and its
 permission writes are separate operations. Review Drive if interrupted.
 
+**Undo of a move** ([#84](https://github.com/alexfeigin/dance-breakdown/issues/84)) puts the item back first. That ends what people had through the other folder. Then it takes back the direct
+access that the move added: a grant is removed, and a raised role gets its old value.
+- Drive can merge such a grant into the folder's. Then there is nothing to take back.
+- Access that someone changed since stays, and so does all other access.
+- Nothing changes if the item was moved again, or if anyone can now do more in its old folder than at the move, or for longer, because they would get
+  access to the item unasked. The same holds if either can't be read. The message suggests **Move to folder**, which asks.
+- Access that can't be taken back is reported. So was a grant that Drive didn't confirm during the move, which Undo doesn't know of.
+
 Tests: [Share, and open a shared Breakdown](../testing.md#share-and-open-a-shared-breakdown).
 See the [live walkthrough](../drive-probe.md#sharing-walkthrough--2026-12-22).

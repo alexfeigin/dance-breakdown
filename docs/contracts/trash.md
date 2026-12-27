@@ -20,7 +20,7 @@ Deleting works the same for every item, here and in Drive ([#85](https://github.
   and while the app counts the Breakdowns that use a deleted video.
   A new message replaces the last one. Screen readers hear it, and it never takes the focus.
 - Ctrl+Z or ⌘Z does the same, except in a text field or a dialog.
-- Any action can offer it: `offerUndo` takes what to say and how to undo it.
+- Any action can offer it: `offerUndo` takes what to say and how to undo it. [Moving](drive-workspace.md#dragging-tiles) does too.
 - **If the item changed since**, such as restored, edited or deleted forever in another tab, Undo changes nothing and says why.
 - When the Drive connection ends, a message about a Drive file goes too, because it names that file.
 

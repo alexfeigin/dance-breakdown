@@ -24,8 +24,10 @@ async function setup() {
 it('refuses to move, trash or give a new video to an item that changed', async () => {
   const { target, drive, signal, file, video } = await setup()
   const folder = drive.seedFolder(target.videos.id, 'Private', true)
-  const move = (path = [target.videos, folder]) => moveItem(drive, [target.videos], video, path, signal)
+  const move = (path = [target.videos, folder]) => moveItem(drive, [target.videos], video, path, signal, async () => true)
   await expect(move([target.breakdowns])).rejects.toThrow('library')
+  const inside = drive.seedFolder(folder.id, 'Inside', true)
+  await expect(moveItem(drive, [target.videos], folder, [target.videos, folder, inside], signal, async () => true)).rejects.toThrow('library')
   folder.capabilities = {}
   await expect(move()).rejects.toThrow('writable')
   folder.capabilities = { canAddChildren: true }

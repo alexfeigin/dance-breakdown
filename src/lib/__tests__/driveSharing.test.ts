@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { changeRole, share } from '../driveSharing'
-import { moveItem } from '../driveLibrary'
-import { type DriveFile } from '../drive'
+import { moveItem, undoMove } from '../driveLibrary'
+import { DriveError, type DriveFile } from '../drive'
 import { FakeDrive } from './fakeDrive'
 
 const email = 'dancer@example.test'
@@ -75,12 +75,115 @@ it('restores only lost inherited roles after a move and reports unsafe copies', 
     drive.grants.delete(video.id)
     return result
   })
-  const report = vi.fn()
-  await moveItem(drive, [root, folder], video, [root], signal, report)
+  const moved = await moveItem(drive, [root, folder], video, [root], signal, async () => true)
   expect(video.parents).toEqual([root.id])
-  expect(report).toHaveBeenCalledWith(expect.stringContaining('guest@example.test'))
+  expect(moved?.problem).toContain('guest@example.test')
   expect(write).toHaveBeenCalledOnce()
   expect(await drive.permissions(video)).toMatchObject([{ emailAddress: email, role: 'reader' }])
+})
+
+it('Undo takes back the access that a move added, and no other', async () => {
+  const { drive, video, signal } = setup()
+  const root = drive.seedFolder('root', 'Videos', true)
+  const [shared, other] = ['Workshop', 'Course'].map(name => Object.assign(drive.seedFolder(root.id, name, true), { shared: true }))
+  const person = (id: string, role = 'reader', details: { inherited: boolean; role: string }[] = [{ inherited: true, role }]) =>
+    ({ id, type: 'user', emailAddress: id + '@example.test', role, permissionDetails: details })
+  const direct = (role: string) => [{ inherited: false, role }]
+  drive.grants.set(shared.id, [person('added'), person('merged'), person('changed'), person('raised', 'writer')])
+  drive.grants.set(other.id, [person('course'), person('raised', 'commenter')])
+  vi.spyOn(drive, 'permissions')
+  // What Drive does: people come and go with the folder, and direct grants stay with the item.
+  const own = new Map([['raised', 'reader'], ['friend', 'reader']])
+  const show = () => {
+    const inherited = drive.grants.get(video.parents![0]) ?? []
+    drive.grants.set(video.id, [...new Set([...inherited.map(p => p.id), ...own.keys()])].map(id => {
+      const [from, role] = [inherited.find(p => p.id === id)?.role, own.get(id)]
+      const strongest = ['writer', 'commenter', 'reader'].find(item => item === from || item === role)
+      return person(id, strongest, [...from ? [{ inherited: true, role: from }] : [], ...role ? direct(role) : []])
+    }))
+  }
+  video.parents = [shared.id]
+  show()
+  const update = drive.update.bind(drive)
+  vi.spyOn(drive, 'update').mockImplementation(async (...args) => {
+    const file = await update(...args)
+    if (file.parents![0] === shared.id) own.delete('merged')
+    show()
+    return file
+  })
+  vi.spyOn(drive, 'changePermission').mockImplementation(async (_file, change) => {
+    const id = 'create' in change ? change.create.emailAddress!.split('@')[0] : change.id
+    if (!('create' in change) && !own.has(id)) throw new DriveError('Denied')
+    const role = 'create' in change ? change.create.role : change.role
+    if (role) own.set(id, role)
+    else own.delete(id)
+    show()
+    return id
+  })
+  const before = await drive.permissions(video)
+  const moved = (await moveItem(drive, [root, shared], video, [root, other], signal, async () => true))!
+  expect(moved.problem).toBeUndefined()
+  expect(Object.fromEntries(own)).toEqual({ raised: 'writer', friend: 'reader', added: 'reader', merged: 'reader', changed: 'reader' })
+  // Someone gives this person more in the meantime.
+  own.set('changed', 'writer')
+  expect((await undoMove(drive, moved, signal)).problem).toBeUndefined()
+  expect(video.parents).toEqual([shared.id])
+  expect(Object.fromEntries(own)).toEqual({ raised: 'reader', friend: 'reader', changed: 'writer' })
+  const after = await drive.permissions(video)
+  expect(after.map(p => p.id).sort()).toEqual(before.map(p => p.id).sort())
+
+  // It isn't put where others could now see it, nor taken from where it went since.
+  const again = (await moveItem(drive, [root, other], Object.assign(video, { parents: [other.id] }), [root], signal, async () => true))!
+  const people = drive.grants.get(other.id)!
+  for (const now of [[...people, person('newcomer')], [person('course', 'writer')]]) {
+    drive.grants.set(other.id, now)
+    await expect(undoMove(drive, again, signal)).rejects.toThrow('shared with more people since')
+  }
+  drive.grants.set(other.id, people)
+  await expect(undoMove(drive, { ...again, audience: [] }, signal)).rejects.toThrow('shared with more people since')
+  vi.mocked(drive.permissions).mockRejectedValueOnce(new DriveError('Unavailable'))
+  await expect(undoMove(drive, again, signal)).rejects.toThrow('Could not check')
+  await expect(undoMove(drive, { ...again, audience: undefined }, signal)).rejects.toThrow('Could not check')
+  expect(video.parents).toEqual([root.id])
+  video.parents = [shared.id]
+  await expect(undoMove(drive, again, signal)).rejects.toThrow('moved again since')
+  expect(video.parents).toEqual([shared.id])
+})
+
+it('a move asks only about other people, by the sharing at that moment', async () => {
+  const { drive, video, signal } = setup()
+  const root = drive.seedFolder('root', 'Videos', true)
+  const course = Object.assign(drive.seedFolder(root.id, 'Course', true), { shared: true })
+  const [first, second, open] = ['Week 1', 'Week 2', 'Open day'].map(name => Object.assign(drive.seedFolder(course.id, name, true), { shared: true }))
+  for (const folder of [course, first, second]) drive.grants.set(folder.id, [viewer])
+  drive.grants.set(open.id, [viewer, { id: 'all', type: 'anyone', role: 'reader' }])
+  video.parents = [first.id]
+  const ask = vi.fn(async () => false)
+  await moveItem(drive, [root, course, first], video, [root, course, second], signal, ask)
+  expect(ask).not.toHaveBeenCalled()
+  expect(video.parents).toEqual([second.id])
+  expect(await moveItem(drive, [root, course, second], video, [root, course, open], signal, ask)).toBeUndefined()
+  expect(ask).toHaveBeenCalledOnce()
+  // The same people with another role or an end date, or people that can't be read, aren't the same. Someone else's item is no exception.
+  drive.grants.set(first.id, [{ ...viewer, role: 'writer' }])
+  expect(await moveItem(drive, [root, course, second], video, [root, course, first], signal, ask)).toBeUndefined()
+  drive.grants.set(first.id, [{ ...viewer, expirationTime: '2030' }])
+  expect(await moveItem(drive, [root, course, second], video, [root, course, first], signal, ask)).toBeUndefined()
+  drive.grants.set(first.id, [viewer])
+  vi.spyOn(drive, 'permissions').mockRejectedValueOnce(new DriveError('Unavailable'))
+  expect(await moveItem(drive, [root, course, second], video, [root, course, first], signal, ask)).toBeUndefined()
+  video.ownedByMe = false
+  expect(await moveItem(drive, [root, course, second], video, [root, course, open], signal, ask)).toBeUndefined()
+  video.ownedByMe = true
+  expect(ask).toHaveBeenCalledTimes(5)
+  expect(video.parents).toEqual([second.id])
+
+  // The folder gets shared while a question about leaving the other one is open.
+  const quiet = drive.seedFolder(root.id, 'Private', true)
+  ask.mockClear().mockImplementationOnce(async () => { quiet.shared = true; return true })
+  expect(await moveItem(drive, [root, course, second], video, [root, quiet], signal, ask)).toBeUndefined()
+  expect(ask.mock.calls).toEqual([[expect.not.stringContaining('will gain')], [expect.stringContaining('“Private” will gain')]])
+  expect(video.parents).toEqual([second.id])
 })
 
 it('reads back an uncertain first grant and preserves stronger video access under a Gmail alias', async () => {

@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faChevronRight, faFolder } from '@fortawesome/free-solid-svg-icons'
+import { faArrowTurnUp, faChevronRight, faFolder } from '@fortawesome/free-solid-svg-icons'
 
-/** A folder in a list of class `folders`. The slot is its menu. */
-defineProps<{ name: string; disabled?: boolean }>()
+/** A folder in a list of class `folders`. The slot is its menu. `up`: the way back to this folder from the one on screen. */
+defineProps<{ name: string; disabled?: boolean; up?: boolean }>()
 defineEmits<{ open: [] }>()
 </script>
 
 <template>
-  <li class="tile">
-    <button class="file" :disabled="disabled" @click="$emit('open')">
+  <li class="tile" :class="{ 'with-menu': !up }">
+    <button v-if="up" class="file" :disabled="disabled" :aria-label="'Up to ' + name" @click="$emit('open')">
+      <FontAwesomeIcon :icon="faArrowTurnUp" /> ..
+    </button>
+    <button v-else class="file" :disabled="disabled" @click="$emit('open')">
       <FontAwesomeIcon :icon="faFolder" /> {{ name }} <FontAwesomeIcon :icon="faChevronRight" class="go" />
     </button>
     <slot />
@@ -17,5 +20,5 @@ defineEmits<{ open: [] }>()
 </template>
 
 <style scoped>
-.tile { padding-right: 5px; }
+.with-menu { padding-right: 5px; }
 </style>

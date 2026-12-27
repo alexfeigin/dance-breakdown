@@ -45,7 +45,8 @@ The Breakdowns list shows each live child of the selected Breakdowns
 folder. JSON and .breakdown files get a clickable filename immediately.
 Up to four previews load in parallel. Each checks current metadata and
 reads the document, keeping the original list order. A failure with no earlier
-preview leaves a clickable filename. Folder tiles open by ID. Choose **Move to folder** in a file or folder’s three-dot menu, then browse to the destination and choose **Move here**.
+preview leaves a clickable filename. Folder tiles open by ID. The first tile inside every folder, `..`, goes up one level. To move an item,
+[drag its tile](#dragging-tiles), or choose **Move to folder** in its three-dot menu, browse to the destination and choose **Move here**.
 [Tile actions](#tile-actions) are the same for local and Drive Breakdowns.
 No preview loads the referenced video or writes to Drive. Confirmed previews
 are remembered in this browser (see below).
@@ -177,6 +178,32 @@ This browser adds **Save to Google Drive**. Folders, **New folder**, moving and 
   Deleting the Breakdown, here or in another tab, ends a save that hasn't started uploading. Its
   tile can't delete or move it during the save, and its folder can't be moved or deleted. Neither can any folder in Drive. The document and every folder on its way appear in the Drive tiles at once, also a folder just chosen in Picker.
 
+### Dragging tiles
+
+Breakdowns, folders and videos can be dragged into a folder, on this browser and in Drive ([#84](https://github.com/alexfeigin/dance-breakdown/issues/84)). Code:
+[`tileDrag.ts`](../../src/composables/tileDrag.ts) (mouse and touch), [`folderHover.ts`](../../src/lib/folderHover.ts) (which folder opens, and where a drop goes) and
+[`moving.ts`](../../src/composables/moving.ts) (the one move, also used by the menu).
+
+| Drop on | Result |
+| --- | --- |
+| A folder tile, `..` or a part of the folder trail | The item moves there. The folder on screen stays. |
+| Anywhere else, after another folder opened during the drag | The item moves into the folder on screen, which stays open. |
+| Anywhere else in the folder it started in | Nothing moves. |
+| Outside the library, or Escape | Nothing moves, and the starting folder is back, also after a reload. |
+
+- **Holding a tile over a folder for 1 second** opens it, and the drag goes on inside. The folder fills while it waits. After that the pointer must move before anything
+  under it counts, so a resting pointer never opens a second folder and a drop goes into the one that just opened.
+- **The destination is fixed at the drop.** While a Drive folder is still loading, a drop on another folder goes there and one outside the library moves nothing.
+  Any other drop goes into the folder that is loading, once Drive answers. A late listing changes neither the destination nor
+  what is on screen.
+- **On a phone** a long press picks a tile up and a swipe scrolls. Near the top and bottom of the screen the page scrolls by itself.
+- **Can't be dragged:** Shared with you, Recent, anything while searching, a Breakdown being saved to Drive or a folder with one, and Drive tiles without a connection or while Drive is loading.
+- **Not a target:** the dragged folder and what is in it, a Drive folder that the last listing said the user can't add to, and the other library.
+- **The drag ends and nothing moves** if the connection ends, or if the item was moved or deleted. A change in Drive that this page hasn't
+  heard of is found by the checks of the move itself, which then says why nothing moved.
+- **Every move offers [Undo](trash.md#undo)**, also from the menu. In Drive it also takes back [the access that the move added](drive-sharing.md#shared-library-and-moves).
+- **The browser's own drag and drop** isn't used: it doesn't report the end of a drag once the dragged tile has left the page, which happens when a folder opens.
+
 ### Search
 
 One box appears with four or more Breakdowns on screen. It covers all local Breakdowns, in every folder, the open
@@ -241,14 +268,16 @@ parents within one library. The destination must allow adding children.
 Owners may move items into and out of shared folders: a move that changes
 inherited access is the owner's call and is never blocked
 ([owner decision](https://github.com/alexfeigin/dance-breakdown/pull/15#issuecomment-7919764977)).
-While choosing a destination, a notice names the shared folders whose people
-may lose access or will gain it, comparing the checked source and destination
-paths. For owner moves the notice explains that the app will try to
+**A move that changes who can open the item asks first**, by drag and from the menu, and names the shared folders whose people
+may lose access or will gain it. It compares both paths as Drive has them right then, not as listed, and asks again if they changed while the question was open. Between two shared folders
+with exactly the same people and roles nothing is asked. Leaving the page answers no if the question is already open. **Cancel** changes nothing.
+While choosing a destination from the menu, a notice says the same from the last listings.
+For owner moves both explain that the app will try to
 [preserve inherited roles](drive-sharing.md) and flag any access it cannot
-confirm. For other moves the notice warns that people may lose access. Drive still
+confirm. For other moves they warn that people may lose access. Drive still
 refuses a move the user cannot make, and its error is shown.
-After Drive confirms a move, show the returned item immediately in the
-destination. Refresh the listing to pick up subsequent changes. If a response is lost, check Drive
+After Drive confirms a move, the returned item is in the remembered listing of the
+destination at once, and in any listing of it that was requested before. If a response is lost, check Drive
 before retrying a folder create (unfiled).
 
 Previews stay scoped to the selected folder. Switching stops the old queue.

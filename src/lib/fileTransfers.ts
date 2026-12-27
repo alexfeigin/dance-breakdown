@@ -30,7 +30,8 @@ export type PermissionChange = { create: Grant } | { id: string; role?: string }
 
 export interface FileTransfers {
   permissions(file: DriveReference, signal: AbortSignal): Promise<Permission[]>
-  changePermission(file: DriveReference, change: PermissionChange, signal: AbortSignal): Promise<void>
+  /** Returns the ID of a grant it created. */
+  changePermission(file: DriveReference, change: PermissionChange, signal: AbortSignal): Promise<string | undefined>
   update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile>
   /** Deletes a file, or a folder with everything in it, at once and without the trash. */
   deleteForever(file: DriveReference, signal: AbortSignal): Promise<void>
@@ -105,9 +106,10 @@ export function fileTransfers(token: string, grant: AbortSignal, rejected?: () =
       const path = files + '/' + encodeURIComponent(file.id) + '/permissions'
       const headers = { 'Content-Type': 'application/json' }
       if ('create' in change) {
-        await request(path + '?sendNotificationEmail=false', signal, file, {
+        const response = await request(path + '?sendNotificationEmail=false', signal, file, {
           method: 'POST', headers, body: JSON.stringify(change.create),
         })
+        return (await response.json()).id
       } else {
         await request(path + '/' + encodeURIComponent(change.id), signal, file, change.role
           ? { method: 'PATCH', headers, body: JSON.stringify({ role: change.role }) }
