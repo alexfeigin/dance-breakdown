@@ -16,7 +16,9 @@ export function folderHover<P>(open: (path: P) => Promise<unknown> | void) {
   let timer: ReturnType<typeof setTimeout> | undefined
   /** Where the pointer was when a folder opened. Until it moves away from there, whatever appeared under it doesn't count. */
   let resting: Point | undefined
-  let opening: { path: P } | undefined
+  /** A folder that is still loading. `at`: where the pointer was when that began, until it moves away. The old tiles are on screen meanwhile. */
+  let opening: { path: P; at?: Point } | undefined
+  const near = (point: Point, at: Point) => Math.hypot(point.x - at.x, point.y - at.y) < nudge
 
   function leave() {
     clearTimeout(timer)
@@ -25,7 +27,7 @@ export function folderHover<P>(open: (path: P) => Promise<unknown> | void) {
   }
   async function openNow(path: P) {
     leave()
-    const mine = opening = { path }
+    const mine = opening = { path, at: last }
     try {
       await open(path)
     } catch {
@@ -33,6 +35,8 @@ export function folderHover<P>(open: (path: P) => Promise<unknown> | void) {
     }
     if (opening !== mine) return
     opening = undefined
+    // The tiles that were under the pointer are gone.
+    leave()
     resting = last
   }
   return {
@@ -40,9 +44,14 @@ export function folderHover<P>(open: (path: P) => Promise<unknown> | void) {
     move(point: Point, place?: Place<P>): Place<P> | undefined {
       const moved = !last || last.x !== point.x || last.y !== point.y
       last = point
-      if (opening) return
+      if (opening) {
+        if (opening.at && near(point, opening.at)) return
+        opening.at = undefined
+        // It takes a drop, but nothing else opens before this one did.
+        return over = place
+      }
       if (resting) {
-        if (Math.hypot(point.x - resting.x, point.y - resting.y) < nudge) return
+        if (near(point, resting)) return
         resting = undefined
       }
       if (place?.key !== over?.key) {
@@ -53,9 +62,9 @@ export function folderHover<P>(open: (path: P) => Promise<unknown> | void) {
       if (over && moved && !timer) timer = setTimeout(openNow, openDelay, over.path)
       return over
     },
-    /** Ends the drag. `into` is the folder that the item was dropped on, or nothing for the one on screen. `settled`: that one can have opened just under the pointer. */
+    /** Ends the drag. `into` is the folder that the item was dropped on, else the one that is loading, or nothing for the one on screen. Not `settled`: a folder opened, and the pointer hasn't moved since. */
     drop(): { into?: P; settled: boolean } {
-      const result = { into: opening?.path ?? over?.path, settled: !opening && !resting }
+      const result = { into: over?.path ?? opening?.path, settled: !opening?.at && !resting }
       this.stop()
       return result
     },

@@ -193,7 +193,8 @@ Breakdowns, folders and videos can be dragged into a folder, on this browser and
 
 - **Holding a tile over a folder for 1 second** opens it, and the drag goes on inside. The folder fills while it waits. After that the pointer must move before anything
   under it counts, so a resting pointer never opens a second folder and a drop goes into the one that just opened.
-- **The destination is fixed at the drop.** A Drive folder that is still loading then gets the item once Drive answers. A late listing changes neither the destination nor
+- **The destination is fixed at the drop.** While a Drive folder is still loading, a drop on another folder goes there and one outside the library moves nothing.
+  Any other drop goes into the folder that is loading, once Drive answers. A late listing changes neither the destination nor
   what is on screen.
 - **On a phone** a long press picks a tile up and a swipe scrolls. Near the top and bottom of the screen the page scrolls by itself.
 - **Can't be dragged:** Shared with you, Recent, anything while searching, a Breakdown being saved to Drive or a folder with one, and Drive tiles without a connection or while Drive is loading.
