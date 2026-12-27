@@ -146,6 +146,8 @@ label.field {
 [data-drag] a, [data-drag] img { -webkit-user-drag: none; }
 .dragging-tile, .dragging-tile * { cursor: grabbing !important; }
 .dragging-tile .library { user-select: none; -webkit-user-select: none; }
+/* At the end of the page, so that nothing shifts and every folder can be scrolled clear of the bin in `DragPreview.vue`. */
+.dragging-tile .page { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .being-dragged { opacity: 0.45; }
 /* The folder a drop goes into. It fills until the folder opens, which takes `openDelay` in `folderHover.ts`. */
 [data-over] {

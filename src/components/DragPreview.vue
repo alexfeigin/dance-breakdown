@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faFolderTree } from '@fortawesome/free-solid-svg-icons'
+import { faFolderTree, faTrashCan } from '@fortawesome/free-solid-svg-icons'
 
-/** What is being dragged, beside the pointer, and room below the tiles to drop it in the open folder. */
-defineProps<{ name?: string; point: { x: number; y: number } }>()
+/** What is being dragged, beside the pointer, a bin to delete it, and room below the tiles to drop it in the open folder. */
+defineProps<{ name?: string; point: { x: number; y: number }; bin: boolean; /** A drop now would delete. */ overBin: boolean }>()
 </script>
 
 <template>
   <div v-if="name !== undefined" class="room" />
   <Teleport to="body">
-    <div v-if="name !== undefined" class="drag-preview" aria-hidden="true" :style="{ transform: `translate(${point.x}px, ${point.y}px)` }">
+    <!-- Only for the pointer that drags. The menu of each tile has Delete too. -->
+    <div v-if="bin" class="bin" :class="{ over: overBin }" data-bin aria-hidden="true">
+      <FontAwesomeIcon :icon="faTrashCan" /> Delete
+    </div>
+    <div v-if="name !== undefined" class="drag-preview" :class="{ left: overBin }" aria-hidden="true" :style="{ transform: `translate(${point.x}px, ${point.y}px)` }">
       <span><FontAwesomeIcon :icon="faFolderTree" /> {{ name }}</span>
     </div>
   </Teleport>
@@ -17,11 +21,28 @@ defineProps<{ name?: string; point: { x: number; y: number } }>()
 
 <style scoped>
 .room { height: 72px; }
+/* In a corner, so that a folder behind it keeps most of its width, and above the edge where the page scrolls (`edge` in `tileDrag.ts`). */
+.bin {
+  position: fixed; z-index: 38; right: max(14px, calc((100vw - 1212px) / 2)); bottom: calc(78px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 72px; height: 64px;
+  background: var(--paper); border: 2px dashed var(--danger); border-radius: var(--radius);
+  /* A light ring and a red glow, so that it hovers over the tiles instead of looking like one. */
+  box-shadow: 0 0 0 6px rgba(243, 245, 241, .92), 0 0 0 7px rgba(160, 50, 45, .25), 0 6px 26px 8px rgba(160, 50, 45, .35);
+  color: var(--danger); font-size: 13px; font-weight: 600; user-select: none; -webkit-user-select: none;
+}
+.bin svg { font-size: 18px; }
+.bin.over { background: var(--danger); border-style: solid; color: #fff; }
+@media (prefers-reduced-motion: no-preference) {
+  .bin { transition: transform .12s; }
+  .bin.over { transform: scale(1.12); }
+}
 .drag-preview { position: fixed; z-index: 45; top: 0; left: 0; pointer-events: none; }
 /* Above the pointer, where a finger doesn't cover it. */
 span {
   position: absolute; left: 10px; bottom: 14px; max-width: 220px; padding: 8px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   background: var(--paper); border: 1px solid var(--focus); border-radius: 8px; box-shadow: var(--shadow); font-size: 14px; font-weight: 600;
 }
-svg { margin-right: 4px; color: var(--accent); }
+/* The bin is at the right edge, where the name would leave the screen. */
+.left span { left: auto; right: 10px; width: max-content; }
+span svg { margin-right: 4px; color: var(--accent); }
 </style>
