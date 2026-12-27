@@ -25,7 +25,9 @@ defineProps<{ name?: string; point: { x: number; y: number }; bin: boolean; /** 
 .bin {
   position: fixed; z-index: 38; right: max(14px, calc((100vw - 1212px) / 2)); bottom: calc(78px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 72px; height: 64px;
-  background: var(--paper); border: 2px dashed var(--danger); border-radius: var(--radius); box-shadow: var(--shadow);
+  background: var(--paper); border: 2px dashed var(--danger); border-radius: var(--radius);
+  /* A light ring and a red glow, so that it hovers over the tiles instead of looking like one. */
+  box-shadow: 0 0 0 6px rgba(243, 245, 241, .92), 0 0 0 7px rgba(160, 50, 45, .25), 0 6px 26px 8px rgba(160, 50, 45, .35);
   color: var(--danger); font-size: 13px; font-weight: 600; user-select: none; -webkit-user-select: none;
 }
 .bin svg { font-size: 18px; }
