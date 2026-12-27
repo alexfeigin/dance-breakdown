@@ -201,7 +201,7 @@ test('tiles on this browser are dragged through folders and stay there after a r
   // Let go where the bin appeared under the pointer: nothing is deleted until the pointer came from outside.
   const size = page.viewportSize()!
   const box = (await folder('Week 1').boundingBox())!
-  const [x, y] = [box.x + box.width - 12, box.y + box.height / 2]
+  const [x, y] = [size.width / 2, box.y + box.height / 2]
   await page.setViewportSize({ ...size, height: Math.round(y + 110) })
   await page.mouse.move(x, y)
   await page.mouse.down()
