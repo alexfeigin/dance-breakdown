@@ -8,6 +8,8 @@ const real = {
   saveHere: 350,
   /** The same for a Drive Breakdown. */
   saveInDrive: 700,
+  /** After a save failed, before it is tried again. Each further try waits longer: see `retryDelay`. */
+  saveAgain: 2000,
   /** Between looks at whether an open Drive Breakdown changed. */
   checkDrive: 3000,
   /** How long the contents of a restored folder are left alone, because Drive still answers that they are trashed. */

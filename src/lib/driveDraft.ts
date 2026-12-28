@@ -1,19 +1,11 @@
 import { readDocument } from './driveDocuments'
 import type { Claim } from './driveOnce'
+import { tabIsOpen, thisTab } from './editLease'
 import { newId } from './ids'
 import { drivePrefix } from './storageKeys'
 import { exportBreakdown } from './transfer'
 import type { Breakdown, DriveReference } from './types'
 import { UserFacingError } from './userFacingError'
-
-/**
- * A new document this draft is being saved to with **Keep both**. It stays with the
- * draft, so a retry continues the same document, even after a reload.
- */
-export interface DraftCopy extends Claim {
-  /** New Breakdown and Segment IDs, by the ones in the draft. */
-  ids: Record<string, string>
-}
 
 /** A Breakdown that is written here before Drive has a file for it. */
 export interface NewDocument extends Claim {
@@ -30,10 +22,6 @@ function validNew(create: Partial<NewDocument> | undefined): create is NewDocume
     && !!create.path!.length && create.path!.every(folder => typeof folder?.id === 'string' && typeof folder.name === 'string')
 }
 
-function validCopy(copy: Partial<DraftCopy> | undefined): copy is DraftCopy {
-  return typeof copy?.id === 'string' && Array.isArray(copy.hashes) && !!copy.ids && typeof copy.ids === 'object'
-}
-
 const sharedKey = (account: string, id: string) => drivePrefix + 'draft:' + JSON.stringify([account, id])
 
 function keys(account: string, id: string) {
@@ -42,12 +30,48 @@ function keys(account: string, id: string) {
     .filter(key => key === shared || key.startsWith(shared + ':')).sort()
 }
 
+/*
+ * Drafts that this tab wrote or took over. It goes on with those by itself. Any other one was left behind by an
+ * earlier visit, so the user is asked. A reload keeps the list. A tab that is opened again by the browser after it was
+ * closed can have it too, so only a reload reads it.
+ */
+const writtenKey = drivePrefix + 'written'
+function loadWritten() {
+  try {
+    const [page] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+    return new Set<string>(page?.type === 'reload' ? JSON.parse(sessionStorage.getItem(writtenKey) ?? '[]') : [])
+  } catch {
+    return new Set<string>()
+  }
+}
+let written: Set<string> | undefined
+export const writtenHere = (account: string, id: string) => (written ??= loadWritten()).has(sharedKey(account, id))
+export function noteWritten(account: string, id: string | undefined, is: boolean) {
+  if (!id || writtenHere(account, id) === is) return
+  if (is) written!.add(sharedKey(account, id))
+  else written!.delete(sharedKey(account, id))
+  // Without storage, a reload asks.
+  try { sessionStorage.setItem(writtenKey, JSON.stringify([...written!])) } catch { /* not remembered */ }
+}
+
 /** Whether edits are waiting in this browser, from any tab. Storage that can't be read may hold some. */
 export function hasDraft(account: string, id: string) {
   try {
     return keys(account, id).length > 0
   } catch {
     return true
+  }
+}
+
+/** The files of this account whose edits are waiting in this browser. */
+export function draftedFiles(account: string) {
+  const prefix = drivePrefix + 'draft:'
+  try {
+    return new Set(Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)
+      .filter(key => key.startsWith(prefix + JSON.stringify([account]).slice(0, -1) + ','))
+      .map(key => JSON.parse(key.slice(prefix.length, key.indexOf(']', prefix.length) + 1))[1] as string))
+  } catch {
+    return new Set<string>()
   }
 }
 
@@ -96,6 +120,16 @@ function waiting(account: string, id: string, current?: string) {
 /** The edits that opening the Breakdown would bring up. Throws if they can't be read. */
 export const readDraft = (account: string, id: string, current?: string) => waiting(account, id, current)[0]?.entry.breakdown
 
+/** Whether the tab that last worked on those edits is still open. If it handed them over, there is nothing to ask. */
+export async function writerIsOpen(account: string, id: string, current?: string) {
+  try {
+    const by = waiting(account, id, current)[0]?.entry.by
+    return !!by && await tabIsOpen(by)
+  } catch {
+    return false
+  }
+}
+
 /**
  * The stored draft, moved to an entry that only this owner writes. A tab that lost
  * its lease while frozen can therefore never overwrite or delete its successor's
@@ -126,7 +160,7 @@ function openEntry(key: string, elsewhere?: () => string) {
   /** The Breakdown this entry last held, also after another tab took it over. */
   let last = breakdown && JSON.stringify(breakdown)
 
-  const { baseHash, sentHash, copy, create } = previous === null ? {} : JSON.parse(previous)
+  const { baseHash, sentHash, create, by } = previous === null ? {} : JSON.parse(previous)
 
   function current() {
     return localStorage.getItem(key) === previous
@@ -134,10 +168,10 @@ function openEntry(key: string, elsewhere?: () => string) {
 
   const entry = {
     breakdown, current,
+    /** The tab that wrote it. Drafts from before #100 don't say. */
+    by: typeof by === 'string' ? by : undefined,
     baseHash: typeof baseHash === 'string' ? baseHash : undefined,
     sentHash: typeof sentHash === 'string' ? sentHash : undefined,
-    /** Stored with the next `replace`. */
-    copy: validCopy(copy) ? copy : undefined as DraftCopy | undefined,
     /** Set until Drive has the file. Stored with the next `replace`. */
     create: validNew(create) ? create : undefined as NewDocument | undefined,
     replace(next?: Breakdown, baseHash?: string, sentHash?: string) {
@@ -147,12 +181,10 @@ function openEntry(key: string, elsewhere?: () => string) {
         if (!elsewhere) return false
         // Another tab took the draft over. It is theirs now, and edits made since start a new one.
         if (content === undefined || content === last) return true
-        // So is its unconfirmed second document.
-        entry.copy = undefined
       }
       const old = mine && previous !== null ? key : undefined
       if (next) {
-        const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash, copy: entry.copy, create: entry.create })
+        const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash, create: entry.create, by: thisTab() })
         // A new key for every version. A tab that is just taking this draft over removes
         // only the version it read, never one stored a moment later.
         const to = elsewhere?.() ?? key

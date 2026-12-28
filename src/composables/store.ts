@@ -1,5 +1,5 @@
-import { reactive, ref, shallowRef, toRaw, watch } from 'vue'
-import { browserLocalStore, PendingSaveRecovery, type LocalData, type TrashChange } from '../lib/localStore'
+import { computed, reactive, ref, shallowRef, toRaw, watch } from 'vue'
+import { browserLocalStore, PendingSaveRecovery, type ExtraChange, type LocalData } from '../lib/localStore'
 import { childFolders, existingPart, isInside, samePath, spelled, type FolderPath } from '../lib/folders'
 import type { Move, Segment, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
@@ -8,10 +8,13 @@ import { UserFacingError } from '../lib/userFacingError'
 import { duplicateContent, hasInput, makeSegment, makeBreakdown } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { DEFAULT_TITLE, isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
+import { isUnsaved, next, saved, type EditEvent, type EditState } from '../lib/editState'
+import { retryDelay } from '../lib/retry'
+import { asBreakdowns, choose, type Choice } from '../lib/localChoices'
 import { deleteForever, restoreEntry, trashBreakdown, trashFolder, type TrashedItem } from '../lib/localTrash'
 import { clearWork } from '../lib/workStore'
 import { tell } from './messages'
-import { moveLocalVideo, releaseLocalVideo } from './localVideos'
+import { releaseLocalVideo } from './localVideos'
 
 export type SaveStatus = 'loading' | 'saving' | 'saved' | 'error'
 
@@ -20,22 +23,30 @@ interface State extends LocalData {
 }
 
 export const state = reactive<State>({ loaded: false, breakdowns: [], library: [], folders: [] })
-export const saveStatus = ref<SaveStatus>('loading')
+/** The edits of this tab, all Breakdowns and the Move Library together. A version that competes waits in `waitingVersions`. */
+const edits = shallowRef<EditState>(saved)
+const happened = (event: EditEvent) => { edits.value = next(edits.value, event) }
+export const saveStatus = computed<SaveStatus>(() => readFailed.value ? 'error' : !state.loaded ? 'loading'
+  : edits.value.at === 'saved' ? 'saved' : edits.value.at === 'failed' ? 'error' : 'saving')
+/** After a failed save: whether the edits are at least in a Pending Save, which outlives this tab. */
+export const keptAside = ref(false)
 
 /** The Breakdowns whose Segments or Cuts other tabs changed, all those in one update. */
 export const cutsReplaced = shallowRef<ReadonlySet<string>>(new Set())
 
 const storage = browserLocalStore({
   applying: update => keepShown(update),
-  conflict(copy, from) {
-    if (from) moveLocalVideo(from, copy.id)
-    tell(`“${copy.title}” has your edits. Another tab changed the original too, and both were kept.`, { tone: 'warning' })
-  },
+  waiting: list => { waitingVersions.value = list },
   moveConflict: move => tell(`“${move.name}” was changed in another tab too. Both names were kept in the Move Library.`, { tone: 'warning' }),
   cutsReplaced: ids => { cutsReplaced.value = ids },
   removed: id => { if (!undoable.has(id)) void releaseLocalVideo(id) },
   trashed: items => { localTrash.value = items },
 })
+/** Versions of Breakdowns that were changed in two places. Each waits until the user chooses, newest first. */
+export const waitingVersions = shallowRef<readonly Choice[]>([])
+export const waitingVersion = (breakdown: Breakdown) => waitingVersions.value.find(({ of }) => of === breakdown.id)
+/** Everything a backup has to hold. Nobody can choose there, so a version that waits is a Breakdown of its own in it. */
+export const forBackup = () => [...state.breakdowns, ...asBreakdowns(waitingVersions.value)]
 /** What was deleted on this browser and can be restored, newest first. */
 export const localTrash = shallowRef<TrashedItem[]>([])
 /** Deleted here a moment ago. Their local Videos stay open for **Undo**. */
@@ -52,8 +63,6 @@ const clone = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value)))
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 /** Set when storage changed the state, so that isn't mistaken for an edit. */
 let followed = false
-let pending = false
-let revision = 0
 
 // One transaction at a time, each comparing the state when it starts.
 let writes: Promise<unknown> = Promise.resolve()
@@ -70,16 +79,22 @@ const announce = () => channel?.postMessage('stored')
 /** Store this tab's edits and show other tabs' newer versions. */
 async function flush(older = false): Promise<void> {
   clearTimeout(saveTimer)
-  const saving = revision
   if (wiped) return
   try {
-    await inTurn(async () => { if (!wiped && await storage.sync(state, older)) announce() })
-    if (saving !== revision || wiped) return
-    pending = false
-    saveStatus.value = 'saved'
+    await inTurn(async () => {
+      if (wiped) return
+      happened({ type: 'send' })
+      if (await storage.sync(state, older)) announce()
+      happened({ type: 'stored' })
+    })
   } catch (error) {
     console.error('Saving failed', error)
-    saveStatus.value = 'error'
+    keptAside.value = storage.writePendingSave(state)
+    happened({ type: 'fail', why: '' })
+    if (edits.value.at !== 'failed') return
+    // It can work again without another edit, such as once there is space.
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(flush, retryDelay(edits.value.failures))
   }
 }
 
@@ -89,9 +104,7 @@ function scheduleSave() {
     followed = false
     if (storage.unchanged(state)) return
   }
-  revision++
-  pending = true
-  saveStatus.value = 'saving'
+  happened({ type: 'edit' })
   clearTimeout(saveTimer)
   saveTimer = setTimeout(flush, timings.saveHere)
 }
@@ -101,7 +114,6 @@ export function loadStore(): Promise<void> {
   loading ??= (async () => {
     try {
       if (await storage.load(state)) announce()
-      saveStatus.value = 'saved'
       navigator.storage?.persist?.().catch(() => {})
     } catch (error) {
       if (error instanceof PendingSaveRecovery) {
@@ -112,7 +124,6 @@ export function loadStore(): Promise<void> {
       state.breakdowns = []
       state.library = []
       state.folders = []
-      saveStatus.value = 'error'
       // Don't save over (or snapshot over) data we merely failed to read.
       state.loaded = true
       return
@@ -121,11 +132,15 @@ export function loadStore(): Promise<void> {
     followed = false
     watch(() => [state.breakdowns, state.library, state.folders], scheduleSave, { deep: true })
     const onHide = () => {
-      if (!pending || wiped) return
+      if (!isUnsaved(edits.value) || wiped) return
       storage.writePendingSave(state)
       void flush()
     }
     window.addEventListener('pagehide', onHide)
+    // The browser's own question, only if closing the tab would lose something.
+    window.addEventListener('beforeunload', event => {
+      if (isUnsaved(edits.value) && !wiped && !storage.writePendingSave(state)) event.preventDefault()
+    })
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') onHide()
       // Tabs running an older version don't announce their saves.
@@ -153,9 +168,9 @@ export function showBreakdown(key: string | undefined) {
 }
 
 /**
- * Another tab's change can give the URL on screen to a different Breakdown: the
- * original of a conflicting copy, or one that took the same name first. Stay with
- * the one the user was looking at until the address bar has its new URL.
+ * Another tab's change can give the URL on screen to a different Breakdown, one that
+ * took the same name first. Stay with the one the user was looking at until the
+ * address bar has its new URL.
  */
 function keepShown(update: () => void) {
   const open = shownKey === undefined ? undefined : findBreakdown(shownKey)
@@ -274,10 +289,10 @@ export function moveFolder(from: FolderPath, to: FolderPath): string[] {
   return target
 }
 
-/* ---------- trash ---------- */
+/* ---------- trash, and choosing between two versions ---------- */
 
-/** Delete or restore in one transaction with the edits of this tab, and show the result. */
-async function changeTrash(change: TrashChange) {
+/** Delete, restore or choose in one transaction with the edits of this tab, and show the result. */
+async function changeStored(change: ExtraChange) {
   const failed = () => new UserFacingError('This browser could not store the change. Check browser storage and retry.')
   if (readFailed.value || wiped) throw failed()
   try {
@@ -286,9 +301,18 @@ async function changeTrash(change: TrashChange) {
       if (await storage.sync(state, false, change)) announce()
     })
   } catch (error) {
-    console.error('Changing the trash failed', error)
+    console.error('Changing stored data failed', error)
     throw failed()
   }
+}
+
+/** Keep one of two versions, if both are still what the user compared. The other one goes. */
+export async function chooseVersion({ id, of, record }: Choice, waiting: boolean) {
+  let done = false
+  await changeStored((values, knows) => {
+    done = choose(values, id, waiting, { waiting: record.revision, stored: revision => knows(of, revision) })
+  })
+  if (!done) throw new UserFacingError('It changed in another tab since, so nothing was replaced. Compare the versions again.')
 }
 
 /** Something deleted here. */
@@ -312,7 +336,7 @@ export async function trashLocal(item: Breakdown | FolderPath): Promise<Deletion
   ids.forEach(id => undoable.add(id))
   let done = false
   try {
-    await changeTrash((values, knows) => {
+    await changeStored((values, knows) => {
       done = folder ? trashFolder(values, item, id) : trashBreakdown(values, item.id, revision => knows(item.id, revision), id)
     })
     if (!done) throw new UserFacingError('It changed in another tab. Check it, then delete it again.')
@@ -326,12 +350,12 @@ export async function trashLocal(item: Breakdown | FolderPath): Promise<Deletion
 /** Put it back. `undo` changes nothing if another tab restored it, or edits it, since. */
 export async function restoreLocal(id: string, undo = false): Promise<{ folder: string[]; moved: boolean }> {
   let result: ReturnType<typeof restoreEntry>
-  await changeTrash(values => { result = restoreEntry(values, id, undo) })
+  await changeStored(values => { result = restoreEntry(values, id, undo) })
   if (!result) throw new UserFacingError('It was edited, restored or deleted forever in another tab since, so nothing was changed.')
   return result
 }
 
-export const deleteLocalForever = (id: string) => changeTrash(values => { deleteForever(values, id) })
+export const deleteLocalForever = (id: string) => changeStored(values => { deleteForever(values, id) })
 
 /* ---------- library ---------- */
 
@@ -363,7 +387,7 @@ export async function wipeAllData(): Promise<void> {
     await inTurn(() => storage.reset())
     // Its Breakdowns are gone, and so are the video files it kept.
     await clearWork().catch(() => {})
-    pending = false
+    happened({ type: 'settle' })
     announce()
   } catch (error) {
     wiped = false
@@ -423,7 +447,7 @@ export async function addLocalCopy(copy: Breakdown, signal: AbortSignal): Promis
 }
 
 export async function removeSavedLocal(original: Breakdown, saved: Breakdown, current: () => boolean) {
-  const matches = () => !wiped && !pending && !readFailed.value && current()
+  const matches = () => !wiped && !isUnsaved(edits.value) && !readFailed.value && current()
     && state.breakdowns.includes(original) && JSON.stringify(original) === JSON.stringify(saved)
   if (!matches()) return false
   return inTurn(async () => {

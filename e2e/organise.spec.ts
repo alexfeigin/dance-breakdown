@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, expectSynced, hold, person, reader, refuseSaves, useDrive } from './fakeGoogle'
-import { anotherTab, bin, choose, downloadFrom, dragOver, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile, wayUp, dismiss, dismissAll, message, undo } from './fixtures'
+import { anotherTab, bin, choose, downloadFrom, dragOver, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile, wayUp, dismiss, message, undo } from './fixtures'
 
 const lesson = (title: string, folder?: string[]) =>
   makeBreakdown({ title, folder, patterns: [makeSegment({ title: title + ' turn' })] })
@@ -483,12 +483,11 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   await dismiss(page, 'changed in Drive since this page loaded it, so it was not deleted')
   await expect(tile(page, 'Entirely different')).toBeVisible()
   const allowSaves = await refuseSaves(page)
-  await act('Routine', 'Open')
-  await page.getByLabel('Breakdown title').fill('Unsent')
-  await page.getByLabel('Breakdown title').press('Enter')
-  await expect(page.getByRole('button', { name: 'Retry save' })).toBeVisible()
-  await page.getByRole('link', { name: 'All Breakdowns' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
+  const unsent = await anotherTab(page, '#/drive/routine/edit')
+  await refuseSaves(unsent)
+  await unsent.getByLabel('Breakdown title').fill('Unsent')
+  await unsent.getByLabel('Breakdown title').press('Enter')
+  await expect(unsent.getByRole('button', { name: 'Retry save' })).toBeVisible()
   for (const action of ['Export', 'Share', 'Delete']) {
     await act('Routine', action)
     await dismiss(page, 'has unsaved edits in this browser')
@@ -525,17 +524,13 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   await act('Routine', 'Open')
   await expectSynced(page)
   await expect(page.getByLabel('Breakdown title')).toHaveValue('Unsent')
+  await unsent.close()
   const allowAgain = await refuseSaves(page)
   await page.getByLabel('Breakdown title').fill('Just typed')
   await choose(page, 'More', 'Duplicate Breakdown')
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await dismissAll(page)
-  await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
   await expect(page.getByLabel('Breakdown title')).toHaveValue('Just typed (copy)')
-  const retry = page.getByRole('button', { name: 'Retry save' })
-  await expect(retry).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Retry save' })).toBeVisible()
   await allowAgain()
-  await retry.click()
   await expectSynced(page)
   expect(inCourse().map(file => file.name)).toContain('Just typed (copy).breakdown')
   await page.goBack()
@@ -567,7 +562,6 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
 
   // A tab that is only open for editing hands over.
   await allowOther()
-  await other.getByRole('button', { name: 'Retry save' }).click()
   await expect.poll(async () => (await ana.saved('routine')).title).toBe('Typed meanwhile')
   await expectSynced(other)
   await page.reload()

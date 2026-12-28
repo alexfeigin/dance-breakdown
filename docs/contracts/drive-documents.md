@@ -76,7 +76,7 @@ opens, the Video is read again: it must still be a downloadable Video within the
 | The document, as it was sent | It is this Breakdown. Anything typed since is saved to it. |
 | The same, but shared since, without the user having agreed | The same, and the page says that others may see it. |
 | Nothing (404) | It is sent with the same ID. |
-| Changed by someone else since | [Both versions are kept](#keeping-both-versions), as for any conflict. |
+| Changed by someone else since | [The user chooses](#two-versions), as for any conflict. |
 | In trash | Nothing is written, and the draft stays. |
 | No answer, or no checksum yet | Nothing is written. The next save looks again. |
 
@@ -141,9 +141,12 @@ Tests: [Find and organise](../testing.md#find-and-organise), [Backup, and moving
 
 In one browser, [one tab at a time edits](#one-editing-tab) a Drive Breakdown.
 Other browsers and devices aren't coordinated. A detected conflict pauses autosave. The last successful save wins
-when an editor explicitly replaces the Drive copy or a concurrent update
-lands between the final check and upload. There is no merge. **Keep both**
-saves the two versions side by side.
+when the user [chooses their version](#two-versions) or a concurrent update
+lands between the final check and upload. There is no merge.
+
+**Edits belong to the app, not to the page.** The states an edit can be in are in [`editState.ts`](../../src/lib/editState.ts), the same as
+[on this browser](local-persistence.md). [`driveSync.ts`](../../src/composables/driveSync.ts) saves one Breakdown, and
+[`driveEdits.ts`](../../src/composables/driveEdits.ts) keeps it going after its page was left.
 
 - An in-place edit, including a Cut, updates the timestamp and stores a draft
   in localStorage under the Drive permission ID and file ID. The draft contains
@@ -157,26 +160,30 @@ saves the two versions side by side.
 - After 700 ms without edits, when [the title is left](#the-title-and-the-filename), or immediately on **Save changes**, recheck
   access and send JSON only. **Saving** covers one revision at a time. Only
   explicit discard or confirmation by checksum or exact readback clears
-  the current draft. Newer edits queue another save. **Retry save** retries a failure.
+  the current draft. Newer edits queue another save.
+- **A save that fails is tried again** by itself, first after 2 s and then at longer intervals up to a minute, and at once when the browser is online or
+  the user chooses **Retry save**. A [message](messages.md) says what went wrong, that the app keeps trying, and that until then the changes are only on this device.
+  The status beside the title says **Only on this device** until Drive has them, also when the message is gone. So does the tile.
 - Edits that are undone before the save aren't sent. This compares with the last confirmed version, and only while that is still what the draft is based on.
-- Leaving the page first gives a save up to 5 s to finish. It asks only about edits that are still unsaved then.
-- Reconnecting to the network retries unsent edits in the open document.
-  Reopening requires a successful Drive read with the matching account before
+- **Leaving the page asks nothing.** The edits are still saved, and tried again, from wherever the user goes in the app. If only the user can settle it, such as after
+  a refusal or with two versions, a message offers to open the Breakdown.
+- **Coming back to unsaved work.** If the tab that wrote it is gone, the app asks: “You have some unsaved work on this device. Would you like to recover it or abandon it?”
+  **Recover** shows and saves it. **Abandon** is the only answer that deletes it. **Not now** and closing the question change nothing: the page shows what is in Drive, says
+  **Unsaved work on this device**, and asks again before editing. It isn't asked after a reload, a reconnect or a [handover](#one-editing-tab) from the tab that worked on it, because that work was never left. A tab that
+  only had the question open hands over the question. If Drive changed too, the
+  user [chooses between the versions](#two-versions) instead. A new Breakdown that has no file yet waits [in the library](#create-in-drive).
+- Reopening requires a successful Drive read with the matching account before
   restoring and retrying a draft. A different account cannot see or retry it.
   Losing edit rights returns to View mode and keeps the draft. Losing read
-  access hides the document. Expiry hides it and releases playback, says where unsaved edits are and
-  offers **Reconnect**. Showing
-  in-memory edits again requires the original account and a successful read.
+  access hides the document. **An expiry changes nothing on screen.** The Breakdown can still be edited, the page says that changes are only on this device, and they are
+  saved once the [connection is back](drive-session.md#renewing). What needs Drive waits, such as sharing, duplicating and deleting. Disconnect and another account hide the Breakdown.
   During a save or poll, a missing file or unclassified 403 (even an
   unreadable error body) also drops the preview and stops playback as a
   precaution. Reopen or retry after access is restored.
   A 401 ends the connection [like an expiry](drive-session.md#without-a-connection).
 - A poll advances the draft base only when it confirms a sent revision. Before upload, check
   that checksum against fresh metadata. A changed checksum or a recovered
-  draft without a verifiable base pauses automatic saves. A panel stays on the page until the user decides. It says that
-  both versions are safe, and [**Keep both**](#keeping-both-versions) is the main
-  action. Editors can also confirm **Replace Drive copy** to overwrite the entire document, including notes
-  and the Video link. This does not merge edits. An external write between
+  draft without a verifiable base pauses automatic saves until the user [chooses](#two-versions). An external write between
   the last metadata check and upload can still race (unfiled).
 - **Discard draft** asks before dropping unsaved edits, restores the last
   confirmed copy and refreshes it. Viewers can discard too. After a failed
@@ -186,35 +193,22 @@ saves the two versions side by side.
   Replace only clean models. Refreshes never count as edits. A changed Video
   restarts playback preparation. A changed recording, Segment order or Cut
   timeline ends an active Cut session because the undo history may be invalid.
-- Unreadable drafts block editing. A storage write failure warns to keep the
-  tab open and still allows an online save. Browser data clearing or eviction
-  can lose unsynced work. Manual repair of damaged drafts is unsupported (unfiled).
+- Unreadable drafts block editing. If browser storage refuses an edit, or can't be read for a moment, the status says **Only in this tab**, closing the tab warns, and it is still saved to Drive.
+- **What isn't protected:** clearing the browser's data, or the browser making room, removes what isn't in Drive yet. Changes marked **Only in this tab** are lost with the tab. Manual repair of damaged drafts is unsupported (unfiled).
 
 Tests: [Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive).
 
-### Keeping both versions
+### Two versions
 
-**Keep both** ([#33](https://github.com/alexfeigin/dance-breakdown/issues/33)) saves
-the draft as a new private document in Breakdowns, titled “… (conflicting copy)”,
-and then shows the one from Drive with a link to the new one. Code: `copyDraft` in
-[`driveCopy.ts`](../../src/lib/driveCopy.ts) and `keepBoth` in
-[`driveSync.ts`](../../src/composables/driveSync.ts).
+A Breakdown that was changed here and in Drive is never merged, replaced or made into two without an answer. The panel is the same
+[as on this browser](local-persistence.md#two-versions): [`TwoVersions.vue`](../../src/components/TwoVersions.vue).
 
-- The new document holds the draft exactly, apart from its title and new Breakdown
-  and Segment IDs. The Video Reference stays, even if the recording is unavailable.
-  The original's content and permissions are never written.
-- It needs copy rights on the Breakdown, checked again right before writing.
-  Without them **Keep both** stays visible, disabled and with the reason. The
-  [folder and privacy checks](#saving-a-copy) are the same as for other copies.
-- The draft is cleared only after Drive confirms the new document with everything
-  that was typed. Failure, Cancel, Disconnect and a lost response keep it.
-- The reserved file ID, the new IDs and the checksums sent are stored with the
-  draft before anything is sent. If browser storage refuses them, nothing is sent.
-  A retry finishes or updates the same document, also after a reload. If that
-  document was changed or shared since, also right before the upload, it is named
-  and kept, and the next try makes a new one. If it was trashed, a new one is made.
-- The attempt belongs to that draft. Once the draft is saved, discarded or found in
-  Drive, edits start a new draft, and its conflict never touches the earlier document.
+- It shows **Your version on this device** and **The version in Google Drive**, with the time of the last edit and what differs. **Keep this version** asks
+  first, and says that the other one goes.
+- Until then the Breakdown is in View mode, nothing is sent, and both versions are safe. Leaving the page or closing the tab changes nothing.
+- Keeping the one from this device replaces the entire Drive document, including notes and the Video link, if Drive still has the version that was shown. If it changed again,
+  the panel shows the new one. That needs edit rights. Keeping the one from Drive removes the draft.
+- A draft that an earlier version was saving with Keep both opens like any other. The document that it may have created stays in Drive.
 
 Tests: [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
 
@@ -233,9 +227,9 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
   Drive and the stored draft. If Drive can't be reached, it goes on from the last
   confirmed copy, and the check before each upload still applies.
 - **View takes no lease** and follows Drive, with one exception: a tab that opens a
-  Breakdown with a stored draft takes the lease if it is free, never by asking, to
-  save the draft or show its conflict. Other tabs show what is in Drive.
-- **Keeping it.** The lease ends when the tab is in View with nothing unsaved, and
+  Breakdown with a stored draft takes the lease if it is free, never by asking the other tab, to
+  go on with the draft or ask the user about it. Other tabs show what is in Drive.
+- **Keeping it.** The lease ends when the tab is in View or on another page with nothing unsaved, and
   when the tab closes. The [handout](#handout) keeps it for the editor underneath.
 - **Handing over.** Asked by another tab, the editing tab stops input and has five
   seconds to finish its save or try once. Then it returns to View, withdraws an open
@@ -249,8 +243,6 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
   still holds the lock. Each lease has its own draft entry, with a new key for every
   version, so tabs can't change or delete each other's drafts, even during a takeover.
   What a tab typed after it lost the lease is kept as a separate draft.
-- **Keep both** that wasn't confirmed moves with its draft, so the next tab finishes the
-  same document. A separate draft never writes to it.
 - **Full storage.** Edits that browser storage refused stay in their tab, unsaved, and
   are stored again when it takes editing back. Storing a version or taking a draft over
   briefly needs room for a second copy. Without it, the earlier entry stays as it was.
@@ -285,7 +277,7 @@ another page doesn't stop them.** The message about them has a button that does.
 | **Upload Video** for a Drive Breakdown | goes on, and other tabs can't edit that Breakdown until it is done | the same. The Breakdown gets the Video if it still has the previous one and nobody is editing it. Otherwise a message says that it is in Videos | the same |
 | **Upload Video** for one that isn't in Drive yet | goes on, and a message says that the Video is in Videos | the same | the same |
 | **Save a copy** on this browser | goes on | ends, and nothing was saved | fails with a message, and nothing was saved |
-| Edits, a new Breakdown and **Keep both** | [the draft](#autosave-and-recovery) is kept | the draft is saved when the Breakdown is opened | saved when Drive answers again |
+| Edits and a new Breakdown | [goes on](#autosave-and-recovery) | a reload goes on. After closing the tab, the user is asked when the Breakdown is opened | goes on by itself, after an expiry once the connection is back |
 | A move that has to keep or take back people's access | goes on | **not finished.** A message asks to check the folder and access in Drive | the message about the move says what isn't confirmed |
 | Sharing, trash, restoring, renaming and other moves | one request each, or steps that the page shows | not repeated. Drive shows what was done | fails with a message |
 

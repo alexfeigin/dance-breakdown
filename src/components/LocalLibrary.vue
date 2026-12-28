@@ -5,7 +5,7 @@ import { faFolderPlus, faLaptop } from '@fortawesome/free-solid-svg-icons'
 import { deleteLocal } from '../composables/deleting'
 import { openFolder, showFolder } from '../composables/localFolder'
 import { moveLocal } from '../composables/moving'
-import { createFolder, existingFolder, foldersIn, routeKey, state } from '../composables/store'
+import { createFolder, existingFolder, foldersIn, routeKey, state, waitingVersion } from '../composables/store'
 import { useTileDrag } from '../composables/tileDrag'
 import type { BreakdownAction } from '../lib/breakdownActions'
 import { matchesSearch } from '../lib/breakdownSearch'
@@ -175,6 +175,7 @@ watch(() => {
       <ul class="grid">
         <BreakdownCard v-for="breakdown in shown" :key="breakdown.id" :breakdown="breakdown" :data-drag="breakdown.id" :class="{ 'being-dragged': isDragged(breakdown) }"
           :folder="searching && breakdown.folder ? pathLabel(breakdown.folder) : undefined"
+          :waiting="waitingVersion(breakdown) && 'Two versions. Open it to choose one.'"
           :to="{ name: 'breakdown', params: { id: routeKey(breakdown) } }">
           <BreakdownMenu place="browser" :name="breakdownTitle(breakdown.title)"
             :unavailable="unavailable(breakdown)" @choose="act($event, breakdown)" />

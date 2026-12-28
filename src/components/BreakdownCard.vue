@@ -15,6 +15,8 @@ defineProps<{
   detail?: string
   /** Undefined while loading, null when the preview could not be read. */
   breakdown?: Breakdown | null
+  /** What it has that isn't saved yet, or waits for the user. */
+  waiting?: string
   /** It opens as soon as Drive is connected again. */
   opening?: boolean
 }>()
@@ -39,6 +41,7 @@ function relative(ts: number): string {
       <p v-if="folder" class="filename"><FontAwesomeIcon :icon="faFolder" /> {{ folder }}</p>
       <template v-if="breakdown">
         <p v-if="differentFileName(fileName, breakdown.title)" class="filename">{{ fileName }}</p>
+        <p v-if="waiting" class="detail">{{ waiting }}</p>
         <p v-if="detail" class="detail">{{ detail }}</p>
         <p v-if="breakdown.song || breakdown.bpm" class="song" :title="breakdown.song">
           <FontAwesomeIcon :icon="faMusic" /><span class="song-name">{{ breakdown.song || 'Tempo' }}</span><span v-if="breakdown.bpm" class="bpm">· {{ breakdown.bpm }} BPM</span>

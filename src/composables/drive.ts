@@ -1,5 +1,5 @@
 import { clearVideoCache } from '../lib/videoCache'
-import { ref, shallowRef, type Ref, type ShallowRef } from 'vue'
+import { ref, shallowRef, watch, type Ref, type ShallowRef } from 'vue'
 import { discoverWorkspace, everyPage, folderType, type DriveFile, type ConnectedWorkspace } from '../lib/drive'
 import { googleDrive } from '../lib/driveClient'
 import { FileUnavailable, cannotOpen, MissingFile, TrashedFile, GrantExpired } from '../lib/driveErrors'
@@ -93,6 +93,8 @@ export type Workspace = ConnectedWorkspace & {
 }
 
 const recentLimit = 6
+/** How long before a connection expires an ordinary action renews it. Saving then goes on without a gap. */
+const renewEarly = 5 * 60_000
 /** Drive's listings were late by one to two seconds after a change. A listing requested within this time doesn't undo one. */
 const listingLag = 10_000
 
@@ -482,8 +484,14 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   }
   let attempt: AbortController | undefined
   let active: AbortController | undefined
-  /** The token of the active grant. */
-  let token: string | undefined
+  /** The token of the active grant. A renewal replaces it, and everything on screen goes on. */
+  let grant: { token: string; expiresAt: number } | undefined
+  /**
+   * Google's window was opened since the connection was last there, by a button or an ordinary click. Until it leads
+   * to a connection, only a button opens it again, also if it was blocked, closed, cancelled or used for another account.
+   */
+  let spent = false
+  let extending = false
   /** The active grant follows another tab's switch and isn't confirmed here yet. Only that tab, or Google, ends its token. */
   let following = false
   let expiry: ReturnType<typeof setTimeout> | undefined
@@ -505,7 +513,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   function disconnectedElsewhere() {
     // An attempt here can have finished just before this tab heard of it. Forget that, but nothing newer from another tab.
     const remembered = rememberedToken()
-    if (token && typeof remembered === 'object' && remembered.token === token) forgetHere()
+    if (grant && typeof remembered === 'object' && remembered.token === grant.token) forgetHere()
     endSession()
     // What this tab was still writing, or playing, was out of reach for the tab that disconnected.
     if (rememberedSession() === null) void forgetContent()
@@ -555,7 +563,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     // A connection or Disconnect can come first.
     if (lapsed.value !== current || cached.listing?.account.permissionId !== account) return
     const signal = AbortSignal.abort()
-    lapsed.value = { ...current, view: library({ ...cached.listing, drive: googleDrive('', signal), signal },
+    lapsed.value = { ...current, view: library({ ...cached.listing, drive: googleDrive(() => '', signal), signal },
       { accountSignal: accountSignal(account), pick: () => Promise.reject(signal.reason), pickFolder: () => Promise.reject(signal.reason) }, cached, driveViewWriter(account, () => false)) }
   }
   function show(next: Workspace) {
@@ -568,7 +576,8 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     if (ended) lapsed.value = { account: ended.account.permissionId, email: ended.account.emailAddress, view: ended }
     clearTimeout(expiry)
     // The grant ended, so a reload must not bring it back.
-    if (active && !following) forgetToken(token)
+    if (active && !following) forgetToken(grant?.token)
+    grant = undefined
     following = false
     active?.abort()
     active = undefined
@@ -620,20 +629,92 @@ export function createDriveSession(login = authorize, api = googleDrive) {
   function switchAccount() {
     return signIn()
   }
-  function signIn(hint?: string) {
-    return start(async signal => {
-      const grant = await login(signal, hint)
-      return grant && { token: grant.access_token, expiresAt: Date.now() + Number(grant.expires_in) * 1000 }
+  async function obtain(signal: AbortSignal, hint?: string) {
+    spent = true
+    const answer = await login(signal, hint)
+    // Google's script had to load first, so there was no window.
+    if (!answer) spent = false
+    return answer && { token: answer.access_token, expiresAt: Date.now() + Number(answer.expires_in) * 1000 }
+  }
+  const signIn = (hint?: string) => start(signal => obtain(signal, hint))
+
+  /**
+   * Bring an expired connection back, or one that is about to expire, for the same account. Call it directly from the
+   * user's click, because Google's window needs one. After Disconnect there is no account to do it for.
+   */
+  function renew() {
+    const shown = workspace.value
+    const account = shown?.account.permissionId ?? lapsed.value?.account
+    const hint = shown?.account.emailAddress ?? lapsed.value?.email
+    if (!account || !hint || connecting.value || extending || globalThis.navigator?.onLine === false) return
+    if (shown && (!grant || following || grant.expiresAt - Date.now() > renewEarly)) return
+    // Another tab may have done it already.
+    const remembered = rememberedToken()
+    const theirs = typeof remembered === 'object' && remembered.account === account && remembered.token !== grant?.token
+      && remembered.expiresAt - Date.now() > renewEarly ? remembered : undefined
+    if (!theirs && spent) return
+    const get = (signal: AbortSignal) => theirs ? Promise.resolve(theirs) : obtain(signal, hint)
+    if (shown) void extend(get, account)
+    else void start(get, false, account)
+  }
+
+  /** Replace the token of a connection that still works. If that fails, it goes on until it expires. */
+  async function extend(get: (signal: AbortSignal) => Promise<{ token: string; expiresAt: number } | null>, account: string) {
+    const controller = active!
+    const before = rememberedSession()
+    extending = true
+    try {
+      const next = await get(controller.signal)
+      if (!next) return
+      const user = await api(() => next.token, controller.signal).account()
+      if (active !== controller || !grant || user.permissionId !== account) return
+      // Another tab may have disconnected or switched, and this tab is yet to hear of it.
+      if (before && rememberedSession() === null) return disconnectedElsewhere()
+      if ((rememberedAccount() ?? account) !== account) return
+      Object.assign(grant, { token: next.token, expiresAt: next.expiresAt })
+      arm(controller)
+      rememberGrant(next.token, next.expiresAt, account, user.emailAddress)
+      seen = rememberedSession()
+      spent = false
+    } catch { /* Said when it expires. */ } finally {
+      extending = false
+    }
+  }
+
+  function expire(controller: AbortController) {
+    if (active !== controller) return
+    if (attempt === controller) return cancel()
+    clearGrant()
+    // From here on an ordinary click can bring it back, unless a window is open already.
+    if (!connecting.value) spent = false
+    failure.value = ''
+    info.value = ''
+  }
+  function arm(controller: AbortController) {
+    clearTimeout(expiry)
+    expiry = setTimeout(() => expire(controller), grant!.expiresAt - Date.now())
+  }
+
+  /** Resolves once no sign-in is going on, also one that the click being handled is about to start. */
+  async function settled() {
+    if (!workspace.value) await new Promise(resolve => setTimeout(resolve))
+    if (!connecting.value) return
+    await new Promise<void>(resolve => {
+      const unwatch = watch(connecting, now => {
+        if (now) return
+        unwatch()
+        resolve()
+      })
     })
   }
 
   /**
    * `obtain` runs synchronously inside the caller, so a click keeps its popup activation.
-   * Resolves to the workspace that this attempt opened, if it did.
+   * Resolves to the workspace that this attempt opened, if it did. With `only`, it is for that account or for none.
    */
   async function start(
-    obtain: (signal: AbortSignal) => Promise<{ token: string; expiresAt: number; account?: string } | null>,
-    follow = false,
+    get: (signal: AbortSignal) => Promise<{ token: string; expiresAt: number; account?: string } | null>,
+    follow = false, only?: string,
   ): Promise<Workspace | undefined> {
     cancel()
     const controller = new AbortController()
@@ -641,49 +722,51 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     attempt = controller
     connecting.value = true
     const before = rememberedSession()
+    const accountBefore = rememberedAccount()
     let restoring = false
     try {
-      const grant = await obtain(signal)
+      const got = await get(signal)
       if (signal.aborted) return
-      restoring = !!grant?.account
-      if (!grant) {
-        info.value = 'Google sign-in is ready. Click again to continue.'
+      restoring = !!got?.account
+      if (!got) {
+        if (!only) info.value = 'Google sign-in is ready. Click again to continue.'
         return
+      }
+      if (only && !got.account) {
+        const user = await api(() => got.token, signal).account()
+        if (signal.aborted) return
+        if (user.permissionId !== only) {
+          info.value = 'Google answered for another account, so nothing changed here. Choose Reconnect or switch the account.'
+          return
+        }
       }
 
       // Keep the previous grant alive until the user chooses an account.
       clearGrant()
       active = controller
-      token = grant.token
+      const current = grant = { token: got.token, expiresAt: got.expiresAt }
       following = follow
-      const expire = () => {
-        if (active !== controller) return
-        if (attempt === controller) return cancel()
-        clearGrant()
-        failure.value = ''
-        info.value = ''
-      }
-      expiry = setTimeout(expire, grant.expiresAt - Date.now())
+      arm(controller)
       // Timers stand still while a computer sleeps or a phone keeps the page in the background.
       globalThis.document?.addEventListener('visibilitychange', () => {
-        if (Date.now() >= grant.expiresAt) expire()
+        if (Date.now() >= current.expiresAt) expire(controller)
       }, { signal })
-      const drive = api(grant.token, signal, () => {
-        // While this attempt is still connecting, its own failure below decides what to say.
-        if (attempt !== controller) expire()
+      const drive = api(() => current.token, signal, used => {
+        // While this attempt is still connecting, its own failure below decides what to say. A token that was replaced says nothing.
+        if (attempt !== controller && used === current.token) expire(controller)
       })
       const extra = {
-        pick: (attempt: AbortSignal, linkedIds?: readonly string[]) => pickFiles(grant.token, AbortSignal.any([signal, attempt]), linkedIds),
-        pickFolder: (attempt: AbortSignal, parent: string) => pickFolder(grant.token, AbortSignal.any([signal, attempt]), parent),
+        pick: (attempt: AbortSignal, linkedIds?: readonly string[]) => pickFiles(current.token, AbortSignal.any([signal, attempt]), linkedIds),
+        pickFolder: (attempt: AbortSignal, parent: string) => pickFolder(current.token, AbortSignal.any([signal, attempt]), parent),
       }
       const writer = (account: string) => driveViewWriter(account, () => !signal.aborted && active === controller)
-      if (grant.account) {
+      if (got.account) {
         // A restored grant shows this account's last view at once. Discovery
         // then revalidates it within the same grant, and a failure hides it.
-        const cached = await loadDriveView(grant.account)
+        const cached = await loadDriveView(got.account)
         if (signal.aborted) return
-        if (cached.listing?.account.permissionId === grant.account) {
-          show(library({ ...cached.listing, drive, signal }, { ...extra, accountSignal: accountSignal(grant.account) }, cached, writer(grant.account)))
+        if (cached.listing?.account.permissionId === got.account) {
+          show(library({ ...cached.listing, drive, signal }, { ...extra, accountSignal: accountSignal(got.account) }, cached, writer(got.account)))
           connecting.value = false
         }
       }
@@ -697,13 +780,19 @@ export function createDriveSession(login = authorize, api = googleDrive) {
         disconnectedElsewhere()
         return
       }
+      const accountNow = rememberedAccount()
+      if (!follow && accountNow && accountNow !== accountBefore && accountNow !== account) {
+        switchedElsewhere(accountNow)
+        return
+      }
       const remembered = rememberedToken()
       // A remembered grant never replaces what another tab connected since.
-      if (!restoring || (typeof remembered === 'object' && remembered.token === grant.token)) {
-        rememberGrant(grant.token, grant.expiresAt, account, result.account.emailAddress)
+      if (!restoring || (typeof remembered === 'object' && remembered.token === current.token)) {
+        rememberGrant(current.token, current.expiresAt, account, result.account.emailAddress)
         seen = rememberedSession()
       }
       following = false
+      spent = false
       const shown = workspace.value
       // Same folders: update in place so open views keep their state. Replaced folders get a new workspace.
       if (shown?.signal === signal && shown.account.permissionId === account
@@ -725,7 +814,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       if (active === controller) abandonGrant()
       // A remembered token that Google no longer accepts is an ordinary expiry. The tiles and Reconnect show it.
       if (restoring && cause instanceof GrantExpired) return
-      if (cause instanceof SignInClosed) info.value = cause.message
+      if (cause instanceof SignInClosed) info.value = only ? 'Google’s window was closed or blocked. Choose Reconnect to go on.' : cause.message
       else failure.value = explain(cause) ?? 'Could not connect to Drive. Check your connection and try again.'
     } finally {
       if (attempt === controller) {
@@ -734,7 +823,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       }
     }
   }
-  return { workspace, lapsed, connecting, error: failure, info, prepare, connect, switchAccount, cancel, disconnect }
+  return { workspace, lapsed, connecting, error: failure, info, prepare, connect, switchAccount, cancel, disconnect, renew, settled }
 }
 
 export const driveSession = createDriveSession()
