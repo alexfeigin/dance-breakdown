@@ -6,7 +6,7 @@ import { isPrivate } from './driveFolders'
 import { createClaimed, outcomeOf } from './driveOnce'
 import { checkPath, usableVideo, withKey } from './driveLibrary'
 import { makeBreakdown } from './seed'
-import { DEFAULT_TITLE, isNamed } from './slug'
+import { DEFAULT_TITLE } from './slug'
 import type { Breakdown, DriveReference } from './types'
 
 /*
@@ -51,21 +51,24 @@ async function checkFolders({ drive }: Library, doc: Pick<NewDocument, 'path' | 
   }
 }
 
-/**
- * Begin a Breakdown for the last folder of `path`, without creating anything in Drive. `confirmShared`
- * names a folder that other people can see. Resolves to the reserved ID, or to nothing if it declines.
- */
+/** An ID for a new Breakdown in the last folder of `path`. Nothing if the user declines, because other people can see that folder. */
+export async function reserveDocument(library: Library, path: Array<DriveReference & { name: string }>, confirmShared: ConfirmShared, video?: string) {
+  const { drive, signal } = library
+  const doc: NewDocument = { id: '', path: path.map(({ id, name, resourceKey }) => ({ id, name, resourceKey })), agreed: [], hashes: [], video }
+  if (!await checkFolders(library, doc, signal, confirmShared)) return
+  doc.id = await drive.reserve(signal)
+  signal.throwIfAborted()
+  return doc
+}
+
+/** Begin a Breakdown, without creating anything in Drive. Resolves to the reserved ID, or to nothing if the user declines. */
 export async function beginDocument(library: Library, path: DriveFile[], confirmShared: ConfirmShared, video?: DriveReference) {
   const { drive, account, signal } = library
   const current = video && await drive.metadata(video, signal)
   const usable = current && withKey(usableVideo(current,
     'Drive no longer lets you download “' + current.name + '”, so it can’t be used for a new Breakdown. Ask its owner for access.'), video)
-  const doc: NewDocument = {
-    id: '', path: path.map(({ id, name, resourceKey }) => ({ id, name, resourceKey })), agreed: [], hashes: [], video: usable?.id,
-  }
-  if (!await checkFolders(library, doc, signal, confirmShared)) return
-  doc.id = await drive.reserve(signal)
-  signal.throwIfAborted()
+  const doc = await reserveDocument(library, path, confirmShared, usable?.id)
+  if (!doc) return
   begun.set(keyOf(account.permissionId, doc.id), {
     doc, breakdown: makeBreakdown({ title: DEFAULT_TITLE, video: usable && { kind: 'drive', id: usable.id, resourceKey: usable.resourceKey } }),
   })
@@ -88,12 +91,6 @@ export function newDocument(account: string, id: string) {
   return { doc, file, breakdown: structuredClone(here?.breakdown ?? makeBreakdown({ title: DEFAULT_TITLE })) }
 }
 export const finishDocument = (account: string, id: string) => { begun.delete(keyOf(account, id)) }
-
-/** Whether the user entered anything. The title it starts with and the Video it began with don't count. */
-export function hasInput({ title, description, song, bpm, video, patterns: segments }: Breakdown, doc: NewDocument) {
-  return isNamed(title) || !!description.trim() || !!song.trim() || bpm !== null || !!segments.length
-    || (video?.kind === 'drive' ? video.id : undefined) !== doc.video
-}
 
 /**
  * Create the document, named by its title. `beforeSend` must store the checksum with the draft: a later try then

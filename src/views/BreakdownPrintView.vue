@@ -3,10 +3,8 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowLeft, faCheck } from '@fortawesome/free-solid-svg-icons'
 import { breakdownTitle } from '../lib/wording'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { useRoute } from 'vue-router'
 import { toBlob } from 'html-to-image'
-import { useDriveView } from '../composables/driveView'
-import { findBreakdown, routeKey } from '../composables/store'
+import { useOpenBreakdown } from '../composables/openBreakdown'
 import type { Breakdown } from '../lib/types'
 import { fileSlug } from '../lib/markdown'
 import { partRange, splitIntoParts } from '../lib/splitParts'
@@ -14,18 +12,14 @@ import AppDialog from '../components/AppDialog.vue'
 import { tell } from '../composables/messages'
 import HandoutSheet from '../components/HandoutSheet.vue'
 
-const props = defineProps<{ id: string }>()
-const route = useRoute()
-const drive = useDriveView()
-const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
+const open = useOpenBreakdown()
+const breakdown = computed(() => open.breakdown)
 /** Call it before waiting for anything, because the page can belong to another account by the time something fails. */
 function onFailure() {
-  const title = '“' + breakdownTitle(breakdown.value?.title) + '”'
-  const signal = drive?.accountSignal
+  const title = '“' + breakdownTitle(breakdown.value.title) + '”'
+  const signal = open.accountSignal
   return (what: string, next: string) => tell(what + ' of ' + title + ' ' + next, { tone: 'error', signal })
 }
-const back = computed(() => drive ? { name: 'drive', params: { fileId: props.id }, query: route.query }
-  : { name: 'breakdown', params: { id: breakdown.value && routeKey(breakdown.value) } })
 const print = () => window.print()
 
 /*
@@ -203,8 +197,10 @@ async function shareImages() {
   const failed = onFailure()
   busy.value = true
   try {
+    // The Breakdown can be gone after the wait.
+    const { title } = breakdown.value
     const files = (await prepare()).map(p => new File([p.blob], p.fileName, { type: 'image/png' }))
-    await navigator.share({ files, title: breakdown.value?.title })
+    await navigator.share({ files, title })
   } catch (error) {
     if ((error as Error).name !== 'AbortError') failed('The images', 'weren’t shared. Use Download PNG instead, and send the files yourself.')
   } finally {
@@ -231,8 +227,8 @@ async function downloadImages() {
 <template>
   <div class="page print-page">
     <div class="no-print bar">
-      <RouterLink v-if="breakdown" :to="back" class="back"><FontAwesomeIcon :icon="faArrowLeft" /> Back to {{ drive ? 'Breakdown' : 'editor' }}</RouterLink>
-      <div v-if="breakdown" class="bar-actions">
+      <RouterLink :to="open.address(open.back)" class="back"><FontAwesomeIcon :icon="faArrowLeft" /> Back to {{ open.back === 'edit' ? 'editor' : 'Breakdown' }}</RouterLink>
+      <div class="bar-actions">
         <button type="button" class="primary" :disabled="busy" @click="copyImage">
           {{ busy ? 'Creating image…' : 'Copy image' }}
         </button>
@@ -241,8 +237,7 @@ async function downloadImages() {
         <button type="button" @click="print">Print</button>
       </div>
     </div>
-    <div v-if="!breakdown" class="empty-state">This Breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your Breakdowns</RouterLink></div>
-    <HandoutSheet v-else :breakdown="breakdown" />
+    <HandoutSheet :breakdown="breakdown" />
 
     <!-- Off-screen render area for images. -->
     <div v-if="pictured && staging" ref="stage" class="stage no-print" aria-hidden="true" :style="{ width: IMAGE_WIDTH + 'px' }">

@@ -23,7 +23,8 @@ Each kind of write has one owner:
   the lease from `driveEditing`
 - preferences: `settings`
 - Drive Workspace folders and their cached IDs: `discoverWorkspace`
-- new Drive Breakdowns from **Create**, with or without a Video: `driveCreate`, called by `driveSync` for the first save
+- new Drive Breakdowns from **Create** and **Duplicate**: `driveCreate`, called by `driveSync` for the first save and by `createInDrive` for a duplicate,
+  which also stores the duplicate's draft
 - folders created or moved inside a library: `driveLibrary`, and those a private save needs: `driveFolders`
 - what this browser remembers of unfinished work with Drive: `workStore`, written by `driveWork`
 - moves within a library, and their Undo: `moving`, through `store` or `driveLibrary`
@@ -78,6 +79,17 @@ What the user sees is in the [contract](docs/contracts/messages.md). Lint stops 
 - **One wrong field:** [`FieldProblem`](src/components/FieldProblem.vue), as in [`FolderForm`](src/components/FolderForm.vue).
 - **A place without its content:** plain text there, with the next step, as in [`VideoPanel`](src/components/VideoPanel.vue).
 - **A question:** `ask`. Any other dialog: [`AppDialog`](src/components/AppDialog.vue), as in [`SlugDialog`](src/components/SlugDialog.vue).
+
+## The open Breakdown
+
+A Breakdown works the same on this browser and in Drive. Where it is kept is the business of two components, and a third place would be a third one.
+
+- **The screens** (editor, View mode, Cut mode and handout) use only `useOpenBreakdown`, declared in
+  [`openBreakdown.ts`](src/composables/openBreakdown.ts). Lint stops them from importing what belongs to one place.
+- **[`LocalView`](src/views/LocalView.vue) and [`DriveView`](src/views/DriveView.vue)** provide it. Something new that a screen needs
+  is a member there, so the type check asks for it in both.
+- **Never ask which place it is.** Ask what is possible, as with `canDelete` or `unavailable`. Buttons for one place go in the screen's slots.
+- **A difference needs a reason**, and the [contract](docs/contracts/drive-documents.md#opening) says it.
 
 ## Asynchronous lifetimes
 

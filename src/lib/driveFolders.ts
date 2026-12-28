@@ -93,28 +93,31 @@ export async function openDestination(library: Library, confirmed: Destination, 
 }
 
 /**
- * The folder names between Breakdowns and a file this account owns. None when the file is
+ * The folders of a file that this account owns, from Breakdowns down. Nothing when the file is
  * someone else's or outside the library, or when Drive won't show a folder above it.
  */
-export async function folderPathOf(
+export async function foldersOf(
   { drive, breakdowns }: Pick<Library, 'drive' | 'breakdowns'>, file: DriveFile, signal: AbortSignal,
-): Promise<string[]> {
-  if (!file.ownedByMe) return []
-  const names: string[] = []
+): Promise<DriveFile[] | undefined> {
+  if (!file.ownedByMe) return
+  const folders: DriveFile[] = []
   const seen = new Set<string>()
   let id = file.parents?.[0]
   while (id !== breakdowns.id) {
-    if (!id || seen.has(id)) return []
+    if (!id || seen.has(id)) return
     seen.add(id)
     try {
       const folder = await drive.metadata({ id }, signal)
-      names.unshift(folder.name.trim() || 'Untitled folder')
+      folders.unshift(folder)
       id = folder.parents?.[0]
     } catch (cause) {
       // An expired sign-in or a lost connection says nothing about the folder.
-      if (cause instanceof AccessLost && !(cause instanceof GrantExpired)) return []
+      if (cause instanceof AccessLost && !(cause instanceof GrantExpired)) return
       throw cause
     }
   }
-  return names
+  return [breakdowns, ...folders]
 }
+/** Their names below Breakdowns. None if the folders aren't known. */
+export const folderPathOf = async (...where: Parameters<typeof foldersOf>) =>
+  ((await foldersOf(...where)) ?? []).slice(1).map(({ name }) => name.trim() || 'Untitled folder')

@@ -155,18 +155,17 @@ This browser adds **Save to Google Drive**. Folders, **New folder**, moving and 
   Shared with you and Recent (owner decision, 24 December 2026,
   [#71](https://github.com/alexfeigin/dance-breakdown/issues/71)). Without edit rights the
   Breakdown opens in View mode. Drive's live answer decides that, not the listing. **View mode**
-  in the menu opens it without editing. In Drive a click asks for the editor once.
-  The tile's address doesn't: a reload, a copied address, or a new tab opened from the tile shows
-  View mode and takes no editing from another tab.
+  in the menu opens it without editing. In Drive, the tile's own address is the one to share, so its link, copied or opened in a new
+  tab, shows View mode and takes no editing from another tab.
 - **Rights.** The last listing decides what a menu shows. Without edit rights there is no
   **Open** or **Delete**, and **Delete** also needs trash rights. Breakdowns under Shared
   with you have no **Move to folder**. Drive decides again when an action runs.
 - **Fresh data.** Export, Share and Delete read the current file from Drive first, and never use
-  the preview. **Duplicate** opens the [Save a copy](drive-documents.md#saving-a-copy) dialog,
-  which reads it too. **Printable handout** opens the [handout](drive-documents.md#handout).
+  the preview. **Duplicate** [makes one at once](drive-documents.md#duplicate) from the current file. For a Breakdown of someone else it opens the
+  [Save a copy](drive-documents.md#saving-a-copy) dialog, which reads it too. **Printable handout** opens the [handout](drive-documents.md#handout).
 - **Unsent edits.** If this browser holds a [draft](drive-documents.md#autosave-and-recovery) of
-  the Breakdown for this account, Duplicate, Export, Share and Delete stop and say so. They would
-  leave the edits out, or orphan them. Delete checks again after it took editing over. Draft storage
+  the Breakdown for this account, Export, Share and Delete stop and say so. They would
+  leave the edits out, or orphan them, and the tile doesn't show them. The editor does, so its Delete saves them first. **Duplicate** has them in it. Delete checks again after it took editing over. Draft storage
   that can't be read counts as a draft.
 - **Another tab is editing.** Clicking the tile, **Open** and **Delete** take
   [editing](drive-documents.md#one-editing-tab) from that tab, which saves first. If it can't

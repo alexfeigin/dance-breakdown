@@ -5,7 +5,8 @@ import { copyDraft } from '../lib/driveCopy'
 import { DraftStorageFull, driveDraft, peekDraft, storeDraft, takeDraft, type DriveDraft } from '../lib/driveDraft'
 import { leasedDrive, type EditLease } from '../lib/editLease'
 import { EditingDenied, openDocument, RevisionChanged, saveEdits } from '../lib/driveDocuments'
-import { createDocument, hasInput, type ConfirmShared, type Created } from '../lib/driveCreate'
+import { createDocument, type ConfirmShared, type Created } from '../lib/driveCreate'
+import { hasInput } from '../lib/seed'
 import type { NewDocument } from '../lib/driveDraft'
 import { explain, UserFacingError } from '../lib/userFacingError'
 import { timings } from '../lib/timings'
@@ -132,7 +133,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     }
     revision++
     const creation = absent.value
-    if (creation && !saving.value && !creation.doc.hashes.length && !hasInput(next, creation.doc)) {
+    if (creation && !saving.value && !creation.doc.hashes.length && !hasInput(next, creation.doc.video)) {
       // Everything entered was removed again.
       clearTimeout(timer)
       dirty.value = false
@@ -321,7 +322,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     const snapshot: Breakdown = JSON.parse(JSON.stringify(breakdown.value))
     const creation = absent.value
     failure.value = ''
-    if (creation && !creation.doc.hashes.length && !hasInput(snapshot, creation.doc)) {
+    if (creation && !creation.doc.hashes.length && !hasInput(snapshot, creation.doc.video)) {
       dirty.value = false
       persist()
       return

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faCheck, faCircle, faRotateRight } from '@fortawesome/free-solid-svg-icons'
+import { faCheck, faCircle, faClock, faRotateRight } from '@fortawesome/free-solid-svg-icons'
 
-/** Whether something is saved, beside that thing. A state, not a message: it stays for as long as it is true. */
-defineProps<{ state: 'saved' | 'saving' | 'unsaved' }>()
-const icons = { saved: faCheck, saving: faRotateRight, unsaved: faCircle }
+/** Whether something is saved, beside that thing. `stale`: Drive may have a newer version. A state, not a message: it stays for as long as it is true. */
+defineProps<{ state: 'saved' | 'saving' | 'unsaved' | 'stale' }>()
+const icons = { saved: faCheck, saving: faRotateRight, unsaved: faCircle, stale: faClock }
 </script>
 
 <template>

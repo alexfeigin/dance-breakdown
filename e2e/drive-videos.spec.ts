@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, interrupt, person, refuseSaves, useDrive, type Person } from './fakeGoogle'
-import { anotherTab, choose, dismissAll, expect, message, openFolder, place, practiceVideo, secondVideo, test, tile, undo } from './fixtures'
+import { anotherTab, choose, dismiss, dismissAll, expect, message, openFolder, place, practiceVideo, secondVideo, test, tile, undo } from './fixtures'
 
 const lesson = (title: string, video?: string) => makeBreakdown({
   title, video: video ? { kind: 'drive', id: video } : null,
@@ -47,6 +47,21 @@ test('a Drive Video is attached, detached and trashed only after a yes', async (
     await expect(player(page)).toBeVisible()
   }
   await attach()
+
+  // Each screen has its address: Back returns to the one before, and a reload stays.
+  const title = page.getByLabel('Breakdown title')
+  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Routine', exact: true })).toBeVisible()
+  await page.goBack()
+  await page.getByRole('button', { name: 'Cut times' }).click()
+  await expect(page.getByRole('button', { name: 'Done' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Done' })).toBeVisible()
+  await page.goBack()
+  await expect(title).toHaveValue('Routine')
+  await page.reload()
+  await expect(title).toHaveValue('Routine')
+  await expect(player(page)).toBeVisible()
   for (const answer of ['Cancel', 'Detach Video']) {
     await page.getByRole('button', { name: 'Change Video' }).click()
     await dialog(page, 'Change Video').getByRole('button', { name: 'Detach Video' }).click()
@@ -252,96 +267,110 @@ test('a Video that is missing, too large or interrupted leaves the notes usable'
   expect(ana.drive.files.some(file => file.name === 'long.webm')).toBe(false)
 })
 
-test('what is deleted in Drive comes back from the trash', async ({ page }) => {
-  const ana = person('ana')
-  await ana.saveVideo('class')
-  const course = ana.drive.seedFolder(ana.breakdowns.id, 'Course', true)
-  await ana.save('routine', lesson('Routine', 'class'))
-  await ana.save('turn', lesson('Turn', 'class'), course.id)
-  // Drive's listings are late for most of the time that the app allows for, so that the steps below meet an old one.
-  ana.drive.lag = 200
-  await open(page, ana)
-  const drive = place(page, 'Google Drive')
-  const trash = page.getByRole('region', { name: 'Google Drive' })
-  const said = (text: string) => expect(page.getByRole('status').getByText(text)).toBeAttached()
+test.describe('while autosave waits', () => {
+  // Far longer than the test, so an edit reaches Drive only if Delete saves it.
+  test.use({ timings: { saveHere: 10, saveInDrive: 60_000, checkDrive: 100, returnToListing: 300 } })
+  test('what is deleted in Drive comes back from the trash', async ({ page }) => {
+    const ana = person('ana')
+    await ana.saveVideo('class')
+    const course = ana.drive.seedFolder(ana.breakdowns.id, 'Course', true)
+    await ana.save('routine', lesson('Routine', 'class'))
+    await ana.save('turn', lesson('Turn', 'class'), course.id)
+    // Drive's listings are late for most of the time that the app allows for, so that the steps below meet an old one.
+    ana.drive.lag = 200
+    await open(page, ana)
+    const drive = place(page, 'Google Drive')
+    const trash = page.getByRole('region', { name: 'Google Drive' })
+    const said = (text: string) => expect(page.getByRole('status').getByText(text)).toBeAttached()
 
-  // The Video goes although it is used. The Breakdowns stay as they are, without it.
-  await drive.getByRole('button', { name: 'Videos', exact: true }).click()
-  await choose(drive, 'Actions for class.webm', 'Delete')
-  await said('“class.webm” moved to trash. 2 Breakdowns use it.')
-  await drive.getByRole('button', { name: 'Breakdowns', exact: true }).click()
-  await view(page, 'Routine')
-  await expect(page.getByText('Stay low')).toBeVisible()
-  await expect(player(page)).toHaveCount(0)
-  await home(page)
+    // The Video goes although it is used. The Breakdowns stay as they are, without it.
+    await drive.getByRole('button', { name: 'Videos', exact: true }).click()
+    await choose(drive, 'Actions for class.webm', 'Delete')
+    await said('“class.webm” moved to trash. 2 Breakdowns use it.')
+    await drive.getByRole('button', { name: 'Breakdowns', exact: true }).click()
+    await view(page, 'Routine')
+    await expect(page.getByText('Stay low')).toBeVisible()
+    await expect(player(page)).toHaveCount(0)
+    await home(page)
 
-  // A Breakdown from its page, and a folder with everything in it. Neither takes the Video along.
-  await tile(page, 'Routine').getByRole('link').click()
-  await choose(page, 'More', 'Delete Breakdown')
-  await said('“Routine” moved to trash.')
-  await expect(tile(page, 'Routine')).toHaveCount(0)
-  await undo(page, '“Routine” moved to trash.')
-  await expect(tile(page, 'Routine')).toContainText('Whip')
-  await choose(tile(page, 'Routine'), 'Actions for Routine.breakdown', 'Delete')
-  await expect(tile(page, 'Routine')).toHaveCount(0)
-  await choose(drive, 'Actions for Course', 'Delete')
-  await said('“Course” and everything in it moved to trash.')
-  await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
-  // Another tab of the library doesn't bring it back, and Undo brings back what is in it.
-  await drive.getByRole('button', { name: 'Videos', exact: true }).click()
-  await drive.getByRole('button', { name: 'Breakdowns', exact: true }).click()
-  await expect(drive.getByRole('button', { name: 'Refresh' })).toBeEnabled()
-  await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
-  await undo(page, '“Course” and everything in it moved to trash.')
-  await openFolder(drive, 'Course')
-  await expect(tile(page, 'Turn')).toContainText('Whip')
-  await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
-  await choose(drive, 'Actions for Course', 'Delete')
-  await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
+    // A Breakdown from its page, and a folder with everything in it. Neither takes the Video along.
+    // Unsaved edits hold it back until Drive has them, so they are there again after Undo.
+    await tile(page, 'Routine').getByRole('link').click()
+    const allowSaves = await refuseSaves(page)
+    const first = page.getByRole('combobox', { name: 'Segment 1 name' })
+    await first.fill('Whip, refused')
+    await choose(page, 'More', 'Delete Breakdown')
+    await dismiss(page, 'It was not deleted, because Google Drive doesn’t have your latest edits yet.')
+    expect(ana.file('routine').trashed).toBeFalsy()
+    await allowSaves()
+    await first.fill('Whip, just typed')
+    await choose(page, 'More', 'Delete Breakdown')
+    await said('“Routine” moved to trash.')
+    await expect(tile(page, 'Routine')).toHaveCount(0)
+    await undo(page, '“Routine” moved to trash.')
+    await expect(tile(page, 'Routine')).toContainText('Whip')
+    expect((await ana.saved('routine')).patterns[0].title).toBe('Whip, just typed')
+    await choose(tile(page, 'Routine'), 'Actions for Routine.breakdown', 'Delete')
+    await expect(tile(page, 'Routine')).toHaveCount(0)
+    await choose(drive, 'Actions for Course', 'Delete')
+    await said('“Course” and everything in it moved to trash.')
+    await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
+    // Another tab of the library doesn't bring it back, and Undo brings back what is in it.
+    await drive.getByRole('button', { name: 'Videos', exact: true }).click()
+    await drive.getByRole('button', { name: 'Breakdowns', exact: true }).click()
+    await expect(drive.getByRole('button', { name: 'Refresh' })).toBeEnabled()
+    await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
+    await undo(page, '“Course” and everything in it moved to trash.')
+    await openFolder(drive, 'Course')
+    await expect(tile(page, 'Turn')).toContainText('Whip')
+    await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
+    await choose(drive, 'Actions for Course', 'Delete')
+    await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
 
-  // Undo also works in the Trash itself.
-  await page.getByRole('link', { name: 'Trash' }).click()
-  await expect(trash.getByRole('button', { name: 'Restore Course' })).toBeVisible()
-  await undo(page, '“Course” and everything in it moved to trash.')
-  await expect(trash.getByRole('button', { name: 'Restore Course' })).toHaveCount(0)
-  await home(page)
-  await choose(drive, 'Actions for Course', 'Delete')
-  await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
+    // Undo also works in the Trash itself.
+    await page.getByRole('link', { name: 'Trash' }).click()
+    await expect(trash.getByRole('button', { name: 'Restore Course' })).toBeVisible()
+    await undo(page, '“Course” and everything in it moved to trash.')
+    await expect(trash.getByRole('button', { name: 'Restore Course' })).toHaveCount(0)
+    await home(page)
+    await choose(drive, 'Actions for Course', 'Delete')
+    await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
 
-  await page.reload()
-  await page.getByRole('link', { name: 'Trash' }).click()
-  await expect(trash.getByRole('listitem')).toHaveCount(3)
-  await expect(trash.getByRole('listitem').getByText(/^Deleted /)).toHaveCount(3)
-  await expect(trash.getByRole('button', { name: /^Restore/ })).toHaveText([/Restore/, /Restore/, /Restore/])
-  // The folder with the other Breakdown is still in the trash, so what was in it can't be seen here.
-  await expect(trash.getByText('Turn')).toHaveCount(0)
-  for (const name of ['Routine', 'class.webm', 'Course']) {
-    await trash.getByRole('button', { name: 'Restore ' + name }).click()
-    await expect(trash.getByRole('button', { name: 'Restore ' + name })).toHaveCount(0)
-  }
-  await expect(trash.getByText('Nothing in the trash.')).toBeVisible()
-  await home(page)
-  await openFolder(drive, 'Course')
-  await view(page, 'Turn')
-  await expect(player(page)).toBeVisible()
-  await home(page)
+    await page.reload()
+    await page.getByRole('link', { name: 'Trash' }).click()
+    await expect(trash.getByRole('listitem')).toHaveCount(3)
+    await expect(trash.getByRole('listitem').getByText(/^Deleted /)).toHaveCount(3)
+    await expect(trash.getByRole('button', { name: /^Restore/ })).toHaveText([/Restore/, /Restore/, /Restore/])
+    // The folder with the other Breakdown is still in the trash, so what was in it can't be seen here.
+    await expect(trash.getByText('Turn')).toHaveCount(0)
+    for (const name of ['Routine', 'class.webm', 'Course']) {
+      await trash.getByRole('button', { name: 'Restore ' + name }).click()
+      await expect(trash.getByRole('button', { name: 'Restore ' + name })).toHaveCount(0)
+    }
+    await expect(trash.getByText('Nothing in the trash.')).toBeVisible()
+    await home(page)
+    await openFolder(drive, 'Course')
+    await view(page, 'Turn')
+    await expect(player(page)).toBeVisible()
+    await home(page)
 
-  // Its folder is gone, so it comes back at the top level. A no keeps what is in the trash.
-  await choose(tile(page, 'Turn'), 'Actions for Turn.breakdown', 'Delete')
-  await expect(tile(page, 'Turn')).toHaveCount(0)
-  await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
-  await choose(drive, 'Actions for Course', 'Delete')
-  await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
-  await page.getByRole('link', { name: 'Trash' }).click()
-  await dismissAll(page)
-  await trash.getByRole('button', { name: 'Restore Turn' }).click()
-  await expect(trash.getByRole('button', { name: 'Restore Turn' })).toHaveCount(0)
-  expect(ana.names()).toContain('Turn.breakdown')
-  for (const answer of ['Cancel', 'Delete forever']) {
-    expect(ana.file(course.id).trashed).toBe(true)
-    await trash.getByRole('button', { name: 'Delete Course forever' }).click()
-    await dialog(page, 'Delete forever?').getByRole('button', { name: answer }).click()
-  }
-  await expect(trash.getByText('Nothing in the trash.')).toBeVisible()
-  expect(ana.file(course.id)).toBeUndefined()
+    // Its folder is gone, so it comes back at the top level. A no keeps what is in the trash.
+    await choose(tile(page, 'Turn'), 'Actions for Turn.breakdown', 'Delete')
+    await expect(tile(page, 'Turn')).toHaveCount(0)
+    await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
+    await choose(drive, 'Actions for Course', 'Delete')
+    await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
+    await page.getByRole('link', { name: 'Trash' }).click()
+    await dismissAll(page)
+    await trash.getByRole('button', { name: 'Restore Turn' }).click()
+    await expect(trash.getByRole('button', { name: 'Restore Turn' })).toHaveCount(0)
+    expect(ana.names()).toContain('Turn.breakdown')
+    for (const answer of ['Cancel', 'Delete forever']) {
+      expect(ana.file(course.id).trashed).toBe(true)
+      await trash.getByRole('button', { name: 'Delete Course forever' }).click()
+      await dialog(page, 'Delete forever?').getByRole('button', { name: answer }).click()
+    }
+    await expect(trash.getByText('Nothing in the trash.')).toBeVisible()
+    expect(ana.file(course.id)).toBeUndefined()
+  })
 })

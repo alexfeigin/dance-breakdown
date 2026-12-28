@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, expectSynced, hold, person, reader, refuseSaves, useDrive } from './fakeGoogle'
-import { anotherTab, bin, choose, downloadFrom, dragOver, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile, wayUp, dismiss, message, undo } from './fixtures'
+import { anotherTab, bin, choose, downloadFrom, dragOver, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile, wayUp, dismiss, dismissAll, message, undo } from './fixtures'
 
 const lesson = (title: string, folder?: string[]) =>
   makeBreakdown({ title, folder, patterns: [makeSegment({ title: title + ' turn' })] })
@@ -36,13 +36,35 @@ test('Breakdowns and folders on this browser are moved, and stay there after a r
   await expect(local.getByRole('navigation', { name: 'Local folders' })).toHaveText(/On this browser\s*Archive\s*Lessons/)
   await expect(tile(page, 'Turn')).toBeVisible()
 
-  // A new Breakdown starts in the open folder. A name that is taken is refused.
-  await page.getByRole('button', { name: 'Create on this browser' }).click()
-  await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
-  await expect(tile(page, 'New Breakdown')).toBeVisible()
+  // A new Breakdown starts in the open folder, and is kept only with something in it.
+  const create = page.getByRole('button', { name: 'Create on this browser' })
+  const home = page.getByRole('link', { name: 'Breakdowns', exact: true })
+  await create.click()
+  await expect(page.getByLabel('Breakdown title')).toBeFocused()
+  await page.reload()
+  await expect(tile(page, 'Turn')).toBeVisible()
+  await create.click()
+  await page.getByLabel('Breakdown title').fill('Never mind')
+  await page.getByLabel('Breakdown title').fill('')
+  await home.click()
+  await expect(tile(page, 'Turn')).toBeVisible()
+  await expect(tile(page, 'Untitled Breakdown')).toHaveCount(0)
+  await expect(tile(page, 'New Breakdown')).toHaveCount(0)
+  await create.click()
+  await page.getByLabel('Song').fill('Lucy')
+  await home.click()
+  await expect(tile(page, 'New Breakdown')).toContainText('Lucy')
+  await create.click()
+  await choose(page, 'More', 'Edit URL')
+  await page.getByLabel('URL name').fill('Tuesday')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page).toHaveURL(/breakdown\/Tuesday/)
+  await home.click()
+  await expect(tile(page, 'New Breakdown')).toHaveCount(2)
   await openFolder(local, 'On this browser')
   await expect(tile(page, 'Spin')).toBeVisible()
   await expect(tile(page, 'New Breakdown')).toHaveCount(0)
+  // A name that is taken is refused.
   await newFolder(local, 'archive')
   await expect(local.getByLabel('Folder name')).toHaveAccessibleDescription('There is already a folder named “archive” here.')
 })
@@ -467,7 +489,7 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   await expect(page.getByRole('button', { name: 'Retry save' })).toBeVisible()
   await page.getByRole('link', { name: 'All Breakdowns' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
-  for (const action of ['Duplicate', 'Export', 'Share', 'Delete']) {
+  for (const action of ['Export', 'Share', 'Delete']) {
     await act('Routine', action)
     await dismiss(page, 'has unsaved edits in this browser')
   }
@@ -480,9 +502,48 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   expect(ana.names()).toHaveLength(3)
   expect([ana.file('warmup').trashed, ana.file('routine').trashed]).toEqual([undefined, undefined])
 
+  // A duplicate that Drive doesn't get waits in the library with those edits, and becomes one file later.
+  const copies = () => ana.names().filter(name => name === 'Unsent (copy).breakdown')
+  await act('Routine', 'Duplicate')
+  await dismiss(page, 'It is kept in this browser, and opening it from your library saves it.')
+  expect(copies()).toHaveLength(0)
   await allowSaves()
+  await page.getByRole('button', { name: 'Open Unsent (copy)' }).click()
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Unsent (copy)')
+  await expectSynced(page)
+  expect(copies()).toHaveLength(1)
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+
+  // It has them, and is made beside the original. The original stays as it is.
+  const inCourse = () => ana.drive.files.filter(file => file.parents?.includes(course.id) && !file.trashed)
+  ana.file('routine').parents = [course.id]
+  await act('Routine', 'Duplicate')
+  await expect.poll(() => inCourse().map(file => file.name)).toEqual(['Routine.breakdown', 'Unsent (copy).breakdown'])
+  expect(await ana.saved(inCourse()[1].id)).toMatchObject({ title: 'Unsent (copy)', patterns: [{ title: 'Routine turn' }] })
+  expect((await ana.saved('routine')).title).toBe('Routine')
+  // Also from the editor, which goes to it.
   await act('Routine', 'Open')
   await expectSynced(page)
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Unsent')
+  const allowAgain = await refuseSaves(page)
+  await page.getByLabel('Breakdown title').fill('Just typed')
+  await choose(page, 'More', 'Duplicate Breakdown')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await dismissAll(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Just typed (copy)')
+  const retry = page.getByRole('button', { name: 'Retry save' })
+  await expect(retry).toBeEnabled()
+  await allowAgain()
+  await retry.click()
+  await expectSynced(page)
+  expect(inCourse().map(file => file.name)).toContain('Just typed (copy).breakdown')
+  await page.goBack()
+  await page.getByLabel('Breakdown title').fill('Unsent')
+  await page.getByLabel('Breakdown title').press('Enter')
+  await expect.poll(async () => (await ana.saved('routine')).title).toBe('Unsent')
+  await expectSynced(page)
+  ana.file('routine').parents = [ana.breakdowns.id]
   await page.getByRole('link', { name: 'All Breakdowns' }).click()
 
   // Another tab goes on editing: once with a save that the tile doesn't show, then with edits that Drive doesn't get.

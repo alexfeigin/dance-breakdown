@@ -5,14 +5,13 @@ import type { Move, Segment, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
 import { timings } from '../lib/timings'
 import { UserFacingError } from '../lib/userFacingError'
-import { copyContent, makeSegment, makeBreakdown } from '../lib/seed'
+import { duplicateContent, hasInput, makeSegment, makeBreakdown } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { DEFAULT_TITLE, isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 import { deleteForever, restoreEntry, trashBreakdown, trashFolder, type TrashedItem } from '../lib/localTrash'
 import { clearWork } from '../lib/workStore'
 import { tell } from './messages'
 import { moveLocalVideo, releaseLocalVideo } from './localVideos'
-import { breakdownTitle } from '../lib/wording'
 
 export type SaveStatus = 'loading' | 'saving' | 'saved' | 'error'
 
@@ -207,11 +206,21 @@ export function nameSlug(breakdown: Breakdown): boolean {
 export function createBreakdown(fields: Parameters<typeof makeBreakdown>[0] = {}): Breakdown {
   const breakdown = makeBreakdown({ title: DEFAULT_TITLE, ...fields })
   state.breakdowns.unshift(breakdown)
+  begun.add(breakdown)
   return state.breakdowns[0]
+}
+/** Those that this page created. After a reload they are ordinary ones. */
+const begun = new WeakSet<Breakdown>()
+export const begunHere = (breakdown: Breakdown) => begun.has(toRaw(breakdown))
+/** Nothing of the user's is in it. A URL counts, because only a title or the user gives it one. */
+export const isEmpty = (breakdown: Breakdown) => !hasInput(breakdown) && !breakdown.slug
+/** There is nothing to bring back, so it doesn't go to the trash. */
+export function dropEmpty(breakdown: Breakdown) {
+  if (isEmpty(breakdown) && state.breakdowns.includes(breakdown)) state.breakdowns.splice(state.breakdowns.indexOf(breakdown), 1)
 }
 
 export function duplicateBreakdown(breakdown: Breakdown): Breakdown {
-  const copy = copyContent(breakdown, { title: breakdownTitle(breakdown.title) + ' (copy)', folder: breakdown.folder })
+  const copy = duplicateContent(breakdown, breakdown.folder)
   state.breakdowns.splice(state.breakdowns.indexOf(breakdown) + 1, 0, copy)
   nameSlug(copy)
   return copy
