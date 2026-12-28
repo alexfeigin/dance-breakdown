@@ -10,7 +10,7 @@ Deleting works the same for every item, here and in Drive ([#85](https://github.
   **Undo**. Only **Delete forever**, in the Trash view, asks.
 - **What can be deleted:** a Breakdown, a folder with everything in it as one item, and in Drive also a Video or
   another file in the library. Deleting a Breakdown leaves its Video in Videos.
-- **What stops it:** unsaved edits of a Drive Breakdown in this browser, also of one inside the folder, and a
+- **What stops it:** unsaved edits of a Drive Breakdown that a tile doesn't show, also of one inside the folder, or that the editor [couldn't save first](drive-documents.md#changing-videos-deleting-and-retiming), and a
   Breakdown that is being saved to Drive. A version that isn't the one on screen isn't deleted either.
 - **After 30 days** the item is gone. Drive does that itself. This browser does it whenever the app loads or saves.
 
