@@ -1,14 +1,13 @@
 # Local persistence
 
 How Local Breakdowns, Local Folders, the Move Library and the Pending Save survive reloads,
-failures, resets and edits in several tabs. Code:
+failures, resets and edits in several tabs. Code: [`store.ts`](../../src/composables/store.ts) (loading, autosave and reset),
+[`localStore.ts`](../../src/lib/local/localStore.ts) (the transactions),
 [`localRecords.ts`](../../src/lib/local/localRecords.ts) (the format and
-the rules for combining edits), [`localMarker.ts`](../../src/lib/local/localMarker.ts) (the migration),
-[`localChoices.ts`](../../src/lib/local/localChoices.ts) (versions that wait for the user),
-[`pendingSaves.ts`](../../src/lib/local/pendingSaves.ts) (the Pending Save), [`localCollection.ts`](../../src/lib/local/localCollection.ts)
-(what this tab changed, and showing what others did), [`localStore.ts`](../../src/lib/local/localStore.ts) (the transactions) and
-[`store.ts`](../../src/composables/store.ts) (loading, autosave and reset). The states an edit can be in, and what leads from one to
-the next, are in [`editState.ts`](../../src/lib/breakdown/editState.ts), here and in Drive. Terms are defined in the [glossary](../../GLOSSARY.md).
+the rules for combining edits), [`localCollection.ts`](../../src/lib/local/localCollection.ts)
+(what this tab changed, and showing what others did), [`localChoices.ts`](../../src/lib/local/localChoices.ts) (versions that wait for the user),
+[`pendingSaves.ts`](../../src/lib/local/pendingSaves.ts) and [`localMarker.ts`](../../src/lib/local/localMarker.ts) (the migration).
+The states an edit can be in are in [`editState.ts`](../../src/lib/breakdown/editState.ts), here and in Drive.
 
 ## Storage format
 
@@ -21,8 +20,8 @@ every saved Breakdown, so a change here is a migration.
     the Move Library, `{ revision, history, position, value }`. Unknown fields and
     keys are kept.
   - `folder:<id>`: the same kind of record for each [Local Folder](#folders), with the value `{ id, path }`.
-  - `choice:<id>`: `{ of, record }`, a version of the Breakdown `of` that [waits for the user](#two-versions), with its whole record. Versions
-    from before [#100](https://github.com/alexfeigin/dance-breakdown/issues/100) ignore it.
+  - `choice:<id>`: `{ of, record }`, a version of the Breakdown `of` that [waits for the user](#two-versions), with its whole record. Older versions of the app ignore it.
+  - `trash:<id>`: [what one deletion took away](trash.md#on-this-browser).
   - `records`: marks the migration as done, what was taken from the old lists, and
     the revisions last stored for each tab (`stored`).
   - `plans` (the Breakdowns) and `library`: the lists older versions read and
@@ -38,6 +37,7 @@ every saved Breakdown, so a change here is a migration.
   `wcs-sequence-planner:drive:…` (Drive folder IDs, see
   [Drive Workspace](drive-workspace.md)). The prefixes live in
   [`storageKeys.ts`](../../src/lib/storageKeys.ts).
+- IndexedDB database `dance-breakdown-drive`: [remembered Drive listings and previews](drive-workspace.md#remembered-across-reloads).
 - IndexedDB databases `dance-breakdown-work` and `dance-breakdown-work-files`: [unfinished work with Drive](drive-documents.md#when-something-interrupts-drive-work)
   and the video files it still has to send. A reset empties both.
 - Backups (`transfer.ts`) keep the `app: 'wcs-sequence-planner'` envelope and
@@ -93,15 +93,12 @@ every saved Breakdown, so a change here is a migration.
 - **It is kept once something is in it**, as [in Drive](drive-documents.md#create-in-drive), where that is defined. Leaving it empty, or
   reloading, drops it without a trace in the trash, and a reload goes to the library. That includes typing something and removing it again. Moving between its screens keeps it.
 - **A URL counts as something**, whether the user chose it or leaving a title made it.
-- Known limit: closing the tab on an empty one leaves it as “New Breakdown”.
+- Closing the tab on an empty one leaves it as “New Breakdown”.
 
-**Confirmation and Drive saves**
-- Deleting forever, reset and damaged Pending Save discard use an in-app
-  dialog. [Delete](trash.md) doesn't ask, because it can be undone. Cancel receives focus first. Escape cancels without deleting data.
+**Questions**
+- Deleting forever, reset and discarding a damaged Pending Save ask first. Cancel has the focus, and Escape cancels.
+  [Delete](trash.md) doesn't ask, because it can be undone.
   If one of them or an import fails, a [message](messages.md) says so and what to do.
-- A [private save](drive-documents.md) removes only the matching Local
-  Breakdown in a read-write IndexedDB transaction. A Pending Save, a changed
-  revision in either tab or a failed transaction keeps the browser copy.
 
 **Copies from Drive**
 - [Save locally](drive-documents.md#saving-a-copy) adds an ordinary Local Breakdown
@@ -121,7 +118,7 @@ every saved Breakdown, so a change here is a migration.
   is gone, and the player asks for that file like any other local recording.
 
 **Reset**
-- Reset deletes Local Breakdowns, Local Folders, this browser's [Trash](trash.md), the Move Library, the Pending Save,
+- **Reset local data** deletes Local Breakdowns, Local Folders, this browser's [Trash](trash.md), the Move Library, the Pending Save,
   preferences and unfinished work with Drive. It keeps Drive folder IDs and ends the Drive session, like
   Disconnect: the remembered connection, listings and previews are forgotten
   before the page reloads. Local players release cached Drive recordings first,
@@ -134,7 +131,7 @@ every saved Breakdown, so a change here is a migration.
 
 ## Folders
 
-Local Breakdowns can be in Local Folders ([#36](https://github.com/alexfeigin/dance-breakdown/issues/36)). Code:
+Local Breakdowns can be in Local Folders. Code:
 [`folders.ts`](../../src/lib/breakdown/folders.ts) (paths and names), [`localFolders.ts`](../../src/composables/localFolders.ts)
 (creating and moving) and [`LocalLibrary.vue`](../../src/components/LocalLibrary.vue).
 
@@ -202,19 +199,13 @@ They know no folders, so an edit from one leaves the Breakdown where it is. Dele
 Save in the old format wins over the list, but one older than what is stored
 waits for the user's choice.
 
-## Current limitations
+## What isn't protected
 
-- Two tabs that hear about each other's saves in time avoid most conflicts, but
-  nothing stops both from editing the same Local Breakdown.
-- **What isn't protected:** clearing the browser's data, or the browser making room, removes everything on this browser that isn't in a backup. Changes marked **Only in this tab** are
+- Nothing stops two tabs from editing the same Local Breakdown. Hearing about each other's saves in time avoids most conflicts.
+- Clearing the browser's data, or the browser making room, removes everything on this browser that isn't in a backup. Changes marked **Only in this tab** are
   lost with the tab.
-- Local video files last one session. Breakdowns and backups keep the file
-  name, and the editor asks for the file again. Files over the
-  [250 MB limit](drive-documents.md#video-size-limit) are refused without
-  changing the saved name or replacing an active player.
-- Import assigns fresh IDs. Keep remote identity (Drive file IDs) separate from
-  local IDs when opening files.
+- Local video files last until the page is closed or reloaded. Breakdowns and backups keep the file
+  name, and the editor asks for the file again. A file over the
+  [size limit](drive-documents.md#video-size-limit) is refused.
 
-## Tests
-
-[Write a Breakdown on this browser](../testing.md#write-a-breakdown-on-this-browser), [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts), [Backup, and moving between browser and Drive](../testing.md#backup-and-moving-between-browser-and-drive), [Find and organise](../testing.md#find-and-organise).
+Tests: [Write a Breakdown on this browser](../testing.md#write-a-breakdown-on-this-browser), [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts), [Backup, and moving between browser and Drive](../testing.md#backup-and-moving-between-browser-and-drive), [Find and organise](../testing.md#find-and-organise).
