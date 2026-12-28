@@ -2,10 +2,12 @@
 
 How Local Breakdowns, Local Folders, the Move Library and the Pending Save survive reloads,
 failures, resets and edits in several tabs. Code:
-[`localRecords.ts`](../../src/lib/localRecords.ts) (the format, the migration and
-the rules for combining edits), [`localStore.ts`](../../src/lib/localStore.ts)
+[`localRecords.ts`](../../src/lib/localRecords.ts) (the format and
+the rules for combining edits), [`localMarker.ts`](../../src/lib/localMarker.ts) (the migration),
+[`localChoices.ts`](../../src/lib/localChoices.ts) (versions that wait for the user), [`localStore.ts`](../../src/lib/localStore.ts)
 (what this tab changed, and the Pending Save) and
-[`store.ts`](../../src/composables/store.ts) (loading, autosave and reset). Terms are defined in the [glossary](../../GLOSSARY.md).
+[`store.ts`](../../src/composables/store.ts) (loading, autosave and reset). The states an edit can be in, and what leads from one to
+the next, are in [`editState.ts`](../../src/lib/editState.ts), here and in Drive. Terms are defined in the [glossary](../../GLOSSARY.md).
 
 ## Storage format
 
@@ -18,6 +20,8 @@ every saved Breakdown, so a change here is a migration.
     the Move Library, `{ revision, history, position, value }`. Unknown fields and
     keys are kept.
   - `folder:<id>`: the same kind of record for each [Local Folder](#folders), with the value `{ id, path }`.
+  - `choice:<id>`: `{ of, record }`, a version of the Breakdown `of` that [waits for the user](#two-versions), with its whole record. Versions
+    from before [#100](https://github.com/alexfeigin/dance-breakdown/issues/100) ignore it.
   - `records`: marks the migration as done, what was taken from the old lists, and
     the revisions last stored for each tab (`stored`).
   - `plans` (the Breakdowns) and `library`: the lists older versions read and
@@ -62,7 +66,7 @@ every saved Breakdown, so a change here is a migration.
     enough space, downloads as an importable backup.
   - **Valid Pending Saves while IndexedDB fails** download the same way, combined
     under the same rules, so the backup has every tab's edits and both versions
-    where they compete. It also has both if tabs knew different saved versions and
+    where they compete, one titled “… (other version)”. It also has both if tabs knew different saved versions and
     nothing tells which is newer. The copy says to reload first, because importing into a browser
     that has recovered duplicates every Breakdown.
   - **A damaged Pending Save** downloads as raw text. It can be discarded after
@@ -72,6 +76,9 @@ every saved Breakdown, so a change here is a migration.
 - Edits autosave after a short debounce. A save writes only the items this tab
   changed. When the page is hidden with unsaved edits, a Pending Save is written
   synchronously before the IndexedDB write starts.
+- **A save that fails is tried again** by itself, first after 2 s and then at longer intervals up to a minute, until it works. A
+  [message](messages.md) says so, and the status says that the changes aren't saved yet, or are **Only in this tab** if the Pending Save couldn't be written either.
+  Closing the tab warns only then.
 - An edit that is undone while its save is still running counts as a change until
   the outcome is known, so the Pending Save holds the undone state. If the edit
   never reached storage, undoing it doesn't compete with another tab.
@@ -162,16 +169,12 @@ and to Breakdowns and moves one at a time.
 | --- | --- |
 | Tabs changed different items | Both are saved. |
 | Another tab changed it, no unsaved edits here | This tab shows the newer version. Following it is not an edit. |
-| Both tabs changed it | The stored version stays. This tab's edits become a [conflicting copy](../../GLOSSARY.md), and the user is told. |
+| Both tabs changed it | The stored version stays, and the other one is stored beside it. The user [chooses one](#two-versions). |
 | Deleted in one tab, edited in the other | The edited version is kept, and leaves the [Trash](trash.md). |
 | Only the URL or the folder changed in one of them | Both changes are combined. If both moved it, the later save decides. |
 | Both tabs created the same folder | One folder. |
 
-- A conflicting copy has new Breakdown and Segment IDs, the title “… (conflicting
-  copy)” and a unique URL. A tab that was editing continues on the copy: the
-  address bar follows, and the fields and a local Video on screen stay as they
-  are. Later edits go to the copy. For a move both names are kept,
-  without a suffix. Two new entries with the same name become one.
+- For a move in the Move Library both names are kept. Two new entries with the same name become one.
 - If two tabs give different Breakdowns the same URL, the one stored later gets a
   number. The tab keeps showing the Breakdown it had open.
 - A changed Segment order or Cut from another tab ends an open Cut session,
@@ -179,23 +182,31 @@ and to Breakdowns and moves one at a time.
   update make no difference.
 - If all storage was emptied under an open tab, the tab writes its data again.
 
+### Two versions
+
+A Breakdown never becomes two by itself. If it was changed in two places, the version that was stored first stays and the other waits beside it.
+
+- **Until the user chooses, nothing of either is lost or changed**, also after a reload. The Breakdown opens in View mode with a panel that shows for each version when it was
+  edited and what differs. It can't be edited or saved to Drive meanwhile. Its tile says **Two versions**.
+- **Keep this version** asks first, and says that the other one goes. There is no way to keep both here. A backup from before the choice has both.
+- What the user hasn't seen isn't dropped: if either version changed since the panel showed it, the choice does nothing and the panel shows the new one.
+- [Deleting](trash.md) takes both to the trash and back. A URL or folder that changed in only one of them needs no choice.
+
 **Older versions.** The first load creates the records from `plans` and `library`
 in one transaction. If it is interrupted, nothing was written and the next load
 starts over. Tabs still running an older version keep writing the lists. Their
-new edits are taken on load and when a tab becomes visible. An item edited in both
-versions becomes a conflicting copy, which the old tab's later edits then follow.
+new edits are taken on load and when a tab becomes visible. A Breakdown edited in both
+versions waits for [the user's choice](#two-versions), and the old tab's later edits replace the version that waits.
 They know no folders, so an edit from one leaves the Breakdown where it is. Deletions there are not followed, because a stale list looks the same. A Pending
 Save in the old format wins over the list, but one older than what is stored
-becomes a conflicting copy.
+waits for the user's choice.
 
 ## Current limitations
 
 - Two tabs that hear about each other's saves in time avoid most conflicts, but
   nothing stops both from editing the same Local Breakdown.
-- After a conflict, a looping Segment keeps looping but its button shows it as
-  stopped ([#41](https://github.com/alexfeigin/dance-breakdown/issues/41)).
-- If localStorage is full, the Pending Save is skipped silently. IndexedDB may
-  still succeed.
+- **What isn't protected:** clearing the browser's data, or the browser making room, removes everything on this browser that isn't in a backup. Changes marked **Only in this tab** are
+  lost with the tab.
 - Local video files last one session. Breakdowns and backups keep the file
   name, and the editor asks for the file again. Files over the
   [250 MB limit](drive-documents.md#video-size-limit) are refused without

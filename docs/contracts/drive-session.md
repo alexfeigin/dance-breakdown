@@ -13,7 +13,7 @@ two without a written contract.
 - **The active grant** is the access token in use. It owns the visible
   workspace and an expiry timer. Only one grant is active.
 - **The pending attempt** is a click on **Google Drive**, **Reconnect**, a Drive tile or
-  **Switch account** that has not finished: first the account chooser, then discovery.
+  **Switch account**, or an ordinary click that [renews](#renewing) an expired connection, that has not finished: first the account chooser, then discovery.
 
 While the user chooses another account, the active grant stays alive and its
 workspace stays on screen. When the attempt's grant arrives, the old grant
@@ -76,8 +76,22 @@ A [switch in another tab](#other-tabs) replaces it with the new account.
 - **A different account** replaces everything. Nothing of the first account stays or opens.
 - **A new workspace or Disconnect** removes it. Without a remembered account, the page offers
   **Google Drive**, which shows the chooser.
-- **An open Drive Breakdown** [hides its content](drive-documents.md#autosave-and-recovery), says
-  where its unsaved edits are, also after a reload, and has the same **Reconnect**.
+- **An open Drive Breakdown** [stays, and can be edited](drive-documents.md#autosave-and-recovery). It says that changes are only on this device
+  and has the same **Reconnect**. After a reload it says so too, but shows its content only once Drive confirms access.
+
+## Renewing
+
+An expired connection comes back while the user works ([#100](https://github.com/alexfeigin/dance-breakdown/issues/100)). `renew` in
+[`drive.ts`](../../src/composables/drive.ts) does it, called by [`App.vue`](../../src/App.vue) for clicks.
+
+- **Any click on the page can do it**, if something needs Drive: an open Drive Breakdown, edits that wait or unfinished work. Google's window opens for a moment
+  and closes by itself. Typing doesn't, because the window could take the keys. **Reconnect** stays for the rest.
+- **In the last 5 minutes before the expiry** a click replaces the token of the living connection. Nothing on screen notices. If that fails, also because Google answered for another account, nothing is said and the connection goes on until it expires.
+- **One attempt per expiry.** After Google's window was opened, by a click or a button, only a button opens it again until there is a connection, however it ended. One that failed while the
+  connection still worked doesn't count after the expiry.
+- **Never another account.** The account of a new token is checked before anything is replaced. If it is a different one, its token is dropped. After an expiry a message says so.
+- **Never after Disconnect**, in any tab. A renewal that began before a Disconnect or a switch in another tab stores nothing.
+- **What another tab got** for the same account is used without a window.
 
 ## Remembered connection
 
@@ -118,7 +132,7 @@ to the screen, in case it was suspended ([#23](https://github.com/alexfeigin/dan
   [without a connection](#without-a-connection), never the old one. A failure or **Cancel** there keeps
   the token remembered, because it is the other tab's. Only a token that Google rejects is forgotten.
 - **The same account** changes nothing in other tabs, whether its token expired, was rejected or was
-  renewed. Each tab keeps its own grant, or its own **Reconnect**.
+  renewed. Each tab keeps its own grant, or its own **Reconnect**, until a click there [takes the newer token](#renewing).
 - **A tab without an account** doesn't take one that another tab connects. A reload does.
 - **An attempt that began before a Disconnect** elsewhere can't bring a session back. Right before
   remembering its grant, it checks that what was remembered is still there. If both happen in the same
@@ -137,10 +151,10 @@ is a bug, so the session's [message](messages.md) goes when its state does. Erro
 
 - The token is kept in `localStorage` until it expires (see ADR 0002 for the
   risk). It lasts about an hour, and the browser token flow has no refresh
-  token, so a reconnect after that still needs one click.
+  token, so a [renewal](#renewing) still needs a click.
 - [Other tabs](#other-tabs) can't hear of a change that browser storage refused. Without storage each
   tab is on its own.
-- The rules live in six variables (`attempt`, `active`, `connecting`,
+- The rules live in nine variables (`attempt`, `active`, `grant`, `spent`, `extending`, `connecting`,
   `lapsed`, `failure`, `info`). An explicit state model was suggested in
   review and deferred.
 - A connected workspace holds its Drive client and the active grant's signal.
