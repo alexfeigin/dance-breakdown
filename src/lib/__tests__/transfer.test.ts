@@ -3,25 +3,25 @@ import { makeBreakdown, makePattern } from '../seed'
 import { exportBackup, exportBreakdown, parseImport } from '../transfer'
 
 const asFile = (data: unknown) => JSON.parse(JSON.stringify(data))
-const file = (plans: unknown[], schemaVersion = 1) => ({ app: 'wcs-sequence-planner', schemaVersion, plans })
+const file = (breakdowns: unknown[], schemaVersion = 1) => ({ app: 'wcs-sequence-planner', schemaVersion, plans: breakdowns })
 
 it('round-trips a backup and a single Breakdown with fresh IDs', () => {
-  const plan = makeBreakdown({
+  const breakdown = makeBreakdown({
     title: 'Lesson', description: 'Review', song: 'Lucy', bpm: 96, video: { kind: 'local', fileName: 'a.mp4' },
     patterns: [makePattern({ title: 'Whip', timestamp: 3, notes: 'Step', leaders: 'Left', followers: 'Right' })],
   })
-  const content = { ...plan, updatedAt: expect.any(Number), id: expect.any(String), patterns: [{ ...plan.patterns[0], id: expect.any(String) }] }
-  const backup = parseImport(asFile(exportBackup([{ ...plan, folder: ['Lessons'] }], [{ id: 'l', name: 'Drill' }], [
+  const content = { ...breakdown, updatedAt: expect.any(Number), id: expect.any(String), patterns: [{ ...breakdown.patterns[0], id: expect.any(String) }] }
+  const backup = parseImport(asFile(exportBackup([{ ...breakdown, folder: ['Lessons'] }], [{ id: 'l', name: 'Drill' }], [
     { id: 'f', path: ['Lessons'] }, { id: 'g', path: ['Empty'] },
   ])))
   expect(backup.breakdowns).toEqual([{ ...content, folder: ['Lessons'] }])
   expect(backup.library.map(entry => entry.name)).toEqual(['Drill'])
   expect(backup.folders).toEqual([['Lessons'], ['Empty']])
-  const single = parseImport(asFile(exportBreakdown(plan)))
+  const single = parseImport(asFile(exportBreakdown(breakdown)))
   expect(single.breakdowns).toEqual([content])
   for (const { breakdowns: [copy] } of [backup, single]) {
-    expect(copy.id).not.toBe(plan.id)
-    expect(copy.patterns[0].id).not.toBe(plan.patterns[0].id)
+    expect(copy.id).not.toBe(breakdown.id)
+    expect(copy.patterns[0].id).not.toBe(breakdown.patterns[0].id)
   }
 })
 

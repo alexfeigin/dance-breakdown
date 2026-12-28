@@ -18,7 +18,7 @@ import type { Breakdown, DriveReference } from './types'
 type Library = Pick<ConnectedWorkspace, 'drive' | 'account' | 'signal'>
 export type ConfirmShared = (folder: DriveFile) => Promise<boolean>
 export interface Created {
-  file: DriveFile; plan: Breakdown
+  file: DriveFile; breakdown: Breakdown
   /** The folders it is in. */
   path: DriveFile[]
   /** The folder was shared after the last check, so others may see it without the user having agreed. */
@@ -28,7 +28,7 @@ export interface Created {
 }
 
 // As they were when they began, by account and ID, while the page is open. Input is in the draft.
-const begun = new Map<string, { doc: NewDocument; plan: Breakdown }>()
+const begun = new Map<string, { doc: NewDocument; breakdown: Breakdown }>()
 const keyOf = (account: string, id: string) => JSON.stringify([account, id])
 
 /** The folders as they are now, after the user agreed to each shared one. Nothing if they didn't. */
@@ -67,7 +67,7 @@ export async function beginDocument(library: Library, path: DriveFile[], confirm
   doc.id = await drive.reserve(signal)
   signal.throwIfAborted()
   begun.set(keyOf(account.permissionId, doc.id), {
-    doc, plan: makeBreakdown({ title: DEFAULT_TITLE, video: usable && { kind: 'drive', id: usable.id, resourceKey: usable.resourceKey } }),
+    doc, breakdown: makeBreakdown({ title: DEFAULT_TITLE, video: usable && { kind: 'drive', id: usable.id, resourceKey: usable.resourceKey } }),
   })
   return doc.id
 }
@@ -85,7 +85,7 @@ export function newDocument(account: string, id: string) {
     id, name: fileName(DEFAULT_TITLE), mimeType: 'application/json', ownedByMe: true, parents: [doc.path.at(-1)!.id],
     capabilities: { canEdit: true, canDownload: true },
   }
-  return { doc, file, plan: structuredClone(here?.plan ?? makeBreakdown({ title: DEFAULT_TITLE })) }
+  return { doc, file, breakdown: structuredClone(here?.breakdown ?? makeBreakdown({ title: DEFAULT_TITLE })) }
 }
 export const finishDocument = (account: string, id: string) => { begun.delete(keyOf(account, id)) }
 
@@ -100,16 +100,16 @@ export function hasInput({ title, description, song, bpm, video, patterns }: Bre
  * recognizes what an earlier one created. Resolves to nothing if the user doesn't agree to a shared folder.
  */
 export async function createDocument(
-  library: Library, doc: NewDocument, plan: Breakdown, confirmShared: ConfirmShared, beforeSend: (hash: string) => void,
+  library: Library, doc: NewDocument, breakdown: Breakdown, confirmShared: ConfirmShared, beforeSend: (hash: string) => void,
 ): Promise<Created | undefined> {
   const { drive, signal } = library
   if (doc.hashes.length) {
     try {
       const found = await drive.metadata({ id: doc.id }, signal)
       if (!found.sha256Checksum) throw new DriveError('Drive can’t confirm the new Breakdown yet. Try again later.')
-      const { file, plan: landed } = await openDocument(drive, found, signal)
+      const { file, breakdown: landed } = await openDocument(drive, found, signal)
       return {
-        file, plan: landed, path: await checkPath(drive, doc.path, signal).catch(() => []),
+        file, breakdown: landed, path: await checkPath(drive, doc.path, signal).catch(() => []),
         exposed: file.shared !== false && !doc.agreed.length, changed: !doc.hashes.includes(file.sha256Checksum!),
       }
     } catch (cause) {
@@ -117,12 +117,12 @@ export async function createDocument(
       if (!(cause instanceof MissingFile)) throw cause
     }
   }
-  const { data, hash, name } = await documentFile(plan)
+  const { data, hash, name } = await documentFile(breakdown)
   const folders = await checkFolders(library, doc, signal, confirmShared)
   if (!folders) return
   signal.throwIfAborted()
   beforeSend(hash)
   const { path, agreed } = folders
   const file = confirmed(await drive.upload({ id: doc.id, create: { name, parent: path.at(-1)!.id }, data }, signal), doc.id, hash)
-  return { file, plan, path, exposed: file.shared !== false && !agreed }
+  return { file, breakdown, path, exposed: file.shared !== false && !agreed }
 }

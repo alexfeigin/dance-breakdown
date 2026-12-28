@@ -4,7 +4,7 @@ import { connect, expectSynced, person, reader, useDrive } from './fakeGoogle'
 import { choose, downloadFrom, expect, practiceVideo, test, tile } from './fixtures'
 import { readFile } from 'node:fs/promises'
 
-const plan = makeBreakdown({
+const breakdown = makeBreakdown({
   title: 'Feedback', video: { kind: 'drive', id: 'class' }, patterns: [makePattern({ title: 'Turn', leaders: 'Lead left', timestamp: 1 })],
 })
 
@@ -12,7 +12,7 @@ const plan = makeBreakdown({
 async function openFeedback(page: Page) {
   const ben = person('ben')
   await ben.saveVideo('class')
-  await ben.save('feedback', plan)
+  await ben.save('feedback', breakdown)
   for (const id of ['class', 'feedback']) Object.assign(ben.file(id), reader)
   await useDrive(page, ben)
   await page.goto('#/drive/feedback')

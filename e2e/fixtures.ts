@@ -58,8 +58,8 @@ export const practiceVideo = { name: 'practice.webm', mimeType: 'video/webm', bu
 export const secondVideo = { ...practiceVideo, name: 'second.webm', buffer: Buffer.concat([practiceVideo.buffer, Buffer.alloc(1)]) }
 
 /** Opens the app with these Breakdowns saved on this browser. */
-export async function openWith(page: Page, plans: Breakdown[], address = '') {
-  await seedStorage(page, { plans, library: [] })
+export async function openWith(page: Page, breakdowns: Breakdown[], address = '') {
+  await seedStorage(page, { plans: breakdowns, library: [] })
   await page.goto(address)
 }
 

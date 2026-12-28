@@ -19,16 +19,16 @@ export async function saveLocally(
   signal = AbortSignal.any([target.signal, signal])
   signal.throwIfAborted()
   report('Checking access…')
-  const { file: document, plan, video } = await confirmCopySource(target.drive, source, choice, signal)
+  const { file: document, breakdown, video } = await confirmCopySource(target.drive, source, choice, signal)
   const folder = await folderPathOf(target, document, signal)
-  if (plan.video?.kind !== 'drive') return addLocalCopy(copyContent(plan, { folder }), signal)
-  if (choice === 'none') return addLocalCopy(copyContent(plan, { video: null, folder }), signal)
+  if (breakdown.video?.kind !== 'drive') return addLocalCopy(copyContent(breakdown, { folder }), signal)
+  if (choice === 'none') return addLocalCopy(copyContent(breakdown, { video: null, folder }), signal)
   if (choice !== 'download') throw new DriveError('Choose what to do with the video.')
 
   const transfer = new AbortController()
   let release: (() => Promise<void>) | undefined
   try {
-    const result = await downloadVideo(target, { ...plan.video, resourceKey: video!.resourceKey },
+    const result = await downloadVideo(target, { ...breakdown.video, resourceKey: video!.resourceKey },
       AbortSignal.any([signal, transfer.signal]), report, persist)
     // The download reads the file again. It must still be the recording the user confirmed.
     if (!isRecording(video!, result.identity)) {
@@ -38,7 +38,7 @@ export async function saveLocally(
     signal.throwIfAborted()
     const file = new File([result.data], result.name, { type: result.data.type })
     report('Saving in this browser…')
-    const copy = await addLocalCopy(copyContent(plan, { video: { kind: 'local', fileName: file.name }, folder }), signal)
+    const copy = await addLocalCopy(copyContent(breakdown, { video: { kind: 'local', fileName: file.name }, folder }), signal)
     if (setLocalVideo(copy.id, file, release)) release = undefined
     return copy
   } finally {

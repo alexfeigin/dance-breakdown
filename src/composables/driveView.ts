@@ -3,7 +3,7 @@ import type { Breakdown } from '../lib/types'
 
 export type Mode = 'view' | 'edit' | 'cut'
 export interface DriveView {
-  plan: Breakdown
+  breakdown: Breakdown
   editable: boolean
   canDelete: boolean
   needsSave: boolean

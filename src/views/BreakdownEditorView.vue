@@ -30,7 +30,7 @@ import AutoTextarea from '../components/AutoTextarea.vue'
 const props = defineProps<{ id: string }>()
 const router = useRouter()
 const drive = useDriveView()
-const breakdown = computed(() => drive?.plan ?? findBreakdown(props.id))
+const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
 
 /* Bump updatedAt whenever content (anything except updatedAt) is edited here. A newer version from another tab is as stored. */
 watch(
@@ -189,13 +189,13 @@ function loopPattern(pattern: Pattern) {
 const open = new AbortController()
 onBeforeUnmount(() => open.abort())
 async function clearCuts() {
-  const plan = breakdown.value
-  if (!plan || !await ask({
+  const current = breakdown.value
+  if (!current || !await ask({
     title: 'Clear all Cuts?', action: 'Clear all Cuts', destructive: true,
     message: 'Remove every start time? Your Segments, notes and video will stay in place.',
-  }, open.signal) || plan !== breakdown.value) return
+  }, open.signal) || current !== breakdown.value) return
   videoPanel.value?.clearLoop()
-  for (const segment of plan.patterns) segment.timestamp = null
+  for (const segment of current.patterns) segment.timestamp = null
 }
 
 function openCutMode() {

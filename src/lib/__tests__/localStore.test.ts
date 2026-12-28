@@ -53,11 +53,11 @@ const titles = () => storedBreakdowns().map(item => item.title).sort()
 
 /** Two tabs showing the same stored data. */
 async function pair() {
-  const plan = makeBreakdown({ title: 'Turn', patterns: [makePattern({ title: 'A', timestamp: 1 }), makePattern({ title: 'B' })] })
+  const breakdown = makeBreakdown({ title: 'Turn', patterns: [makePattern({ title: 'A', timestamp: 1 }), makePattern({ title: 'B' })] })
   const other = makeBreakdown({ title: 'Other' })
-  db.set('plans', [plan, other])
+  db.set('plans', [breakdown, other])
   db.set('library', [{ id: 'move', name: 'Pivot' }, { id: 'spin', name: 'Spin' }])
-  return { a: await open(), b: await open(), plan, other }
+  return { a: await open(), b: await open(), breakdown, other }
 }
 
 describe('writing', () => {
@@ -120,25 +120,25 @@ describe('writing', () => {
   })
 
   it('writes everything again if storage was emptied under an open tab', async () => {
-    const { a, plan } = await pair()
+    const { a, breakdown } = await pair()
     db.clear()
-    a.find(plan.id).title = 'Still here'
+    a.find(breakdown.id).title = 'Still here'
     await settle()
     expect(titles()).toEqual(['Other', 'Still here'])
     expect((await open()).names()).toEqual(['Pivot', 'Spin'])
   })
 
   it('what is typed or undone while an edit is being stored is kept', async () => {
-    const { a: typing, plan } = await pair()
+    const { a: typing, breakdown } = await pair()
     let stored = () => {}
     commit.mockImplementationOnce(() => new Promise<void>(resolve => { stored = resolve }))
-    typing.find(plan.id).patterns[0].notes = 'One'
+    typing.find(breakdown.id).patterns[0].notes = 'One'
     await settle()
-    typing.find(plan.id).patterns[0].notes = 'One two'
+    typing.find(breakdown.id).patterns[0].notes = 'One two'
     await vi.advanceTimersByTimeAsync(1)
     stored()
     await settle()
-    expect(storedBreakdowns().find(item => item.id === plan.id)!.patterns[0].notes).toBe('One two')
+    expect(storedBreakdowns().find(item => item.id === breakdown.id)!.patterns[0].notes).toBe('One two')
 
     // An undo also survives a crash, whether or not the edit was stored.
     for (const outcome of ['commits', 'is aborted']) {
@@ -182,10 +182,10 @@ describe('Pending Save', () => {
   })
 
   it('recovers the edits of two tabs that closed together', async () => {
-    const { a, b, plan, other } = await pair()
-    a.find(plan.id).title = 'From A'
+    const { a, b, breakdown, other } = await pair()
+    a.find(breakdown.id).title = 'From A'
     a.createFolder([], 'Lessons')
-    await b.trashLocal(b.find(plan.id))
+    await b.trashLocal(b.find(breakdown.id))
     b.moveBreakdown(b.find(other.id), ['Workshop'])
     b.createBreakdown({ title: 'From B' })
     await nextTick()
@@ -201,11 +201,11 @@ describe('Pending Save', () => {
   })
 
   it('applies a Pending Save once, even if its tab lives on or two pages recover it', async () => {
-    const { a, b, plan } = await pair()
-    b.find(plan.id).title = 'Theirs'
+    const { a, b, breakdown } = await pair()
+    b.find(breakdown.id).title = 'Theirs'
     await settle()
     // This tab's own save fails, so only the Pending Save has the edit.
-    a.find(plan.id).title = 'Mine'
+    a.find(breakdown.id).title = 'Mine'
     await nextTick()
     commit.mockRejectedValueOnce(Error('Full'))
     a.page.hide()
@@ -217,7 +217,7 @@ describe('Pending Save', () => {
     await open()
     expect(titles()).toEqual(['Mine (conflicting copy)', 'Other', 'Theirs'])
     a.page.show()
-    a.find(plan.id).title = 'Mine, later'
+    a.find(breakdown.id).title = 'Mine, later'
     await settle()
     // The copy moved on, and a late replay still changes nothing.
     storage.items.set(key, raw)
@@ -226,8 +226,8 @@ describe('Pending Save', () => {
   })
 
   it('a Pending Save that could not be removed does not bring back what was deleted since', async () => {
-    const { a, plan } = await pair()
-    a.find(plan.id).title = 'Recovered'
+    const { a, breakdown } = await pair()
+    a.find(breakdown.id).title = 'Recovered'
     a.entry('move').name = 'Recovered move'
     await nextTick()
     a.page.hide()
@@ -236,7 +236,7 @@ describe('Pending Save', () => {
     const tab = await open()
     expect(tab.titles()).toEqual(['Recovered', 'Other'])
     expect(storage.items.size).toBe(1)
-    await tab.trashLocal(tab.find(plan.id))
+    await tab.trashLocal(tab.find(breakdown.id))
     tab.state.library.splice(0, 1)
     await settle()
     const reopened = await open()
@@ -249,46 +249,46 @@ describe('Pending Save', () => {
 
 describe('data from older versions', () => {
   it('recovers an old Pending Save, but not over newer work', async () => {
-    const plan = makeBreakdown({ title: 'Saved' })
-    db.set('plans', [plan])
+    const breakdown = makeBreakdown({ title: 'Saved' })
+    db.set('plans', [breakdown])
     db.set('library', [])
     const pending = (title: string, updatedAt: number) =>
-      storage.items.set(pendingKey, JSON.stringify({ plans: [{ ...plan, title, updatedAt }], library: [{ id: 'm', name: 'Move' }] }))
-    pending('Unsaved', plan.updatedAt + 1)
+      storage.items.set(pendingKey, JSON.stringify({ plans: [{ ...breakdown, title, updatedAt }], library: [{ id: 'm', name: 'Move' }] }))
+    pending('Unsaved', breakdown.updatedAt + 1)
     const tab = await open()
     expect(tab.titles()).toEqual(['Unsaved'])
     expect(tab.names()).toEqual(['Move'])
     expect(storage.items.size).toBe(0)
-    tab.find(plan.id).title = 'Newer work'
+    tab.find(breakdown.id).title = 'Newer work'
     await settle()
-    pending('Unsaved', plan.updatedAt + 1)
+    pending('Unsaved', breakdown.updatedAt + 1)
     expect((await open()).titles()).toEqual(['Newer work'])
-    pending('Stale tab', plan.updatedAt - 1)
+    pending('Stale tab', breakdown.updatedAt - 1)
     expect((await open()).titles().sort()).toEqual(['Newer work', 'Stale tab (conflicting copy)'])
   })
 
   it('migrates once, leaves the old lists alone and can be interrupted', async () => {
-    const plans = [{ ...makeBreakdown({ title: 'Old' }), slug: undefined, song: undefined, bpm: undefined }]
+    const old = [{ ...makeBreakdown({ title: 'Old' }), slug: undefined, song: undefined, bpm: undefined }]
     const library = [{ id: 'l', name: 'Drill', notes: 'old notes' }]
-    db.set('plans', plans)
+    db.set('plans', old)
     db.set('library', library)
     commit.mockRejectedValueOnce(Error('Interrupted'))
     expect((await open()).readFailed.value).toBe(true)
-    expect([...db]).toEqual([['plans', plans], ['library', library]])
+    expect([...db]).toEqual([['plans', old], ['library', library]])
     const tab = await open()
-    expect(tab.find(plans[0].id)).toMatchObject({ title: 'Old', slug: 'Old', song: '', bpm: null })
+    expect(tab.find(old[0].id)).toMatchObject({ title: 'Old', slug: 'Old', song: '', bpm: null })
     expect(tab.state.library).toEqual([{ id: 'l', name: 'Drill' }])
-    expect([db.get('plans'), db.get('library')]).toEqual([plans, library])
+    expect([db.get('plans'), db.get('library')]).toEqual([old, library])
 
     // A tab that still runs the old version writes its whole list for every edit.
     tab.createBreakdown({ title: 'New' })
     await settle()
-    db.set('plans', [{ ...plans[0], title: 'Edited in the old tab', updatedAt: plans[0].updatedAt + 1 }])
+    db.set('plans', [{ ...old[0], title: 'Edited in the old tab', updatedAt: old[0].updatedAt + 1 }])
     await tab.look()
     expect(tab.titles()).toEqual(['New', 'Edited in the old tab'])
 
     // The old list still has it, which doesn't bring it back.
-    await tab.trashLocal(tab.find(plans[0].id))
+    await tab.trashLocal(tab.find(old[0].id))
     await settle()
     await tab.look()
     expect(tab.titles()).toEqual(['New'])
@@ -301,16 +301,16 @@ describe('data from older versions', () => {
 
     // A Move Library that was emptied on purpose stays empty.
     kv.resetKv()
-    db.set('plans', plans)
+    db.set('plans', old)
     db.set('library', [])
     expect((await open()).names()).toEqual([])
   })
 
   it('offers everything as a backup when the migration cannot be stored', async () => {
-    const plan = makeBreakdown({ title: 'Old' })
-    db.set('plans', [plan])
+    const breakdown = makeBreakdown({ title: 'Old' })
+    db.set('plans', [breakdown])
     db.set('library', [{ id: 'l', name: 'Drill' }])
-    storage.items.set(pendingKey, JSON.stringify({ plans: [{ ...plan, title: 'Old, unsaved' }], library: [{ id: 'l', name: 'Drill' }] }))
+    storage.items.set(pendingKey, JSON.stringify({ plans: [{ ...breakdown, title: 'Old, unsaved' }], library: [{ id: 'l', name: 'Drill' }] }))
     commit.mockRejectedValue(Error('Quota'))
     for (const title of ['Old, unsaved', 'Old']) {
       const tab = await open()
@@ -324,11 +324,11 @@ describe('data from older versions', () => {
 
 describe('several tabs', () => {
   it('keeps an edited item that another tab deleted, whichever saves first', async () => {
-    const { a, b, plan, other } = await pair()
-    await a.trashLocal(a.find(plan.id))
+    const { a, b, breakdown, other } = await pair()
+    await a.trashLocal(a.find(breakdown.id))
     a.state.library.splice(0, 1)
     await settle()
-    b.find(plan.id).title = 'Turn, edited'
+    b.find(breakdown.id).title = 'Turn, edited'
     b.entry('move').name = 'Pivot, edited'
     await settle()
     expect(titles()).toEqual(['Other', 'Turn, edited'])
@@ -352,43 +352,43 @@ describe('several tabs', () => {
     await b.look()
     await a.trashLocal(a.find(other.id))
     await b.look()
-    b.find(plan.id).title = 'Turn, again'
+    b.find(breakdown.id).title = 'Turn, again'
     await settle()
     expect([titles(), b.titles()]).toEqual([['Turn, again'], ['Turn, again']])
 
     // Nor do edits that were undone before they were stored.
     await a.look()
-    b.find(plan.id).title = 'Turn, mistyped'
+    b.find(breakdown.id).title = 'Turn, mistyped'
     await nextTick()
     commit.mockRejectedValueOnce(Error('Full'))
     b.page.hide()
     await vi.advanceTimersByTimeAsync(1)
-    b.find(plan.id).title = 'Turn, again'
-    await a.trashLocal(a.find(plan.id))
+    b.find(breakdown.id).title = 'Turn, again'
+    await a.trashLocal(a.find(breakdown.id))
     await b.look()
     expect([titles(), b.titles()]).toEqual([[], []])
   })
 
   it('combines a new URL or folder with edits from another tab', async () => {
-    const { a, b, plan, other } = await pair()
-    a.setSlug(a.find(plan.id), 'lesson')
-    a.moveBreakdown(a.find(plan.id), ['Lessons'])
+    const { a, b, breakdown, other } = await pair()
+    a.setSlug(a.find(breakdown.id), 'lesson')
+    a.moveBreakdown(a.find(breakdown.id), ['Lessons'])
     await settle()
-    b.find(plan.id).patterns[0].notes = 'Slower'
+    b.find(breakdown.id).patterns[0].notes = 'Slower'
     await settle()
-    a.moveBreakdown(a.find(plan.id), ['Workshop'])
+    a.moveBreakdown(a.find(breakdown.id), ['Workshop'])
     await settle()
     expect(titles()).toEqual(['Other', 'Turn'])
-    expect(storedBreakdowns().find(item => item.id === plan.id)).toMatchObject({ slug: 'lesson', folder: ['Workshop'], patterns: [{ notes: 'Slower' }, {}] })
+    expect(storedBreakdowns().find(item => item.id === breakdown.id)).toMatchObject({ slug: 'lesson', folder: ['Workshop'], patterns: [{ notes: 'Slower' }, {}] })
 
     // Typing goes on while an address is combined with the other tab's notes.
-    a.find(plan.id).patterns[0].notes = 'From A'
+    a.find(breakdown.id).patterns[0].notes = 'From A'
     await settle()
-    b.setSlug(b.find(plan.id), 'class')
+    b.setSlug(b.find(breakdown.id), 'class')
     let stored = () => {}
     commit.mockImplementationOnce(() => new Promise<void>(resolve => { stored = resolve }))
     await settle()
-    b.find(plan.id).patterns[1].notes = 'From B'
+    b.find(breakdown.id).patterns[1].notes = 'From B'
     await vi.advanceTimersByTimeAsync(1)
     stored()
     await settle()
@@ -418,10 +418,10 @@ describe('the trash', () => {
   })
 
   it('Undo changes nothing if the item changed since', async () => {
-    const { a, b, plan, other } = await pair()
+    const { a, b, breakdown, other } = await pair()
     // The other tab goes on editing, which brings it back there. Its version stands.
-    const edited = await a.trashLocal(a.find(plan.id))
-    b.find(plan.id).title = 'Turn, edited'
+    const edited = await a.trashLocal(a.find(breakdown.id))
+    b.find(breakdown.id).title = 'Turn, edited'
     await settle()
     // Restored in the other tab.
     const restored = await a.trashLocal(a.find(other.id))
@@ -432,8 +432,8 @@ describe('the trash', () => {
     expect(a.titles().sort()).toEqual(['Other', 'Turn, edited'])
 
     // Edits that didn't begin with the deleted version compete with it, so both are kept.
-    const { id } = await a.trashLocal(a.find(plan.id))
-    const [key, live] = ['breakdown:' + plan.id, { ...plan, title: 'Theirs' }]
+    const { id } = await a.trashLocal(a.find(breakdown.id))
+    const [key, live] = ['breakdown:' + breakdown.id, { ...breakdown, title: 'Theirs' }]
     db.set(key, { revision: 'theirs', history: [], position: 0, value: live })
     await expect(a.restoreLocal(id, true)).rejects.toThrow('nothing was changed')
     expect(titles()).toEqual(['Other', 'Theirs'])
@@ -442,10 +442,10 @@ describe('the trash', () => {
   })
 
   it('a folder comes back whole, around what took its place meanwhile', async () => {
-    const { a, b, plan, other } = await pair()
-    a.moveBreakdown(a.find(plan.id), ['Lessons', 'Footwork'])
+    const { a, b, breakdown, other } = await pair()
+    a.moveBreakdown(a.find(breakdown.id), ['Lessons', 'Footwork'])
     a.createFolder(['Lessons'], 'Empty')
-    a.nameSlug(a.find(plan.id))
+    a.nameSlug(a.find(breakdown.id))
     await settle()
     await b.look()
     // Not seen by the first tab yet. It is in the folder, so it goes too.
@@ -466,23 +466,23 @@ describe('the trash', () => {
     expect(storedBreakdowns().map(item => item.slug).sort()).toEqual(['Other', 'Turn', 'Turn_2'])
 
     // Without its folder it comes back to the top level.
-    const inside = await a.trashLocal(a.find(plan.id))
+    const inside = await a.trashLocal(a.find(breakdown.id))
     await a.trashLocal(['lessons'])
     expect(await a.restoreLocal(inside.id)).toEqual({ folder: [], moved: true })
-    expect(a.find(plan.id).folder).toBeUndefined()
+    expect(a.find(breakdown.id).folder).toBeUndefined()
   })
 })
 
 describe('folders, backups and saving to Drive', () => {
   it('moves a folder with everything in it, and refuses a name that is taken', async () => {
     const tab = await open()
-    const plan = tab.createBreakdown({ title: 'Turn', folder: ['Lessons', 'Footwork', 'Basics'] })
+    const breakdown = tab.createBreakdown({ title: 'Turn', folder: ['Lessons', 'Footwork', 'Basics'] })
     tab.createFolder(['Lessons', 'Footwork'], 'Empty')
     tab.createFolder([], 'Archive')
     tab.moveFolder(['Lessons', 'Footwork'], ['Archive'])
     await settle()
     const again = await open()
-    expect(again.find(plan.id).folder).toEqual(['Archive', 'Footwork', 'Basics'])
+    expect(again.find(breakdown.id).folder).toEqual(['Archive', 'Footwork', 'Basics'])
     expect(again.folders()).toEqual([['Archive'], ['Archive', 'Footwork'], ['Archive', 'Footwork', 'Basics'], ['Archive', 'Footwork', 'Empty'], ['Lessons']])
 
     expect(() => again.createFolder([], ' lessons ')).toThrow('already a folder')
@@ -496,25 +496,25 @@ describe('folders, backups and saving to Drive', () => {
       kv.resetKv()
       storage.items.clear()
       const tab = await open()
-      const plan = tab.createBreakdown({ title: 'Original' })
+      const breakdown = tab.createBreakdown({ title: 'Original' })
       await settle()
-      const sent = JSON.parse(JSON.stringify(plan))
-      const record = 'breakdown:' + plan.id
-      if (meanwhile === 'an edit') plan.title = 'Newer'
+      const sent = JSON.parse(JSON.stringify(breakdown))
+      const record = 'breakdown:' + breakdown.id
+      if (meanwhile === 'an edit') breakdown.title = 'Newer'
       if (meanwhile === 'an edit in another tab') db.set(record, { ...db.get(record) as object, revision: 'theirs', value: { ...sent, title: 'Theirs' } })
       if (meanwhile === 'unsaved edits of another tab') storage.items.set(pendingKey, 'unsaved')
-      const removed = await tab.removeSavedLocal(plan, sent, () => meanwhile !== 'an expired connection')
+      const removed = await tab.removeSavedLocal(breakdown, sent, () => meanwhile !== 'an expired connection')
       await settle()
       expect([meanwhile, removed, storedBreakdowns().length]).toEqual([meanwhile, meanwhile === 'nothing', meanwhile === 'nothing' ? 0 : 1])
     }
   })
 
   it('the backup offered when the database cannot be read has the edits of every tab', async () => {
-    const { a, b, plan, other } = await pair()
-    a.find(plan.id).title = 'From A'
+    const { a, b, breakdown, other } = await pair()
+    a.find(breakdown.id).title = 'From A'
     a.entry('move').name = 'Move A'
     a.createFolder([], 'Lessons')
-    b.find(plan.id).title = 'From B'
+    b.find(breakdown.id).title = 'From B'
     b.find(other.id).title = 'Other, edited'
     b.createBreakdown({ title: 'New' })
     await nextTick()

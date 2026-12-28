@@ -9,7 +9,7 @@ import { FakeDrive } from './fakeDrive'
 const report = vi.fn()
 
 /** A student's own workspace that can also read the teacher's files. */
-async function setup(plan = makeBreakdown({
+async function setup(breakdown = makeBreakdown({
   title: 'Feedback', video: { kind: 'drive', id: 'clip', resourceKey: 'video-key' },
   patterns: [makePattern({ title: 'Turn', notes: 'Step', timestamp: 0 }), makePattern({ title: 'Untimed' })],
 })) {
@@ -23,10 +23,10 @@ async function setup(plan = makeBreakdown({
   }
   const clip = await teacher('clip', 'Class.mp4', new Blob(['recording'], { type: 'video/mp4' }), 'video-key')
   const doc = await teacher('doc', 'Feedback.breakdown',
-    new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' }), 'doc-key')
+    new Blob([JSON.stringify(exportBreakdown(breakdown))], { type: 'application/json' }), 'doc-key')
   const read = () => readCopySource(drive, { id: 'doc', resourceKey: 'doc-key' }, signal)
   const own = (folder: DriveFile) => drive.files.filter(file => file.parents?.includes(folder.id))
-  return { drive, workspace, signal, plan, doc, clip, read, videos: () => own(workspace.videos), documents: () => own(workspace.breakdowns) }
+  return { drive, workspace, signal, breakdown, doc, clip, read, videos: () => own(workspace.videos), documents: () => own(workspace.breakdowns) }
 }
 
 it('reads the two sets of rights separately and never picks another choice', async () => {
@@ -75,15 +75,15 @@ it('asks again when either file changed since the choice, but ignores a video be
 it('continues the same copy after a lost answer, never in another account', async () => {
   const first = await setup()
   // Both accounts open the same document.
-  const second = await setup(first.plan)
+  const second = await setup(first.breakdown)
   const source = await first.read()
   const upload = vi.spyOn(first.drive, 'upload').mockRejectedValueOnce(new Error('Lost'))
   await expect(copyToDrive(first.workspace, source, 'reuse', first.signal, report)).rejects.toThrow('Lost')
   const attempted = JSON.parse(await upload.mock.calls[0][0].data.text()).plans[0].id
-  const { plan } = await copyToDrive(second.workspace, await second.read(), 'reuse', second.signal, report)
+  const { breakdown } = await copyToDrive(second.workspace, await second.read(), 'reuse', second.signal, report)
   const retried = await copyToDrive(first.workspace, source, 'reuse', first.signal, report)
-  expect(plan.id).not.toBe(attempted)
-  expect(retried.plan.id).toBe(attempted)
+  expect(breakdown.id).not.toBe(attempted)
+  expect(retried.breakdown.id).toBe(attempted)
   expect(first.documents()).toHaveLength(1)
   expect(second.documents()).toHaveLength(1)
 
@@ -101,7 +101,7 @@ it('continues the same copy after a lost answer, never in another account', asyn
   const grant = new AbortController()
   const finished = await copyToDrive({ ...workspace, signal: grant.signal }, await read(), 'copy', signal, report)
   expect(spy).toHaveBeenCalledTimes(1)
-  expect(finished.plan.video).toMatchObject({ id: videos()[0].id })
+  expect(finished.breakdown.video).toMatchObject({ id: videos()[0].id })
   expect(documents()).toHaveLength(1)
 
   // An unfinished copy that others can see by now is named, and the next one is private.
@@ -119,6 +119,6 @@ it('continues the same copy after a lost answer, never in another account', asyn
   expect(failure.message).toMatch('shared')
   // The Breakdown that arrived is named too. Otherwise the next save adds a second one unnoticed.
   expect(failure.file.id).toBe(shared.documents()[0].id)
-  const { plan: fresh } = await save()
+  const { breakdown: fresh } = await save()
   expect(shared.videos().find(file => fresh.video?.kind === 'drive' && file.id === fresh.video.id)?.shared).toBe(false)
 })

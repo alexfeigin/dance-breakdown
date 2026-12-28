@@ -44,11 +44,11 @@ async function load() {
   doc.value = recording.value = undefined
   warning.value = ''
   // Read the latest saved reference without replacing the editor's draft.
-  const { file, plan } = await props.workspace.documents.read(props.document, true)
+  const { file, breakdown } = await props.workspace.documents.read(props.document, true)
   signal.throwIfAborted()
   if (!file.sha256Checksum) throw new DriveError('Cannot verify the Breakdown revision. Check access in Drive.')
   doc.value = { file, permissions: await drive.permissions(file, signal) }
-  const linked = videoReference(plan, props.videoKeys)
+  const linked = videoReference(breakdown, props.videoKeys)
   linkedVideo.value = linked && { id: linked.id, resourceKey: linked.resourceKey }
   if (linked?.id !== displayedVideo.value) {
     displayedVideo.value = linked?.id

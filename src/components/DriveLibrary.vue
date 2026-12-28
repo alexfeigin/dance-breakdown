@@ -487,8 +487,8 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
     const current = await target.documents.read(file, true)
     signal.throwIfAborted()
     if (action === 'export') {
-      downloadText(fileSlug(current.plan.title) + '.json', JSON.stringify(exportBreakdown(current.plan), null, 2), 'application/json')
-    } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.plan, videoKeys) }
+      downloadText(fileSlug(current.breakdown.title) + '.json', JSON.stringify(exportBreakdown(current.breakdown), null, 2), 'application/json')
+    } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.breakdown, videoKeys) }
   })
   await settled()
 }

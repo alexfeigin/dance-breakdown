@@ -27,8 +27,8 @@ function countDownloads(page: Page, id: string) {
 
 test('a Drive video is attached, detached and trashed only after a yes', async ({ page }) => {
   const ana = person('ana')
-  const plan = lesson('Routine')
-  await ana.save('routine', plan)
+  const breakdown = lesson('Routine')
+  await ana.save('routine', breakdown)
   await ana.saveVideo('class', ana.drive.seedFolder(ana.videos.id, 'Practice', true).id)
   await open(page, ana)
   await tile(page, 'Routine').getByRole('link').click()
@@ -48,7 +48,7 @@ test('a Drive video is attached, detached and trashed only after a yes', async (
   await dialog(page, 'Keep the previous video?').getByRole('button', { name: 'Keep video' }).click()
   await expect(player(page)).toHaveCount(0)
   expect(ana.file('class').trashed).toBeFalsy()
-  expect(await ana.saved('routine')).toMatchObject({ video: null, patterns: plan.patterns })
+  expect(await ana.saved('routine')).toMatchObject({ video: null, patterns: breakdown.patterns })
 
   // Detached again, it goes to the trash only after a yes.
   await attach()
@@ -63,9 +63,9 @@ test('a Drive video is attached, detached and trashed only after a yes', async (
 
 test('an uploaded video replaces the old one and starts a Breakdown of its own', async ({ page }) => {
   const ana = person('ana')
-  const plan = lesson('Routine', 'class')
+  const breakdown = lesson('Routine', 'class')
   await ana.saveVideo('class')
-  await ana.save('routine', plan)
+  await ana.save('routine', breakdown)
   await open(page, ana)
   await tile(page, 'Routine').getByRole('link').click()
   await page.getByRole('button', { name: 'Change video' }).click()
@@ -78,7 +78,7 @@ test('an uploaded video replaces the old one and starts a Breakdown of its own',
   ana.drive.writable = true
   const second = ana.drive.files.find(file => file.name === 'second.webm')!
   expect(second.parents).toEqual([ana.videos.id])
-  expect(await ana.saved('routine')).toMatchObject({ video: { id: second.id }, patterns: plan.patterns })
+  expect(await ana.saved('routine')).toMatchObject({ video: { id: second.id }, patterns: breakdown.patterns })
 
   await home(page)
   await place(page, 'Google Drive').getByRole('button', { name: 'Videos', exact: true }).click()

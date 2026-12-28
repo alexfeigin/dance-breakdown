@@ -16,8 +16,8 @@ async function connect() {
   const folder = (name: string, parent: DriveFile = target.breakdowns) => drive.seedFolder(parent.id, name, true)
   const named = (name: string) => drive.files.filter(file => file.name === name)
   const find = (path: string[], chosen: (DriveFile | undefined)[] = []) => findDestination(target, path, chosen, signal)
-  const save = async (plan: Breakdown, attempt = signal) =>
-    saveLocal(target, plan, undefined, attempt, vi.fn(), await find(plan.folder ?? []))
+  const save = async (breakdown: Breakdown, attempt = signal) =>
+    saveLocal(target, breakdown, undefined, attempt, vi.fn(), await find(breakdown.folder ?? []))
   return { drive, signal, target, folder, named, find, save }
 }
 const lesson = (folder: string[], title = 'Turn') => makeBreakdown({ title, folder, patterns: [makePattern({ title: 'A', timestamp: 1 })] })
@@ -26,8 +26,8 @@ it('reuses the folders of a path in Drive and creates each missing one once', as
   const { drive, target, folder, named, find, save, signal } = await connect()
   folder('Other')
   const lessons = folder(' lessons ')
-  const plan = lesson(['Lessons', 'Spring/Summer', 'Footwork'])
-  const { file, folders, plan: saved } = await save(plan)
+  const breakdown = lesson(['Lessons', 'Spring/Summer', 'Footwork'])
+  const { file, folders, breakdown: saved } = await save(breakdown)
   expect(named('Lessons')).toEqual([])
   const [season] = named('Spring/Summer')
   const [footwork] = named('Footwork')
@@ -35,7 +35,7 @@ it('reuses the folders of a path in Drive and creates each missing one once', as
   expect(folders.map(item => item.id)).toEqual([target.breakdowns.id, lessons.id, season.id, footwork.id])
   expect(saved).not.toHaveProperty('folder')
   expect(await drive.contents.get(file.id)!.text()).not.toContain('Footwork')
-  expect((await openDocument(drive, file, signal)).plan).toEqual(saved)
+  expect((await openDocument(drive, file, signal)).breakdown).toEqual(saved)
   await save(lesson(['Lessons', 'Spring/Summer', 'Footwork'], 'Second'))
   expect(drive.files.filter(item => item.mimeType === lessons.mimeType)).toHaveLength(7)
 

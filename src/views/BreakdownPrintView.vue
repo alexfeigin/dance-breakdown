@@ -16,7 +16,7 @@ import HandoutSheet from '../components/HandoutSheet.vue'
 const props = defineProps<{ id: string }>()
 const route = useRoute()
 const drive = useDriveView()
-const breakdown = computed(() => drive?.plan ?? findBreakdown(props.id))
+const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
 const back = computed(() => drive ? { name: 'drive', params: { fileId: props.id }, query: route.query }
   : { name: 'breakdown', params: { id: breakdown.value && routeKey(breakdown.value) } })
 const print = () => window.print()

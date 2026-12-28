@@ -23,8 +23,8 @@ export interface VideoKeys {
   link?: DriveReference
 }
 /** The Video a Breakdown names, with the key for requests: from Picker, then the Breakdown, then a link to the same Video. */
-export function videoReference(plan: Breakdown, { picked, link }: VideoKeys) {
-  return plan.video?.kind === 'drive' ? withKey({ ...plan.video, resourceKey: undefined }, ...picked, plan.video, link) : undefined
+export function videoReference(breakdown: Breakdown, { picked, link }: VideoKeys) {
+  return breakdown.video?.kind === 'drive' ? withKey({ ...breakdown.video, resourceKey: undefined }, ...picked, breakdown.video, link) : undefined
 }
 
 /** Breakdowns shared with this account, from Google Drive's own list. */
@@ -192,16 +192,16 @@ export async function chosenVideo(
 }
 
 export async function changeVideo(
-  workspace: ConnectedWorkspace, file: DriveFile, plan: Breakdown, choice: VideoChoice,
+  workspace: ConnectedWorkspace, file: DriveFile, breakdown: Breakdown, choice: VideoChoice,
   signal: AbortSignal, report: (message: string) => void,
 ) {
   const { drive } = workspace
   const current = await currentDocument(drive, file, signal)
   if (!current.capabilities?.canEdit) throw new DriveError('Editing denied. Check Drive access.')
   const video = await chosenVideo(workspace, choice, signal, report)
-  const snapshot = { ...plan, video, updatedAt: Date.now() }
+  const snapshot = { ...breakdown, video, updatedAt: Date.now() }
   report('Saving video selection…')
-  return { file: await saveEdits(drive, file, snapshot, signal, file.sha256Checksum), plan: snapshot }
+  return { file: await saveEdits(drive, file, snapshot, signal, file.sha256Checksum), breakdown: snapshot }
 }
 
 export async function deleteDocument(drive: Drive, file: DriveFile, signal: AbortSignal) {
@@ -320,7 +320,7 @@ async function possibleUsers(workspace: ConnectedWorkspace, known: ReadonlyMap<s
 
 /** How many Breakdowns use any of these Videos. Rejects when that can't be told. */
 export async function videoUses(
-  workspace: ConnectedWorkspace, references: References, read: (ref: DriveReference) => Promise<{ plan: Breakdown }>,
+  workspace: ConnectedWorkspace, references: References, read: (ref: DriveReference) => Promise<{ breakdown: Breakdown }>,
   videos: ReadonlySet<string>, signal: AbortSignal,
 ) {
   const queue = (await possibleUsers(workspace, await references(), signal)).values()
@@ -328,12 +328,12 @@ export async function videoUses(
   async function worker() {
     for (const ref of queue) {
       signal.throwIfAborted()
-      const plan = await read(ref).then(result => result.plan, cause => {
+      const breakdown = await read(ref).then(result => result.breakdown, cause => {
         // It can't be opened, so nobody here plays a Video with it.
         if (cannotOpen(cause) || cause instanceof DamagedDocument) return undefined
         throw cause
       })
-      if (plan?.video?.kind === 'drive' && videos.has(plan.video.id)) count++
+      if (breakdown?.video?.kind === 'drive' && videos.has(breakdown.video.id)) count++
     }
   }
   await Promise.all(Array.from({ length: 4 }, worker))
@@ -358,8 +358,8 @@ async function unusedVideo(
   do {
     for (const candidate of candidates.values()) {
       signal.throwIfAborted()
-      const { plan } = await openDocument(drive, candidate, signal)
-      if (plan.video?.kind === 'drive' && plan.video.id === ref.id) return
+      const { breakdown } = await openDocument(drive, candidate, signal)
+      if (breakdown.video?.kind === 'drive' && breakdown.video.id === ref.id) return
       checked.add(candidate.id)
     }
     // Another tab can open a Breakdown while Drive answers.
