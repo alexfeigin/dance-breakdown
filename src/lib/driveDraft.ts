@@ -1,5 +1,6 @@
 import { readDocument } from './driveDocuments'
 import type { Claim } from './driveOnce'
+import { tabIsOpen, thisTab } from './editLease'
 import { newId } from './ids'
 import { drivePrefix } from './storageKeys'
 import { exportBreakdown } from './transfer'
@@ -119,6 +120,16 @@ function waiting(account: string, id: string, current?: string) {
 /** The edits that opening the Breakdown would bring up. Throws if they can't be read. */
 export const readDraft = (account: string, id: string, current?: string) => waiting(account, id, current)[0]?.entry.breakdown
 
+/** Whether the tab that last worked on those edits is still open. If it handed them over, there is nothing to ask. */
+export async function writerIsOpen(account: string, id: string, current?: string) {
+  try {
+    const by = waiting(account, id, current)[0]?.entry.by
+    return !!by && await tabIsOpen(by)
+  } catch {
+    return false
+  }
+}
+
 /**
  * The stored draft, moved to an entry that only this owner writes. A tab that lost
  * its lease while frozen can therefore never overwrite or delete its successor's
@@ -149,7 +160,7 @@ function openEntry(key: string, elsewhere?: () => string) {
   /** The Breakdown this entry last held, also after another tab took it over. */
   let last = breakdown && JSON.stringify(breakdown)
 
-  const { baseHash, sentHash, create } = previous === null ? {} : JSON.parse(previous)
+  const { baseHash, sentHash, create, by } = previous === null ? {} : JSON.parse(previous)
 
   function current() {
     return localStorage.getItem(key) === previous
@@ -157,6 +168,8 @@ function openEntry(key: string, elsewhere?: () => string) {
 
   const entry = {
     breakdown, current,
+    /** The tab that wrote it. Drafts from before #100 don't say. */
+    by: typeof by === 'string' ? by : undefined,
     baseHash: typeof baseHash === 'string' ? baseHash : undefined,
     sentHash: typeof sentHash === 'string' ? sentHash : undefined,
     /** Set until Drive has the file. Stored with the next `replace`. */
@@ -171,7 +184,7 @@ function openEntry(key: string, elsewhere?: () => string) {
       }
       const old = mine && previous !== null ? key : undefined
       if (next) {
-        const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash, create: entry.create })
+        const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash, create: entry.create, by: thisTab() })
         // A new key for every version. A tab that is just taking this draft over removes
         // only the version it read, never one stored a moment later.
         const to = elsewhere?.() ?? key

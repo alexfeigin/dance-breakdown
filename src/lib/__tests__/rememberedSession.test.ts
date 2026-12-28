@@ -125,12 +125,21 @@ it('a renewal is for the same account, is tried once until the user reconnects, 
   await click()
   expect(login, 'nobody was connected').not.toHaveBeenCalled()
   await session.connect()
-  const shown = session.workspace.value
-  const used = current
+  let shown = session.workspace.value
+  let used = current
   await click()
   expect(login, 'there is plenty of time left').toHaveBeenCalledOnce()
 
-  // Just before the end, the same connection goes on with a new token.
+  // Just before the end, the same connection goes on with a new token, but never with another account's.
+  await vi.advanceTimersByTimeAsync((hour - 200) * 1000)
+  login.mockImplementationOnce(grant('theirs'))
+  await click()
+  expect(session.workspace.value).toBe(shown)
+  expect(used()).toBe('first')
+  expect(token()?.token).toBe('first')
+  await session.connect()
+  shown = session.workspace.value
+  used = current
   await vi.advanceTimersByTimeAsync((hour - 200) * 1000)
   login.mockImplementationOnce(grant('second'))
   await click()

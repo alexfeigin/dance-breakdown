@@ -183,17 +183,17 @@ Level 1 · target 90%
 | --- | --- | --- |
 | 1 | A new Breakdown becomes one file, follows its title, and opens elsewhere with every edit | Browser: a new Breakdown becomes one file in Drive and opens in another browser |
 | 1 | A new Breakdown that didn’t reach Drive waits to be opened, and is discarded only after a yes and not while another tab has it open | Browser: a new Breakdown that never reached Drive waits in the library |
-| 1 | A failed save is tried again until it works, also after leaving the page, and the user knows that the changes are only on this device. After closing the tab they are recovered or abandoned only as the user answers, and closing the question loses nothing | Browser: edits made offline are saved when the connection returns, or recovered or abandoned after closing the tab |
+| 1 | A failed save is tried again until it works, also after leaving the page or coming back to it, and the user knows that the changes are only on this device. After closing the tab they are recovered or abandoned only as the user answers, whichever tab asks, and closing the question loses nothing | Browser: edits made offline are saved when the connection returns, or recovered or abandoned after closing the tab |
 | 1 | A version that is newer in Drive is replaced only after a yes, and the user can tell the two apart | Browser: a newer version in Drive is replaced only after a yes |
 | 1 | A folder that others can see is named before anything is created or duplicated in it | Browser: creating in a shared folder asks first |
 | 1 | Losing edit rights keeps the unsaved edits, also through a reload or after leaving the page, and losing access hides the Breakdown | Browser: losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown |
 | 1 | What is typed during a save is saved after it | Unit: serializes edits during a held acknowledgement and refreshes an idle editor without echoing the change |
 | 1 | A save whose answer was lost is recognized, also with newer edits or an undo | Unit: recognizes a lost acknowledgement while newer edits still need saving |
-| 1 | An older offline draft never replaces newer notes | Unit: protects phone notes when a laptop reopens an older offline draft |
+| 1 | An older offline draft never replaces newer notes, nor does a choice made before the user saw them | Unit: protects phone notes when a laptop reopens an older offline draft |
 | 1 | Drive is checked again right before each save, and a draft without a known base replaces nothing | Unit: checks the draft base again when Drive changes between reopen and retry |
 | 1 | A failed save or create keeps the edits, for their account only | Unit: retains failed drafts through a different account, a failed retry and loss of edit rights |
 | 1 | A late save never lands in what was opened since | Unit: does not route a late save into a reopened document or clear its newer draft |
-| 1 | Full browser storage is reported, and Drive still gets the edits | Unit: warns on quota failure and still saves the current revision to Drive |
+| 1 | Full browser storage is reported, or storage that can’t be read for a moment, and Drive still gets the edits | Unit: warns on quota failure and still saves the current revision to Drive |
 | 1 | Discarding drops only the draft it asked about, and nothing if that fails | Unit: discards only the draft that the question was about |
 | 2 | A file follows its title, unless it was renamed in Drive | Unit: renames a file with its title, unless it was renamed in Drive |
 | 1 | A create without an answer ends in one file with the latest edits | Unit: a new Breakdown whose answer was lost becomes one file with the latest edits |
@@ -221,7 +221,7 @@ Level 1 · target 90%
 | 1 | A late answer for a replaced sign-in changes nothing | Unit: ignores late account results and keeps the previous workspace on denial until expiry |
 | 1 | A cancelled or replaced sign-in is never remembered | Unit: a superseded or cancelled attempt never writes the remembered grant |
 | 1 | A connection that Google ended, or that ran out while the computer slept, ends like any expiry | Unit: a token that Google rejects, or that ran out during sleep, ends the connection like an expiry |
-| 1 | Disconnect also ends a sign-in or renewal in another tab, whether under way or just finished | Unit: Disconnect ends an attempt in another tab, in the chooser or while it connects |
+| 1 | Disconnect also ends a sign-in or renewal in another tab, and a switch isn’t undone by one, whether under way or just finished | Unit: Disconnect ends an attempt in another tab, in the chooser or while it connects |
 | 1 | A switch reaches the other tabs, whatever they were doing, and a suspended one when it is back on screen | Unit: a switch replaces an attempt in the other tab, and its late answer changes nothing |
 | 1 | A tab that is still loading never undoes a switch | Unit: a tab still loading the old account never stores it over a switch |
 | 1 | A failed switch never brings the old account back | Unit: a switch whose account cannot be reached from the other tab never brings the old one back |

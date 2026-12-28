@@ -132,6 +132,26 @@ test('edits made offline are saved when the connection returns, or recovered or 
   await expect.poll(async () => (await ana.saved('routine')).title).toBe('Written on the train')
   await expectSynced(page)
 
+  // Leaving and coming back during a save stops neither that one nor the next.
+  await page.clock.resume()
+  let arrive = () => {}
+  ana.receive = async () => {
+    ana.receive = undefined
+    await new Promise<void>(resolve => { arrive = resolve })
+    return false
+  }
+  await name(page, 'Written on the platform')
+  await expect(page.getByText('Saving…')).toBeVisible()
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  await page.goBack()
+  await expect(title(page)).toHaveValue('Written on the platform')
+  arrive()
+  await expect.poll(async () => (await ana.saved('routine')).title).toBe('Written on the platform')
+  await name(page, 'Written on the train')
+  await expect.poll(async () => (await ana.saved('routine')).title).toBe('Written on the train')
+  await expectSynced(page)
+  await page.clock.pauseAt(Date.now() + 120_000)
+
   // The user can also ask for it.
   let allowSaves = await refuseSaves(page)
   await name(page, 'Written on the stairs')
@@ -167,6 +187,13 @@ test('edits made offline are saved when the connection returns, or recovered or 
   }
   let saved = 'Written in the hall'
   await closeWith('Written in the tunnel')
+  // Another tab doesn't get them without an answer either.
+  const second = await anotherTab(tab, '#/drive/routine/edit')
+  await expect(second.getByRole('dialog')).toContainText('Would you like to recover it or abandon it?')
+  expect((await ana.saved('routine')).title).toBe(saved)
+  await second.close()
+  await tab.reload()
+  await expect(tab.getByRole('dialog')).toBeVisible()
   // Closing the question changes nothing, and it can be answered later.
   await tab.keyboard.press('Escape')
   await expect(tab.getByRole('dialog')).toHaveCount(0)

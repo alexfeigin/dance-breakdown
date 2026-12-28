@@ -1,6 +1,6 @@
 import { nextTick, ref, shallowRef, watch, type Ref } from 'vue'
 import { openDocument } from '../lib/driveDocuments'
-import { hasDraft, noteWritten } from '../lib/driveDraft'
+import { hasDraft, noteWritten, writerIsOpen } from '../lib/driveDraft'
 import { MissingFile, AccessLost } from '../lib/driveErrors'
 import { during } from './messages'
 import { leaseName, LeaseRefused, leasesSupported, requestLease, tryLease, type EditLease } from '../lib/editLease'
@@ -129,10 +129,12 @@ export function useDriveEditing(sync: Sync, page: Page) {
         if (cause instanceof AccessLost && !(sync.absent.value && cause instanceof MissingFile)) throw cause
         return undefined
       })
+      // The tab that had the lease may only have been asking about edits that an earlier visit left behind.
+      const handedOver = !free && await writerIsOpen(target.account.permissionId, page.fileId, (remote ?? sync.snapshot())?.file.sha256Checksum)
       signal.throwIfAborted()
       got.signal.throwIfAborted()
       hold(got)
-      sync.claim(got, remote, !!free)
+      sync.claim(got, remote, !handedOver)
       return sync.editable.value
     } catch (cause) {
       got?.release()

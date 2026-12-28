@@ -134,6 +134,7 @@ to the screen, in case it was suspended ([#23](https://github.com/alexfeigin/dan
 - **The same account** changes nothing in other tabs, whether its token expired, was rejected or was
   renewed. Each tab keeps its own grant, or its own **Reconnect**, until a click there [takes the newer token](#renewing).
 - **A tab without an account** doesn't take one that another tab connects. A reload does.
+- **An attempt that began before a switch** elsewhere doesn't undo it. The tab follows to the new account.
 - **An attempt that began before a Disconnect** elsewhere can't bring a session back. Right before
   remembering its grant, it checks that what was remembered is still there. If both happen in the same
   moment, the tab forgets its grant when it hears of the Disconnect.

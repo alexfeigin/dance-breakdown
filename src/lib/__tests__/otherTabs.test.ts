@@ -135,13 +135,13 @@ it('Disconnect ends an attempt in another tab, in the chooser or while it connec
   expect(writes).toEqual([])
   await settle()
 
-  // Nor does a renewal of a connection that was about to expire, also after a switch.
-  for (const end of ['disconnect', 'switchAccount'] as const) {
+  // Nor does a renewal of a connection that was about to expire, or had, also after a switch.
+  for (const end of ['disconnect', 'switchAccount'] as const) for (const left of [60, -60]) {
     const other = open('a', 'b')
     await other.connect()
     const renewing = open('a2')
     await settle()
-    await vi.advanceTimersByTimeAsync((hour - 60) * 1000)
+    await vi.advanceTimersByTimeAsync((hour - left) * 1000)
     other.tab.frozen = renewing.tab.frozen = true
     const renewed = held('a')
     renewing.renew()

@@ -722,6 +722,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     attempt = controller
     connecting.value = true
     const before = rememberedSession()
+    const accountBefore = rememberedAccount()
     let restoring = false
     try {
       const got = await get(signal)
@@ -777,6 +778,11 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       // Another tab may have changed the connection, and this tab is yet to hear of it.
       if (before && rememberedSession() === null) {
         disconnectedElsewhere()
+        return
+      }
+      const accountNow = rememberedAccount()
+      if (!follow && accountNow && accountNow !== accountBefore && accountNow !== account) {
+        switchedElsewhere(accountNow)
         return
       }
       const remembered = rememberedToken()
