@@ -22,4 +22,9 @@ it('names what differs between tiles that look the same, or numbers them', () =>
   const long = 'The same long beginning of a description, then '
   expect(lines(tile('a', { description: long + 'x' }), tile('b', { description: long + 'y' }))).toEqual({ a: '1 of 2 alike', b: '2 of 2 alike' })
   expect(lines(tile('a'), tile('b', { patterns: segments({ title: 'Sugar  push ' }) }))).toEqual({ a: '1 of 2 alike', b: '2 of 2 alike' })
+  // Without a title a tile shows its file name, and a Segment says that it is untitled.
+  expect(lines(tile('a', { title: '' }), tile('b', { title: '   ' }), tile('c', { title: 'Lesson.breakdown' })))
+    .toEqual({ a: '1 of 3 alike', b: '2 of 3 alike', c: '3 of 3 alike' })
+  const [blank, spaces, named] = ['', '   ', 'Untitled Segment'].map(title => ({ patterns: segments({ title }) }))
+  expect(lines(tile('a', blank), tile('b', spaces), tile('c', named))).toEqual({ a: '1 of 3 alike', b: '2 of 3 alike', c: '3 of 3 alike' })
 })

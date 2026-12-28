@@ -4,6 +4,7 @@ import type { Move } from '../lib/types'
 import { addMove, state } from '../composables/store'
 import { seedLibrary } from '../lib/seed'
 import { flash } from '../composables/flash'
+import { count } from '../lib/wording'
 import AutoTextarea from '../components/AutoTextarea.vue'
 
 const search = ref('')
@@ -53,7 +54,7 @@ function restoreDefaults() {
   const before = state.library.length
   seedLibrary().forEach(e => addMove(e.name))
   const added = state.library.length - before
-  flash(added ? `Added ${added} common moves` : 'All common moves are already here')
+  flash(added ? `Added ${count(added, 'common move')}` : 'All common moves are already here')
 }
 </script>
 
