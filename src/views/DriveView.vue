@@ -591,7 +591,7 @@ function changed() {
 /** A file takes long to upload, so that also goes on after a reload. */
 async function uploading<T>(target: Workspace, id: string, from: Breakdown, file: File, run: Parameters<typeof carryOut<T, VideoWork>>[2]['run']): Promise<Ending<T>> {
   const ending = await carryOut(target, videoWork(target, { id, resourceKey: documentFile.value?.resourceKey }, from, file),
-    { text: 'Uploading Video…', cancel: 'Cancel upload', file, until: lease.value?.signal, run })
+    { text: () => 'Uploading Video…', cancel: 'Cancel upload', file, until: lease.value?.signal, run })
   const say = (text: string) => tell(about(from.title || file.name, text), { tone: 'warning', signal: target.accountSignal })
   if (ending.state === 'busy') say('A Video is already being uploaded for this Breakdown. Wait for it, or cancel it first.')
   if (ending.state === 'stopped') say('The Video change was stopped. If its upload had finished, the Video is in your Videos folder.')

@@ -53,10 +53,10 @@ async function attach(target: Workspace, { account, document, previous }: VideoW
 }
 
 /** Go on with an upload that was interrupted. */
-export async function carryOutVideo(target: Workspace, work: VideoWork, file?: File) {
+export async function carryOutVideo(target: Workspace, work: VideoWork) {
   const ending = await carryOut(target, work, {
-    text: 'Going on with uploading “' + work.fileName + '”…', cancel: 'Cancel upload', file, continued: true,
-    async run(work, { signal, report }) {
+    text: ({ fileName }) => 'Going on with uploading “' + fileName + '”…', cancel: 'Cancel upload', continued: true,
+    async run(work, { signal, report, file }) {
       if (!file) throw new VideoNeeded()
       const { id, resourceKey } = await uploadVideo(target, file, signal, report)
       return attach(target, work, { id, resourceKey }, signal, report)

@@ -79,13 +79,13 @@ const copyKept = ' It is still on this browser.'
 export async function carryOutSave(target: Workspace, work: SaveWork, file?: File, continued = false) {
   const { accountSignal } = target
   const ending = await driveWork.carryOut(target, work, {
-    text: (continued ? 'Going on with saving “' : 'Saving “') + breakdownTitle(work.title) + '” to Google Drive…', cancel: 'Cancel upload', file, continued,
-    async run(work, { keep, signal, report }) {
+    text: ({ title }) => (continued ? 'Going on with saving “' : 'Saving “') + breakdownTitle(title) + '” to Google Drive…', cancel: 'Cancel upload', file, continued,
+    async run(work, { keep, signal, report, file }) {
       const original = inBrowser(work)
       if (!original) {
         // Deleted, or removed by an earlier try that had finished everything else.
-        const { file } = await outcomeOf(target.drive, work.document, signal)
-        if (file) return { file, removed: true, folders: [], original }
+        const { file: sent } = await outcomeOf(target.drive, work.document, signal)
+        if (sent) return { file: sent, removed: true, folders: [], original }
         return
       }
       const result = await saveLocal(target, work, () => {

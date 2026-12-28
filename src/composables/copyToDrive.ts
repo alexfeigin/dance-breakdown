@@ -31,7 +31,7 @@ export async function carryOutCopy(
   const { accountSignal } = target
   let source = from
   const ending = await carryOut(target, work, {
-    text: from ? 'Saving a copy…' : 'Going on with saving a copy…', cancel: 'Cancel copy', continued: !from, stop,
+    text: () => from ? 'Saving a copy…' : 'Going on with saving a copy…', cancel: 'Cancel copy', continued: !from, stop,
     async run(work, { keep, signal, report }) {
       source ??= await readCopySource(target.drive, work.source, signal, undefined, { picked: work.linked ? [work.linked] : [] })
       const result = await copyToDrive(target, source, work, keep, signal, report)
