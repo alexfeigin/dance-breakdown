@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
 import type { Move } from '../lib/breakdown/types'
 import { addMove, state } from '../composables/store'
 import { tell } from '../composables/messages'
@@ -16,10 +16,10 @@ const norm = (s: string) => s.trim().toLowerCase()
 /** Names a Segment starts with, which never go into the Move Library. Stored Segments still have the old ones. */
 const PLACEHOLDERS = new Set(['new segment', 'untitled segment', 'new pattern', 'untitled pattern'])
 
-const input = ref<HTMLInputElement>()
+const input = useTemplateRef('input')
 const open = ref(false)
 const active = ref(-1)
-const listId = `title-list-${Math.random().toString(36).slice(2, 9)}`
+const listId = useId()
 let valueAtFocus = ''
 /** Until the user types, show the whole library rather than filtering by the current name. */
 const typed = ref(false)

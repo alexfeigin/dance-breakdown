@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import type { Breakdown } from '../lib/breakdown/types'
 import { slugify } from '../lib/breakdown/slug'
 import { setSlug, slugInUse } from '../composables/store'
@@ -11,7 +11,7 @@ import FieldProblem from './FieldProblem.vue'
 const props = defineProps<{ breakdown: Breakdown }>()
 
 const open = ref(false)
-const input = ref<HTMLInputElement>()
+const input = useTemplateRef('input')
 const draft = ref('')
 
 const slug = computed(() => slugify(draft.value))

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useOpenBreakdown } from '../composables/openBreakdown'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faChevronLeft, faChevronRight, faPause, faPen, faPlay } from '@fortawesome/free-solid-svg-icons'
 import { noteLines, songLine } from '../lib/breakdown/markdown'
@@ -8,6 +8,7 @@ import { formatTime } from '../lib/video/time'
 import { nextStartAfter, segmentAt } from '../lib/video/playhead'
 import VideoPanel from '../components/VideoPanel.vue'
 import { breakdownTitle, segmentTitle } from '../lib/wording'
+import { useEventListener } from '@vueuse/core'
 
 /*
  * View mode: the Video with the current Segment's card under it. While the Video plays the card
@@ -17,7 +18,7 @@ const open = useOpenBreakdown()
 const breakdown = computed(() => open.breakdown)
 const segments = computed(() => breakdown.value.patterns)
 
-const videoPanel = ref<InstanceType<typeof VideoPanel>>()
+const videoPanel = useTemplateRef('videoPanel')
 const ready = computed(() => Boolean(videoPanel.value?.ready))
 const playing = computed(() => Boolean(videoPanel.value?.playing))
 
@@ -84,8 +85,7 @@ function onKey(event: KeyboardEvent) {
   event.preventDefault()
   browse(event.key === 'ArrowLeft' ? -1 : 1)
 }
-window.addEventListener('keydown', onKey)
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+useEventListener(window, 'keydown', onKey)
 
 const edit = () => open.go('edit', videoPanel.value?.getCurrentTime())
 </script>

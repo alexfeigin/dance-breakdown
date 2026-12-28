@@ -6,6 +6,7 @@ import { downloadVideo } from '../lib/drive/driveVideo'
 import { copyContent } from '../lib/breakdown/seed'
 import { setLocalVideo } from './localVideos'
 import { addLocalCopy } from './store'
+import { untilAny } from '../lib/signals'
 
 /**
  * Save a Drive Breakdown as a Local Breakdown. The recording comes first, so a
@@ -17,7 +18,7 @@ export async function saveLocally(
   target: Pick<ConnectedWorkspace, 'drive' | 'account' | 'signal' | 'breakdowns'>, source: CopySource, choice: VideoChoice,
   signal: AbortSignal, report: (message: string) => void, persist = true,
 ) {
-  signal = AbortSignal.any([target.signal, signal])
+  signal = untilAny(target.signal, signal)
   signal.throwIfAborted()
   report('Checking access…')
   const { file: document, breakdown, video } = await confirmCopySource(target.drive, source, choice, signal)
@@ -30,7 +31,7 @@ export async function saveLocally(
   let release: (() => Promise<void>) | undefined
   try {
     const result = await downloadVideo(target, { ...breakdown.video, resourceKey: video!.resourceKey },
-      AbortSignal.any([signal, transfer.signal]), report, persist)
+      untilAny(signal, transfer.signal), report, persist)
     // The download reads the file again. It must still be the recording the user confirmed.
     if (!isRecording(video!, result.identity)) {
       throw new CopySourceChanged(await readCopySource(target.drive, document, signal, undefined, source.keys))

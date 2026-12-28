@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faChevronDown } from '@fortawesome/free-solid-svg-icons'
+import { useEventListener } from '@vueuse/core'
 
 withDefaults(defineProps<{ align?: 'left' | 'right'; label?: string; title?: string; compact?: boolean; quiet?: boolean }>(), {
   align: 'right',
 })
 
-const root = ref<HTMLDetailsElement>()
-const panel = ref<HTMLDivElement>()
+const root = useTemplateRef('root')
+const summary = useTemplateRef('summary')
+const panel = useTemplateRef('panel')
 const open = ref(false)
 
 /* ---------- keep the open panel inside the viewport (phones) ---------- */
@@ -28,8 +30,7 @@ function viewport() {
 /** Nudge the panel sideways and limit its height so it stays on screen. */
 function place() {
   const el = panel.value
-  const summary = root.value?.querySelector('summary')
-  if (!open.value || !el || !summary) return
+  if (!open.value || !el || !summary.value) return
   const { width, height } = viewport()
 
   // Horizontal: measure where the panel sits without our shift, then clamp.
@@ -42,7 +43,7 @@ function place() {
   shiftX.value = shift
 
   // Vertical: open downward unless there is much more room above.
-  const anchor = summary.getBoundingClientRect()
+  const anchor = summary.value.getBoundingClientRect()
   const below = height - anchor.bottom - EDGE - 6
   const room = anchor.top - EDGE - 6
   above.value = below < Math.min(el.scrollHeight, 240) && room > below
@@ -80,7 +81,7 @@ function onDocumentClick(event: MouseEvent) {
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && root.value?.open) {
     close()
-    root.value.querySelector('summary')?.focus()
+    summary.value?.focus()
   }
 }
 // Read before the button's own handler runs: an action that makes the page busy disables it at once.
@@ -94,29 +95,21 @@ function onPanelClick(event: MouseEvent) {
   if (!button || !enabled) return
   // The chosen button disappears. Without this, keyboard users would start over at the top of the page.
   // A mouse or touch (detail > 0) leaves focus where the browser puts it.
-  if (event.detail === 0) root.value?.querySelector('summary')?.focus({ preventScroll: true })
+  if (event.detail === 0) summary.value?.focus({ preventScroll: true })
   close()
 }
-onMounted(() => {
-  // Not @click.capture: Vue can skip a button's handler when an earlier Vue handler saw the same event.
-  root.value?.addEventListener('click', beforeChoice, true)
-  document.addEventListener('click', onDocumentClick)
-  document.addEventListener('keydown', onKeydown)
-  window.addEventListener('resize', onViewportChange)
-  window.visualViewport?.addEventListener('resize', onViewportChange)
-})
-onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocumentClick)
-  document.removeEventListener('keydown', onKeydown)
-  window.removeEventListener('resize', onViewportChange)
-  window.visualViewport?.removeEventListener('resize', onViewportChange)
-  observer?.disconnect()
-})
+// Not @click.capture: Vue can skip a button's handler when an earlier Vue handler saw the same event.
+useEventListener(root, 'click', beforeChoice, true)
+useEventListener(document, 'click', onDocumentClick)
+useEventListener(document, 'keydown', onKeydown)
+useEventListener(window, 'resize', onViewportChange)
+useEventListener(() => window.visualViewport, 'resize', onViewportChange)
+onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
   <details ref="root" class="menu" :class="{ 'icon-menu': compact, quiet }" @toggle="open = !!root?.open">
-    <summary :title="title" :aria-label="title">
+    <summary ref="summary" :title="title" :aria-label="title">
       <slot name="label">{{ label }} <FontAwesomeIcon :icon="faChevronDown" class="caret" /></slot>
     </summary>
     <div

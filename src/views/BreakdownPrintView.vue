@@ -2,7 +2,7 @@
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowLeft, faCheck } from '@fortawesome/free-solid-svg-icons'
 import { breakdownTitle } from '../lib/wording'
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { toBlob } from 'html-to-image'
 import { useOpenBreakdown } from '../composables/openBreakdown'
 import type { Breakdown } from '../lib/breakdown/types'
@@ -57,13 +57,13 @@ const stylePropsWithoutHeight = () =>
 const busy = ref(false)
 const staging = ref(false)
 const stageParts = ref<number[][]>([])
-const measureSheet = ref<InstanceType<typeof HandoutSheet>>()
-const continuedSheet = ref<InstanceType<typeof HandoutSheet>>()
-const stage = ref<HTMLElement>()
+const measureSheet = useTemplateRef('measureSheet')
+const continuedSheet = useTemplateRef('continuedSheet')
+const stage = useTemplateRef('stage')
 const images = ref<ImagePart[]>([])
 let prepared: Promise<ImagePart[]> | null = null
 
-const el = (sheet?: InstanceType<typeof HandoutSheet>) => sheet?.$el as HTMLElement | undefined
+const el = (sheet: InstanceType<typeof HandoutSheet> | null) => sheet?.$el as HTMLElement | undefined
 
 function measure(): number[][] {
   const sheet = el(measureSheet.value)

@@ -12,6 +12,7 @@ import type { PlayingVideo } from './driveVideo'
 import type { Breakdown, DriveReference } from '../breakdown/types'
 import { exceedsVideoLimit, videoLimitLabel } from '../video/videoSize'
 import { breakdownTitle } from '../wording'
+import { untilAny } from '../signals'
 
 /** What happens to a linked Drive Video. The user picks one, and a failure never falls back to another. */
 export type VideoChoice = 'reuse' | 'copy' | 'download' | 'none'
@@ -144,7 +145,7 @@ export async function copyToDrive(
   workspace: ConnectedWorkspace, source: CopySource, work: CopyWork, keep: () => Promise<unknown>,
   signal: AbortSignal, report: (message: string) => void,
 ) {
-  signal = AbortSignal.any([workspace.signal, signal])
+  signal = untilAny(workspace.signal, signal)
   signal.throwIfAborted()
   const { drive, videos, breakdowns } = workspace
   const { choice } = work

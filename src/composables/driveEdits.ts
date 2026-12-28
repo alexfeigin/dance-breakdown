@@ -1,4 +1,4 @@
-import { computed, effectScope, onScopeDispose, ref, shallowReactive, watch, type Ref } from 'vue'
+import { computed, effectScope, ref, shallowReactive, watch, type Ref } from 'vue'
 import { finishDocument, type Created } from '../lib/drive/driveCreate'
 import { leaseName, leasesSupported } from '../lib/drive/editLease'
 import type { Breakdown } from '../lib/breakdown/types'
@@ -10,6 +10,7 @@ import { useDriveEditing } from './driveEditing'
 import { useDriveSync } from './driveSync'
 import { tell, tellWhile } from './messages'
 import { itemName } from '../lib/drive/driveLibrary'
+import { useEventListener } from '@vueuse/core'
 
 /*
  * The Drive Breakdowns that this tab is editing. Edits belong to the app and not to a page: `DriveView` shows them, and
@@ -117,12 +118,8 @@ function edits(fileId: string, workspace: Ref<Workspace | undefined>) {
     })
     const online = () => { if (!onPage.value && workspace.value && current.value) sync.reconnect() }
     const warn = (event: BeforeUnloadEvent) => { if (dirty.value && !durable.value) event.preventDefault() }
-    window.addEventListener('online', online)
-    window.addEventListener('beforeunload', warn)
-    onScopeDispose(() => {
-      window.removeEventListener('online', online)
-      window.removeEventListener('beforeunload', warn)
-    })
+    useEventListener(window, 'online', online)
+    useEventListener(window, 'beforeunload', warn)
 
     /** Go on with the Breakdown that is here, over a new connection of the same account. */
     function connect(target: Workspace) {

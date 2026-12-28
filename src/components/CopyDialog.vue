@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { nextTick, ref, useTemplateRef } from 'vue'
 import AppDialog from './AppDialog.vue'
 
 const open = ref(false)
-const output = ref<HTMLTextAreaElement>()
+const output = useTemplateRef('output')
 const text = ref('')
 
 async function show(value: string) {

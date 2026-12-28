@@ -40,6 +40,9 @@ import BreakdownEditorView from './BreakdownEditorView.vue'
 import BreakdownCutView from './BreakdownCutView.vue'
 import BreakdownPrintView from './BreakdownPrintView.vue'
 import { clone } from '../lib/clone'
+import { useLifetime } from '../composables/lifetime'
+import { useEventListener } from '@vueuse/core'
+import { untilAny } from '../lib/signals'
 
 const router = useRouter()
 const props = defineProps<{ fileId: string; screen?: string }>()
@@ -85,7 +88,7 @@ const opening = ref(false)
 const managing = ref(false)
 const resolving = ref(false)
 const cuts = (item: Breakdown) => JSON.stringify(item.patterns.map(segment => [segment.id, segment.timestamp]))
-const lifetime = new AbortController()
+const lifetime = useLifetime()
 let position = 0
 // They outlast this page until Drive has them.
 const edits = driveEdits(props.fileId)
@@ -167,7 +170,7 @@ function saveNow() {
   void editing.claim(save)
 }
 /** For work that needs the lease. Ends when another tab takes it over. */
-const leased = (signal: AbortSignal) => lease.value ? AbortSignal.any([signal, lease.value.signal]) : signal
+const leased = (signal: AbortSignal) => untilAny(signal, lease.value?.signal)
 
 /** Show what the address asks for, if that is possible. Otherwise the address changes to what is shown. */
 async function follow() {
@@ -192,7 +195,7 @@ async function fallBack(to: Mode) {
   mode.value = to
   // A question of the screen that goes would keep the page where it is.
   await nextTick()
-  if (lifetime.signal.aborted || printing.value || !documentFile.value || requested.value === to) return
+  if (lifetime.aborted || printing.value || !documentFile.value || requested.value === to) return
   await router.replace(address(to))
 }
 
@@ -292,8 +295,8 @@ async function duplicate() {
   if (!file.ownedByMe) return startCopy()
   duplicating.value = true
   try {
-    const id = await duplicateInDrive(target, file, lifetime.signal, clone(breakdown.value), absent.value?.doc)
-    if (id && !lifetime.signal.aborted && !target.signal.aborted) await router.push({ name: 'drive', params: { fileId: id, screen: 'edit' } })
+    const id = await duplicateInDrive(target, file, lifetime, clone(breakdown.value), absent.value?.doc)
+    if (id && !lifetime.aborted && !target.signal.aborted) await router.push({ name: 'drive', params: { fileId: id, screen: 'edit' } })
   } catch (cause) {
     tell(about(itemName(file), explain(cause) ?? 'It was not duplicated. Check your connection and try again.'), { tone: 'error', signal: target.accountSignal })
   } finally {
@@ -335,7 +338,7 @@ async function resume() {
   const ref = linked.value
   if (!target || !video.value || !playback || !ref) return
   foreground = new AbortController()
-  const signal = AbortSignal.any([target.signal, playback.signal, foreground.signal])
+  const signal = untilAny(target.signal, playback.signal, foreground.signal)
   try {
     const file = await checkVideo(target, ref, signal)
     if (!signal.aborted && recordingChanged(video.value.identity, file)) {
@@ -351,13 +354,10 @@ function reconnect() {
   else sync.reconnect()
 }
 const poll = setInterval(refresh, timings.checkDrive)
-document.addEventListener('visibilitychange', resume)
-window.addEventListener('online', reconnect)
+useEventListener(document, 'visibilitychange', resume)
+useEventListener(window, 'online', reconnect)
 onBeforeUnmount(() => {
   clearInterval(poll)
-  document.removeEventListener('visibilitychange', resume)
-  window.removeEventListener('online', reconnect)
-  lifetime.abort()
   release()
   edits.leave()
 })
@@ -370,7 +370,7 @@ async function loadVideo(persist = true) {
   release()
   playback = new AbortController()
   persisted.value = persist
-  const signal = AbortSignal.any([target.signal, lifetime.signal, playback.signal])
+  const signal = untilAny(target.signal, lifetime, playback.signal)
   mediaStatus.value = 'Preparing Video…'
   try {
     const result = await downloadVideo(target, ref, signal, text => {
@@ -450,7 +450,7 @@ async function open(selection?: DriveReference) {
   if (!target || wrongAccount.value) return
   accountSignal = target.accountSignal
   edits.belongsTo(target)
-  const signal = AbortSignal.any([target.signal, lifetime.signal])
+  const signal = untilAny(target.signal, lifetime)
   const begun = newDocument(target.account.permissionId, props.fileId)
   if (begun) return openNew(target, begun, signal)
   opening.value = true
@@ -558,7 +558,7 @@ async function discardDraft() {
   }
 }
 function askToDiscard(target: NonNullable<typeof workspace.value>) {
-  const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
+  const signal = leased(untilAny(target.signal, lifetime))
   return sync.resolveDraft('discard', () => ask({
     title: 'Discard draft?',
     message: unconfirmed() ? 'This removes it from this browser. It was sent to Google Drive without an answer. If it arrived, it stays there, and Refresh in your library shows it.'
@@ -576,7 +576,7 @@ async function authorize(kind: 'video' | 'document', browse = false) {
   if (!target || !id || managing.value || !/^[\w-]+$/.test(id)) return
   managing.value = true
   sync.invalidateRead()
-  const signal = AbortSignal.any([target.signal, lifetime.signal])
+  const signal = untilAny(target.signal, lifetime)
   try {
     const video = kind === 'document' ? link.value.video : undefined
     const picked = await target.pick(signal, browse ? undefined : [...new Set([id, ...(video ? [video.id] : [])])])
@@ -604,7 +604,7 @@ type Management = NewVideo | 'picker'
 /** What the page was `managing` is over. It can outlast the page, which keeps the lease until then. */
 function managed() {
   managing.value = false
-  if (lifetime.signal.aborted) edits.settle()
+  if (lifetime.aborted) edits.settle()
 }
 /** A file takes long to upload, so that also goes on after a reload. */
 async function uploading<T>(target: Workspace, id: string, from: Breakdown, file: File, run: Parameters<typeof carryOut<T, VideoWork>>[2]['run']): Promise<Ending<T>> {
@@ -619,7 +619,7 @@ async function uploading<T>(target: Workspace, id: string, from: Breakdown, file
 async function changeNew(action: Management) {
   const target = workspace.value
   if (!target || !editable.value || saving.value || managing.value || wrongAccount.value) return
-  const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
+  const signal = leased(untilAny(target.signal, lifetime))
   managing.value = true
   choosing.value = false
   try {
@@ -631,7 +631,7 @@ async function changeNew(action: Management) {
       if (ending.state === 'failed') throw ending.cause
       if (ending.state !== 'done') return
       // Without its page, the unsaved Breakdown can't take the Video.
-      if (lifetime.signal.aborted) return tellVideoWaits(target, videoWork(target, { id: props.fileId }, breakdown.value!, choice))
+      if (lifetime.aborted) return tellVideoWaits(target, videoWork(target, { id: props.fileId }, breakdown.value!, choice))
       video = ending.value
     } else video = await during('Adding the Video…', report => chosenVideo(target, choice, signal, report), { signal: target.accountSignal })
     signal.throwIfAborted()
@@ -651,7 +651,7 @@ async function remove() {
   let file = documentFile.value
   const target = workspace.value
   if (!target || !file || !editable.value || managing.value || wrongAccount.value) return
-  const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
+  const signal = leased(untilAny(target.signal, lifetime))
   managing.value = true
   choosing.value = false
   const { workspace: through, sent } = trackWrites(target)
@@ -688,7 +688,7 @@ async function change(action: Management) {
   const target = workspace.value && leasedWorkspace(workspace.value, lease.value)
   if (absent.value) return changeNew(action)
   if (!target || !file || !editable.value || dirty.value || saving.value || managing.value || wrongAccount.value) return
-  const page = leased(AbortSignal.any([target.signal, lifetime.signal]))
+  const page = leased(untilAny(target.signal, lifetime))
   const signal = leased(target.signal)
   sync.invalidateRead()
   const original = clone(breakdown.value!)
@@ -713,7 +713,7 @@ async function change(action: Management) {
     saved = true
     signal.throwIfAborted()
     target.documents.remember(result.file, result.breakdown)
-    if (lifetime.signal.aborted) return void tell(about(itemName(file), 'Video change saved.'), { signal: target.accountSignal })
+    if (lifetime.aborted) return void tell(about(itemName(file), 'Video change saved.'), { signal: target.accountSignal })
     release()
     position = 0
     videoRevision.value++

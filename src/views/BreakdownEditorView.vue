@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ask } from '../composables/confirmation'
 import { useOpenBreakdown } from '../composables/openBreakdown'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import type { Segment } from '../lib/breakdown/types'
 import { makeSegment } from '../lib/breakdown/seed'
@@ -23,6 +23,7 @@ import CopyDialog from '../components/CopyDialog.vue'
 import AutoTextarea from '../components/AutoTextarea.vue'
 import { count, segmentTitle } from '../lib/wording'
 import { downloadBreakdown, downloadMarkdown } from '../lib/breakdown/downloads'
+import { useLifetime } from '../composables/lifetime'
 
 const open = useOpenBreakdown()
 const breakdown = computed(() => open.breakdown)
@@ -42,7 +43,7 @@ const bpmText = computed({
 /* ---------- description ---------- */
 const showDescription = ref(false)
 const descriptionVisible = computed(() => showDescription.value || Boolean(breakdown.value.description.trim()))
-const descriptionInput = ref<InstanceType<typeof AutoTextarea>>()
+const descriptionInput = useTemplateRef('descriptionInput')
 async function revealDescription() {
   showDescription.value = true
   await nextTick()
@@ -116,10 +117,10 @@ function addFromSearch() {
   librarySearch.value = ''
   addMenu.value?.close()
 }
-const addMenu = ref<InstanceType<typeof DropMenu>>()
+const addMenu = useTemplateRef('addMenu')
 
 /* ---------- Video ---------- */
-const videoPanel = ref<InstanceType<typeof VideoPanel>>()
+const videoPanel = useTemplateRef('videoPanel')
 const hasVideo = computed(() => Boolean(videoPanel.value?.ready))
 const loopingId = ref<string | null>(null)
 
@@ -155,14 +156,13 @@ function loopSegment(segment: Segment) {
 
 /* ---------- cut times: on their own screen, so the place to tap never moves ---------- */
 // Leaving the editor, also because another tab took editing over, withdraws the question.
-const page = new AbortController()
-onBeforeUnmount(() => page.abort())
+const lifetime = useLifetime()
 async function clearCuts() {
   const current = breakdown.value
   if (!await ask({
     title: 'Clear all Cuts?', action: 'Clear all Cuts', destructive: true,
     message: 'Remove every start time? Your Segments, notes and Video will stay in place.',
-  }, page.signal) || current !== breakdown.value) return
+  }, lifetime) || current !== breakdown.value) return
   videoPanel.value?.clearLoop()
   for (const segment of current.patterns) segment.timestamp = null
 }
@@ -183,7 +183,7 @@ function leaveTitle() {
 onBeforeUnmount(() => open.editingTitle(false))
 
 /* ---------- export ---------- */
-const copyDialog = ref<InstanceType<typeof CopyDialog>>()
+const copyDialog = useTemplateRef('copyDialog')
 async function copyBreakdown() {
   const text = formatBreakdown(breakdown.value)
   if (await copyText(text)) tell('Copied!')
@@ -196,7 +196,7 @@ function toggleAutoCapitalize() {
 const vFocus = { mounted: (el: HTMLElement) => el.focus() }
 
 /* Focus the title of a brand-new Breakdown. */
-const titleInput = ref<InstanceType<typeof AutoTextarea>>()
+const titleInput = useTemplateRef('titleInput')
 if (open.startInTitle()) {
   nextTick(() => {
     titleInput.value?.focus()

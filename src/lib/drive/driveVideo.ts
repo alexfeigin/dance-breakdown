@@ -3,6 +3,7 @@ import type { ConnectedWorkspace, DriveFile } from './drive'
 import { AccessLost } from './driveErrors'
 import type { DriveReference } from '../breakdown/types'
 import { holdVideo, videoBytes } from '../video/videoCache'
+import { untilAny } from '../signals'
 
 type Target = Pick<ConnectedWorkspace, 'drive' | 'signal' | 'account'>
 type Report = (message: string) => void
@@ -48,7 +49,7 @@ export function recordingChanged(playing: PlayingVideo, file: DriveFile) {
 export async function downloadVideo(
   target: Target, ref: DriveReference, lifetime: AbortSignal, report: Report, persist = true,
 ) {
-  const signal = AbortSignal.any([target.signal, lifetime])
+  const signal = untilAny(target.signal, lifetime)
   const file = await checkVideo(target, ref, signal)
   const { drive } = target
   const key = await cacheKey(target.account.permissionId, file)

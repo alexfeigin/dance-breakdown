@@ -6,6 +6,7 @@ import { during } from './messages'
 import { leaseName, LeaseRefused, leasesSupported, requestLease, tryLease, type EditLease } from '../lib/drive/editLease'
 import type { Workspace } from './drive'
 import type { useDriveSync } from './driveSync'
+import { newestOnly, untilAny } from '../lib/signals'
 
 type Sync = ReturnType<typeof useDriveSync>
 interface Page {
@@ -37,7 +38,7 @@ export function useDriveEditing(sync: Sync, page: Page) {
   const notice = ref('')
   /** The lease was just taken, and what it is for hasn't started yet. */
   const starting = ref(false)
-  let attempt: AbortController | undefined
+  const attempt = newestOnly()
   let handled = false
 
   const nameFor = (target: Workspace) => leaseName(target.account.permissionId, page.fileId)
@@ -96,7 +97,7 @@ export function useDriveEditing(sync: Sync, page: Page) {
     waiting.value = starting.value = true
     try {
       // It can take a while for another tab to save and hand over.
-      const started = await during('Starting to edit…', obtain, { actions: [{ label: 'Cancel', run: () => attempt?.abort() }], signal: page.workspace.value?.accountSignal })
+      const started = await during('Starting to edit…', obtain, { actions: [{ label: 'Cancel', run: attempt.end }], signal: page.workspace.value?.accountSignal })
       if (started && await answered()) return use()
     } finally {
       // `use` has begun, so the page knows by itself that it needs the lease.
@@ -115,8 +116,7 @@ export function useDriveEditing(sync: Sync, page: Page) {
     const target = page.workspace.value
     const file = sync.file.value
     if (!target || !file) return false
-    attempt = new AbortController()
-    const signal = AbortSignal.any([target.signal, attempt.signal])
+    const signal = attempt.begin(target.signal)
     notice.value = ''
     let got: EditLease | undefined
     try {
@@ -124,7 +124,7 @@ export function useDriveEditing(sync: Sync, page: Page) {
       got = free ?? await requestLease(nameFor(target), asked, signal)
       // The tab before this one may have just saved. Offline, go on from what is on screen:
       // every save checks the revision in Drive first.
-      const limit = AbortSignal.any([signal, got.signal, AbortSignal.timeout(10_000)])
+      const limit = untilAny(signal, got.signal, AbortSignal.timeout(10_000))
       const remote = await openDocument(target.drive, file, limit, sync.snapshot()).catch(cause => {
         if (cause instanceof AccessLost && !(sync.absent.value && cause instanceof MissingFile)) throw cause
         return undefined
@@ -199,5 +199,5 @@ export function useDriveEditing(sync: Sync, page: Page) {
     })
     watch(sync.rescued, recover)
   }
-  return { exclusive, lease, moved, waiting, frozen, notice, claim, draftWaits, forNew, forDraft, release, cancel: () => attempt?.abort() }
+  return { exclusive, lease, moved, waiting, frozen, notice, claim, draftWaits, forNew, forDraft, release, cancel: attempt.end }
 }

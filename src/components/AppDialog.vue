@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { dialogs } from '../composables/dialogs'
 
 /** Every dialog of the app. It is open for as long as it is on the page. Give it an `aria-labelledby`. */
 const emit = defineEmits<{ close: [] }>()
-const dialog = ref<HTMLDialogElement>()
+const dialog = useTemplateRef('dialog')
 onMounted(() => {
   dialog.value!.showModal()
   dialogs.push(dialog.value!)

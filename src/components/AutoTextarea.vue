@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { tidyText } from '../lib/breakdown/autocap'
 import { settings } from '../composables/settings'
 
@@ -12,7 +12,7 @@ function onBlur() {
   const tidied = tidyText(model.value)
   if (tidied !== model.value) model.value = tidied
 }
-const el = ref<HTMLTextAreaElement>()
+const el = useTemplateRef('el')
 defineExpose({ focus: () => el.value?.focus(), el })
 
 function resize() {

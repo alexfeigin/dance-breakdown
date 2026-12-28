@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref, useTemplateRef } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowDown, faArrowUp, faBookmark, faClock, faCopy, faEllipsis, faGripVertical, faPen, faPlay, faPlus, faRepeat, faTrashCan, faXmark,
@@ -60,7 +60,7 @@ const hiddenFields = computed(() => fields.filter(f => !visible(f.key)))
 const editingTime = ref(false)
 const timeDraft = ref('')
 const timeProblem = ref('')
-const timeInput = ref<HTMLInputElement>()
+const timeInput = useTemplateRef('timeInput')
 async function editTime() {
   timeDraft.value = props.segment.timestamp != null ? formatTime(props.segment.timestamp) : ''
   timeProblem.value = ''
@@ -81,7 +81,7 @@ function commitTime() {
 }
 
 
-const titleInput = ref<InstanceType<typeof SegmentTitleInput>>()
+const titleInput = useTemplateRef('titleInput')
 defineExpose({
   focusTitle(select = false) {
     titleInput.value?.focus(select)
