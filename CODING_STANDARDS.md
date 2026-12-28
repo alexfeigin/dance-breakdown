@@ -90,7 +90,7 @@ another kind of button, tile or dialog.
   `aria-label`, and `link` looks like one.
 - **Nothing to show:** `empty-state`, with the next step if there is one.
 - **No title, or a number of things:** [`wording.ts`](src/lib/wording.ts).
-- **Menus:** [`DropMenu`](src/components/DropMenu.vue), which also handles the keyboard. Every action has an icon. Lists of the user's own names have none.
+- **Menus:** [`DropMenu`](src/components/DropMenu.vue), which also handles the keyboard ([contract](docs/contracts/menus.md)). Every action has an icon. Lists of the user's own names have none.
 
 ## Telling the user something
 

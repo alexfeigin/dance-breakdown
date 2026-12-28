@@ -45,7 +45,10 @@ test('a first Breakdown is written offline and is there after a reload', async (
 })
 
 test('Segments are added, reordered, deleted and brought back', async ({ page }) => {
-  await openWith(page, [makeBreakdown({ title: 'Routine', patterns: ['Starter step', 'Whip', 'Anchor'].map(title => makeSegment({ title })) })], '#/breakdown/Routine')
+  await openWith(page, [makeBreakdown({ title: 'Routine', patterns: [
+    makeSegment({ title: 'Starter step' }), makeSegment({ title: 'Whip' }),
+    makeSegment({ title: 'Anchor', timestamp: 12 }),
+  ] })], '#/breakdown/Routine')
 
   await choose(await segment(page, 'Anchor'), 'Segment actions', 'Move up')
   await expectSegments(page, ['Starter step', 'Anchor', 'Whip'])
@@ -64,12 +67,22 @@ test('Segments are added, reordered, deleted and brought back', async ({ page })
   await page.keyboard.type('Free spin')
   await expectSegments(page, ['Whip', 'Whip', 'Anchor', 'Sugar push', 'Starter step', 'Free spin'])
 
-  await choose(await segment(page, 'Anchor'), 'Segment actions', 'Delete Segment')
+  let anchor = await segment(page, 'Anchor')
+  const remarks = [['+ Notes', 'Segment notes', 'Stay heavy'], ['+ Leader remarks', 'Leaders', 'Wait'], ['+ Follower remarks', 'Followers', 'Settle']]
+  await dismissAll(page)
+  for (const [add, field, text] of remarks) {
+    await anchor.getByRole('button', { name: add }).click()
+    await anchor.getByLabel(field).fill(text)
+  }
+  await choose(anchor, 'Segment actions', 'Delete Segment')
   await expectSegments(page, ['Whip', 'Whip', 'Sugar push', 'Starter step', 'Free spin'])
   await page.getByRole('button', { name: 'Undo removal' }).click()
   await expectSaved(page)
   await page.reload()
   await expectSegments(page, ['Whip', 'Whip', 'Anchor', 'Sugar push', 'Starter step', 'Free spin'])
+  anchor = await segment(page, 'Anchor')
+  for (const [, field, text] of remarks) await expect(anchor.getByLabel(field)).toHaveValue(text)
+  await expect(anchor.getByRole('button', { name: '00:12.00' })).toBeVisible()
 })
 
 test('an edit made right before the tab closes is there next time', async ({ page }) => {

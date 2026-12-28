@@ -136,7 +136,7 @@ Level 1 · target 90%
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A first Breakdown is written without a connection and is there after a reload | Browser: a first Breakdown is written offline and is there after a reload |
-| 1 | Segments are added, named, reordered, deleted and brought back | Browser: Segments are added, reordered, deleted and brought back |
+| 1 | Segments are added, named, reordered, deleted and brought back with their notes and Cut | Browser: Segments are added, reordered, deleted and brought back |
 | 1 | What was typed right before the tab closes is there next time | Browser: an edit made right before the tab closes is there next time |
 | 1 | Data and links from older versions open, also edits that never reached Drive | Browser: data and links saved by an older version still open |
 | 1 | Damaged unsaved edits can be downloaded, are discarded only after a yes, and what was saved is back then | Browser: damaged unsaved edits can be downloaded, then discarded to reach the saved ones |
@@ -435,7 +435,7 @@ Level 4 · target 75%
 | 4 | Every main screen fits a small phone, a phone and a desktop | Browser: every main screen fits a small phone, a phone and a desktop |
 | 4 | Text is tidied without changing what was meant | Unit: tidies text without changing names and abbreviations |
 | 4 | Tiles that look the same are told apart | Unit: names what differs between tiles that look the same, or numbers them |
-| 4 | Every menu can be used with the arrow keys: Down opens it and moves on, past what is disabled, Up, Home and End work too, and a field in a menu keeps the keys that move in its text | Browser: a menu is used with the arrow keys |
+| 4 | Every menu can be used with the arrow keys: Down and Up open it and go through its choices, past what is disabled, Home and End go to its ends, and a field in a menu keeps the keys that move in its text | Browser: a menu is used with the arrow keys |
 | 4 | Recent keeps what can’t be checked and drops what is gone | Unit: Recent drops what Drive no longer finds and keeps what could not be checked |
 
 ### Publishing and docs scripts
