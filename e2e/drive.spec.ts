@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
-import { connect, expectSynced, loseConnection, person, useDrive } from './fakeGoogle'
-import { anotherTab, choose, expect, expectSegments, newFolder, openFolder, place, test, tile, message } from './fixtures'
+import { connect, expectSynced, loseConnection, person, refuseSaves, useDrive } from './fakeGoogle'
+import { anotherTab, choose, expect, dismiss, expectSegments, keep, newFolder, openFolder, place, test, tile, message, version } from './fixtures'
 
 const title = (page: Page) => page.getByLabel('Breakdown title')
 const create = (page: Page) => page.getByRole('button', { name: 'Create in Google Drive' })
@@ -72,15 +72,15 @@ test('a new Breakdown that never reached Drive waits in the library', async ({ p
   await expect(title(page)).toBeFocused()
   const reconnect = await loseConnection(page)
   await name(page, 'Sugar push')
-  await expect(page.getByText('Not in Drive yet')).toBeVisible()
+  await expect(page.getByText('Only on this device', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Retry save' })).toBeVisible()
   await page.getByRole('link', { name: 'All Breakdowns' }).click()
-  await expect(page.getByRole('dialog', { name: 'Leave with unsaved Drive edits?' })).toContainText('You can go on with it from the Google Drive section')
-  await answer(page, 'Cancel')
-  await page.getByRole('link', { name: 'All Breakdowns' }).click()
-  await answer(page, 'Leave')
+  await expect(page.getByText('Not in Drive yet')).toBeVisible()
+  const closed = page
+  await closed.close()
   await reconnect()
 
+  page = await anotherTab(closed)
   await page.getByRole('button', { name: 'Open Sugar push' }).click()
   await expect(title(page)).toHaveValue('Sugar push')
   await expectSynced(page)
@@ -118,12 +118,13 @@ test('a new Breakdown that never reached Drive waits in the library', async ({ p
   expect(ana.names()).toEqual(['Sugar push.breakdown', 'Lessons'])
 })
 
-test('edits made offline are saved when the connection returns, also after closing the tab', async ({ page }) => {
+test('edits made offline are saved when the connection returns, or recovered or abandoned after closing the tab', async ({ page }) => {
   await page.clock.install()
   const { ana } = await openRoutine(page)
   let reconnect = await loseConnection(page)
   await name(page, 'Written on the train')
-  await expect(page.getByText('Unsaved edits')).toBeVisible()
+  await expect(message(page, 'The app keeps trying. Until it works, your changes are only on this device.')).toBeVisible()
+  await expect(page.getByText('Only on this device', { exact: true })).toBeVisible()
   // With the clock stopped, only hearing about the connection can start the save.
   await page.clock.pauseAt(Date.now() + 60_000)
   await expect(page.getByRole('button', { name: 'Retry save' })).toBeEnabled()
@@ -131,45 +132,93 @@ test('edits made offline are saved when the connection returns, also after closi
   await expect.poll(async () => (await ana.saved('routine')).title).toBe('Written on the train')
   await expectSynced(page)
 
+  // The user can also ask for it.
+  let allowSaves = await refuseSaves(page)
+  await name(page, 'Written on the stairs')
+  await expect(page.getByRole('button', { name: 'Retry save' })).toBeEnabled()
+  await allowSaves()
+  expect((await ana.saved('routine')).title).toBe('Written on the train')
+  await page.getByRole('button', { name: 'Retry save' }).click()
+  await expect.poll(async () => (await ana.saved('routine')).title).toBe('Written on the stairs')
+
+  // Without hearing anything, it tries again by itself, also after the page was left.
   await page.clock.resume()
-  reconnect = await loseConnection(page)
-  await name(page, 'Written in the tunnel')
-  await expect(page.getByText('Unsaved edits')).toBeVisible()
-  await page.close()
-  await reconnect()
-  const later = await anotherTab(page, '#/drive/routine')
-  await expect(later.getByRole('heading', { name: 'Written in the tunnel' })).toBeVisible()
-  await expectSynced(later)
+  allowSaves = await refuseSaves(page)
+  await name(page, 'Written in the hall')
+  await expect(page.getByText('Only on this device', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  await expect(page.getByText('Has changes that are only on this device.')).toBeVisible()
+  await allowSaves()
+  await expect.poll(async () => (await ana.saved('routine')).title).toBe('Written in the hall')
+  await expect(page.getByText('Has changes that are only on this device.')).toHaveCount(0)
+  await tile(page, 'Written in the hall').getByRole('link').click()
+  await expectSynced(page)
+
+  let tab = page
+  async function closeWith(text: string) {
+    reconnect = await loseConnection(tab)
+    await name(tab, text)
+    await expect(tab.getByText('Only on this device', { exact: true })).toBeVisible()
+    await tab.close()
+    await reconnect()
+    tab = await anotherTab(tab, '#/drive/routine')
+    await expect(tab.getByRole('dialog')).toContainText('You have some unsaved work on this device. Would you like to recover it or abandon it?')
+    await expect(tab.getByRole('heading', { name: saved })).toBeVisible()
+  }
+  let saved = 'Written in the hall'
+  await closeWith('Written in the tunnel')
+  // Closing the question changes nothing, and it can be answered later.
+  await tab.keyboard.press('Escape')
+  await expect(tab.getByRole('dialog')).toHaveCount(0)
+  await expect(tab.getByText('Unsaved work on this device')).toBeVisible()
+  await tab.getByRole('button', { name: 'Edit Breakdown' }).click()
+  await answer(tab, 'Not now')
+  await expect(tab.getByRole('heading', { name: saved })).toBeVisible()
+  expect((await ana.saved('routine')).title).toBe(saved)
+  await tab.getByRole('button', { name: 'Recover or abandon…' }).click()
+  await answer(tab, 'Recover')
+  await expect(tab.getByRole('heading', { name: 'Written in the tunnel' })).toBeVisible()
+  await expectSynced(tab)
   expect((await ana.saved('routine')).title).toBe('Written in the tunnel')
+
+  saved = 'Written in the tunnel'
+  await tab.getByRole('button', { name: 'Edit Breakdown' }).click()
+  await closeWith('Not worth keeping')
+  await answer(tab, 'Abandon')
+  await expectSynced(tab)
+  await tab.reload()
+  await expectSynced(tab)
+  await expect(tab.getByRole('heading', { name: saved })).toBeVisible()
+  expect((await ana.saved('routine')).title).toBe(saved)
 })
 
 test('a newer version in Drive is replaced only after a yes', async ({ page }) => {
   const { ana, breakdown } = await openRoutine(page)
-  const conflict = page.getByText('Both versions are safe: yours in this browser, the other in Drive.')
   async function editBothSides(mine: string, theirs: string) {
     const reconnect = await loseConnection(page)
     await name(page, mine)
-    await expect(page.getByText('Unsaved edits')).toBeVisible()
-    await ana.save('routine', { ...breakdown, title: theirs })
+    await expect(page.getByText('Only on this device', { exact: true })).toBeVisible()
+    await ana.save('routine', { ...breakdown, title: theirs, description: 'Written there' })
     await reconnect()
-    await expect(conflict).toBeVisible()
+    await expect(version(page, 'Your version on this device')).toContainText(mine)
+    await expect(version(page, 'The version in Google Drive')).toContainText(theirs)
+    await expect(version(page, 'The version in Google Drive')).toContainText('Written there')
+    // Nothing can be typed into either.
+    await expect(title(page)).toHaveCount(0)
   }
 
   await editBothSides('Mine', 'From the phone')
-  await page.getByRole('button', { name: 'Replace Drive copy' }).click()
-  await answer(page, 'Cancel')
-  await expect(conflict).toBeVisible()
+  await keep(page, 'Your version on this device', 'Cancel')
   expect((await ana.saved('routine')).title).toBe('From the phone')
-  await page.getByRole('button', { name: 'Replace Drive copy' }).click()
-  await answer(page, 'Replace Drive copy')
+  await keep(page, 'Your version on this device')
   await expectSynced(page)
   expect((await ana.saved('routine')).title).toBe('Mine')
 
   await editBothSides('Not worth keeping', 'From the phone again')
-  await page.getByRole('button', { name: 'Discard draft' }).click()
-  await answer(page, 'Discard draft')
+  await keep(page, 'The version in Google Drive')
   await expect(title(page)).toHaveValue('From the phone again')
   expect((await ana.saved('routine')).title).toBe('From the phone again')
+  expect(ana.names()).toHaveLength(1)
 })
 
 test('creating in a shared folder asks first', async ({ page }) => {
@@ -222,19 +271,40 @@ test('losing the right to edit keeps the unsaved edits, and losing access hides 
   await name(page, 'Unsaved')
   await expect(page.getByText('View only')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Unsaved', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Replace Drive copy' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Discard draft' }).click()
   await answer(page, 'Cancel')
+  // The same tab goes on with its own work, without asking.
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Unsaved', exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   capabilities!.canEdit = true
   await page.getByRole('button', { name: 'Retry access' }).click()
   await expectSynced(page)
   expect(await ana.saved('routine')).toMatchObject({ title: 'Unsaved', patterns: breakdown.patterns.map(({ title }) => ({ title })) })
 
+  // Also if the page is left while the title is typed, once the app knows and once before.
+  await page.getByRole('button', { name: 'Edit Breakdown' }).click()
+  await page.getByLabel('Breakdown title').fill('Typed before')
+  capabilities!.canEdit = false
+  await expect(page.getByText('View only')).toBeVisible()
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  await dismiss(page, 'You can’t change it in Google Drive any more. Your changes are kept on this device.')
+  capabilities!.canEdit = true
+  await tile(page, 'Unsaved').getByRole('link').click()
+  await expectSynced(page)
+  expect((await ana.saved('routine')).title).toBe('Typed before')
+  await page.getByLabel('Breakdown title').fill('Typed last')
+  capabilities!.canEdit = false
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  await expect(message(page, 'Your changes are kept on this device.')).toBeVisible()
+  capabilities!.canEdit = true
+  await message(page, 'Your changes are kept on this device.').getByRole('button', { name: 'Open' }).click()
+  await expect(page.getByRole('heading', { name: 'Typed last', exact: true })).toBeVisible()
+  await expectSynced(page)
+
   ana.file('routine').trashed = true
-  await expect(page.getByRole('heading', { name: 'Unsaved', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Typed last', exact: true })).toHaveCount(0)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Open Drive Breakdown' })).toBeVisible()
-  await expect(page.getByText('Unsaved', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Typed last', { exact: true })).toHaveCount(0)
 })

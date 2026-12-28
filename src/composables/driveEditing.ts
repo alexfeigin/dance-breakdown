@@ -1,6 +1,6 @@
-import { nextTick, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
+import { nextTick, ref, shallowRef, watch, type Ref } from 'vue'
 import { openDocument } from '../lib/driveDocuments'
-import { hasDraft } from '../lib/driveDraft'
+import { hasDraft, noteWritten } from '../lib/driveDraft'
 import { MissingFile, AccessLost } from '../lib/driveErrors'
 import { during } from './messages'
 import { leaseName, LeaseRefused, leasesSupported, requestLease, tryLease, type EditLease } from '../lib/editLease'
@@ -11,6 +11,10 @@ type Sync = ReturnType<typeof useDriveSync>
 interface Page {
   fileId: string
   workspace: Ref<Workspace | undefined>
+  /** Resolves once no sign-in is going on. */
+  connected: () => Promise<unknown>
+  /** Ask the user whether to recover or abandon edits from an earlier visit. */
+  askLeftBehind: () => Promise<unknown>
   /** A change that can't be interrupted or repeated elsewhere, such as choosing a new Video. */
   busy: () => boolean
   /** Nothing here needs the lease any more. */
@@ -21,7 +25,7 @@ interface Page {
 
 /**
  * Which tab may edit this Drive Breakdown. Plain viewing takes no lease. The one
- * exception is a stored draft: opening the Breakdown takes a free lease to save it.
+ * exception is a stored draft: opening the Breakdown takes a free lease to save it, or to ask about it.
  */
 export function useDriveEditing(sync: Sync, page: Page) {
   const exclusive = leasesSupported()
@@ -68,7 +72,10 @@ export function useDriveEditing(sync: Sync, page: Page) {
     if (lease.value !== old) return
     lease.value = undefined
     frozen.value = false
+    const mine = sync.dirty.value
     sync.relinquish()
+    // The draft is the other tab's now.
+    if (mine && !sync.dirty.value) noteWritten(sync.owner.value, page.fileId, false)
     notice.value = ''
     moved.value = true
     page.stopped()
@@ -83,20 +90,28 @@ export function useDriveEditing(sync: Sync, page: Page) {
 
   /** Run `use` once this tab may edit and shows the current content. Otherwise say why not. */
   async function claim<T>(use: () => T) {
-    if (!exclusive || lease.value) return use()
+    // At once if there is no question, because without a use the lease goes.
+    if (!exclusive || lease.value) return !sync.leftBehind.value || await answered() ? use() : undefined
     if (waiting.value || starting.value) return
     waiting.value = starting.value = true
     try {
       // It can take a while for another tab to save and hand over.
       const started = await during('Starting to edit…', obtain, { actions: [{ label: 'Cancel', run: () => attempt?.abort() }], signal: page.workspace.value?.accountSignal })
-      if (started) return use()
+      if (started && await answered()) return use()
     } finally {
       // `use` has begun, so the page knows by itself that it needs the lease.
       waiting.value = starting.value = false
     }
   }
 
+  /** Nothing is edited while it is open whether earlier edits are recovered. Closing the question changes nothing. */
+  async function answered() {
+    if (sync.leftBehind.value) await page.askLeftBehind()
+    return !sync.leftBehind.value
+  }
+
   async function obtain(): Promise<boolean> {
+    await page.connected()
     const target = page.workspace.value
     const file = sync.file.value
     if (!target || !file) return false
@@ -105,7 +120,8 @@ export function useDriveEditing(sync: Sync, page: Page) {
     notice.value = ''
     let got: EditLease | undefined
     try {
-      got = await requestLease(nameFor(target), asked, signal)
+      const free = await tryLease(nameFor(target), asked)
+      got = free ?? await requestLease(nameFor(target), asked, signal)
       // The tab before this one may have just saved. Offline, go on from what is on screen:
       // every save checks the revision in Drive first.
       const limit = AbortSignal.any([signal, got.signal, AbortSignal.timeout(10_000)])
@@ -116,7 +132,7 @@ export function useDriveEditing(sync: Sync, page: Page) {
       signal.throwIfAborted()
       got.signal.throwIfAborted()
       hold(got)
-      sync.claim(got, remote)
+      sync.claim(got, remote, !!free)
       return sync.editable.value
     } catch (cause) {
       got?.release()
@@ -181,11 +197,5 @@ export function useDriveEditing(sync: Sync, page: Page) {
     })
     watch(sync.rescued, recover)
   }
-  onBeforeUnmount(() => {
-    attempt?.abort()
-    // Its change goes on without the page, and releases the lease when it is over.
-    if (!page.busy()) release()
-  })
-
   return { exclusive, lease, moved, waiting, frozen, notice, claim, draftWaits, forNew, forDraft, release, cancel: () => attempt?.abort() }
 }

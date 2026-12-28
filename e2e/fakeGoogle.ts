@@ -46,6 +46,9 @@ export async function answerSignIn(page: Page, outcome: Outcome) {
   }, outcome)
 }
 
+/** How many of Google's sign-in windows the app has open. */
+export const signInWindows = (page: Page) => page.evaluate(() => (window as never as { __fakeSignIn: { requests: unknown[] } }).__fakeSignIn.requests.length)
+
 /**
  * The Drive v3 endpoints the app uses, served from in-memory FakeDrives keyed by
  * access token. Hold an account's responses with `hold` to make them arrive late.

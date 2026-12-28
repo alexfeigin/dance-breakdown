@@ -1,14 +1,12 @@
 import type { ConnectedWorkspace, Drive, DriveFile } from './drive'
 import { AccessLost, DriveError } from './driveErrors'
-import { checksum, documentFile, openDocument, saveEdits } from './driveDocuments'
-import { createClaimed, createOnce, EarlierFileFound, outcomeOf } from './driveOnce'
+import { checksum, documentFile, openDocument } from './driveDocuments'
+import { createOnce, EarlierFileFound, outcomeOf } from './driveOnce'
 import { checkDestination } from './driveSave'
 import { loadWork, type CopyWork } from './workStore'
-import type { DraftCopy } from './driveDraft'
 import { checkFolder } from './driveFolders'
 import { videoReference, type VideoKeys } from './driveLibrary'
 import { newId } from './ids'
-import { conflictTitle } from './localRecords'
 import { copyContent } from './seed'
 import type { PlayingVideo } from './driveVideo'
 import type { Breakdown, DriveReference } from './types'
@@ -204,51 +202,4 @@ export class CopyIncomplete extends DriveError {
     super((cause instanceof DriveError ? cause.message : 'Breakdown not confirmed.') + ' The Video copy finished and is in '
       + (videoElsewhere ? 'another folder in your Drive' : 'your Videos folder') + '. Retry to use it.', { cause })
   }
-}
-
-/**
- * Save a draft as its own private document, beside the one it was made from. The
- * Video Reference stays as it is, even if the recording is unavailable. `earlier`
- * is an attempt that wasn't confirmed: it is finished or updated, never repeated.
- * `record` stores the attempt with the draft, before Drive is asked to write.
- */
-export async function copyDraft(
-  { drive, breakdowns, signal: grant }: Pick<ConnectedWorkspace, 'drive' | 'breakdowns' | 'signal'>,
-  original: DriveReference, draft: Breakdown, earlier: DraftCopy | undefined,
-  signal: AbortSignal, record: (copy: DraftCopy | undefined) => void,
-) {
-  signal = AbortSignal.any([grant, signal])
-  const denied = restriction({ file: await drive.metadata(original, signal), breakdown: draft }, 'drive')
-  if (denied) throw new DriveError(denied)
-
-  /** The earlier document is no longer this draft's private copy. Leave it, and let the next try make a new one. */
-  function abandon(file: DriveFile, changed = false): never {
-    record(undefined)
-    throw new EarlierFileFound({ ...file }, changed)
-  }
-
-  const outcome = await outcomeOf(drive, earlier, signal)
-  if (outcome.state === 'trashed') earlier = undefined
-  const landed = outcome.file
-  if (landed && (landed.shared !== false || outcome.state === 'changed')) abandon(landed, outcome.state === 'changed')
-
-  const ids = { ...earlier?.ids }
-  for (const { id } of [draft, ...draft.patterns]) if (!Object.hasOwn(ids, id)) ids[id] = newId()
-  const breakdown: Breakdown = {
-    ...draft, id: ids[draft.id], title: conflictTitle(draft.title),
-    patterns: draft.patterns.map(segment => ({ ...segment, id: ids[segment.id] })),
-  }
-  const { data, hash, name } = await documentFile(breakdown)
-  if (landed?.sha256Checksum === hash) return { file: landed, breakdown }
-  await checkFolder(drive, breakdowns, signal)
-  const id = earlier?.id ?? await drive.reserve(signal)
-  signal.throwIfAborted()
-  record({ id, hashes: [...earlier?.hashes ?? [], hash], ids })
-  const file = landed ? await saveEdits(drive, landed, breakdown, signal, landed.sha256Checksum, (_, current) => {
-    // It can be shared after the first check. Newer private edits must not follow.
-    if (current.shared !== false) abandon(current)
-  })
-    : await createClaimed(drive, { id, hashes: [hash] }, hash, signal, () => drive.upload({ id, create: { name, parent: breakdowns.id }, data }, signal))
-  if (file.shared !== false) abandon(file)
-  return { file, breakdown }
 }

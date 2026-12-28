@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { readDocument } from '../src/lib/driveDocuments'
 import { connect, expectSynced, loseConnection, person, refuseSaves, useDrive } from './fakeGoogle'
-import { anotherTab, expect, expectSegments, expectSaved, openMenu, openWith, segment, practiceVideo, test, tile } from './fixtures'
+import { anotherTab, expect, expectSegments, expectSaved, keep, openMenu, openWith, segment, practiceVideo, test, tile, version } from './fixtures'
 
 const title = (page: Page) => page.getByLabel('Breakdown title')
 const moved = (page: Page) => page.getByText('Editing moved to another tab.')
@@ -24,7 +24,7 @@ async function openRoutine(page: Page) {
   return ana
 }
 
-test('two tabs follow each other, and competing edits leave both versions', async ({ page }) => {
+test('two tabs follow each other, and competing edits wait for a choice', async ({ page }) => {
   await openWith(page, [breakdown], '#/breakdown/Routine')
   await page.getByRole('button', { name: 'Add Video' }).click()
   await page.getByLabel('Open a Video from this device').setInputFiles(practiceVideo)
@@ -46,17 +46,21 @@ test('two tabs follow each other, and competing edits leave both versions', asyn
     await tab.getByLabel('Segment notes').fill(notes)
     if (tab === page) await expectSaved(page)
   }
-  await expect(other.getByText('“Renamed (conflicting copy)” has your edits. Another tab changed the original too, and both were kept.')).toBeVisible()
+  // Nothing was replaced and there is no second Breakdown, also after a reload. The user can tell the versions apart.
+  await expect(version(other, 'The other version')).toContainText('From there')
   await page.goto('')
   await page.reload()
-  await expect(tile(page, 'Renamed')).toBeVisible()
-  const notes: string[] = []
-  for (const name of ['Renamed', 'Renamed (conflicting copy)']) {
-    await tile(page, name).getByRole('link').click()
-    notes.push(await page.getByLabel('Segment notes').inputValue())
-    await page.goto('')
-  }
-  expect(notes.sort()).toEqual(['From here', 'From there'])
+  await expect(page.getByRole('listitem').getByRole('heading')).toHaveText(['Renamed'])
+  await expect(tile(page, 'Renamed')).toContainText('Two versions')
+  await tile(page, 'Renamed').getByRole('link').click()
+  await expect(version(page, 'The version on screen')).toContainText('From here')
+  await expect(title(page)).toHaveCount(0)
+  await keep(page, 'The other version', 'Cancel')
+  await keep(page, 'The other version')
+  await expect(page.getByLabel('Segment notes')).toHaveValue('From there')
+  await page.reload()
+  await expect(page.getByLabel('Segment notes')).toHaveValue('From there')
+  await expect(version(page, 'The other version')).toHaveCount(0)
 })
 
 test('editing moves to the tab that asks for it, with the last edits', async ({ page }) => {
@@ -73,7 +77,7 @@ test('editing moves to the tab that asks for it, with the last edits', async ({ 
   // Edits that Drive couldn't take move along.
   const reconnect = await loseConnection(page)
   await rename(other, 'Typed offline')
-  await expect(other.getByText('Unsaved edits')).toBeVisible()
+  await expect(other.getByText('Only on this device', { exact: true })).toBeVisible()
   // A tab that closed earlier left a draft of its own.
   await other.evaluate(() => {
     const [key, draft] = Object.entries(localStorage).find(([key]) => key.includes('drive:draft:'))!
@@ -94,27 +98,26 @@ test('editing moves to the tab that asks for it, with the last edits', async ({ 
   await page.getByRole('button', { name: 'Delete Breakdown' }).click()
   await expect(page.getByText('This Breakdown has other unsaved edits in this browser. Save or discard them before deleting it.')).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(title(page)).toHaveValue('Left behind')
-  await page.getByRole('button', { name: 'Keep both' }).click()
+  await expect(version(page, 'Your version on this device')).toContainText('Left behind')
+  await keep(page, 'The version in Google Drive')
   await expect(title(page)).toHaveValue('Typed offline')
-  expect(ana.names()).toEqual(['Typed offline.breakdown', 'Left behind (conflicting copy).breakdown'])
+  expect(ana.names()).toEqual(['Typed offline.breakdown'])
 
   // Edits that exist nowhere but in this tab are not taken from it.
   await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError') } })
   const allowSaves = await refuseSaves(page)
   await rename(page, 'Only here')
-  await expect(page.getByText('Draft storage failed. Keep this tab open and retry saving.')).toBeVisible()
+  await expect(page.getByText('Only in this tab', { exact: true })).toBeVisible()
   await other.getByRole('button', { name: 'Edit Breakdown' }).click()
   await expect(other.getByText('Another tab has edits that could not be stored. Save or discard them there, then try again.')).toBeVisible()
   await expect(title(page)).toHaveValue('Only here')
   await allowSaves()
-  await page.getByRole('button', { name: 'Retry save' }).click()
   await expectSynced(page)
   expect((await ana.saved('routine')).title).toBe('Only here')
 })
 
 test.describe('with a tab that is silent', () => {
-  test.use({ timings: { saveHere: 10, saveInDrive: 10, checkDrive: 100, silentTab: 100 } })
+  test.use({ timings: { saveHere: 10, saveInDrive: 10, saveAgain: 50, checkDrive: 100, silentTab: 100 } })
   test('a tab that does not answer loses editing and writes nothing more', async ({ page }) => {
     const ana = await openRoutine(page)
     const sent: string[] = []
@@ -144,24 +147,4 @@ test.describe('with a tab that is silent', () => {
     expect(sent).toEqual([])
     expect((await ana.saved('routine')).title).toBe('Successor')
   })
-})
-
-test('Keep both saves the draft beside the changed original', async ({ page }) => {
-  const ana = await openRoutine(page)
-  const reconnect = await loseConnection(page)
-  await rename(page, 'Mine')
-  await expect(page.getByText('Unsaved edits')).toBeVisible()
-  await ana.save('routine', { ...breakdown, description: 'From the phone' })
-  await reconnect()
-  await page.getByRole('button', { name: 'Keep both' }).click()
-  await expect(page.getByText('Both versions are saved. This is the one from Drive.')).toBeVisible()
-  await expect(title(page)).toHaveValue('Routine')
-  await expect(page.getByLabel('Breakdown description')).toHaveValue('From the phone')
-  expect(await ana.saved('routine')).toMatchObject({ title: 'Routine', description: 'From the phone' })
-  await page.getByRole('button', { name: 'Open “Mine (conflicting copy)”' }).click()
-  await expect(page.getByRole('heading', { name: 'Mine (conflicting copy)' })).toBeVisible()
-  await page.getByRole('link', { name: 'All Breakdowns' }).click()
-  await expect(tile(page, 'Routine')).toBeVisible()
-  await expect(tile(page, 'Mine (conflicting copy)')).toBeVisible()
-  expect(ana.names()).toHaveLength(2)
 })
