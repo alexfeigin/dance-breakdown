@@ -42,7 +42,7 @@ Each kind of write has one owner, and views and errors ask it to act.
 | What is written | Owner |
 | --- | --- |
 | Local Breakdowns and Folders, the Move Library, this browser's Trash, Pending Saves | [`localStore`](src/lib/local/localStore.ts), through [`store`](src/composables/store.ts) |
-| Edits of a Drive Breakdown and their drafts | [`driveSync`](src/composables/driveSync.ts), through [`driveDraft`](src/lib/drive/driveDraft.ts), while its tab has the lease |
+| Edits of a Drive Breakdown and their drafts | [`driveSync`](src/composables/driveSync.ts), through [`driveDraft`](src/lib/drive/driveDraft.ts), while its tab has the lease. [`createInDrive`](src/composables/createInDrive.ts) stores a duplicate's first draft, and [`driveDrafts`](src/composables/driveDrafts.ts) discards one that never reached Drive |
 | Access to Drive files | [`driveSharing`](src/lib/drive/driveSharing.ts) |
 | The Video of a saved Drive Breakdown | [`driveVideoChange`](src/composables/driveVideoChange.ts) and [`uploadVideo`](src/composables/uploadVideo.ts), through [`driveVideoChoice`](src/lib/drive/driveVideoChoice.ts) |
 | New files in Drive | [`driveCreate`](src/lib/drive/driveCreate.ts) (also for a duplicate, by [`createInDrive`](src/composables/createInDrive.ts)), [`driveSave`](src/lib/drive/driveSave.ts), [`driveCopy`](src/lib/drive/driveCopy.ts) |
