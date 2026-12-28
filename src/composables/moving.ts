@@ -1,5 +1,6 @@
 import type { DriveFile } from '../lib/drive/drive'
-import { itemName, type Moved, moveItem, undoMove } from '../lib/drive/driveLibrary'
+import { itemName } from '../lib/drive/driveLibrary'
+import { type Moved, moveItem, undoMove } from '../lib/drive/driveMove'
 import { samePath, type FolderPath } from '../lib/breakdown/folders'
 import type { Breakdown } from '../lib/breakdown/types'
 import { explain, UserFacingError } from '../lib/userFacingError'

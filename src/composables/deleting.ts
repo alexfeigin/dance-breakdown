@@ -1,4 +1,6 @@
-import { deleteItemForever, filesInside, isDocument, itemName, offerVideoTrash, restoreItem, trashItem, VideoCleanupError, videoUses } from '../lib/drive/driveLibrary'
+import { deleteItemForever, restoreItem, trashItem } from '../lib/drive/driveTrash'
+import { filesInside, isDocument, itemName } from '../lib/drive/driveLibrary'
+import { offerVideoTrash, VideoCleanupError, videoUses } from '../lib/drive/driveVideoUses'
 import { folderType, type DriveFile } from '../lib/drive/drive'
 import { hasDraft, newDrafts } from '../lib/drive/driveDraft'
 import { leasedWorkspace, leaseName, LeaseRefused, leasesSupported, requestLease, type EditLease } from '../lib/drive/editLease'

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { changeRole, share } from '../drive/driveSharing'
-import { moveItem, undoMove } from '../drive/driveLibrary'
+import { moveItem, undoMove } from '../drive/driveMove'
 import type { DriveFile } from '../drive/drive'
 import { DriveError } from '../drive/driveErrors'
 import { FakeDrive } from './fakeDrive'

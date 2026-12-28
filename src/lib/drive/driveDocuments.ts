@@ -106,3 +106,12 @@ export async function documentFile(breakdown: Breakdown) {
   const data = documentData(breakdown)
   return { data, hash: await checksum(data), name: fileName(breakdown.title) }
 }
+
+/** The file as Drive has it, if its content is still what the caller knows. */
+export async function currentDocument(drive: Drive, file: DriveFile, signal: AbortSignal) {
+  const current = await drive.metadata(file, signal)
+  if (!file.sha256Checksum || current.sha256Checksum !== file.sha256Checksum) {
+    throw new DriveError('Could not confirm the current Breakdown. Reopen it before trying again.')
+  }
+  return current
+}
