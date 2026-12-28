@@ -1,12 +1,15 @@
 import type { Breakdown } from './types'
-import { count } from './wording'
+import { breakdownTitle, count, segmentTitle } from './wording'
 
 /** Segments that a tile lists before "+ 2 more". */
 export const listedSegments = 4
 
+/** The name a tile shows. Without a title it is the file name, if there is one. */
+export const tileTitle = (title = '', fileName?: string) => breakdownTitle(title.trim() ? title : fileName)
+
 /** The file name, if a tile shows it below the title because it says something else. */
 export function differentFileName(fileName: string | undefined, title: string) {
-  return fileName && title && fileName !== title && fileName !== title + '.breakdown' ? fileName : undefined
+  return fileName && title.trim() && fileName !== title && fileName !== title + '.breakdown' ? fileName : undefined
 }
 
 export interface Tile { id: string; fileName: string; breakdown: Breakdown }
@@ -19,9 +22,9 @@ const shown = { song: 12, description: 20 }
 /** What a tile surely shows, apart from its date. Titles and file names wrap, so they show whole. */
 function appearance({ fileName, breakdown: { title, song, bpm, description, video, patterns: segments } }: Tile) {
   return JSON.stringify([
-    visible(title || fileName), visible(differentFileName(fileName, title) ?? ''),
+    visible(tileTitle(title, fileName)), visible(differentFileName(fileName, title) ?? ''),
     visible(song).slice(0, shown.song), bpm, visible(description).slice(0, shown.description), video?.kind,
-    segments.length, segments.slice(0, listedSegments).map(segment => visible(segment.title)),
+    segments.length, segments.slice(0, listedSegments).map(segment => visible(segmentTitle(segment.title))),
   ])
 }
 

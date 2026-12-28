@@ -3,8 +3,8 @@ import type { RouteLocationRaw } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolder, faMusic, faPlay } from '@fortawesome/free-solid-svg-icons'
 import type { Breakdown, VideoRef } from '../lib/types'
-import { differentFileName, listedSegments } from '../lib/lookalikes'
-import { breakdownTitle, count, segmentTitle } from '../lib/wording'
+import { differentFileName, listedSegments, tileTitle } from '../lib/lookalikes'
+import { count, segmentTitle } from '../lib/wording'
 
 defineProps<{
   to: RouteLocationRaw
@@ -35,7 +35,7 @@ function relative(ts: number): string {
 <template>
   <li class="breakdown-card panel footer-tile">
     <RouterLink :to="to" class="card-link" :aria-busy="opening || breakdown === undefined">
-      <h2>{{ breakdownTitle(breakdown?.title || fileName) }}</h2>
+      <h2>{{ tileTitle(breakdown?.title, fileName) }}</h2>
       <p v-if="folder" class="filename"><FontAwesomeIcon :icon="faFolder" /> {{ folder }}</p>
       <template v-if="breakdown">
         <p v-if="differentFileName(fileName, breakdown.title)" class="filename">{{ fileName }}</p>
