@@ -46,12 +46,14 @@ Each kind of write has one owner, and views and errors ask it to act.
 | Access to Drive files | [`driveSharing`](src/lib/drive/driveSharing.ts) |
 | The Video of a saved Drive Breakdown | [`driveVideoChange`](src/composables/driveVideoChange.ts) |
 | New files and folders in Drive | [`driveCreate`](src/lib/drive/driveCreate.ts) (also for a duplicate, by [`createInDrive`](src/composables/createInDrive.ts)), [`driveSave`](src/lib/drive/driveSave.ts), [`driveCopy`](src/lib/drive/driveCopy.ts), [`driveFolderOnce`](src/lib/drive/driveFolderOnce.ts) |
-| Moving, deleting, and bringing back | [`moving`](src/composables/moving.ts), [`deleting`](src/composables/deleting.ts), [`TrashView`](src/views/TrashView.vue) |
+| Moving, and its Undo | [`moving`](src/composables/moving.ts), through [`localFolders`](src/composables/localFolders.ts) or [`driveMove`](src/lib/drive/driveMove.ts) |
+| Deleting and restoring | [`deleting`](src/composables/deleting.ts), and [`TrashView`](src/views/TrashView.vue) for what is on this browser, through `store` or [`driveTrash`](src/lib/drive/driveTrash.ts) |
 | Unfinished work with Drive | [`driveWork`](src/composables/driveWork.ts), through [`workStore`](src/lib/drive/workStore.ts) |
-| The library's state, remembered listings and previews | [`driveWorkspace`](src/composables/driveWorkspace.ts), through [`driveViewCache`](src/lib/drive/driveViewCache.ts) |
+| The library's state, view times in Drive, remembered listings and previews | [`driveWorkspace`](src/composables/driveWorkspace.ts) with [`driveRecent`](src/composables/driveRecent.ts), [`driveShared`](src/composables/driveShared.ts) and [`documentCache`](src/composables/documentCache.ts), through [`driveViewCache`](src/lib/drive/driveViewCache.ts) |
 | The Google grant, also as remembered | [`driveSession`](src/composables/driveSession.ts), through [`rememberedGrant`](src/lib/drive/rememberedGrant.ts) |
 | Workspace folder IDs | `discoverWorkspace` in [`drive.ts`](src/lib/drive/drive.ts) |
-| Preferences | [`settings`](src/composables/settings.ts) |
+| Downloaded Videos on this browser | [`videoCache`](src/lib/video/videoCache.ts), through [`driveVideo`](src/lib/drive/driveVideo.ts) |
+| Preferences, and the open Local Folder | [`settings`](src/composables/settings.ts), [`openFolder`](src/composables/openFolder.ts) |
 
 ## States and lifetimes
 
