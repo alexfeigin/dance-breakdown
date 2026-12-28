@@ -1,12 +1,11 @@
-import { DriveError, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
-import { AccessLost } from './driveResponse'
+import type { ConnectedWorkspace, Drive, DriveFile } from './drive'
+import { DriveError, AccessLost, MissingFile, TrashedFile } from './driveErrors'
 import {
   checkDestination, checkPrivate, confirmed, CreatedFileShared, documentFile, openDocument, saveEdits,
 } from './driveDocuments'
 import type { DraftCopy } from './driveDraft'
 import { checkFolder } from './driveFolders'
 import { videoReference, type VideoKeys } from './driveLibrary'
-import { MissingFile, TrashedFile } from './fileTransfers'
 import { newId } from './ids'
 import { conflictTitle } from './localRecords'
 import { copyContent } from './seed'

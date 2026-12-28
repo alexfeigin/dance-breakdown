@@ -11,10 +11,10 @@ import {
 import AppDialog from './AppDialog.vue'
 import FieldProblem from './FieldProblem.vue'
 import type { Workspace } from '../composables/drive'
-import { DriveError, type DriveFile } from '../lib/drive'
+import type { DriveFile, Permission } from '../lib/drive'
+import { DriveError, InvitationRejected } from '../lib/driveErrors'
 import { videoReference, type VideoKeys } from '../lib/driveLibrary'
 import type { DriveReference } from '../lib/types'
-import { InvitationRejected, type Permission } from '../lib/fileTransfers'
 import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access, type ShareResult } from '../lib/driveSharing'
 import { explain } from '../lib/userFacingError'
 

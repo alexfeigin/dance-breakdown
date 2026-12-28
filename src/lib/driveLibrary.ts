@@ -1,8 +1,7 @@
 import { audience, inherited, removeAccess, restoreAccess, sameAudience, widened, type AddedAccess } from './driveSharing'
-import type { Permission } from './fileTransfers'
+import { type Permission, children, everyPage, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
+import { DriveError, FileUnavailable, cannotOpen } from './driveErrors'
 import { checkVideoSize } from './videoSize'
-import { children, DriveError, everyPage, folderType, FolderUnavailable, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
-import { cannotOpen } from './fileTransfers'
 import { DamagedDocument, forgetTrashedFile, openDocument, saveEdits, uploadVideo } from './driveDocuments'
 import type { Breakdown, DriveReference } from './types'
 
@@ -228,7 +227,7 @@ export async function trashItem(drive: Drive, listed: DriveFile, signal: AbortSi
 /** A file in the trash. Drive's `metadata` refuses those. */
 async function trashedFile(drive: Drive, id: string, signal: AbortSignal) {
   const file = await drive.get(id).catch(cause => {
-    if (cause instanceof FolderUnavailable) throw new DriveError('It was deleted forever, or you no longer have access to it.')
+    if (cause instanceof FileUnavailable) throw new DriveError('It was deleted forever, or you no longer have access to it.')
     throw cause
   })
   signal.throwIfAborted()
@@ -258,7 +257,7 @@ export async function restoreItem(
       folder = await drive.get(next)
     } catch (cause) {
       // Outside what this app can see. The item goes back there.
-      if (cause instanceof FolderUnavailable) break
+      if (cause instanceof FileUnavailable) break
       throw cause
     }
     signal.throwIfAborted()

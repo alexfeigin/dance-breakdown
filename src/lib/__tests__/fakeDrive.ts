@@ -1,5 +1,5 @@
-import { DriveError, FolderUnavailable, folderType, type Drive, type DriveFile, type FileChange } from '../drive'
-import { MissingFile, TrashedFile, type Permission, type PermissionChange, type Upload, type Progress } from '../fileTransfers'
+import { folderType, type Drive, type DriveFile, type FileChange, type Permission, type PermissionChange, type Upload, type Progress } from '../drive'
+import { DriveError, FileUnavailable, MissingFile, TrashedFile } from '../driveErrors'
 import type { DriveReference } from '../types'
 
 export class FakeDrive implements Drive {
@@ -114,7 +114,7 @@ export class FakeDrive implements Drive {
     const error = this.getErrors.get(id)
     if (error) throw error
     const file = this.files.find(item => item.id === id)
-    if (!file) throw new FolderUnavailable('Unavailable')
+    if (!file) throw new FileUnavailable('Unavailable')
     return file.trashed || (this.changedItself.has(id) ? this.inTrash(file) : this.late(file) ?? this.inTrash(file)) ? { ...file, trashed: true, explicitlyTrashed: !!file.trashed } : file
   }
 
@@ -188,7 +188,7 @@ export class FakeDrive implements Drive {
   /** The stored file itself, for changes. */
   private async live(ref: DriveReference) {
     const file = await this.get(ref.id).catch(error => {
-      if (error instanceof FolderUnavailable) throw new MissingFile('Missing')
+      if (error instanceof FileUnavailable) throw new MissingFile('Missing')
       throw error
     })
     if (file.trashed) throw new TrashedFile('Trashed')

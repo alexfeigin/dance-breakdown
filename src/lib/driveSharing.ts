@@ -1,5 +1,5 @@
-import { DriveError, type Drive, type DriveFile } from './drive'
-import { InvitationRejected, type Grant, type Permission } from './fileTransfers'
+import type { Drive, DriveFile, Grant, Permission } from './drive'
+import { DriveError, InvitationRejected } from './driveErrors'
 import type { DriveReference } from './types'
 
 export function driveUrl(ref: DriveReference) {

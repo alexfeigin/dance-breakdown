@@ -1,8 +1,8 @@
 import { isDocument } from '../lib/driveLibrary'
 import { shallowReactive } from 'vue'
 import type { ConnectedWorkspace, DriveFile } from '../lib/drive'
+import { AccessLost, GrantExpired } from '../lib/driveErrors'
 import { DamagedDocument, openDocument } from '../lib/driveDocuments'
-import { AccessLost, GrantExpired } from '../lib/driveResponse'
 import type { Breakdown, DriveReference } from '../lib/types'
 import type { CachedDocument, driveViewWriter } from '../lib/driveViewCache'
 

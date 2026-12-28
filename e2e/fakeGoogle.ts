@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, type BrowserContext, type Page, type Route } from '@playwright/test'
-import { DriveError, FolderUnavailable, type DriveFile } from '../src/lib/drive'
+import type { DriveFile } from '../src/lib/drive'
+import { DriveError, FileUnavailable } from '../src/lib/driveErrors'
 import { readDocument } from '../src/lib/driveDocuments'
 import { exportBreakdown } from '../src/lib/transfer'
 import type { Breakdown } from '../src/lib/types'
@@ -130,7 +131,7 @@ async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<stri
       if (path.startsWith('files/')) return route.fulfill({ json: drive.withView(await drive.get(decodeURIComponent(path.slice(6)))) })
       return route.fulfill({ status: 400 })
     } catch (error) {
-      if (error instanceof FolderUnavailable) return route.fulfill({ status: 404, json: {} })
+      if (error instanceof FileUnavailable) return route.fulfill({ status: 404, json: {} })
       if (error instanceof DriveError) return route.fulfill({ status: 403, json: { error: { errors: [{ reason: 'forbidden' }] } } })
       throw error
     }

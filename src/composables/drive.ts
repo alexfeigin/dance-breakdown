@@ -1,11 +1,11 @@
 import { clearVideoCache } from '../lib/videoCache'
 import { ref, shallowRef, type Ref, type ShallowRef } from 'vue'
-import { discoverWorkspace, everyPage, folderType, FolderUnavailable, googleDrive, type DriveFile, type ConnectedWorkspace } from '../lib/drive'
+import { discoverWorkspace, everyPage, folderType, type DriveFile, type ConnectedWorkspace } from '../lib/drive'
+import { googleDrive } from '../lib/driveClient'
+import { FileUnavailable, cannotOpen, MissingFile, TrashedFile, GrantExpired } from '../lib/driveErrors'
 import { isDocument, sharedDocuments, viewedDocuments, withKey } from '../lib/driveLibrary'
-import { cannotOpen, MissingFile, TrashedFile } from '../lib/fileTransfers'
 import { createDocumentCache } from './documentCache'
 import { ask } from './confirmation'
-import { GrantExpired } from '../lib/driveResponse'
 import { authorize, prepareGoogle, SignInClosed } from '../lib/googleAuth'
 import { explain } from '../lib/userFacingError'
 import { pickFiles, pickFolder } from '../lib/googlePicker'
@@ -446,7 +446,7 @@ function library(
       const files = new Map((await everyPage((token, attempt) => drive.listTrashed(token, attempt), signal)).map(file => [file.id, file]))
       for (const id of touched) {
         const file = await drive.get(id).catch(cause => {
-          if (cause instanceof FolderUnavailable) return undefined
+          if (cause instanceof FileUnavailable) return undefined
           throw cause
         })
         signal.throwIfAborted()

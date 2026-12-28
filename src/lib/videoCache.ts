@@ -1,4 +1,5 @@
-import { DriveError, type DriveFile } from './drive'
+import type { DriveFile } from './drive'
+import { DriveError } from './driveErrors'
 
 export class BrowserStorageFull extends DriveError {}
 

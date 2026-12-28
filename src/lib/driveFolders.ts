@@ -1,5 +1,5 @@
-import { children, DriveError, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
-import { AccessLost, GrantExpired } from './driveResponse'
+import { children, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
+import { DriveError, AccessLost, GrantExpired } from './driveErrors'
 import { sameName, type FolderPath } from './folders'
 import { drivePrefix } from './storageKeys'
 import type { DriveReference } from './types'
