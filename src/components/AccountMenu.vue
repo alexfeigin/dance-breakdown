@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faBroom, faChevronDown, faRightFromBracket, faUserGroup } from '@fortawesome/free-solid-svg-icons'
-import { driveSession } from '../composables/drive'
+import { driveSession } from '../composables/driveSession'
 import { tell } from '../composables/messages'
 import { accountName } from '../lib/drive/drive'
 import { clearVideoCache } from '../lib/video/videoCache'

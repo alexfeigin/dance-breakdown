@@ -3,7 +3,7 @@ import { isPassing } from '../lib/drive/driveErrors'
 import { newId } from '../lib/ids'
 import { drivePrefix } from '../lib/storageKeys'
 import { dropFile, endWork, fileOf, keepFile, keepWork, loadWork, stopWork, workKey, type Work } from '../lib/drive/workStore'
-import type { Workspace } from './drive'
+import type { Workspace } from './driveWorkspace'
 import { during, tell } from './messages'
 import { untilAny } from '../lib/signals'
 

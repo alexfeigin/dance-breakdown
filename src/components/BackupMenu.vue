@@ -2,7 +2,7 @@
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faDownload, faTrashCan, faUpload } from '@fortawesome/free-solid-svg-icons'
 import { ask } from '../composables/confirmation'
-import { driveSession } from '../composables/drive'
+import { driveSession } from '../composables/driveSession'
 import { showFolder } from '../composables/localFolder'
 import { releaseLocalVideos } from '../composables/localVideos'
 import { tell } from '../composables/messages'

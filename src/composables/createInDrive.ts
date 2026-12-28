@@ -8,7 +8,7 @@ import type { Breakdown } from '../lib/breakdown/types'
 import { explain, UserFacingError } from '../lib/userFacingError'
 import { about } from '../lib/wording'
 import { ask } from './confirmation'
-import type { Workspace } from './drive'
+import type { Workspace } from './driveWorkspace'
 import { during, tell } from './messages'
 import { untilAny } from '../lib/signals'
 

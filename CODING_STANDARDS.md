@@ -31,7 +31,7 @@ Each kind of write has one owner:
 - what goes to a trash: `deleting`, and what leaves it: `TrashView` and Undo, both through `store` or `driveTrash`
 - the Google grant: the Drive session
 - the grant's library state (shared Breakdowns, known documents, Recent
-  and its view times in Drive, last path and root listing): the `Workspace` methods in `composables/drive.ts`
+  and its view times in Drive, last path and root listing): the `Workspace` methods in `composables/driveWorkspace.ts`, `driveRecent.ts` and `driveShared.ts`
 - the remembered Drive connection: `rememberedGrant`
 - remembered Drive listings and previews: `driveViewCache`, written only
   through the document cache and the `Workspace` methods

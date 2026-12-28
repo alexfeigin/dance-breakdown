@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCloud } from '@fortawesome/free-solid-svg-icons'
-import type { Workspace } from '../composables/drive'
+import type { Workspace } from '../composables/driveWorkspace'
 import type { NewVideo } from '../lib/drive/driveVideoChoice'
 import DriveLibrary from './DriveLibrary.vue'
 import VideoDialog from './VideoDialog.vue'

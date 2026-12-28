@@ -9,7 +9,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import AppDialog from './AppDialog.vue'
 import FieldProblem from './FieldProblem.vue'
-import type { Workspace } from '../composables/drive'
+import type { Workspace } from '../composables/driveWorkspace'
 import type { DriveFile, Permission } from '../lib/drive/drive'
 import { DriveError, InvitationRejected } from '../lib/drive/driveErrors'
 import { itemName, type VideoKeys, videoReference } from '../lib/drive/driveLibrary'

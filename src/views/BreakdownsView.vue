@@ -14,7 +14,7 @@ import DriveLibrary from '../components/DriveLibrary.vue'
 import CreateButton from '../components/CreateButton.vue'
 import LocalLibrary from '../components/LocalLibrary.vue'
 import { useSaveToDrive } from '../composables/saveToDrive'
-import { driveSession } from '../composables/drive'
+import { driveSession } from '../composables/driveSession'
 import { openFolder } from '../composables/localFolder'
 import { objectKey } from '../lib/objectKey'
 
