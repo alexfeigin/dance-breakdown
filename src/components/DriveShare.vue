@@ -38,7 +38,10 @@ const unread = ref('')
 /** Drive didn't take this address. */
 const emailProblem = ref('')
 const tones = { all: 'info', unsure: 'warning', nothing: 'error' } as const
-const say = (text: string, done: ShareResult['done'] = 'all') => tell(about(itemName(props.document), text), { tone: tones[done], signal: props.workspace.accountSignal })
+// Taken now, because a late answer still belongs to this file and this account.
+const { accountSignal } = props.workspace
+const name = itemName(props.document)
+const say = (text: string, done: ShareResult['done'] = 'all') => tell(about(name, text), { tone: tones[done], signal: accountSignal })
 const includeVideo = ref(true)
 const displayedVideo = ref(props.video?.id)
 // The Video named in the link: the saved Breakdown's, with the resource key that opened it here.

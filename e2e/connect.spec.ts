@@ -112,6 +112,15 @@ test('another account sees nothing of the first one and never saves its edits', 
   await expect(library.getByRole('listitem').filter({ hasText: '“Ana’s first.breakdown” changed in Drive' })).toBeVisible()
   await refuseDeletion('second')
 
+  // Something on her page is still going on when the account changes, and fails after that.
+  await page.evaluate(() => {
+    navigator.canShare = () => true
+    navigator.share = () => new Promise((_, reject) => { Object.assign(window, { failShare: () => reject(new Error('Failed')) }) })
+  })
+  await choose(page, 'More', 'Printable handout')
+  await page.getByRole('button', { name: 'Share…' }).click()
+  await page.waitForFunction(() => 'failShare' in window)
+
   // Ben signs in from another tab while Ana's edits are open in this one.
   const other = await anotherTab(page)
   await other.getByLabel('Drive account').click()
@@ -124,6 +133,11 @@ test('another account sees nothing of the first one and never saves its edits', 
   await expectSynced(other)
   await expect(page.getByText(/Routine|Private to Ana/)).toHaveCount(0)
   await expect(page.locator('video')).toHaveCount(0)
+  await page.evaluate(() => (window as unknown as { failShare(): void }).failShare())
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)))
+  await expect(page.getByText(anas)).toHaveCount(0)
+  await openMenu(page, 'Missed messages')
+  await expect(page.getByText('Problems that left the screen')).toBeVisible()
   await expect(tile(library, 'Practice')).toBeVisible()
   await expect(library.getByText(anas)).toHaveCount(0)
   await openMenu(library, 'Missed messages')

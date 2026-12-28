@@ -7,7 +7,7 @@ How the app tells the user something ([#97](https://github.com/alexfeigin/dance-
 
 ## Something that happened
 
-- Every message floats at the bottom, over every page. Several are shown together, the newest last.
+- Every message floats at the bottom, over every page. Several are shown together, the newest last. If they don't fit, they scroll.
 - **It leaves by itself**, errors too: after about 5 seconds, or 10 for a problem or a message with a button. A long text gets
   the time it takes to read. The countdown waits while the pointer moves over the messages, while the focus is in them, and
   while nobody can see the page. Moving to another page changes nothing.
