@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown } from '../src/lib/seed'
-import { answerSignIn, connect, expectSynced, hold, loseConnection, person, reader, refuseSaves, useDrive } from './fakeGoogle'
+import { answerSignIn, connect, expectSynced, hold, loseConnection, person, reader, refuseSaves, signInWindows, useDrive } from './fakeGoogle'
 import { anotherTab, choose, driveKeyPrefix, expect, message, openMenu, openWith, place, test, tile } from './fixtures'
 
 const reconnect = (page: Page) => page.getByRole('button', { name: 'Reconnect', exact: true })
@@ -56,7 +56,7 @@ test('a connection lasts through reloads until it expires, then one click brings
   await expect(tile(page, 'Routine')).toHaveCount(0)
 })
 
-test('unsaved edits outlive an expired connection and are saved after Reconnect', async ({ page }) => {
+test('unsaved edits outlive an expired connection and are saved once a click or Reconnect brings it back', async ({ page }) => {
   const ana = await dancer('ana', 'Routine')
   await page.clock.install()
   await useDrive(page, ana)
@@ -65,18 +65,34 @@ test('unsaved edits outlive an expired connection and are saved after Reconnect'
   await tile(page, 'Routine').getByRole('link').click()
   const restore = await loseConnection(page)
   await rename(page, 'Edited')
-  await expect(page.getByText('Unsaved edits')).toBeVisible()
+  const only = page.getByText('Your changes are only on this device until Google Drive is connected again.')
+  await expect(page.getByText('Only on this device', { exact: true })).toBeVisible()
   await page.clock.fastForward(hour)
-  await expect(page.getByText('Your unsaved edits are kept in this browser.')).toBeVisible()
+  await expect(only).toBeVisible()
   await restore()
-  await page.reload()
-  await expect(page.getByText('Your unsaved edits are kept in this browser.')).toBeVisible()
-  expect((await ana.saved('routine')).title).toBe('Routine')
+  // The page stays, and so does the work on it.
+  await rename(page, 'Edited, then expired')
+  expect(await signInWindows(page), 'typing opens no window').toBe(0)
 
+  // An ordinary click brings the connection back. After a closed window the next one doesn't, and the button does.
+  await page.getByLabel('Song').click()
+  await answerSignIn(page, 'closed')
+  await expect(page.getByText('Choose Reconnect to go on.')).toBeVisible()
+  await page.getByLabel('Song').click()
+  expect(await signInWindows(page)).toBe(0)
+  await expect(only).toBeVisible()
   await connect(page, ana)
-  await expect(page.getByLabel('Breakdown title')).toHaveValue('Edited')
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Edited, then expired')
   await expectSynced(page)
-  expect((await ana.saved('routine')).title).toBe('Edited')
+  expect((await ana.saved('routine')).title).toBe('Edited, then expired')
+
+  await page.clock.fastForward(hour)
+  await expect(reconnect(page)).toBeVisible()
+  await rename(page, 'Edited again')
+  await page.getByLabel('Song').click()
+  await answerSignIn(page, { token: 'ana', expiresIn: 3600 })
+  await expectSynced(page)
+  expect((await ana.saved('routine')).title).toBe('Edited again')
 })
 
 test('another account sees nothing of the first one and never saves its edits', async ({ page }) => {
@@ -95,7 +111,7 @@ test('another account sees nothing of the first one and never saves its edits', 
   const allowSaves = await refuseSaves(page)
   const anas = /Routine|Private to Ana|Sent to Ana|Ana’s|ana@/
   await rename(page, 'Private to Ana')
-  await expect(page.getByText('Unsaved edits')).toBeVisible()
+  await expect(page.getByText('Only on this device', { exact: true })).toBeVisible()
 
   // A third tab has told her about two of her files, and she missed the first message.
   const library = await anotherTab(page)
@@ -163,6 +179,7 @@ test('another account sees nothing of the first one and never saves its edits', 
   await expect(page.getByText('ana@example.test')).toBeVisible()
   await expect(page.getByText('Practice')).toHaveCount(0)
   await page.goto('#/drive/routine')
+  await page.getByRole('dialog').getByRole('button', { name: 'Recover' }).click()
   await expect(page.getByRole('heading', { name: 'Private to Ana' })).toBeVisible()
   await expectSynced(page)
   expect((await ana.saved('routine')).title).toBe('Private to Ana')
@@ -187,7 +204,7 @@ test('Disconnect clears the account from every tab and keeps its unsaved edits',
   await open.getByRole('button', { name: 'Edit Breakdown' }).click()
   const allowSaves = await refuseSaves(open)
   await rename(open, 'Edited')
-  await expect(open.getByText('Unsaved edits')).toBeVisible()
+  await expect(open.getByText('Only on this device', { exact: true })).toBeVisible()
 
   await choose(page, 'Drive account', 'Disconnect')
   for (const tab of [page, library]) {
@@ -196,6 +213,8 @@ test('Disconnect clears the account from every tab and keeps its unsaved edits',
     await expect(tab.getByText('ana@example.test')).toHaveCount(0)
   }
   await expect(open.getByText(/Routine|Edited/)).toHaveCount(0)
+  await open.getByText('Reconnect the original account').click()
+  expect(await signInWindows(open), 'nothing connects by itself after Disconnect').toBe(0)
   await expect(open.locator('video')).toHaveCount(0)
   // Of Ana's Drive only the unsaved edits are left in this browser.
   await expect.poll(() => page.evaluate(async prefix => {

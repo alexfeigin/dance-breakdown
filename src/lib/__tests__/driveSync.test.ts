@@ -395,7 +395,7 @@ it('a new Breakdown whose answer was lost becomes one file with the latest edits
     editor.breakdown.value!.title = 'Whip'
     await nextTick()
     await editor.save()
-    expect(editor.failure.value).toContain('unconfirmed')
+    expect(editor.failure.value).toContain('didn’t confirm')
     expect(editor.file.value).toBeDefined()
     editor.pause()
     editor.breakdown.value!.title = 'Tuck'

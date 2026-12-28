@@ -1,4 +1,6 @@
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import { exportBreakdown } from '../src/lib/transfer'
+import { connect, person, useDrive } from './fakeGoogle'
 import {
   anotherTab, choose, downloadFrom, dismissAll, expect, expectSegments, expectSaved, openWith, segment, pendingKey,
   readDownload, seedStorage, test, tile, message, undo,
@@ -113,6 +115,20 @@ test('data and links saved by an older version still open', async ({ page }) => 
   await expect(page).toHaveURL(/#\/breakdown\/Footwork_edited$/)
   await page.goto('#/')
   await expect(tile(page, 'Turns')).toBeVisible()
+
+  // Edits that never reached Drive, as earlier versions stored them. One was being saved with Keep both.
+  const ana = person('ana')
+  await useDrive(page, ana)
+  await ana.save('routine', makeBreakdown({ title: 'Routine' }))
+  const old = { ...exportBreakdown(makeBreakdown({ title: 'Typed before the update' })), baseHash: ana.file('routine').sha256Checksum,
+    copy: { id: 'copy', hashes: [], ids: {} } }
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value),
+    ['wcs-sequence-planner:drive:draft:["ana","routine"]:1', JSON.stringify(old)])
+  await connect(page, ana)
+  await tile(page, 'Routine').getByRole('link').click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Recover' }).click()
+  await expect.poll(async () => (await ana.saved('routine')).title).toBe('Typed before the update')
+  expect(ana.names()).toHaveLength(1)
 })
 
 test('damaged unsaved edits can be downloaded, then discarded to reach the saved ones', async ({ page }) => {

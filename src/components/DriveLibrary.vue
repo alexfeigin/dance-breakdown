@@ -15,12 +15,13 @@ import { tellApart } from '../lib/lookalikes'
 import { matchesSearch } from '../lib/breakdownSearch'
 import { downloadText } from '../lib/browser'
 import { DamagedDocument } from '../lib/driveDocuments'
-import { hasDraft, newDrafts, takeDraft } from '../lib/driveDraft'
+import { draftedFiles, hasDraft, newDrafts, takeDraft } from '../lib/driveDraft'
 import { leaseName, leasesSupported, trackWrites, tryLease } from '../lib/editLease'
 import { beginDocument, finishDocument } from '../lib/driveCreate'
 import { fileSlug } from '../lib/markdown'
 import { exportBreakdown } from '../lib/transfer'
 import type { DriveReference } from '../lib/types'
+import { editsAt, stopEdits } from '../composables/driveEdits'
 import { checkDraft, deleteInDrive, itemName } from '../composables/deleting'
 import { moveInDrive } from '../composables/moving'
 import { useTileDrag } from '../composables/tileDrag'
@@ -248,15 +249,27 @@ const editNew = (fileId: string) => router.push({ name: 'drive', params: { fileI
 
 /* ---------- Breakdowns with input that Drive never got, such as after closing the tab. They have no tile. ---------- */
 const drafts = shallowRef<ReturnType<typeof newDrafts>>([])
-const readDrafts = () => { drafts.value = props.selecting ? [] : newDrafts(target.account.permissionId) }
+const drafted = shallowRef(new Set<string>())
+function readDrafts() {
+  if (props.selecting) return
+  drafts.value = newDrafts(target.account.permissionId)
+  drafted.value = draftedFiles(target.account.permissionId)
+}
+const waitingEdits = (file: DriveFile) => drafted.value.has(file.id) ? 'Has changes that are only on this device.' : undefined
 readDrafts()
+// Edits are still being saved after their page was left.
+watch(editsAt, readDrafts)
 window.addEventListener('storage', readDrafts)
 onBeforeUnmount(() => window.removeEventListener('storage', readDrafts))
 const unfinished = computed(() => moving.value || showRecent.value || !documents.value ? []
   : drafts.value.filter(draft => !files.value.some(file => file.id === draft.doc.id)))
-async function discard({ title, doc }: (typeof drafts.value)[number]) {
+async function discard(id: string): Promise<void> {
   const account = target.account.permissionId
-  const { id } = doc
+  // This tab can still be saving it, so what the list knew may be out of date.
+  const read = () => newDrafts(account).find(draft => draft.doc.id === id)
+  const draft = read()
+  if (!draft) return readDrafts()
+  const { title, doc } = draft
   const name = '“' + breakdownTitle(title) + '”'
   // It may have arrived although its answer didn't.
   const found = doc.hashes.length ? await target.drive.metadata({ id }, signal).catch(() => undefined) : undefined
@@ -269,6 +282,9 @@ async function discard({ title, doc }: (typeof drafts.value)[number]) {
       : doc.hashes.length ? name + ' was sent to Google Drive without an answer. If it arrived, it stays there, and Refresh shows it. This removes it from this browser and can’t be undone.'
         : name + ' is only in this browser. This can’t be undone.',
   }, signal)) return
+  await stopEdits(account, id)
+  // It was sent, or arrived, while the question was open. Then the answer was about something else.
+  if (read()?.doc.hashes.length !== doc.hashes.length) return discard(id)
   // Asking the other tab to hand over would make it save this first.
   const lease = leasesSupported() ? await tryLease(leaseName(account, id), async () => 'busy') : undefined
   if (!lease && leasesSupported()) throw new UserFacingError('Another tab is editing this Breakdown. Discard the draft there.')
@@ -607,7 +623,7 @@ function openLibrary(root: DriveFile) {
         <li v-for="draft in unfinished" :key="draft.doc.id" class="panel">
           <span><strong>{{ breakdownTitle(draft.title) }}</strong> <span class="muted">{{ draft.doc.hashes.length ? 'Not confirmed in Drive' : 'Not in Drive yet' }}</span></span>
           <button class="small" :disabled="locked" :aria-label="'Open ' + breakdownTitle(draft.title)" @click="editNew(draft.doc.id)">Open</button>
-          <button class="small quiet" :disabled="locked" :aria-label="'Discard ' + breakdownTitle(draft.title)" @click="run(() => discard(draft))">Discard</button>
+          <button class="small quiet" :disabled="locked" :aria-label="'Discard ' + breakdownTitle(draft.title)" @click="run(() => discard(draft.doc.id))">Discard</button>
         </li>
       </ul>
       <ul v-if="folders.length || path.length > 1" class="folders">
@@ -622,7 +638,7 @@ function openLibrary(root: DriveFile) {
       <ul v-if="!moving && shownItems.length" class="grid" :class="{ videos: !documents && !selecting }">
         <template v-for="file in shownItems" :key="file.id">
           <BreakdownCard v-if="documents && isDocument(file)" :to="address(file)" :opening="isOpening(file)" :data-drag="file.id" :class="{ 'being-dragged': isDragged(file) }"
-            :file-name="file.name" :breakdown="preview(file)" :detail="itemDetails.get(file.id)">
+            :file-name="file.name" :breakdown="preview(file)" :detail="itemDetails.get(file.id)" :waiting="waitingEdits(file)">
             <BreakdownMenu place="drive" :name="file.name" :busy="locked" :note="menuNote" :hidden="hiddenActions(file, true)" @choose="act($event, file)" />
           </BreakdownCard>
           <li v-else-if="selecting" class="tile">
@@ -669,7 +685,7 @@ function openLibrary(root: DriveFile) {
         <p v-if="sharedMessage && !sharedFiles.length" class="muted">{{ sharedMessage }}</p>
         <ul class="grid">
           <BreakdownCard v-for="file in shownShared" :key="file.id" :to="address(file, 'shared')" :opening="isOpening(file, 'shared')"
-            :file-name="file.name" :breakdown="preview(file)" :detail="sharedDetails.get(file.id)">
+            :file-name="file.name" :breakdown="preview(file)" :detail="sharedDetails.get(file.id)" :waiting="waitingEdits(file)">
             <BreakdownMenu place="drive" :name="file.name" :busy="locked" :note="menuNote" :hidden="hiddenActions(file, false)" @choose="act($event, file, 'shared')" />
           </BreakdownCard>
         </ul>

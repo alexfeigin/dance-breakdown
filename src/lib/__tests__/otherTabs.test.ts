@@ -54,8 +54,8 @@ function open(...tokens: string[]) {
   vi.stubGlobal('document', page)
   const login = vi.fn(async () => ({ access_token: tokens.shift()!, expires_in: hour }))
   const session = createDriveSession(login, token => {
-    if (!drives[token[0]]) throw new GrantExpired()
-    return drives[token[0]]
+    if (!drives[token()[0]]) throw new GrantExpired()
+    return drives[token()[0]]
   })
   const tab: Tab = { events: [], hear, frozen: false, show: () => page.dispatchEvent(new Event('visibilitychange')) }
   tabs.push(tab)
@@ -134,6 +134,29 @@ it('Disconnect ends an attempt in another tab, in the chooser or while it connec
   expect(await finishing).toBeUndefined()
   expect(writes).toEqual([])
   await settle()
+
+  // Nor does a renewal of a connection that was about to expire, also after a switch.
+  for (const end of ['disconnect', 'switchAccount'] as const) {
+    const other = open('a', 'b')
+    await other.connect()
+    const renewing = open('a2')
+    await settle()
+    await vi.advanceTimersByTimeAsync((hour - 60) * 1000)
+    other.tab.frozen = renewing.tab.frozen = true
+    const renewed = held('a')
+    renewing.renew()
+    await vi.advanceTimersByTimeAsync(1)
+    await other[end]()
+    const kept = storage.get(key)
+    renewed()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(storage.get(key)).toBe(kept)
+    other.tab.frozen = renewing.tab.frozen = false
+    await settle()
+    expect(renewing.shows()).toBe(end === 'disconnect' ? undefined : 'b')
+    await other.disconnect()
+    await settle()
+  }
 
   // One that was stored in the same moment is forgotten.
   const seventh = open('a')

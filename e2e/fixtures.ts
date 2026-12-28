@@ -20,7 +20,7 @@ export const test = base.extend<{ timings: Partial<Timings>; escapes: string[]; 
    * Next to nothing for every wait that always runs its full time. `silentTab` keeps its real time, because a tab that is
    * only busy would lose editing, and a test sits through it only if a tab really is silent. That test sets its own.
    */
-  timings: [{ saveHere: 10, saveInDrive: 10, checkDrive: 100, returnToListing: 300 }, { option: true }],
+  timings: [{ saveHere: 10, saveInDrive: 10, saveAgain: 50, checkDrive: 100, returnToListing: 300 }, { option: true }],
   // The e2e build has a placeholder client ID, so every page would otherwise load Google sign-in.
   escapes: [async ({ browser, context, page, timings }, use) => {
     const finishCoverage = await recordCoverage(browser, context, page)
@@ -87,6 +87,13 @@ export async function dismissAll(page: Page) {
 }
 /** Undoes what a message says was done. */
 export const undo = (page: Page, done: string) => message(page, done).last().getByRole('button', { name: 'Undo' }).click()
+
+/** One of the two versions of a Breakdown that was changed in two places. */
+export const version = (page: Page, label: string) => page.getByRole('group', { name: label, exact: true })
+export async function keep(page: Page, label: string, answer = 'Keep this version') {
+  await version(page, label).getByRole('button', { name: 'Keep this version' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: answer, exact: true }).click()
+}
 
 /** The names in the editor's sequence, top to bottom. */
 export const expectSegments = (page: Page, names: string[]) => expect.poll(() =>

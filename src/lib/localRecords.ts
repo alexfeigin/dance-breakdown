@@ -289,6 +289,3 @@ export function nameBreakdowns(values: Map<string, unknown>) {
     records.put(breakdownKind.fit(withSlug(value), records.others(value.id), false)!, position, newId())
   }
 }
-
-/** Keep both in Drive still uses this title. */
-export const conflictTitle = (title: string) => title.endsWith(' (conflicting copy)') ? title : breakdownTitle(title) + ' (conflicting copy)'

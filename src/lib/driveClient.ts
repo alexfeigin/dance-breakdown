@@ -12,23 +12,29 @@ const api = '/drive/v3/'
 const files = api + 'files'
 const json = { 'Content-Type': 'application/json' }
 
-/** `rejected` is called when Google no longer accepts the token, before the request fails. */
-export function googleDrive(token: string, grant: AbortSignal, rejected?: () => void): Drive {
+/**
+ * `token` is read for every request, because a renewal replaces it. `rejected` is called with the token that Google no
+ * longer accepts, before the request fails.
+ */
+export function googleDrive(token: () => string, grant: AbortSignal, rejected?: (token: string) => void): Drive {
   /** An answer that isn't what was asked for, as the error it means. */
-  async function check(response: Response) {
-    if (response.status === 401) rejected?.()
+  async function check(response: Response, used?: string) {
+    if (response.status === 401 && used) rejected?.(used)
     if (!response.ok) throw await responseError(response)
     return response
   }
   async function send(path: string, signal: AbortSignal | undefined, file?: DriveReference, init?: RequestInit) {
     const headers = new Headers(init?.headers)
-    headers.set('Authorization', 'Bearer ' + token)
+    const used = token()
+    headers.set('Authorization', 'Bearer ' + used)
     if (file?.resourceKey) headers.set('X-Goog-Drive-Resource-Keys', file.id + '/' + file.resourceKey)
     const until = signal ? AbortSignal.any([grant, signal]) : grant
-    return fetch(origin + path, { ...init, headers, signal: until, cache: 'no-store' }).catch(cause => {
+    const response = await fetch(origin + path, { ...init, headers, signal: until, cache: 'no-store' }).catch(cause => {
       until.throwIfAborted()
       throw new ConnectionLost('No answer from Drive', { cause })
     })
+    if (response.status === 401) rejected?.(used)
+    return response
   }
   const request = async (...args: Parameters<typeof send>) => check(await send(...args))
 
@@ -147,6 +153,7 @@ export function googleDrive(token: string, grant: AbortSignal, rejected?: () => 
       const { create, rename, data, id } = file
       const path = '/upload' + files + (create ? '' : '/' + encodeURIComponent(id))
       const type = data.type || 'application/octet-stream'
+      const used = token()
       const response = await request(path + '?uploadType=resumable&fields=' + fields, signal, file, {
         method: create ? 'POST' : 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': type },
@@ -155,7 +162,7 @@ export function googleDrive(token: string, grant: AbortSignal, rejected?: () => 
       const session = new URL(response.headers.get('Location') ?? '')
       if (session.origin !== origin) throw new DriveError('Unexpected upload location. Reconnect and retry.')
       await file.beforeSend?.()
-      const uploaded = await (await check(await put(session, data, AbortSignal.any([grant, signal]), progress))).json()
+      const uploaded = await (await check(await put(session, data, AbortSignal.any([grant, signal]), progress), used)).json()
       return { ...uploaded, resourceKey: uploaded.resourceKey ?? file.resourceKey }
     },
     async copy(source, create, signal) {

@@ -172,4 +172,5 @@ export function useUnfinishedWork() {
     actions: driveSession.workspace.value ? [] : [{ label: 'Reconnect', run: () => driveSession.connect() }],
     // The next try isn't news. Otherwise the message would come back after each.
   }), { lasts: () => toldFor === account() && (driveSession.connecting.value || trying.value) })
+  return { waits: () => waiting.value.length > 0 }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch, watchEffect } from 'vue'
+import { computed, onScopeDispose, watch, watchEffect } from 'vue'
 import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import ConfirmationDialog from './components/ConfirmationDialog.vue'
 import AppMessages from './components/AppMessages.vue'
@@ -9,8 +9,9 @@ import { driveSession } from './composables/drive'
 import { tell, tellWhile } from './composables/messages'
 import { downloadText } from './lib/browser'
 import { exportBackup } from './lib/transfer'
-import { discardDamagedPendingSave, pendingSaveRecovery, findBreakdown, readFailed, routeKey, saveStatus, showBreakdown, state } from './composables/store'
+import { discardDamagedPendingSave, pendingSaveRecovery, findBreakdown, keptAside, readFailed, routeKey, saveStatus, showBreakdown, state } from './composables/store'
 import { movedToDrive } from './composables/saveToDrive'
+import { waitForDrive } from './composables/driveEdits'
 import { useUnfinishedWork } from './composables/unfinishedWork'
 import { objectKey } from './lib/objectKey'
 
@@ -57,12 +58,21 @@ router.afterEach((to, from, failure) => {
 tellWhile(() => driveSession.error.value && driveSession.error.value + ' You can still work locally.', () => ({ tone: 'error' }))
 tellWhile(() => driveSession.info.value, () => ({}))
 tellWhile(() => saveStatus.value === 'error' && !readFailed.value
-  ? 'Your latest changes are not saved on this browser yet. They are in this tab, and the app saves them again with your next change. Export a backup if you need to close it.' : '',
+  ? 'Your latest changes are not saved yet. ' + (keptAside.value ? 'This browser keeps them aside, and the app keeps trying.'
+    : 'They are only in this tab, and the app keeps trying. Export a backup if you need to close it.') : '',
 () => ({ tone: 'error' }), { lasts: () => saveStatus.value === 'saving' })
 
 watch(() => route.params.id, key => showBreakdown(typeof key === 'string' ? key : undefined), { immediate: true, flush: 'sync' })
 
-useUnfinishedWork()
+const unfinished = useUnfinishedWork()
+/*
+ * An ordinary click brings an expired connection back, if something on the page or in the background needs Drive.
+ * Heard after the button itself, so that one that connects comes first. Typing doesn't, because Google's window could
+ * take the keys.
+ */
+const renew = () => { if (route.params.fileId || waitForDrive() || unfinished.waits()) driveSession.renew() }
+window.addEventListener('click', renew)
+onScopeDispose(() => window.removeEventListener('click', renew))
 watch(movedToDrive, file => file && router.replace({ name: 'drive', params: { fileId: file.id } }), { flush: 'sync' })
 
 /** The Breakdown in the URL, if any. */
