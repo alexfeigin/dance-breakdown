@@ -6,7 +6,7 @@ import { breakdownTitle, count } from '../lib/wording'
 import { endWork, fileOf, loadWork, unfinishedWork, type Work } from '../lib/workStore'
 import { carryOutCopy } from './copyToDrive'
 import { driveSession, type Workspace } from './drive'
-import { canContinue, isRunning, lockFor, runningNow } from './driveWork'
+import { canContinue, isRunning, lockFor, runningNow, whenAnnounced } from './driveWork'
 import { tell, tellWhile } from './messages'
 import { carryOutSave } from './saveToDrive'
 import { readFailed, state } from './store'
@@ -47,8 +47,8 @@ const kinds: { [K in Work['kind']]: Kind<Extract<Work, { kind: K }>> } = {
 }
 const kindOf = <W extends Work>(work: W) => kinds[work.kind] as unknown as Kind<W>
 
-/** How long after a lost connection the app tries again, if the browser doesn't say that it is back. */
-const retryAfter = [30_000, 60_000, 5 * 60_000]
+/** Before looking again, if nothing says when that makes sense. */
+const pause = 30_000
 
 /** For the app itself, once. */
 export function useUnfinishedWork() {
@@ -56,19 +56,20 @@ export function useUnfinishedWork() {
   const open = async (file: DriveFile) => !await router.push({ name: 'drive', params: { fileId: file.id } })
   /** What waits for a connection, and isn't being done in any tab. */
   const waiting = shallowRef<Work[]>([])
-  const queued = new Set<string>()
+  /** By lock, with the connection it is lined up for. */
+  const queued = new Map<string, AbortSignal>()
   let turn: Promise<unknown> = Promise.resolve()
-  /** Since the connection last worked. */
-  const tries = ref(0)
+  /** Some of it was tried again already. */
+  const trying = ref(false)
   let timer: ReturnType<typeof setTimeout> | undefined
 
   /** The account this tab belongs to, or the one that the next page would connect with. */
   const account = () => driveSession.workspace.value?.account.permissionId ?? driveSession.lapsed.value?.account ?? rememberedAccount()
 
-  async function resume(target: Workspace, found: Work) {
+  async function resume(target: Workspace, found: Work, now: boolean) {
     const name = lockFor(found)
-    if (queued.has(name) || isRunning(found)) return
-    queued.add(name)
+    if (queued.get(name) === target.signal || isRunning(found)) return
+    queued.set(name, target.signal)
     try {
       // Another tab that is doing it keeps the lock. When that closes, this one goes on.
       await navigator.locks.request(name, { signal: target.signal }, () => {})
@@ -76,16 +77,25 @@ export function useUnfinishedWork() {
         // It may be finished, stopped or begun again by now.
         const work = await loadWork(found)
         if (!work?.going || isRunning(work) || target.signal.aborted) return
+        // The tab that had it is waiting for Drive. `now` says that this can work already, unless that was found out since.
+        if (work.later && work.later.at > Date.now() && !(now && work.later.tries === found.later?.tries)) return
         await kindOf(work).resume(target, work, open)
       })
       turn = next.catch(cause => console.error('Going on with work failed', cause))
       await next
     } catch { /* The connection ended first. The next one looks again. */ } finally {
-      queued.delete(name)
+      if (queued.get(name) === target.signal) queued.delete(name)
     }
   }
 
-  async function look() {
+  /** `now`: don't wait until the next try is due. */
+  const look = (now = false) => check(now).catch(cause => {
+    // Nothing is known, so nothing is done or removed.
+    console.error('Reading unfinished work failed', cause)
+    clearTimeout(timer)
+    timer = setTimeout(() => look(), pause)
+  })
+  async function check(now: boolean) {
     clearTimeout(timer)
     const id = account()
     // What is on this browser has to be known first.
@@ -98,7 +108,7 @@ export function useUnfinishedWork() {
     // Not every page connects by itself. An unfinished save is a reason to, on any page.
     if (works.length) driveSession.prepare()
     const target = driveSession.workspace.value
-    if (target && canContinue()) await Promise.all(works.map(work => resume(target, work)))
+    if (target && canContinue()) await Promise.all(works.map(work => resume(target, work, now)))
     await show()
   }
   async function show() {
@@ -109,19 +119,23 @@ export function useUnfinishedWork() {
     const unfinished = works.filter(work => kindOf(work).unfinished)
     waiting.value = unfinished.filter(work => !isRunning(work) && !held.has(lockFor(work)))
     clearTimeout(timer)
-    // A try that is under way hasn't worked yet.
-    if (!unfinished.length) tries.value = 0
-    if (waiting.value.length && driveSession.workspace.value && canContinue()) timer = setTimeout(look, retryAfter[Math.min(tries.value++, retryAfter.length - 1)])
+    trying.value = unfinished.some(work => work.later)
+    if (waiting.value.length && driveSession.workspace.value && canContinue()) {
+      const due = Math.min(...waiting.value.map(work => work.later?.at ?? Date.now() + pause))
+      timer = setTimeout(() => look(), Math.max(due - Date.now(), 0))
+    }
   }
 
   /** Seen again, or online again: whatever waited may be possible now. */
-  const back = () => { if (!document.hidden) void look() }
-  watch([driveSession.workspace, () => driveSession.lapsed.value?.account, () => state.loaded, readFailed], look, { immediate: true })
-  watch(runningNow, show)
+  const back = () => { if (!document.hidden) void look(true) }
+  watch([driveSession.workspace, () => driveSession.lapsed.value?.account, () => state.loaded, readFailed], () => look(true), { immediate: true })
+  watch(runningNow, () => show().catch(() => look()))
+  const leave = whenAnnounced(() => void look())
   window.addEventListener('online', back)
   document.addEventListener('visibilitychange', back)
   onScopeDispose(() => {
     clearTimeout(timer)
+    leave()
     window.removeEventListener('online', back)
     document.removeEventListener('visibilitychange', back)
   })
@@ -138,5 +152,5 @@ export function useUnfinishedWork() {
     tone: 'warning',
     actions: driveSession.workspace.value ? [] : [{ label: 'Reconnect', run: () => driveSession.connect() }],
     // The next try isn't news. Otherwise the message would come back after each.
-  }), { lasts: () => driveSession.connecting.value || tries.value > 0 })
+  }), { lasts: () => driveSession.connecting.value || trying.value })
 }

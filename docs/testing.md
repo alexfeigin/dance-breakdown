@@ -330,10 +330,14 @@ Level 2 · target 85%
 | --- | --- | --- |
 | 1 | A reset happens only after a yes and keeps unsent edits of Drive Breakdowns, and a backup adds everything else again | Browser: a backup restores everything after a reset |
 | 1 | Saving to Drive needs a yes, takes the folder and Video along, and removes the local copy only when Drive has it. It goes on while the user is on another page | Browser: a Breakdown moves to Drive with its folder and Video, and stays here if that fails |
-| 1 | After a closed tab, a save to Drive ends with everything there once | Browser: a save to Drive that was interrupted loses nothing and makes nothing twice |
+| 1 | After a closed tab, a save to Drive ends with everything there once and the Video linked, also in a tab that was open before | Browser: a save to Drive that was interrupted loses nothing and makes nothing twice |
 | 1 | Only the same account, and only one tab, goes on with a save, and never after Cancel | Browser: only the same account goes on with an interrupted save, in one tab, and not after Cancel |
 | 1 | A save whose answers were lost makes no second file or folder, also after a reload and an edit | Unit: a save whose answers were lost makes one of each file, also after a reload and an edit |
 | 2 | A new folder whose answer was lost isn’t made twice | Unit: a new folder whose answer was lost isn’t made twice, also after a reload |
+| 1 | Newer private edits never go into a document that others can see by now | Unit: newer private edits never follow a document that was shared meanwhile |
+| 1 | Nothing is sent while what was sent before can’t be read or stored | Unit: nothing is sent while the browser can’t read or store what was sent before |
+| 1 | What the user stopped stays stopped, also if the database refuses to store that | Unit: a stopped save stays stopped after a reload, also if the database refuses that, until it is asked for again |
+| 1 | A save goes on only with the Video that the user agreed to | Unit: a save doesn’t go on with another Video than the user agreed to |
 | 1 | What the user did in Drive with a file from an earlier try stays | Unit: what the user did in Drive with an earlier try is left alone |
 | 1 | With the browser’s database broken, the latest edits can be downloaded, and importing them elsewhere adds to what is there | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |
 | 1 | Import and export keep every field, with new identities | Unit: round-trips a backup and a single Breakdown with fresh IDs |

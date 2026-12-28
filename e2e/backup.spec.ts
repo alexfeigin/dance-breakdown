@@ -136,12 +136,15 @@ test('a save to Drive that was interrupted loses nothing and makes nothing twice
   await useDrive(page, ana)
   await openWith(page, [lesson('Turn')])
   await connect(page, ana)
+  // This tab is there all the time, and takes over from the one that saves.
+  const second = await anotherTab(page)
+  await expect(second.getByLabel('Drive account')).toContainText('ana@example.test')
+  await expect(tile(second, 'Turn')).toBeVisible()
   // The tab closes while the Video is on its way, and the next one before Drive's last answer.
   const videoSent = interrupt(ana, 'practice.webm', false)
   await startSave(page, 'Turn')
   await videoSent
   const documentSent = interrupt(ana, 'Turn.breakdown', true)
-  const second = await anotherTab(page, '#/library')
   await page.close()
   await documentSent
   expect(inDrive(ana)).toEqual(['Turn.breakdown', 'practice.webm'])
@@ -152,8 +155,11 @@ test('a save to Drive that was interrupted loses nothing and makes nothing twice
   await expect(message(third, '“Turn” saved to Google Drive.')).toBeVisible()
   await expect(third.getByText('No Local Breakdowns yet.')).toBeVisible()
   expect(inDrive(ana)).toEqual(['Turn.breakdown', 'practice.webm'])
+  const file = (name: string) => ana.drive.files.find(file => file.name === name)!
+  expect(await ana.saved(file('Turn.breakdown').id)).toMatchObject({ video: { kind: 'drive', id: file('practice.webm').id } })
   await tile(third, 'Turn').getByRole('link').click()
   await expectSegments(third, ['Whip'])
+  await expect(third.locator('video')).toBeVisible()
 })
 
 test('only the same account goes on with an interrupted save, in one tab, and not after Cancel', async ({ page }) => {

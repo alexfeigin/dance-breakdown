@@ -1,9 +1,9 @@
 import { checkVideoSize } from './videoSize'
 import { children, type ConnectedWorkspace, type DriveFile } from './drive'
 import { checksum, documentFile, saveEdits } from './driveDocuments'
-import { DriveError, MissingFile, TrashedFile } from './driveErrors'
+import { DriveError } from './driveErrors'
 import { checkFolder, confirmDestination, openDestination } from './driveFolders'
-import { confirmed, createOnce, outcomeOf } from './driveOnce'
+import { confirmed, createOnce, EarlierFileFound, outcomeOf } from './driveOnce'
 import { exclusively } from './locks'
 import { drivePrefix } from './storageKeys'
 import { withoutFolder } from './transfer'
@@ -49,14 +49,15 @@ export async function uploadVideo(workspace: ConnectedWorkspace, file: File, sig
       create: id => drive.upload({ id, create: { name: file.name, parent: videos.id }, data: file }, signal,
         bytes => report('Uploading Video · ' + Math.floor(100 * bytes / file.size) + '%')),
     }, signal)
-    await keep({ id: uploaded.id, hashes: [hash], done: true })
+    // Without this, the claim from before the upload still finds it.
+    await keep({ id: uploaded.id, hashes: [hash], done: true }).catch(() => {})
     return uploaded
   })
 }
 
 /** The recording is needed again, and this browser doesn't have it any more. */
 export class VideoNeeded extends DriveError {
-  constructor() { super('Re-open your Video in the editor, then save again.') }
+  constructor(why = '') { super(why + 'Re-open your Video in the editor, then save again.') }
 }
 
 /**
@@ -72,30 +73,37 @@ export async function saveLocal(
   signal.throwIfAborted()
   const { drive } = workspace
   const localVideo = ({ video }: Breakdown) => video?.kind === 'local' ? video.fileName : undefined
-  const fileName = localVideo(current())
+  const fileName = work.file?.name
+  /** The user agreed to a save with this Video, or with none. */
+  function checkVideo(breakdown: Breakdown) {
+    if (localVideo(breakdown) !== fileName) throw new DriveError('Its Video was changed since the save began. Save again.')
+  }
+  checkVideo(current())
   if (fileName !== undefined && !await stillThere()) {
-    if (!file || file.name !== fileName) throw new VideoNeeded()
+    if (!file || file.name !== fileName) throw new VideoNeeded(work.video && 'Its Video in Drive was changed or deleted since it was sent. ')
     // Check annotations and the document destination before uploading any bytes.
     const { found } = await confirmDestination(workspace, work.destination, signal)
     await checkDestination(workspace, current(), signal, found.at(-1))
-    const { id, resourceKey } = await uploadVideo(workspace, file, signal, report)
-    work.video = { id, resourceKey, fileName }
+    const { id, resourceKey, sha256Checksum } = await uploadVideo(workspace, file, signal, report)
+    work.video = { id, resourceKey, hash: sha256Checksum! }
     await keep()
   }
-  /** Whether an earlier try got its Video to Drive. */
+  /** Whether an earlier try got this very recording to Drive. */
   async function stillThere() {
-    if (work.video?.fileName !== fileName) return false
-    return drive.metadata(work.video!, signal).then(() => true, cause => {
-      if (cause instanceof MissingFile || cause instanceof TrashedFile) return false
-      throw cause
-    })
+    return !!work.video && (await outcomeOf(drive, { ...work.video, hashes: [work.video.hash] }, signal)).state === 'sent'
+  }
+
+  /** That document isn't this Breakdown's any more, so the next try makes another. */
+  function end() {
+    work.document = undefined
+    return keep()
   }
 
   signal.throwIfAborted()
   report('Saving Breakdown…')
   /** Exactly what is sent, as it is on this browser. */
   const saved: Breakdown = JSON.parse(JSON.stringify(current()))
-  if (localVideo(saved) !== fileName) throw new DriveError('Its Video was changed during the save. Save again.')
+  checkVideo(saved)
   const breakdown = withoutFolder(saved)
   if (work.video && fileName !== undefined) breakdown.video = { kind: 'drive', id: work.video.id, resourceKey: work.video.resourceKey }
   const { data, hash, name } = await documentFile(breakdown)
@@ -118,7 +126,20 @@ export async function saveLocal(
     work.document!.hashes.push(hash)
     work.sentTitle = saved.title
     await keep()
-    document = await saveEdits(drive, document, breakdown, signal, document.sha256Checksum, undefined, before)
+    let shared: DriveFile | undefined
+    document = await saveEdits(drive, document, breakdown, signal, document.sha256Checksum, (_, now) => {
+      // It can be shared after the first check. Newer private edits must not follow.
+      if (now.shared === false) return
+      shared = now
+      throw new EarlierFileFound({ ...now })
+    }, before).catch(async cause => {
+      if (shared) await end()
+      throw cause
+    })
+    if (document.shared !== false) {
+      await end()
+      throw new EarlierFileFound({ ...document })
+    }
   }
   folders ??= await confirmDestination(workspace, work.destination, signal).then(({ found }) => found, () => [])
   // An earlier try can have used another folder, or the user moved it since.
