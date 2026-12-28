@@ -12,6 +12,7 @@ How the app tells the user something ([#97](https://github.com/alexfeigin/dance-
   the time it takes to read. The countdown waits while the pointer moves over the messages, while the focus is in them, and
   while nobody can see the page. Moving to another page changes nothing.
 - **The same text again** replaces the earlier message. One with a button is always its own.
+- **What the app tries again** says so, once. The status beside the content stays for as long as it is true.
 - **A problem that ends** takes its message along, such as a save that works in the end, also if the page was left and opened again.
 - **In a dialog** they stay usable, because they move into the dialog in front.
 - An open menu lies above them, and during a drag they are hidden. They aren't printed.
@@ -44,6 +45,6 @@ Screen readers hear what is being done, not every percentage. When it worked, th
 - **A place that can't show its content**, such as a Video or a folder in Drive, says so there and offers the next step. So does a page that is loading.
 - **A wrong field** is marked, and says what is wrong right beside it.
 - **A question** is a dialog. It stays until it is answered. The Back button doesn't leave it.
-  If a Breakdown also changed in Drive, the question is a panel on its page instead, because the user can go on working before answering it.
+  If a Breakdown was changed in two places, the question is a panel on its page instead, because the user needs to see both versions, and can leave and answer later.
 
 Tests: [Messages](../testing.md#messages).

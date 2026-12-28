@@ -57,7 +57,8 @@ lists the Breakdowns and Videos in the Drive workspace, next to those on this br
 **Create** starts a Breakdown in the open Drive folder. Use
 **Backup → Export everything** to move Breakdowns between devices or browsers.
 
-If two tabs change the same Local Breakdown, both versions are kept, one as a conflicting copy. A Breakdown in Drive is edited in one tab at a time.
+If a Breakdown is changed in two places, both versions are safe until you choose the one to keep. A Breakdown in Drive is edited in one tab at a time.
+Changes that didn't reach Drive stay on your device, and the app keeps trying to save them.
 
 ## Stack
 

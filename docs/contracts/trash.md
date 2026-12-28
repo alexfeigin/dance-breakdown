@@ -32,7 +32,7 @@ Deleting works the same for every item, here and in Drive ([#85](https://github.
 - **Another tab still has it open.** Without edits there, it disappears there too. Edits that go on from the deleted version bring the Breakdown back, and it leaves the trash. Edits
   that began with another version are kept beside the trash. The same holds for a Pending Save. Tabs with an older version ignore the record.
 - **Restore** puts it into its old folder or, if that is gone, at the top level. Content and URL stay. If the URL is taken, it gets a number. A folder whose name is taken adds its
-  contents to that folder. A Breakdown that lives on in the meantime gets a conflicting copy beside it. Nothing is overwritten.
+  contents to that folder. If the Breakdown lives on in the meantime, the user [chooses between the two](local-persistence.md#two-versions). Nothing is overwritten.
 - **A local video file** stays open until the Undo message is gone. After Restore the player asks for the file again.
 - **Reset** clears this trash. A **backup** doesn't have it. A damaged record is left alone and not shown.
 

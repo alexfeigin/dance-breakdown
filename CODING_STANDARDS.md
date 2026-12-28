@@ -18,9 +18,9 @@ glossary drift took two passes.
 
 Each kind of write has one owner:
 - Local Breakdowns, Local Folders, the Move Library, this browser's Trash and the Pending Save: `localStore`, by the
-  rules in `localRecords` and `localTrash`
+  rules in `localRecords`, `localChoices` and `localTrash`
 - drafts of Drive Breakdowns: `driveDraft`, called by `driveSync` while its tab holds
-  the lease from `driveEditing`
+  the lease from `driveEditing`. `driveEdits` keeps both going when the page is left
 - preferences: `settings`
 - Drive Workspace folders and their cached IDs: `discoverWorkspace`
 - new Drive Breakdowns from **Create** and **Duplicate**: `driveCreate`, called by `driveSync` for the first save and by `createInDrive` for a duplicate,
@@ -97,6 +97,15 @@ Each asynchronous result belongs to the lifetime that started it: an attempt,
 a grant or a load. It is applied only if that lifetime is still current.
 Changing who owns a lifetime, or how long it lasts, is a contract change
 (see [the bar](docs/agents/bar.md)), including when a reviewer suggests it.
+
+## Something with states
+
+What can be in one of several states, such as an edit, is a union of named states and one function that says what leads from each to the next:
+[`editState.ts`](src/lib/editState.ts). Its comment has the diagram.
+
+- **What the screen needs is computed from the state**, as `dirty` and `failure` in [`driveSync.ts`](src/composables/driveSync.ts). Several flags can contradict each other.
+- **The function has no effects.** Timers, storage and requests stay with the owner, which reports what happened.
+- **Trying again** waits as long as [`retryDelay`](src/lib/retry.ts) says.
 
 ## Working with Drive
 
