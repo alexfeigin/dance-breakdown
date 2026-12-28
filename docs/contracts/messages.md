@@ -12,11 +12,12 @@ How the app tells the user something ([#97](https://github.com/alexfeigin/dance-
   the time it takes to read. The countdown waits while the pointer moves over the messages, while the focus is in them, and
   while nobody can see the page. Moving to another page changes nothing.
 - **The same text again** replaces the earlier message. One with a button is always its own.
-- **A problem that ends** takes its message along, such as a save that works in the end.
+- **A problem that ends** takes its message along, such as a save that works in the end, also if the page was left and opened again.
 - **In a dialog** they stay usable, because they move into the dialog in front.
 - An open menu lies above them, and during a drag they are hidden. They aren't printed.
 - Screen readers hear a message, and it never takes the focus.
-- A message about a problem says what the app does about it, or what was kept.
+- It names what it is about, because it can outlive its page. About a problem, it also says what the app does about it, or what was kept.
+- A button that couldn't do anything, such as opening a page while a question is open, leaves its message there.
 
 ## Missed messages
 

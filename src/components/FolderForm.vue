@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, useId } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faXmark } from '@fortawesome/free-solid-svg-icons'
 import FieldProblem from './FieldProblem.vue'
 
 defineProps<{ busy?: boolean; /** What is wrong with the name. */ problem?: string }>()
+const problemId = useId()
 const emit = defineEmits<{ create: [name: string]; cancel: []; edited: [] }>()
 const name = ref('')
 const input = ref<HTMLInputElement>()
@@ -17,10 +18,10 @@ function create() {
 <template>
   <form @submit.prevent="create" @keydown.esc="emit('cancel')">
     <input ref="input" v-model="name" :disabled="busy" type="text" aria-label="Folder name" placeholder="Folder name" required
-      :aria-invalid="!!problem" aria-describedby="folder-problem" @input="emit('edited')" />
+      :aria-invalid="!!problem" :aria-describedby="problemId" @input="emit('edited')" />
     <button class="primary" :disabled="busy || !name.trim()">Create folder</button>
     <button type="button" class="quiet icon-only" aria-label="Cancel" :disabled="busy" @click="emit('cancel')"><FontAwesomeIcon :icon="faXmark" /></button>
-    <FieldProblem id="folder-problem" class="problem" :text="problem ?? ''" />
+    <FieldProblem :id="problemId" class="problem" :text="problem ?? ''" />
   </form>
 </template>
 

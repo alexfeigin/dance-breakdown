@@ -39,7 +39,7 @@ export async function deleteLocal(item: Breakdown | FolderPath): Promise<boolean
           const { moved } = await restoreLocal(deletion.id, true)
           tell(restoredMessage(name, moved))
         } catch (cause) {
-          tell('Couldn’t undo. ' + (explain(cause) ?? 'Look for ' + quoted(name) + ' in the Trash.'), { tone: 'error' })
+          tell('Couldn’t restore ' + quoted(name) + '. ' + (explain(cause) ?? 'Look for it in the Trash.'), { tone: 'error' })
         }
       },
     })
@@ -113,7 +113,7 @@ export async function deleteInDrive(target: Workspace, file: DriveFile, signal: 
         const moved = await restoreInDrive(target, file)
         tell(restoredMessage(name, moved), { signal: target.accountSignal })
       } catch (cause) {
-        tell('Couldn’t undo. ' + (explain(cause) ?? 'Restoring ' + quoted(name) + ' was not confirmed. Look for it in the Trash.'), { tone: 'error', signal: target.accountSignal })
+        tell('Couldn’t restore ' + quoted(name) + '. ' + (explain(cause) ?? 'That is not confirmed. Look for it in the Trash.'), { tone: 'error', signal: target.accountSignal })
       }
     },
   })

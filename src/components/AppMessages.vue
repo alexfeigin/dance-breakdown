@@ -26,7 +26,7 @@ function left(event: FocusEvent) {
   if (!inside(event.relatedTarget)) release('focus')
 }
 // An element that is gone, or that went into a dialog, doesn't report that the pointer or the focus left it.
-watch([() => messages.length, frontDialog], async () => {
+watch([() => messages.map(({ id }) => id).join(), frontDialog], async () => {
   const focused = inside(document.activeElement)
   await nextTick()
   if (focused && document.activeElement === document.body && before instanceof HTMLElement && before.isConnected) before.focus()

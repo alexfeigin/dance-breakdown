@@ -126,6 +126,8 @@ test('another account sees nothing of the first one and never saves its edits', 
   await expect(page.locator('video')).toHaveCount(0)
   await expect(tile(library, 'Practice')).toBeVisible()
   await expect(library.getByText(anas)).toHaveCount(0)
+  await openMenu(library, 'Missed messages')
+  await expect(library.getByText('Problems that left the screen')).toBeVisible()
   await library.close()
   expect((await ben.saved('routine')).title).toBe('Practice')
 

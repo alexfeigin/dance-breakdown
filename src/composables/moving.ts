@@ -48,7 +48,7 @@ export function moveLocal(item: Breakdown | FolderPath, to: FolderPath) {
       } catch (cause) {
         const why = explain(cause)
         if (!why) throw cause
-        tell('Couldn’t undo. ' + why, { tone: 'error' })
+        tell('Couldn’t undo moving ' + quoted(name) + '. ' + why, { tone: 'error' })
       }
     },
   })
@@ -79,7 +79,7 @@ export async function moveInDrive(target: Workspace, item: DriveFile, from: read
         target.moved({ ...item, ...file }, moved.to.at(-1)!, moved.from)
         tell(movedBack(name) + (problem ? ' ' + problem : ''), { tone: problem ? 'warning' : 'info', signal: accountSignal })
       } catch (cause) {
-        tell('Couldn’t undo. ' + (explain(cause) ?? 'Moving ' + quoted(name) + ' back was not confirmed. Check Drive.'), { tone: 'error', signal: accountSignal })
+        tell('Couldn’t undo moving ' + quoted(name) + '. ' + (explain(cause) ?? 'It is not confirmed whether it moved back. Check Drive.'), { tone: 'error', signal: accountSignal })
       }
     },
   })

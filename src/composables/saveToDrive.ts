@@ -5,7 +5,7 @@ import { findDestination, type Destination } from '../lib/driveFolders'
 import { pathLabel } from '../lib/folders'
 import type { Breakdown, DriveReference } from '../lib/types'
 import { explain } from '../lib/userFacingError'
-import { breakdownTitle } from '../lib/wording'
+import { about, breakdownTitle } from '../lib/wording'
 import { askChoice } from './confirmation'
 import { driveSession, type Workspace } from './drive'
 import { getLocalVideo, releaseLocalVideo } from './localVideos'
@@ -104,7 +104,7 @@ export function useSaveToDrive() {
         !signal.aborted && target === driveSession.workspace.value && file === getLocalVideo(original.id)?.file)
       // A copy deleted elsewhere during the upload needs no removal.
       if (!removed && stored(original)) {
-        return void tell('Saved to Drive. The browser copy was kept because it changed or storage could not be verified. '
+        return void tell('“' + title + '” is saved to Drive. The browser copy was kept because it changed or storage could not be verified. '
           + 'Saving changes from this browser copy creates a new Drive document.', { tone: 'warning', signal: accountSignal })
       }
       releaseLocalVideo(original.id)
@@ -114,7 +114,7 @@ export function useSaveToDrive() {
       // Cancelled while choosing the folder. Nothing was sent.
       if (!sending && signal.aborted) return
       // If the user stopped it, Drive may still have part of it.
-      tell((explain(cause) ?? 'Save interrupted. Check Drive and retry.') + (stored(original) ? ' Browser copy kept.' : ''),
+      tell(about(title, (explain(cause) ?? 'Save interrupted. Check Drive and retry.') + (stored(original) ? ' Browser copy kept.' : '')),
         { tone: controller.signal.aborted ? 'warning' : 'error', signal: accountSignal })
     } finally {
       saving.value = undefined

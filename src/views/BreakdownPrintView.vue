@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowLeft, faCheck } from '@fortawesome/free-solid-svg-icons'
+import { breakdownTitle } from '../lib/wording'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { toBlob } from 'html-to-image'
@@ -17,6 +18,7 @@ const props = defineProps<{ id: string }>()
 const route = useRoute()
 const drive = useDriveView()
 const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
+const shownTitle = () => '“' + breakdownTitle(breakdown.value?.title) + '”'
 const back = computed(() => drive ? { name: 'drive', params: { fileId: props.id }, query: route.query }
   : { name: 'breakdown', params: { id: breakdown.value && routeKey(breakdown.value) } })
 const print = () => window.print()
@@ -157,7 +159,7 @@ async function copyPart(part: ImagePart) {
     markCopied(part.number)
     tell(`Part ${part.number} copied. Paste it into WhatsApp`)
   } catch {
-    tell('The image wasn’t copied. Use Download instead.', { tone: 'error' })
+    tell('The image of ' + shownTitle() + ' wasn’t copied. Use Download instead.', { tone: 'error', signal: drive?.accountSignal })
   }
 }
 
@@ -183,7 +185,7 @@ async function copyImage() {
         tell('Couldn’t copy here, so the image was downloaded instead')
       }
     } catch {
-      tell('The image couldn’t be made. Try again, or use Print instead.', { tone: 'error' })
+      tell('The image of ' + shownTitle() + ' couldn’t be made. Try again, or use Print instead.', { tone: 'error', signal: drive?.accountSignal })
     }
   } finally {
     busy.value = false
@@ -196,7 +198,7 @@ async function shareImages() {
     const files = (await prepare()).map(p => new File([p.blob], p.fileName, { type: 'image/png' }))
     await navigator.share({ files, title: breakdown.value?.title })
   } catch (error) {
-    if ((error as Error).name !== 'AbortError') tell('The images weren’t shared. Use Download PNG instead, and send the files yourself.', { tone: 'error' })
+    if ((error as Error).name !== 'AbortError') tell('The images of ' + shownTitle() + ' weren’t shared. Use Download PNG instead, and send the files yourself.', { tone: 'error', signal: drive?.accountSignal })
   } finally {
     busy.value = false
   }
@@ -210,7 +212,7 @@ async function downloadImages() {
       await new Promise(r => setTimeout(r, 250)) // browsers drop rapid-fire downloads
     }
   } catch {
-    tell('The image couldn’t be made. Try again, or use Print instead.', { tone: 'error' })
+    tell('The image of ' + shownTitle() + ' couldn’t be made. Try again, or use Print instead.', { tone: 'error', signal: drive?.accountSignal })
   } finally {
     busy.value = false
   }

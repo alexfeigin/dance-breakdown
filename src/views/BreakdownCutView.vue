@@ -9,7 +9,7 @@ import { tell } from '../composables/messages'
 import { formatTime } from '../lib/time'
 import { addedCount, cut, cutKeyAction, skip, startSession, undo, type CutSession } from '../lib/cutting'
 import VideoPanel from '../components/VideoPanel.vue'
-import { count, segmentTitle } from '../lib/wording'
+import { breakdownTitle, count, segmentTitle } from '../lib/wording'
 
 /*
  * The cut screen: the Video and one big area to cut in, filling the window with nothing to scroll,
@@ -94,7 +94,8 @@ function finish(message?: string) {
 // Another tab changed the Segments or Cuts. Undo here refers to the earlier ones.
 watch(cutsReplaced, changed => {
   if (drive || !breakdown.value || !changed.has(breakdown.value.id)) return
-  tell('Another tab changed the Cuts, so cutting stopped. Every Cut you made was kept unless the other tab changed it.', { tone: 'warning' })
+  tell('Another tab changed the Cuts of “' + breakdownTitle(breakdown.value?.title) + '”, so cutting stopped. Every Cut you made was kept unless the other tab changed it.',
+    { tone: 'warning' })
   back()
 })
 

@@ -157,6 +157,6 @@ test('after a reload the video file is asked for again, and a file that is too l
   await page.evaluate(() => Object.defineProperty(File.prototype, 'size', { get: () => 250_000_001 }))
   await openMenu(page, 'Video: local file')
   await page.getByLabel('Open a Video from this device…').setInputFiles({ ...practiceVideo, name: 'long.webm' })
-  await expect(message(page, 'The Video wasn’t added.')).toContainText('250 MB')
+  await expect(message(page, '“long.webm” wasn’t added.')).toContainText('250 MB')
   await expect(player(page).getByText('practice.webm · local playback')).toBeVisible()
 })

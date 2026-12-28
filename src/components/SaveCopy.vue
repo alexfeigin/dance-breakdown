@@ -5,7 +5,9 @@ import AppDialog from './AppDialog.vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCopy, faDownload, faRotateRight, faXmark } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
+import { itemName } from '../composables/deleting'
 import { during, tell } from '../composables/messages'
+import { about } from '../lib/wording'
 import { saveLocally } from '../composables/localCopy'
 import { getLocalVideo } from '../composables/localVideos'
 import { routeKey } from '../composables/store'
@@ -128,8 +130,8 @@ async function save() {
 
 function finish(message: string, route: RouteLocationRaw, signal?: AbortSignal, localId?: string) {
   tell(message, { signal, actions: [
-    ...localId ? [{ label: 'Download Video again', icon: faDownload, run: () => downloadAgain(localId) }] : [],
-    { label: 'Open copy', run: () => router.push(route) },
+    ...localId ? [{ label: 'Download Video again', icon: faDownload, run: () => { downloadAgain(localId); return false } }] : [],
+    { label: 'Open copy', run: async () => !await router.push(route) },
   ] })
   emit('close')
 }
@@ -143,7 +145,7 @@ function fail(cause: unknown, stopped: boolean) {
   const text = explain(cause) ?? (toDrive ? (stopped || target.signal.aborted ? 'Copy stopped.' : 'Copy not confirmed.')
       + ' Drive may have finished part of it. Saving again continues the same copy.'
     : (stopped || target.signal.aborted ? 'Copy stopped.' : 'Copy failed. Check your connection and retry.') + ' Nothing was saved.')
-  tell(text, { tone: stopped ? 'warning' : 'error', signal: target.accountSignal })
+  tell(about(itemName(props.document), text), { tone: stopped ? 'warning' : 'error', signal: target.accountSignal })
 }
 
 function downloadAgain(id: string) {
