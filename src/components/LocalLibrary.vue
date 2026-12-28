@@ -157,7 +157,7 @@ watch(() => {
     <p v-if="moving && !folders.length && samePath(moving.from, openFolder)" class="muted">
       {{ openFolder.length ? 'Go up a level or create a new folder.' : 'Create a new folder to move this item into.' }}
     </p>
-    <ul v-if="!searching && (folders.length || parent)" class="folders">
+    <ul v-if="!searching && (folders.length || parent)" class="folder-tiles">
       <FolderTile v-if="parent" key="up" up :name="parent.at(-1) ?? 'On this browser'" :data-place="place(parent)" @open="open(parent)" />
       <FolderTile v-for="path in folders" :key="place(path)" :name="path.at(-1)!" :data-drag="place(path)" :data-place="place(path)"
         :class="{ 'being-dragged': isDragged(path) }" :disabled="!!moving && isFolder(moving.item) && samePath(moving.item, path)" @open="open(path)">
@@ -171,7 +171,7 @@ watch(() => {
         No Local Breakdowns yet. Create one or import a JSON file from Backup.
       </div>
       <div v-else-if="!shown.length && !folders.length" class="empty-state">Nothing in “{{ openFolder.at(-1) }}” yet.</div>
-      <ul class="grid">
+      <ul class="tiles">
         <BreakdownCard v-for="breakdown in shown" :key="breakdown.id" :breakdown="breakdown" :data-drag="breakdown.id" :class="{ 'being-dragged': isDragged(breakdown) }"
           :folder="searching && breakdown.folder ? pathLabel(breakdown.folder) : undefined"
           :waiting="waitingVersion(breakdown) && 'Two versions. Open it to choose one.'"
@@ -193,7 +193,5 @@ watch(() => {
 h2 { font-size: 18px; outline: none; }
 h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .new-folder { margin-left: auto; }
-.grid, .folders { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
-.folders { margin-bottom: 14px; gap: 8px; }
 .empty-state { margin-bottom: 16px; }
 </style>
