@@ -20,16 +20,12 @@ File issues only into the user's own repo. In a fork, `gh` can default to the up
 
 ## One deliverable per issue
 
-Owner decision, 24 December 2026.
-
 - An issue has one deliverable. It closes only when everything it asks for is delivered.
-- **Only the owner can move work out of an issue**, before or after work starts. If it holds several deliverables, or part of it can't be delivered, ask.
+- **Only the owner can move work out of an issue** (owner decision), before or after work starts. If it holds several deliverables, or part of it can't be delivered, ask.
 - **To split**, before the original closes: create an issue under the same parent with the moved requirements, link the two, add the new one to the parent's order if it has one, and remove what moved from the original.
 - **Before closing**, check the issue and its comments against what was merged. If anything is missing, it stays open and isn't done.
 
 ## Test design in a ticket
-
-Owner decision, 27 December 2026.
 
 A ticket that adds or deliberately changes behaviour has a **Tests** section with its [test design](../testing.md#test-design),
 however the ticket was written.

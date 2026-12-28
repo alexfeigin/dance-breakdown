@@ -1,55 +1,38 @@
 # Drive Video playback checks
 
-[Issue #7](https://github.com/alexfeigin/dance-breakdown/issues/7) still needs
-physical iPhone Safari and Android measurements. No phone was available for
-this run. The external Drive preview fallback is provisional.
+How fast a downloaded Video plays, and how to measure it on a phone. No phone has been measured yet. That is part of the release,
+[#39](https://github.com/alexfeigin/dance-breakdown/issues/39).
 
-## Desktop experiment, 22 December 2026
+## On a desktop, 22 December 2026
 
-Playwright Chromium 161.0.8219.4 on macOS 27.2.1, 1280 × 800, loopback HTTP,
-fake Drive metadata and a disposable 199,976,921-byte H.264 MP4. Initial
-estimated site quota was 10,737,565,696 bytes with 147,456 used. Generate
-the recording outside the repository with ffmpeg.
+Chromium on macOS, loopback HTTP, a fake Drive and a disposable H.264 MP4 of 200 MB. Generate
+the recording outside the repository.
 
 ```sh
 ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30 -t 100 -c:v libx264 -preset ultrafast -b:v 16M -movflags +faststart movie.mp4
 ```
 
-A temporary Playwright test used the linked Video setup of the browser tests
-with this size and checksum. It
-served the MP4 from the isolated preview server, substituting a same-origin
-fetch with HTTP caching disabled for the media request. Each build opened the
-Breakdown twice in one tab. Times start before clicking the card. Attachment
-means the player appeared after the complete file was available. Play means
-muted play() resolved. Seek measures setting currentTime to 99.6 seconds
-through seeked. The native loop returned below three seconds in all runs.
+Each build opened the Breakdown twice in one tab. Times start before clicking the card. Play means that a muted `play()` resolved, and seek is a jump to 99.6 s.
 
-| Path | Media fetches this open | Attached (ms) | Play (ms) | Seek (ms) |
+| Path | Downloads | Player shown (ms) | Play (ms) | Seek (ms) |
 | --- | ---: | ---: | ---: | ---: |
-| 3a47f7a first | 1 | 216 | 222 | 107 |
-| 3a47f7a repeat | 1 | 205 | 211 | 108 |
-| OPFS first | 1 | 819 | 825 | 105 |
-| OPFS repeat | 0 | 814 | 819 | 112 |
-| Direct local HTTP video element | — | 2 | 15 | 116 |
+| Without the cache | 1 | 205–216 | 211–222 | 107–108 |
+| With the [cache](contracts/drive-documents.md#reusing-a-drive-video), first time | 1 | 819 | 825 | 105 |
+| With the cache, again | 0 | 814 | 819 | 112 |
 
-The OPFS cold fetch took 236 ms by Resource Timing. Verification reads
-the whole recording even on a hit. It saved a transfer but increased time
-to play on loopback. No visible quota or playback errors occurred. Peak
-memory was unmeasured. These are individual observations. The direct HTTP
-control started from inserting a video element, bypassing the app and
-authorization. Neither Drive preview nor authenticated streaming was timed.
+The cache saves the download, but its checksum reads the whole recording each time, which costs about 0.6 s here. These are single
+runs. Memory, Drive's own player and streaming weren't measured.
 
 ## Physical device protocol
 
-Use a recording of about 50 MB, the size the MVP supports on phones (owner decision in
-[#1](https://github.com/alexfeigin/dance-breakdown/issues/1), 22 December 2026).
+Use a recording of about 50 MB, the size the MVP supports on phones (owner decision).
 
 1. Use an approved HTTPS origin and disposable account per
    [Drive setup](drive-setup.md). Link two
    Breakdowns with distinct Cuts to the recording. Record device model, OS,
    browser version, format, exact bytes, network and storage estimate.
-2. Compare integration commit 3a47f7a and the PR head. Start with unused
-   storage or **Clear Video cache** on the new build. Measure from opening
+2. Start with unused
+   storage or **Clear Video cache**. Measure from opening
    to transfer completion, first frame and first successful play. Count
    media requests. Seek near the end and time the response. Loop a Segment,
    check both Cut boundaries, speed, mirror and View mode.

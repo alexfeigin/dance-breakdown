@@ -2,8 +2,7 @@
 
 ## Start from a clean checkout
 
-The setup was added on `drive-key-setup`. Until it is merged into `master`, start
-from that branch.
+Until the release, the current code is on `drive-key-setup`.
 
 ```sh
 git clone --branch drive-key-setup https://github.com/alexfeigin/dance-breakdown.git
@@ -19,11 +18,7 @@ npm run build
 npm run dev
 ```
 
-Open the URL printed by Vite (normally <http://localhost:5173/>). Expect the
-Breakdown list. A fresh browser starts empty. Choose **Create**,
-edit the title, reload and export a backup. The build
-type-checks the app and produces `dist/`. None of these steps requires Google
-Cloud or an API key.
+Open the URL printed by Vite (normally <http://localhost:5173/>). None of this needs Google Cloud or an API key.
 
 ## Configure the Drive development origin
 
@@ -57,18 +52,9 @@ npm run dev -- --mode drive --host localhost --port 5174 --strictPort
 Open <http://localhost:5174/>. This loads the settings for development. Choose
 **Google Drive** and select a test account. Allow pop-ups for this
 origin. The app uses `drive.file` to find or create **Dance Breakdown** in
-My Drive and its **Videos** and **Breakdowns** folders. Check the account
-and file list, then use **Switch account** to reconnect. The connection
-survives reloads and browser restarts until the token expires, after which
-**Reconnect** reconnects the same account. **Disconnect**
-clears the app session and the remembered account. It leaves the Google grant
-and Drive files intact.
-Only files authorized for this app are visible. Open a .breakdown to view its contents. To test a private save, create a
-disposable Local Breakdown and choose **Save to Google Drive**. Confirm the
-account, then reopen the file in a fresh browser with that account.
-See the [document contract](contracts/drive-documents.md). Use **Open another Breakdown** in the Breakdowns tab to open a shared Breakdown.
-For a linked Video that needs separate authorization, select **Authorize Video**.
-Keep Picker frame URLs out of logs and screenshots because they can contain credentials. The OAuth login
+My Drive and its **Videos** and **Breakdowns** folders. **Disconnect** leaves the Google grant
+and Drive files intact. What the app does is in the [contracts](contracts/). Before checking it on live Drive, read the
+[live checks](drive-probe.md). The OAuth login
 inside the app is separate from the CLI login. If port 5174 is busy, check
 whether this app is already running there. Switching to 5173
 or `127.0.0.1` changes the origin and the browser storage you see.
@@ -80,8 +66,6 @@ account has [apikeys.keys.getKeyString](https://docs.cloud.google.com/api-keys/d
 If the key is replaced, update the key ID in Git, move the old local file aside,
 run setup again and restart the development server. The script checks the format
 of an existing key. It does not contact Google to check whether that key is still active.
-The setup test uses a simulated CLI. Live retrieval on a new machine remains
-to be verified. Confirm file creation and a working Google request separately.
 
 ## Browser and publishing boundaries
 
@@ -113,7 +97,7 @@ to be verified. Confirm file creation and a working Google request separately.
 
 Create a Google Cloud project, enable Drive, Picker and API Keys APIs, and set up
 Google Auth Platform for the `drive.file` scope. For an external app in Testing,
-add both creator and recipient as test users. Create a web OAuth client for the
+add both creator and recipient as test users. Their approval ends [after seven days](https://support.google.com/cloud/answer/15549945?hl=en). Create a web OAuth client for the
 development origin and a browser key restricted to the required sites and APIs.
 Use the project ID, numeric project number, web client ID and key ID from the
 project in the configuration. Keep the key value out of that file.

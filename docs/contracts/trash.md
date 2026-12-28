@@ -1,6 +1,6 @@
 # Delete, Undo and the Trash
 
-Deleting works the same for every item, here and in Drive ([#85](https://github.com/alexfeigin/dance-breakdown/issues/85)). Code:
+Deleting works the same for every item, here and in Drive. Code:
 [`deleting.ts`](../../src/composables/deleting.ts) (the one Delete, used by the editors, every menu and [the bin](drive-workspace.md#dragging-tiles)),
 [`undo.ts`](../../src/composables/undo.ts) (the offer), [`localTrash.ts`](../../src/lib/local/localTrash.ts)
 (this browser), [`driveTrash.ts`](../../src/lib/drive/driveTrash.ts) (Drive) and
@@ -19,9 +19,9 @@ Deleting works the same for every item, here and in Drive ([#85](https://github.
 - The offer is a [message](messages.md) of 10 seconds. Its countdown also waits while the app counts the Breakdowns that use a deleted Video.
   Several can be on screen, each with its own **Undo**.
 - Ctrl+Z or ⌘Z undoes the newest, except in a text field or a dialog.
-- Any action can offer it: `offerUndo` takes what to say and how to undo it. [Moving](drive-workspace.md#dragging-tiles) does too.
+- [Moving](drive-workspace.md#moving) offers it too, also from the menu.
 - **If the item changed since**, such as restored, edited or deleted forever in another tab, Undo changes nothing and says why.
-- When the Drive connection ends, a message about a Drive file goes too, because it names that file.
+- When the Drive connection ends, the offer for a Drive file goes too, because it needs the connection.
 
 ## On this browser
 
@@ -51,9 +51,9 @@ Deleting works the same for every item, here and in Drive ([#85](https://github.
 - Restoring a folder brings back everything in it. Drive then also restores what had been deleted from it earlier, on its own.
 - **Rights.** Delete, Restore and Delete forever are offered only where Drive allows them. Each checks again when it runs. Something that by now is only part of a deleted folder is left alone.
 - **Another account.** The question before Delete forever closes when the connection ends, and an answer never reaches another account.
-- **Drive's lists lag behind** by a second or more. For 10 seconds after a change here, a listing can't bring back what was deleted or leave out
-  what was restored, also inside a folder. The page remembers those changes, so a reload within that time can show the old state until the next listing. A folder that was just restored opens once its contents can be read, after up to 3 seconds. In the Trash view the app
+- **Drive's lists lag behind** by a second or more, but [can't undo on screen](drive-workspace.md#remembered-across-reloads) what was just deleted or restored, also inside a folder.
+  Only the page remembers that, so a reload within 10 seconds can show the old state until the next listing. A folder that was just restored opens once its contents can be read, after up to 3 seconds. In the Trash view the app
   also asks Drive for each file that it deleted, restored or deleted forever in this session by itself.
-- What Drive really did is in the [live checks](../drive-probe.md#trash--2026-12-27).
+- How Drive's trash behaves is in the [live checks](../drive-probe.md#trash).
 
 Tests: [Delete, undo and restore](../testing.md#delete-undo-and-restore).
