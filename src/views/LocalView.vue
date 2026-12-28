@@ -12,9 +12,8 @@ import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/
 import { tell } from '../composables/messages'
 import { openBreakdownKey, type OpenBreakdown, type Screen } from '../composables/openBreakdown'
 import { useSaveToDrive } from '../composables/saveToDrive'
-import { begunHere, cutsReplaced, dropEmpty, duplicateBreakdown, findBreakdown, isStored, nameSlug, routeKey, saveStatus } from '../composables/store'
+import { begunHere, cutsReplaced, dropEmpty, duplicateBreakdown, findBreakdown, isEmpty, isStored, nameSlug, routeKey, saveStatus } from '../composables/store'
 import { objectKey } from '../lib/objectKey'
-import { hasInput } from '../lib/seed'
 import { breakdownTitle } from '../lib/wording'
 import BreakdownCutView from './BreakdownCutView.vue'
 import BreakdownEditorView from './BreakdownEditorView.vue'
@@ -47,25 +46,24 @@ watch(cutsReplaced, changed => {
 })
 
 /* ---------- a new one is kept once the user puts something in it, as in Drive ---------- */
-/** The address says so too, for a reload. */
-const isNew = ref(!!route.query.new)
-let titleRequested = isNew.value
-watch(() => !!breakdown.value && hasInput(breakdown.value), kept => {
-  if (!kept || !isNew.value) return
-  isNew.value = false
-  void router.replace({ query: { ...route.query, new: undefined } })
+const isNew = !!route.query.new
+let titleRequested = isNew
+/** Also after typing something and removing it again. The address says so too, for a reload. */
+const empty = computed(() => isNew && !!breakdown.value && isEmpty(breakdown.value))
+watch(empty, now => {
+  if (breakdown.value && now !== !!route.query.new) void router.replace({ query: { ...route.query, new: now ? '1' : undefined } })
 }, { immediate: true })
 onMounted(() => {
-  if (!isNew.value || !breakdown.value || begunHere(breakdown.value)) return
+  if (!empty.value || !breakdown.value || begunHere(breakdown.value)) return
   dropEmpty(breakdown.value)
   void router.replace({ name: 'breakdowns' })
 })
-onBeforeUnmount(() => { if (isNew.value && breakdown.value && !saving.value) dropEmpty(breakdown.value) })
+onBeforeUnmount(() => { if (empty.value && breakdown.value && !saving.value) dropEmpty(breakdown.value) })
 
 /* ---------- screens ---------- */
 const address = (to: Screen) => ({
   name: 'breakdown', params: { id: breakdown.value ? routeKey(breakdown.value) : props.id, screen: to === 'edit' ? undefined : to },
-  query: isNew.value ? { new: '1' } : {},
+  query: empty.value ? { new: '1' } : {},
 })
 /** Links from before the page kept the position have it as ?t=seconds. */
 let position = Number(route.query.t) || 0

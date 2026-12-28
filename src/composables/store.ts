@@ -212,9 +212,11 @@ export function createBreakdown(fields: Parameters<typeof makeBreakdown>[0] = {}
 /** Those that this page created. After a reload they are ordinary ones. */
 const begun = new WeakSet<Breakdown>()
 export const begunHere = (breakdown: Breakdown) => begun.has(toRaw(breakdown))
-/** Drop one that the user never put anything in. There is nothing to bring back, so it doesn't go to the trash. */
+/** Nothing of the user's is in it. A URL counts, because only a title or the user gives it one. */
+export const isEmpty = (breakdown: Breakdown) => !hasInput(breakdown) && !breakdown.slug
+/** There is nothing to bring back, so it doesn't go to the trash. */
 export function dropEmpty(breakdown: Breakdown) {
-  if (!hasInput(breakdown) && state.breakdowns.includes(breakdown)) state.breakdowns.splice(state.breakdowns.indexOf(breakdown), 1)
+  if (isEmpty(breakdown) && state.breakdowns.includes(breakdown)) state.breakdowns.splice(state.breakdowns.indexOf(breakdown), 1)
 }
 
 export function duplicateBreakdown(breakdown: Breakdown): Breakdown {
