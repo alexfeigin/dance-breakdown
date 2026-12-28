@@ -3,6 +3,7 @@ import { validPath, type LocalFolder } from './folders'
 import { newId } from './ids'
 import { makeSegment, makeBreakdown } from './seed'
 import { slugify } from './slug'
+import { UserFacingError } from './userFacingError'
 
 export const SCHEMA_VERSION = 1
 
@@ -113,20 +114,20 @@ function toMove(raw: unknown): Move | null {
 export function parseImport(data: unknown): ImportResult {
   if (Array.isArray(data)) {
     const segments = data.map(toSegment)
-    if (!data.length || segments.some(p => p === null)) throw new Error('This file is not a recognised Breakdown.')
+    if (!data.length || segments.some(p => p === null)) throw new UserFacingError('This file is not a recognised Breakdown.')
     return {
       breakdowns: [makeBreakdown({ title: 'Imported Breakdown', patterns: segments as Segment[] })],
       library: [],
       folders: [],
     }
   }
-  if (!isObject(data) || data.app !== 'wcs-sequence-planner') throw new Error('This file is not a Dance Breakdown export.')
+  if (!isObject(data) || data.app !== 'wcs-sequence-planner') throw new UserFacingError('This file is not a Dance Breakdown export.')
   if (typeof data.schemaVersion !== 'number' || data.schemaVersion > SCHEMA_VERSION) {
-    throw new Error('This file was made by a newer version of the app.')
+    throw new UserFacingError('This file was made by a newer version of the app.')
   }
   const rawBreakdowns = Array.isArray(data.plans) ? data.plans : []
   const breakdowns = rawBreakdowns.map(toBreakdown)
-  if (breakdowns.some(p => p === null)) throw new Error('One of the Breakdowns in this file is damaged.')
+  if (breakdowns.some(p => p === null)) throw new UserFacingError('One of the Breakdowns in this file is damaged.')
   const library = (Array.isArray(data.library) ? data.library : [])
     .map(toMove)
     .filter((e): e is Move => e !== null)

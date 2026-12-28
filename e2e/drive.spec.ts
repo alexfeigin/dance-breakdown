@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, expectSynced, loseConnection, person, useDrive } from './fakeGoogle'
-import { anotherTab, choose, expect, expectSegments, newFolder, openFolder, place, test, tile } from './fixtures'
+import { anotherTab, choose, expect, expectSegments, newFolder, openFolder, place, test, tile, message } from './fixtures'
 
 const title = (page: Page) => page.getByLabel('Breakdown title')
 const create = (page: Page) => page.getByRole('button', { name: 'Create in Google Drive' })
@@ -108,12 +108,12 @@ test('a new Breakdown that never reached Drive waits in the library', async ({ p
   // Its folder can't be deleted from under it.
   await openFolder(later.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
   await choose(later, 'Actions for Lessons', 'Delete')
-  await expect(later.getByRole('alert')).toContainText('“Not wanted” in this folder isn’t in Google Drive yet')
+  await expect(message(later, '“Not wanted” in this folder isn’t in Google Drive yet')).toBeVisible()
   expect(ana.names()).toContain('Lessons')
   await later.reload()
   await discard.click()
   await answer(later, 'Discard')
-  await expect(later.getByText('Not wanted')).toHaveCount(0)
+  await expect(discard).toHaveCount(0)
   await expect(tile(later, 'Sugar push')).toBeVisible()
   expect(ana.names()).toEqual(['Sugar push.breakdown', 'Lessons'])
 })

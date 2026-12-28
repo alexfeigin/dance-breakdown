@@ -63,7 +63,17 @@ export async function openWith(page: Page, breakdowns: Breakdown[], address = ''
   await page.goto(address)
 }
 
-export const expectSaved = (page: Page) => expect(page.getByRole('banner').getByRole('status')).toHaveText('Saved on this browser')
+export const expectSaved = (page: Page) => expect(page.getByText('Saved on this browser', { exact: true })).toBeVisible()
+
+/** What the app says about something that happened. Several can be on screen, so name the one you mean. */
+export const message = (page: Page, text: string | RegExp) => page.getByLabel('Messages', { exact: true }).locator('.message').filter({ hasText: text })
+/** Waits for a message and closes it, so that the next one like it can't be mistaken for this one. */
+export async function dismiss(page: Page, text: string | RegExp) {
+  await message(page, text).getByRole('button', { name: 'Dismiss' }).click()
+  await expect(message(page, text)).toHaveCount(0)
+}
+/** Undoes what a message says was done. */
+export const undo = (page: Page, done: string) => message(page, done).last().getByRole('button', { name: 'Undo' }).click()
 
 /** The names in the editor's sequence, top to bottom. */
 export const expectSegments = (page: Page, names: string[]) => expect.poll(() =>

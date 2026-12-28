@@ -32,13 +32,15 @@ superseded attempt changes nothing.
 - **A grant arrives**: the previous grant ends, and a timer is set from `expires_in`.
 - **Discovery succeeds**: the workspace is shown, unless the attempt was
   superseded.
-- **The attempt fails** (access denied, Drive error): the message is shown as an
-  alert. A Google window that was closed or blocked is not an error, so that message
-  is a neutral status. A grant from this attempt ends. The previous grant
+- **The attempt fails** (access denied, Drive error): an error [message](messages.md)
+  says so. A Google window that was closed or blocked is not an error, so that message
+  is neutral. A grant from this attempt ends. The previous grant
   survives if the attempt failed before its grant arrived.
 - **Cancel** abandons the pending attempt and clears its messages. The active
   grant survives, unless it belongs to the cancelled attempt.
-- **Disconnect** ends both lifetimes and all messages.
+- **Disconnect** ends both lifetimes and all messages about the account.
+- **The account has a lifetime of its own**, `accountSignal`. It goes on after an expiry and a reconnect, and ends with Disconnect
+  or another account. [Messages about its files](messages.md#accounts) end with it.
 - **The active grant expires**. Its timer ends it, and so does Google rejecting the token,
   or the page returning to the screen after its time, because timers stand still while a
   computer sleeps. Then:
@@ -69,7 +71,7 @@ A [switch in another tab](#other-tabs) replaces it with the new account.
 - **Clicking a tile** opens Google's window from that click, and then the Breakdown, which
   [checks access again](drive-documents.md#opening). The tile stays if the window is closed or
   blocked, or on **Cancel**. Nothing moves meanwhile: **Cancel** takes the place of
-  **Reconnect**, and messages float over the page. Only the tile clicked last opens, only if the user is still on
+  **Reconnect**. Only the tile clicked last opens, only if the user is still on
   the page, and only for the account the tile belongs to.
 - **A different account** replaces everything. Nothing of the first account stays or opens.
 - **A new workspace or Disconnect** removes it. Without a remembered account, the page offers
@@ -128,8 +130,8 @@ to the screen, in case it was suspended ([#23](https://github.com/alexfeigin/dan
   only in that tab, and it says so and asks to keep it open.
 
 **What the user sees** is the whole state. A stale message beside the right one
-is a bug. Errors appear as an alert, followed by "You can still work locally".
-"Click again" appears as a status message, not an alert.
+is a bug, so the session's [message](messages.md) goes when its state does. Errors add "You can still work locally".
+"Click again" is no error.
 
 ## Current limitations
 

@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 import { folderHover, type Place } from '../lib/folderHover'
-import { flash } from './flash'
+import { tell } from './messages'
 
 /*
  * Dragging a tile of a library onto a folder, through folders and out again, with a mouse, a pen or a finger.
@@ -133,7 +133,7 @@ export function useTileDrag<Item, Path>(root: Ref<HTMLElement | undefined>, libr
     if (binned) return library.remove(item)
     if (inside) return library.drop(item, into)
     library.cancel(item)
-    flash('Nothing was moved.')
+    tell('Nothing was moved.')
   }
   /** Nothing moves, such as when the item is gone. */
   function cancel() {
@@ -141,7 +141,7 @@ export function useTileDrag<Item, Path>(root: Ref<HTMLElement | undefined>, libr
     if (item === undefined) return
     finish()
     library.cancel(item)
-    flash('Nothing was moved.')
+    tell('Nothing was moved.')
   }
 
   /* ---------- a press on a tile ---------- */

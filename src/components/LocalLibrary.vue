@@ -11,8 +11,9 @@ import type { BreakdownAction } from '../lib/breakdownActions'
 import { matchesSearch } from '../lib/breakdownSearch'
 import { isInside, pathLabel, samePath, type FolderPath } from '../lib/folders'
 import type { Breakdown } from '../lib/types'
-import { UserFacingError } from '../lib/userFacingError'
-import AppMessage from './AppMessage.vue'
+import { explain } from '../lib/userFacingError'
+import { tell } from '../composables/messages'
+import LocalSaveStatus from './LocalSaveStatus.vue'
 import BreakdownCard from './BreakdownCard.vue'
 import CreateButton from './CreateButton.vue'
 import DragPreview from './DragPreview.vue'
@@ -34,7 +35,8 @@ const emit = defineEmits<{ create: []; choose: [action: BreakdownAction, breakdo
 type Moving = { name: string; from: FolderPath; item: Breakdown | FolderPath }
 const moving = shallowRef<Moving>()
 const creating = ref(false)
-const message = ref('')
+/** What is wrong with the name of the new folder. */
+const nameProblem = ref('')
 
 const searching = computed(() => !moving.value && !!props.search.trim())
 /** A search covers every folder, so inside one it would be unclear where a new Breakdown goes. */
@@ -51,23 +53,27 @@ const parent = computed(() => openFolder.value.length ? openFolder.value.slice(0
 
 function open(path: FolderPath) {
   creating.value = false
-  message.value = ''
   showFolder(path)
 }
+/** Returns why it didn't work, if the user can do something about it. */
 function attempt(action: () => void) {
-  message.value = ''
   try {
     action()
   } catch (cause) {
-    if (!(cause instanceof UserFacingError)) throw cause
-    message.value = cause.message
+    const why = explain(cause)
+    if (!why) throw cause
+    return why
   }
 }
+function moveTo(item: Moving, to: FolderPath) {
+  const problem = attempt(() => moveLocal(item.item, to))
+  if (problem) tell('“' + item.name + '” was not moved. ' + problem, { tone: 'error' })
+  return !problem
+}
+watch(creating, () => { nameProblem.value = '' })
 function create(name: string) {
-  attempt(() => {
-    createFolder(openFolder.value, name)
-    creating.value = false
-  })
+  nameProblem.value = attempt(() => createFolder(openFolder.value, name)) ?? ''
+  if (!nameProblem.value) creating.value = false
 }
 const isFolder = (item: Breakdown | FolderPath): item is FolderPath => 'length' in item
 const moveOf = (item: Breakdown | FolderPath): Moving => isFolder(item)
@@ -77,11 +83,7 @@ function start(item: Moving) {
   moving.value = item
 }
 function move() {
-  const item = moving.value!
-  attempt(() => {
-    moveLocal(item.item, openFolder.value)
-    moving.value = undefined
-  })
+  if (moveTo(moving.value!, openFolder.value)) moving.value = undefined
 }
 function act(action: BreakdownAction, breakdown: Breakdown) {
   if (action === 'move') start(moveOf(breakdown))
@@ -90,7 +92,6 @@ function act(action: BreakdownAction, breakdown: Breakdown) {
 }
 const heading = ref<HTMLElement>()
 async function remove(item: Breakdown | FolderPath) {
-  message.value = ''
   if (!await deleteLocal(item)) return
   await nextTick()
   // The focus was on the tile that is gone.
@@ -118,8 +119,8 @@ const { dragged, point, bin, overBin, cancel } = useTileDrag<Moving, FolderPath>
     return isFolder(item) && isInside(path, item) ? undefined : { key, path }
   },
   open,
-  drop({ item, from }, into = openFolder.value) {
-    if (!samePath(into, from)) attempt(() => moveLocal(item, into))
+  drop(held, into = openFolder.value) {
+    if (!samePath(into, held.from)) moveTo(held, into)
   },
   deletable: ({ item }) => isFolder(item) ? !saving(item) : !props.unavailable(item)?.delete,
   remove({ item, from }) {
@@ -143,18 +144,17 @@ watch(() => {
   <section ref="root" class="local library">
     <div class="heading">
       <h2 ref="heading" tabindex="-1"><FontAwesomeIcon :icon="faLaptop" /> On this browser</h2>
+      <LocalSaveStatus class="save-state" />
       <CreateButton v-if="canStart" place="on this browser" @click="emit('create')" />
-      <button v-if="!searching" class="quiet icon-only new-folder" title="New folder" aria-label="New folder" @click="creating = !creating; message = ''">
+      <button v-if="!searching" class="quiet icon-only new-folder" title="New folder" aria-label="New folder" @click="creating = !creating">
         <FontAwesomeIcon :icon="faFolderPlus" />
       </button>
     </div>
-    <slot />
-    <MoveBar v-if="moving" :name="moving.name" :allowed="!samePath(moving.from, openFolder)" @move="move" @cancel="moving = undefined; message = ''" />
+    <MoveBar v-if="moving" :name="moving.name" :allowed="!samePath(moving.from, openFolder)" @move="move" @cancel="moving = undefined" />
     <template v-if="!searching">
       <FolderTrail v-if="openFolder.length || moving" label="Local folders" :parts="trail" @open="open(openFolder.slice(0, $event))" />
-      <FolderForm v-if="creating" @create="create" @cancel="creating = false" />
+      <FolderForm v-if="creating" :problem="nameProblem" @edited="nameProblem = ''" @create="create" @cancel="creating = false" />
     </template>
-    <AppMessage v-if="message" tone="error">{{ message }}</AppMessage>
     <p v-if="moving && !folders.length && samePath(moving.from, openFolder)" class="muted">
       {{ openFolder.length ? 'Go up a level or create a new folder.' : 'Create a new folder to move this item into.' }}
     </p>
@@ -187,7 +187,9 @@ watch(() => {
 
 <style scoped>
 .local { min-width: 0; overflow-wrap: anywhere; }
-.heading { display: flex; align-items: center; gap: 10px; }
+.heading { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+/* On a line of its own, so that nothing moves when it changes. */
+.save-state { order: 1; flex-basis: 100%; margin-bottom: 8px; }
 h2 { font-size: 18px; outline: none; }
 h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .new-folder { margin-left: auto; }

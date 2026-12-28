@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import { checkVideoSize, VideoTooLarge } from '../lib/videoSize'
-import { tell } from './confirmation'
+import { tell } from './messages'
 
 /**
  * Object URLs for local video files, keyed by Breakdown id. They only live for the
@@ -18,7 +18,7 @@ export function setLocalVideo(breakdownId: string, file: File, release?: () => P
     checkVideoSize(file.size)
   } catch (error) {
     if (!(error instanceof VideoTooLarge)) throw error
-    void tell('Couldn’t add the Video', error.message)
+    tell('The Video wasn’t added. ' + error.message, { tone: 'error' })
     return false
   }
   releaseLocalVideo(breakdownId)

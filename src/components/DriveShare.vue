@@ -1,25 +1,26 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { tell } from '../composables/messages'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowUpRightFromSquare, faChevronDown, faFileLines, faFilm,
   faLink, faRotateRight, faShareNodes, faUserMinus, faUserPlus, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
-import AppMessage from './AppMessage.vue'
+import AppDialog from './AppDialog.vue'
+import FieldProblem from './FieldProblem.vue'
 import type { Workspace } from '../composables/drive'
 import { DriveError, type DriveFile } from '../lib/drive'
 import { videoReference, type VideoKeys } from '../lib/driveLibrary'
 import type { DriveReference } from '../lib/types'
 import { InvitationRejected, type Permission } from '../lib/fileTransfers'
 import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access, type ShareResult } from '../lib/driveSharing'
-import { UserFacingError } from '../lib/userFacingError'
+import { explain } from '../lib/userFacingError'
 
 const props = defineProps<{ workspace: Workspace; document: DriveFile; video?: DriveReference; videoKeys: VideoKeys; replacement: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const { drive } = props.workspace
 const lifetime = new AbortController()
 const signal = AbortSignal.any([props.workspace.signal, lifetime.signal])
-const dialog = ref<HTMLDialogElement>()
 const link = ref<HTMLInputElement>()
 const doc = shallowRef<Access>()
 const recording = shallowRef<Access>()
@@ -28,11 +29,14 @@ const expanded = shallowRef<Permission>()
 const email = ref('')
 const role = ref<'reader' | 'writer'>('reader')
 const busy = ref(false)
-const result = ref('')
-/** How much of what was asked for `result` reports. */
-const done = ref<ShareResult['done']>('all')
+/** Something was changed, or could have been. */
+const acted = ref(false)
+/** Why the access isn't here. */
+const unread = ref('')
+/** Drive didn't take this address. */
+const emailProblem = ref('')
 const tones = { all: 'info', unsure: 'warning', nothing: 'error' } as const
-const warning = ref('')
+const say = (text: string, done: ShareResult['done'] = 'all') => tell(text, { tone: tones[done], signal: props.workspace.accountSignal })
 const includeVideo = ref(true)
 const displayedVideo = ref(props.video?.id)
 // The Video named in the link: the saved Breakdown's, with the resource key that opened it here.
@@ -42,7 +46,7 @@ const labels: Record<string, string> = { reader: 'Viewer', commenter: 'Commenter
 
 async function load() {
   doc.value = recording.value = undefined
-  warning.value = ''
+  unread.value = ''
   // Read the latest saved reference without replacing the editor's draft.
   const { file, breakdown } = await props.workspace.documents.read(props.document, true)
   signal.throwIfAborted()
@@ -53,7 +57,7 @@ async function load() {
   if (linked?.id !== displayedVideo.value) {
     displayedVideo.value = linked?.id
     includeVideo.value = false
-    warning.value = 'The recording changed in Drive. Review it before sharing.'
+    say('The recording changed in Drive, so it isn’t included any more. Review it before sharing.', 'unsure')
   }
   if (!linked) return
   try {
@@ -63,36 +67,34 @@ async function load() {
   } catch {
     signal.throwIfAborted()
   }
-  if (!canShareVideo.value) warning.value = 'Video sharing unavailable. The recipient may need to request access.'
 }
 
+/** Change something, tell what came of it, also if the dialog is closed by then, and read the access again. */
 async function run(action?: () => Promise<string | ShareResult>) {
   if (busy.value) return
   expanded.value = undefined
   busy.value = true
-  result.value = ''
-  done.value = 'all'
+  emailProblem.value = ''
   if (action) {
+    acted.value = true
     try {
       const outcome = await action()
-      if (typeof outcome === 'string') result.value = outcome
-      else {
-        result.value = outcome.text
-        done.value = outcome.done
-      }
+      if (typeof outcome === 'string') say(outcome)
+      // Drive refused the address, so nothing happened that needs telling.
+      else if (outcome.done === 'nothing' && !signal.aborted) emailProblem.value = outcome.text
+      else say(outcome.text, outcome.done)
     } catch (error) {
-      done.value = error instanceof InvitationRejected ? 'nothing' : 'unsure'
-      result.value = error instanceof InvitationRejected ? error.message
-        : (error instanceof UserFacingError ? error.message + ' ' : '') + 'Change unconfirmed. Check access before retrying.'
+      if (error instanceof InvitationRejected) say(error.message, 'nothing')
+      else say((explain(error) ?? '') + ' Change unconfirmed. Check access before retrying.', 'unsure')
     }
   }
-  try { if (!signal.aborted) await load() }
-  catch (error) {
-    // Nothing else to report means that checking was all there was to do.
-    if (!result.value) done.value = 'nothing'
-    else if (done.value === 'all') done.value = 'unsure'
-    result.value += ' ' + (error instanceof UserFacingError ? error.message : 'Unable to check permissions. Retry or open Drive.')
-  } finally { busy.value = false }
+  try {
+    if (!signal.aborted) await load()
+  } catch (error) {
+    if (!signal.aborted) unread.value = explain(error) ?? 'Check your connection.'
+  } finally {
+    busy.value = false
+  }
 }
 
 function invite() {
@@ -129,26 +131,18 @@ async function copy() {
   link.value.select()
   try {
     await navigator.clipboard.writeText(link.value.value)
-    done.value = 'all'
-    result.value = 'App link copied. Access unchanged.'
+    say('App link copied. Access unchanged.')
   } catch {
-    done.value = 'all'
-    result.value = 'Copy the selected link manually.'
+    say('This browser didn’t let the app copy. The link is selected, so you can copy it yourself.', 'unsure')
   }
 }
 
-onMounted(() => {
-  dialog.value?.showModal()
-  void run()
-})
-onBeforeUnmount(() => {
-  lifetime.abort()
-  dialog.value?.close()
-})
+onMounted(() => run())
+onBeforeUnmount(() => lifetime.abort())
 </script>
 
 <template>
-  <dialog ref="dialog" aria-labelledby="sharing" @cancel.prevent="emit('close')" @keydown.stop>
+  <AppDialog aria-labelledby="sharing" @close="emit('close')">
     <header>
       <h2 id="sharing">
         <FontAwesomeIcon :icon="replacement ? faFilm : faShareNodes" />
@@ -156,16 +150,16 @@ onBeforeUnmount(() => {
       </h2>
       <button class="quiet icon-only" aria-label="Close" @click="emit('close')"><FontAwesomeIcon :icon="faXmark" /></button>
     </header>
-    <p v-if="replacement && !result">Video access is unchanged. Choose who should see the new recording below.</p>
-    <AppMessage v-if="busy" tone="busy">Checking Drive…</AppMessage>
-    <AppMessage v-if="result" :tone="tones[done]" role="status">{{ result }}</AppMessage>
-    <AppMessage v-if="warning" tone="warning">{{ warning }}</AppMessage>
+    <p v-if="replacement && !acted">Video access is unchanged. Choose who should see the new recording below.</p>
+    <p v-if="busy" class="muted" role="status">Checking Drive…</p>
+    <p v-else-if="unread">Who has access can’t be shown right now. {{ unread }}</p>
     <template v-if="doc">
       <form v-if="doc.file.capabilities?.canShare" @submit.prevent="invite">
         <div class="fields">
           <label>
             Email
-            <input v-model="email" type="email" placeholder="name@example.com" required :disabled="busy" />
+            <input v-model="email" type="email" placeholder="name@example.com" required :disabled="busy"
+              :aria-invalid="!!emailProblem" aria-describedby="email-problem" @input="emailProblem = ''" />
           </label>
           <label>
             Role
@@ -175,6 +169,8 @@ onBeforeUnmount(() => {
             </select>
           </label>
         </div>
+        <FieldProblem id="email-problem" :text="emailProblem" />
+        <p v-if="displayedVideo && !canShareVideo && !busy" class="hint">Video sharing unavailable. The recipient may need to request access.</p>
         <div class="invite">
           <label v-if="canShareVideo">
             <input v-model="includeVideo" type="checkbox" :disabled="busy" />
@@ -237,7 +233,7 @@ onBeforeUnmount(() => {
       <a :href="driveUrl(document)" target="_blank" rel="noopener" >Manage in Drive <FontAwesomeIcon :icon="faArrowUpRightFromSquare" /></a>
       <button class="quiet" :disabled="busy" @click="run()"><FontAwesomeIcon :icon="faRotateRight" /> Refresh</button>
     </footer>
-  </dialog>
+  </AppDialog>
 </template>
 
 <style scoped>

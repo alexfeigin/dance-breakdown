@@ -155,7 +155,7 @@ test('Keep both saves the draft beside the changed original', async ({ page }) =
   await expect(title(page)).toHaveValue('Routine')
   await expect(page.getByLabel('Breakdown description')).toHaveValue('From the phone')
   expect(await ana.saved('routine')).toMatchObject({ title: 'Routine', description: 'From the phone' })
-  await page.getByRole('link', { name: 'Open “Mine (conflicting copy)”' }).click()
+  await page.getByRole('button', { name: 'Open “Mine (conflicting copy)”' }).click()
   await expect(page.getByRole('heading', { name: 'Mine (conflicting copy)' })).toBeVisible()
   await page.getByRole('link', { name: 'All Breakdowns' }).click()
   await expect(tile(page, 'Routine')).toBeVisible()

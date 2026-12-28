@@ -2,7 +2,7 @@ import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, expectSynced, hold, refuseSaves, person, useDrive } from './fakeGoogle'
 import {
   anotherTab, breakIndexedDB, choose, downloadFrom, expect, expectSegments, expectSaved, importFile, newFolder, openFolder, openMenu, openWith,
-  place, practiceVideo, readDownload, seedStorage, test, tile,
+  place, practiceVideo, readDownload, seedStorage, test, tile, message,
 } from './fixtures'
 
 const lesson = (title: string, folder?: string[]) =>
@@ -71,7 +71,7 @@ test('a Breakdown moves to Drive with its folder and Video, and stays here if th
   await choose(tile(other, 'Deleted meanwhile'), 'Actions for Deleted meanwhile', 'Delete')
   await expect(tile(page, 'Deleted meanwhile')).toHaveCount(0)
   await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
-  await page.getByRole('dialog', { name: 'Not saved to Google Drive' }).getByRole('button', { name: 'OK' }).click()
+  await expect(message(page, '“Deleted meanwhile” was deleted, so it was not saved to Google Drive.')).toBeVisible()
 
   await openFolder(local, 'Lessons')
   const saveToDrive = async (answer: string, before = () => {}) => {

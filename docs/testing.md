@@ -206,7 +206,7 @@ Level 1 · target 90%
 | --- | --- | --- |
 | 1 | The connection lasts through reloads until it expires, one click brings it back, and a tile of the first account doesn’t open for another | Browser: a connection lasts through reloads until it expires, then one click brings it back |
 | 1 | An expiry keeps the edits of an open Breakdown, and Reconnect saves them | Browser: unsaved edits outlive an expired connection and are saved after Reconnect |
-| 1 | Another account sees and saves nothing of the first, also of what it opened or was sent | Browser: another account sees nothing of the first one and never saves its edits |
+| 1 | Another account sees and saves nothing of the first, also of what it opened or was sent, also in messages and the drawer of missed ones | Browser: another account sees nothing of the first one and never saves its edits |
 | 1 | Disconnect clears the account from every tab and from this browser’s storage, and unsaved edits wait for it | Browser: Disconnect clears the account from every tab and keeps its unsaved edits |
 | 2 | Closing, cancelling or refusing Google’s window changes nothing and says what to do | Browser: closing, refusing or cancelling the sign-in leaves everything as it was |
 | 1 | A late answer for a replaced sign-in changes nothing | Unit: ignores late account results and keeps the previous workspace on denial until expiry |
@@ -255,7 +255,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `lib/breakdownActions.ts` `composables/driveView.ts` `composables/createNotice.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue`
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `lib/breakdownActions.ts` `composables/driveView.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -284,11 +284,11 @@ which is part of the MVP phone pass.
 
 Level 1 · target 90%
 
-**Files**: `composables/deleting.ts` `composables/undo.ts` `components/UndoMessage.vue` `lib/localTrash.ts` `views/TrashView.vue`
+**Files**: `composables/deleting.ts` `composables/undo.ts` `lib/localTrash.ts` `views/TrashView.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | A Breakdown or folder deleted on this browser comes back with all its content, and is gone for good only after a yes | Browser: a deleted Breakdown comes back with Undo or from the trash |
+| 1 | A Breakdown or folder deleted on this browser comes back with all its content, and is gone for good only after a yes. Undo works while a dialog is open, and a question stays until it is answered | Browser: a deleted Breakdown comes back with Undo or from the trash |
 | 1 | A Breakdown, folder or Video deleted in Drive comes back, and a Breakdown stays usable without its Video | Browser: what is deleted in Drive comes back from the trash |
 | 1 | Nothing leaves this browser’s trash before 30 days | Unit: the trash keeps an item for 30 days |
 | 1 | Undo never overwrites what happened to the item since | Unit: Undo changes nothing if the item changed since |
@@ -322,7 +322,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `lib/transfer.ts` `components/SaveToDrive.vue` `lib/storageKeys.ts`
+**Files**: `lib/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -382,6 +382,21 @@ Level 3 · target 80%
 | 3 | The text has every field, in order | Unit: writes every field of a Breakdown as Markdown, in order |
 | 3 | A long handout is split between Segments, and nothing is left out | Unit: splits a long handout between Segments without leaving any out |
 
+### Messages
+
+Level 2 · target 85%
+
+**Files**: `composables/messages.ts` `components/AppMessages.vue` `components/MissedMessages.vue` `components/SaveStatus.vue` `components/LocalSaveStatus.vue` `components/FieldProblem.vue` `composables/dialogs.ts` `components/AppDialog.vue` `components/ConfirmationDialog.vue` `composables/confirmation.ts` `lib/userFacingError.ts`
+
+| Level | Outcome | Test |
+| --- | --- | --- |
+| 2 | A missed error can be found in the drawer, and one the user dealt with isn’t there | Browser: a missed error is found again |
+| 2 | Several events at once are all shown | Unit: shows several events at once, and keeps the problems that nobody touched |
+
+That messages go with their account is a step of a test in *Connect*, and that they work over a dialog one in *Delete, undo and restore*.
+
+Unprotected on purpose: how messages look, where they are and exactly how long they stay, because that changes after use.
+
 ### Move Library
 
 Level 3 · target 80%
@@ -396,7 +411,7 @@ Level 3 · target 80%
 
 Level 4 · target 75%
 
-**Files**: `components/DriveRecent.vue` `lib/driveViewCache.ts` `components/DriveThumbnail.vue` `lib/lookalikes.ts` `lib/autocap.ts` `components/SlugDialog.vue` `lib/slug.ts` `composables/settings.ts` `composables/flash.ts` `components/AppMessage.vue` `components/ConfirmationDialog.vue` `composables/confirmation.ts` `lib/objectKey.ts` `lib/userFacingError.ts`
+**Files**: `components/DriveRecent.vue` `lib/driveViewCache.ts` `components/DriveThumbnail.vue` `lib/lookalikes.ts` `lib/autocap.ts` `components/SlugDialog.vue` `lib/slug.ts` `composables/settings.ts` `lib/objectKey.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |

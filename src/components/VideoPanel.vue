@@ -4,8 +4,7 @@ import { useDriveView } from '../composables/driveView'
 import type { Breakdown } from '../lib/types'
 import { formatTime } from '../lib/time'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faBackward, faFilm, faForward, faPlay, faRepeat, faRightLeft } from '@fortawesome/free-solid-svg-icons'
-import AppMessage from './AppMessage.vue'
+import { faArrowUpRightFromSquare, faBackward, faFilm, faFolderOpen, faForward, faKey, faPlay, faRepeat, faRightLeft, faRotateRight } from '@fortawesome/free-solid-svg-icons'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 
 const props = defineProps<{
@@ -18,12 +17,14 @@ const emit = defineEmits<{ loopCleared: [] }>()
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5]
 const speed = ref(1)
 const mirrored = ref(false)
-const error = ref('')
+/** This browser can't play the local file. */
+const unplayable = ref(false)
 
 const drive = useDriveView()
 const local = computed(() => drive ? drive.video.value : (props.breakdown.video?.kind === 'local' ? getLocalVideo(props.breakdown.id) : null))
 /** Whether there is a player. Without one its controls can do nothing, so they aren't shown. */
-const ready = computed(() => Boolean(local.value))
+const ready = computed(() => Boolean(local.value) && !unplayable.value)
+watch(local, () => { unplayable.value = false })
 /** Whether the Video is playing (buffering counts as playing, so it doesn't flicker). */
 const playing = ref(false)
 
@@ -34,7 +35,6 @@ function reopen(event: Event) {
   if (!file) return
   if (!setLocalVideo(props.breakdown.id, file)) return
   props.breakdown.video = { kind: 'local', fileName: file.name }
-  error.value = ''
 }
 
 /* ---------- controls ---------- */
@@ -144,21 +144,22 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
   <aside class="video-panel panel" aria-label="Video player">
     <div class="stage" :class="{ mirrored }">
       <video
-        v-if="local"
+        v-if="local && ready"
         ref="videoEl"
         :src="local.url"
         controls
         playsinline
         preload="metadata"
         @loadedmetadata="videoEl && (videoEl.playbackRate = speed)"
-        @error="!drive && (error = 'This Video could not be played in this browser. Try another video format.')"
+        @error="unplayable = !drive"
         @play="playing = true"
         @pause="playing = false"
         @ended="playing = false"
         @emptied="playing = false"
       />
-      <div v-else-if="breakdown.video?.kind === 'local'" class="reopen">
-        <p>
+      <div v-else-if="breakdown.video?.kind === 'local'" class="unavailable">
+        <p v-if="unplayable">This browser can’t play <strong>{{ breakdown.video.fileName }}</strong>. Open a file in another video format, such as MP4.</p>
+        <p v-else>
           This Breakdown uses <strong>{{ breakdown.video.fileName }}</strong>. Local Videos stay on your device, so it needs to
           be re-opened after a reload.
         </p>
@@ -167,8 +168,23 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
           <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="reopen" />
         </label>
       </div>
-      <!-- A Drive recording that is loading or unavailable. The page says which. -->
-      <div v-else class="waiting" aria-hidden="true"><FontAwesomeIcon :icon="faFilm" /></div>
+      <!-- A Drive recording that is loading or unavailable. -->
+      <div v-else class="unavailable">
+        <FontAwesomeIcon :icon="faFilm" class="film" />
+        <template v-if="drive?.media.status">
+          <p role="status">{{ drive.media.status }}</p>
+          <div class="ways">
+            <template v-if="drive.media.failed === 'access'">
+              <a class="btn primary" :href="drive.media.address" target="_blank" rel="noopener">Request access <FontAwesomeIcon :icon="faArrowUpRightFromSquare" /></a>
+              <button type="button" @click="drive.media.authorize()"><FontAwesomeIcon :icon="faKey" /> Authorize Video</button>
+              <button type="button" @click="drive.media.authorize(true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
+            </template>
+            <a v-else class="btn" :href="drive.media.address" target="_blank" rel="noopener">Open Video in Drive</a>
+            <button v-if="drive.media.failed && drive.media.failed !== 'size'" type="button" @click="drive.media.retry()"><FontAwesomeIcon :icon="faRotateRight" /> Retry Video</button>
+            <button v-if="drive.media.failed === 'playback'" type="button" @click="drive.media.retry(false)">Retry without caching</button>
+          </div>
+        </template>
+      </div>
     </div>
     <div v-if="ready || !readOnly || $slots.tools" class="tools">
       <template v-if="ready">
@@ -197,8 +213,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
       </span>
       <button type="button" class="small" @click="clearLoop">{{ loop.once ? 'Keep playing' : 'Stop loop' }}</button>
     </div>
-    <AppMessage v-if="error" tone="error" class="problem">{{ error }}</AppMessage>
-    <div v-else-if="local" class="caption">{{ local.name }} · {{ drive ? 'Playing from Drive' : 'local playback' }}</div>
+    <div v-if="local && ready" class="caption">{{ local.name }} · {{ drive ? 'Playing from Drive' : 'local playback' }}</div>
   </aside>
 </template>
 
@@ -207,9 +222,10 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
 .stage { background: #151a18; }
 .stage.mirrored video { transform: scaleX(-1); }
 video { width: 100%; display: block; max-height: 65vh; }
-.waiting { display: grid; place-items: center; min-height: 120px; color: #8b9a92; font-size: 26px; }
-.reopen { color: #e6ece8; padding: 28px 22px; text-align: center; }
-.reopen p { margin: 0 0 14px; font-size: 14px; }
+.unavailable { display: grid; align-content: center; justify-items: center; gap: 12px; min-height: 120px; color: #e6ece8; padding: 28px 22px; text-align: center; }
+.unavailable p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.film { color: #8b9a92; font-size: 26px; }
+.ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .tools { padding: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .speed { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 [aria-pressed='true'] { background: var(--accent-soft); border-color: var(--focus); }
@@ -225,7 +241,6 @@ video { width: 100%; display: block; max-height: 65vh; }
   border-radius: 8px;
   font-size: 13px;
 }
-.problem { margin: 0 12px 12px; }
 .caption { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; padding: 0 12px 12px; }
 @media (max-width: 850px) { video { max-height: 50vh; } }
 </style>
