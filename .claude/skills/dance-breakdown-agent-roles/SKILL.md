@@ -76,6 +76,10 @@ commits, comments and screenshots. Without the file, ask for what you need.
 
 ## Impl agent
 
+- **You own the [test suite design](../../../docs/testing.md#test-design) for the ticket.**
+  Before changing behaviour, check the ticket's design against the existing suite
+  and fill any gaps. If implementation or review reveals a new outcome, update
+  the design before changing the committed tests.
 - Start from the up-to-date base branch, assign yourself the ticket, and work on
   `feature/<issue>-<short-description>`. What a PR needs:
   the `dance-breakdown-ticket-to-pr` skill.
@@ -103,6 +107,10 @@ commits, comments and screenshots. Without the file, ask for what you need.
 
 ## Review agent
 
+- **You review the [test suite design](../../../docs/testing.md#test-design) before clearing the PR.**
+  Check that the design covers the promised outcomes, that each has one test
+  at the right level, and that the suite follows the design. Revisit it when
+  review findings change the tests.
 - If there is no PR yet, watch for it with the loop in
   [`shortcuts.md`](../../../docs/agents/shortcuts.md). Start when it is open and
   not a draft.
