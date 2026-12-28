@@ -3,10 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDocumentCache } from '../../composables/documentCache'
 import { useDriveSync } from '../../composables/driveSync'
 import { discoverWorkspace } from '../drive'
-import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
+import { openDocument, readDocument, saveEdits } from '../driveDocuments'
 import { makeBreakdown, makeSegment } from '../seed'
 import type { Breakdown } from '../types'
 import { FakeDrive } from './fakeDrive'
+import { save } from './work'
 import { fakeStorage } from './fakeKv'
 
 let entries: Map<string, string>
@@ -25,10 +26,10 @@ const drafts = () => [...entries.values()].map(text => JSON.parse(text))
 async function conflicted() {
   const drive = new FakeDrive('owner')
   const folders = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, forever)
-  const { file } = await saveLocal({ drive, signal: forever, ...folders }, makeBreakdown({
+  const { file } = await save({ drive, signal: forever, ...folders }, makeBreakdown({
     title: 'Lesson', song: 'Song', bpm: 90, video: { kind: 'drive', id: 'missing-clip', resourceKey: 'key' },
     patterns: [makeSegment({ title: 'A', timestamp: 1 }), makeSegment({ title: 'B' })],
-  }), undefined, forever, vi.fn())
+  }), undefined, forever)
   async function open() {
     const workspace = { drive, signal: forever, ...folders }
     const sync = useDriveSync(vi.fn())
@@ -104,7 +105,7 @@ it('a retried Keep both finishes the same private copy', async () => {
   await second.editor.keepBoth(forever)
   expect(second.upload).not.toHaveBeenCalled()
   expect((await text(copy.id)).description).toBe('')
-  expect(second.editor.failure.value).toContain('It is now shared.')
+  expect(second.editor.failure.value).toContain('is now shared')
   expect(drafts()[0].plans[0].description).toBe('Private update')
   await second.editor.keepBoth(forever)
   expect(copies()).toHaveLength(2)

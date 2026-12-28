@@ -1,8 +1,9 @@
 import type { ConnectedWorkspace, DriveFile } from './drive'
-import { DriveError, AccessLost, GrantExpired, MissingFile } from './driveErrors'
-import { confirmed, documentFile, fileName, openDocument } from './driveDocuments'
+import { DriveError, AccessLost, GrantExpired } from './driveErrors'
+import { documentFile, fileName, openDocument } from './driveDocuments'
 import { peekDraft, type NewDocument } from './driveDraft'
 import { isPrivate } from './driveFolders'
+import { createClaimed, outcomeOf } from './driveOnce'
 import { checkPath, usableVideo, withKey } from './driveLibrary'
 import { makeBreakdown } from './seed'
 import { DEFAULT_TITLE, isNamed } from './slug'
@@ -102,18 +103,13 @@ export async function createDocument(
   library: Library, doc: NewDocument, breakdown: Breakdown, confirmShared: ConfirmShared, beforeSend: (hash: string) => void,
 ): Promise<Created | undefined> {
   const { drive, signal } = library
-  if (doc.hashes.length) {
-    try {
-      const found = await drive.metadata({ id: doc.id }, signal)
-      if (!found.sha256Checksum) throw new DriveError('Drive can’t confirm the new Breakdown yet. Try again later.')
-      const { file, breakdown: landed } = await openDocument(drive, found, signal)
-      return {
-        file, breakdown: landed, path: await checkPath(drive, doc.path, signal).catch(() => []),
-        exposed: file.shared !== false && !doc.agreed.length, changed: !doc.hashes.includes(file.sha256Checksum!),
-      }
-    } catch (cause) {
-      // It may still arrive. The same ID can't create a second file.
-      if (!(cause instanceof MissingFile)) throw cause
+  const earlier = await outcomeOf(drive, doc, signal)
+  if (earlier.state === 'trashed') throw new DriveError('This Breakdown is in Google Drive’s trash. Restore it there, then retry.')
+  if (earlier.file) {
+    const { file, breakdown: landed } = await openDocument(drive, earlier.file, signal)
+    return {
+      file, breakdown: landed, path: await checkPath(drive, doc.path, signal).catch(() => []),
+      exposed: file.shared !== false && !doc.agreed.length, changed: !doc.hashes.includes(file.sha256Checksum!),
     }
   }
   const { data, hash, name } = await documentFile(breakdown)
@@ -122,6 +118,6 @@ export async function createDocument(
   signal.throwIfAborted()
   beforeSend(hash)
   const { path, agreed } = folders
-  const file = confirmed(await drive.upload({ id: doc.id, create: { name, parent: path.at(-1)!.id }, data }, signal), doc.id, hash)
+  const file = await createClaimed(drive, doc, hash, signal, () => drive.upload({ id: doc.id, create: { name, parent: path.at(-1)!.id }, data }, signal))
   return { file, breakdown, path, exposed: file.shared !== false && !agreed }
 }

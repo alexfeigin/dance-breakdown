@@ -229,7 +229,7 @@ if (resumeAt > 0) {
 const { save, saving } = useSaveToDrive()
 const { connecting, prepare } = driveSession
 if (!drive) onMounted(prepare)
-const saveToDrive = () => save(breakdown.value!, file => router.replace({ name: 'drive', params: { fileId: file.id } }))
+const saveToDrive = () => save(breakdown.value!)
 
 /* ---------- URL: made from the title the first time it is named, then kept ---------- */
 const slugDialog = ref<InstanceType<typeof SlugDialog>>()

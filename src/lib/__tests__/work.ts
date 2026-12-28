@@ -1,0 +1,25 @@
+import { vi } from 'vitest'
+import type { ConnectedWorkspace } from '../drive'
+import { copyToDrive, type CopySource, type VideoChoice } from '../driveCopy'
+import { findDestination } from '../driveFolders'
+import { saveLocal } from '../driveSave'
+import type { Breakdown } from '../types'
+import { keepWork, loadWork, type CopyWork, type SaveWork } from '../workStore'
+
+/** Save or copy as the app does, with what an earlier try left behind. A try that succeeds leaves its record too. */
+export async function saveWork(target: ConnectedWorkspace, { id, title, folder }: Breakdown, destination?: SaveWork['destination']): Promise<SaveWork> {
+  const which = { kind: 'save', account: target.account.permissionId, of: id } as const
+  return {
+    folders: {}, ...await loadWork(which), ...which, going: true, at: Date.now(), title,
+    destination: destination ?? await findDestination(target, folder ?? [], [], target.signal),
+  }
+}
+export async function save(target: ConnectedWorkspace, breakdown: Breakdown, file?: File, signal = target.signal, destination?: SaveWork['destination']) {
+  const work = await saveWork(target, breakdown, destination)
+  return saveLocal(target, work, () => breakdown, file, () => keepWork(work), signal, vi.fn())
+}
+export async function copy(target: ConnectedWorkspace, source: CopySource, choice: VideoChoice, signal = target.signal) {
+  const which = { kind: 'copy', account: target.account.permissionId, of: source.file.id } as const
+  const work: CopyWork = { at: Date.now(), ids: {}, ...await loadWork(which), ...which, going: true, choice, source: source.file }
+  return copyToDrive(target, source, work, () => keepWork(work), signal, vi.fn())
+}

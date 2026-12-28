@@ -10,6 +10,8 @@ import { tell, tellWhile } from './composables/messages'
 import { downloadText } from './lib/browser'
 import { exportBackup } from './lib/transfer'
 import { discardDamagedPendingSave, pendingSaveRecovery, findBreakdown, readFailed, routeKey, saveStatus, showBreakdown, state } from './composables/store'
+import { movedToDrive } from './composables/saveToDrive'
+import { useUnfinishedWork } from './composables/unfinishedWork'
 import { objectKey } from './lib/objectKey'
 
 const reload = () => location.reload()
@@ -59,6 +61,9 @@ tellWhile(() => saveStatus.value === 'error' && !readFailed.value
 () => ({ tone: 'error' }), { lasts: () => saveStatus.value === 'saving' })
 
 watch(() => route.params.id, key => showBreakdown(typeof key === 'string' ? key : undefined), { immediate: true, flush: 'sync' })
+
+useUnfinishedWork()
+watch(movedToDrive, file => file && router.replace({ name: 'drive', params: { fileId: file.id } }), { flush: 'sync' })
 
 /** The Breakdown in the URL, if any. */
 const routeBreakdown = computed(() => {

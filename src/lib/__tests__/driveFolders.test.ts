@@ -1,11 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { discoverWorkspace, type DriveFile } from '../drive'
 import { DriveError } from '../driveErrors'
-import { openDocument, saveLocal } from '../driveDocuments'
+import { openDocument } from '../driveDocuments'
 import { findDestination } from '../driveFolders'
 import { makeBreakdown, makeSegment } from '../seed'
 import type { Breakdown } from '../types'
 import { FakeDrive } from './fakeDrive'
+import { save as saveBreakdown } from './work'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -17,8 +18,7 @@ async function connect() {
   const folder = (name: string, parent: DriveFile = target.breakdowns) => drive.seedFolder(parent.id, name, true)
   const named = (name: string) => drive.files.filter(file => file.name === name)
   const find = (path: string[], chosen: (DriveFile | undefined)[] = []) => findDestination(target, path, chosen, signal)
-  const save = async (breakdown: Breakdown, attempt = signal) =>
-    saveLocal(target, breakdown, undefined, attempt, vi.fn(), await find(breakdown.folder ?? []))
+  const save = (breakdown: Breakdown) => saveBreakdown(target, breakdown)
   return { drive, signal, target, folder, named, find, save }
 }
 const lesson = (folder: string[], title = 'Turn') => makeBreakdown({ title, folder, patterns: [makeSegment({ title: 'A', timestamp: 1 })] })
@@ -49,7 +49,7 @@ it('reuses the folders of a path in Drive and creates each missing one once', as
   const path = ['Archive', 'Summer']
   const confirmed = [await find(path), await find(path)]
   const both = await Promise.all(confirmed.map((destination, i) =>
-    saveLocal(target, lesson(path, 'Turn ' + i), undefined, signal, vi.fn(), destination)))
+    saveBreakdown(target, lesson(path, 'Turn ' + i), undefined, signal, destination)))
   expect([named('Archive').length, named('Summer').length]).toEqual([1, 1])
   expect(both.map(({ file }) => file.parents)).toEqual([[named('Summer')[0].id], [named('Summer')[0].id]])
 })

@@ -28,7 +28,7 @@ const silence = 1500
 
 export class LeaseRefused extends UserFacingError {
   constructor(reason: Refusal) {
-    super(reason === 'busy' ? 'Another tab is changing this Breakdown. Finish there, then try again.'
+    super(reason === 'busy' ? 'This Breakdown is being changed, here or in another tab. Wait for that, then try again.'
       : 'Another tab has edits that could not be stored. Save or discard them there, then try again.')
   }
 }
