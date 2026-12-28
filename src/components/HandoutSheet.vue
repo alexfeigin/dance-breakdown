@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import type { Breakdown } from '../lib/breakdown/types'
 import { formatTime } from '../lib/video/time'
 import { noteLines, songLine } from '../lib/breakdown/markdown'
@@ -19,6 +19,23 @@ const props = defineProps<{
   image?: boolean
 }>()
 
+const root = useTemplateRef('root')
+const items = useTemplateRef<HTMLElement[]>('items')
+defineExpose({
+  root,
+  /** How high it is on the page, and what is in it, to split a long handout. */
+  measure() {
+    const sheet = root.value!.getBoundingClientRect()
+    const boxes = (items.value ?? []).map(item => item.getBoundingClientRect()).sort((a, b) => a.top - b.top)
+    return {
+      height: sheet.height,
+      headerHeight: boxes.length ? boxes[0].top - sheet.top : sheet.height,
+      itemHeights: boxes.map(box => box.height),
+      bottomPadding: boxes.length ? sheet.bottom - boxes.at(-1)!.bottom : 0,
+    }
+  },
+})
+
 const shown = computed(() =>
   (props.indices ?? props.breakdown.patterns.map((_, i) => i)).map(i => ({ index: i, segment: props.breakdown.patterns[i] })),
 )
@@ -26,7 +43,7 @@ const fullHeader = computed(() => !props.part || props.part.number === 1)
 </script>
 
 <template>
-  <article class="sheet" :class="{ image }">
+  <article ref="root" class="sheet" :class="{ image }">
     <header v-if="fullHeader" class="full">
       <div class="title-row">
         <h1>{{ breakdownTitle(breakdown.title) }}</h1>
@@ -39,7 +56,7 @@ const fullHeader = computed(() => !props.part || props.part.number === 1)
       <span class="cont-title">{{ breakdownTitle(breakdown.title) }} <span class="muted">(continued)</span></span>
       <span class="part-label">Part {{ part!.number }} of {{ part!.total }}</span>
     </header>
-    <section v-for="{ index, segment: p } in shown" :key="p.id" class="item">
+    <section v-for="{ index, segment: p } in shown" :key="p.id" ref="items" class="item">
       <h2>
         <span class="n">{{ index + 1 }}</span>{{ segmentTitle(p.title) }}
         <span v-if="p.timestamp != null" class="time">{{ formatTime(p.timestamp, false) }}</span>

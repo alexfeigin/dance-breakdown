@@ -27,6 +27,17 @@ export function splitIntoParts(opts: {
   return parts
 }
 
+/** One image of a handout. */
+export interface ImagePart {
+  number: number
+  label: string
+  blob: Blob
+  url: string
+  fileName: string
+  /** It is on the clipboard. */
+  copied: boolean
+}
+
 /** "Segments 1–4", "Segment 5" */
 export function partRange(indices: number[]): string {
   if (!indices.length) return 'title only'

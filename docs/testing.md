@@ -131,7 +131,7 @@ A file belongs to the highest-level flow that relies on it.
 
 Level 1 · target 90%
 
-**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts` `lib/clone.ts`
+**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts` `lib/clone.ts` `components/AddSegmentMenu.vue` `composables/segmentList.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -157,7 +157,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/video/cutting.ts` `lib/video/time.ts` `lib/video/playhead.ts` `composables/localVideos.ts` `lib/browser.ts` `components/VideoFileInput.vue`
+**Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/video/cutting.ts` `lib/video/time.ts` `lib/video/playhead.ts` `composables/localVideos.ts` `lib/browser.ts` `components/VideoFileInput.vue` `composables/segmentPlayback.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -208,7 +208,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `lib/drive/googleAuth.ts` `lib/drive/rememberedGrant.ts`
+**Files**: `lib/drive/googleAuth.ts` `lib/drive/rememberedGrant.ts` `components/AccountMenu.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -332,7 +332,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `lib/breakdown/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/drive/driveSave.ts` `lib/drive/driveOnce.ts` `lib/drive/driveFolderOnce.ts` `lib/drive/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts` `lib/breakdown/downloads.ts`
+**Files**: `lib/breakdown/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/drive/driveSave.ts` `lib/drive/driveOnce.ts` `lib/drive/driveFolderOnce.ts` `lib/drive/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts` `lib/breakdown/downloads.ts` `components/BackupMenu.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -390,7 +390,7 @@ Level 3 · target 80%
 
 Level 3 · target 80%
 
-**Files**: `views/BreakdownPrintView.vue` `components/HandoutSheet.vue` `lib/breakdown/markdown.ts` `lib/breakdown/splitParts.ts` `components/CopyDialog.vue`
+**Files**: `views/BreakdownPrintView.vue` `components/HandoutSheet.vue` `lib/breakdown/markdown.ts` `lib/breakdown/splitParts.ts` `components/CopyDialog.vue` `components/HandoutParts.vue` `components/HandoutStage.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
