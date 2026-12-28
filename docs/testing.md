@@ -50,7 +50,7 @@ broke something, so fix the code.
 - **A browser test follows one person through a whole task.** Its title says what the user gets. Find things by role, label or text.
   Look into storage or Drive only if what is stored is the outcome.
 - **Expected values are written out**, not calculated the way the app does it.
-- **Fake only what is outside the app**: Google, YouTube, the clock, and storage when it must fail. The app's own modules
+- **Fake only what is outside the app**: Google, the clock, and storage when it must fail. The app's own modules
   run for real; `fakeKv` and `fakeViews` stand in for IndexedDB. No fixed waits.
 - **One width, a phone's.** A test about layout sets the other widths itself.
 - **The browser suite stays quick.** After #79 it took 16 seconds with the build. It may take longer as the app grows, but not from waiting.
@@ -149,12 +149,11 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/cutting.ts` `lib/time.ts` `lib/youtube.ts` `lib/youtubeApi.ts` `lib/playhead.ts` `composables/localVideos.ts` `lib/browser.ts`
+**Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/cutting.ts` `lib/time.ts` `lib/playhead.ts` `composables/localVideos.ts` `lib/browser.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | A video file plays, and a pattern plays once or loops | Browser: a video file plays, and a pattern plays once or loops |
-| 1 | A YouTube link plays, and its patterns too | Browser: a YouTube link plays, and a pattern of it plays or loops |
+| 1 | A video file plays, and Space pauses it. A pattern plays once or loops, until it is stopped or the user goes elsewhere in the video | Browser: a video file plays, and a pattern plays once or loops |
 | 1 | Cuts are set while the video plays, skipped and undone | Browser: Cuts are set while the video plays, skipped and undone |
 | 1 | A start time is typed, corrected and cleared, and clearing all asks first | Browser: a start time is typed, corrected and cleared |
 | 2 | After a reload the file is asked for by name, and one that is too large leaves the video alone | Browser: after a reload the video file is asked for again, and a file that is too large changes nothing |
@@ -165,7 +164,6 @@ Level 1 · target 90%
 | 1 | Skip and undo keep and restore times | Unit: skip keeps the time; undo restores it and does not rewind past the previous start |
 | 2 | Almost any key cuts, but not the ones that do something else | Unit: cuts on almost any key, but not on control keys, shortcuts or held keys |
 | 2 | Times are understood however they are typed | Unit: reads and writes times in every form people type |
-| 2 | Every kind of YouTube link is recognized, and nothing else | Unit: recognizes every kind of YouTube link and nothing else |
 
 ### Create, save and reopen in Drive
 

@@ -3,23 +3,14 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCloud, faUpload, faLinkSlash, faXmark } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
-import type { DriveReference, YouTubeVideo } from '../lib/types'
-import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
+import type { VideoChoice } from '../lib/driveLibrary'
 import DriveLibrary from './DriveLibrary.vue'
 
 defineProps<{ workspace: Workspace; replacing: boolean }>()
-const emit = defineEmits<{ cancel: []; choose: [choice: DriveReference | File | YouTubeVideo | 'picker' | null] }>()
+const emit = defineEmits<{ cancel: []; choose: [choice: VideoChoice | 'picker'] }>()
 const dialog = ref<HTMLDialogElement>()
 onMounted(() => dialog.value?.showModal())
 onBeforeUnmount(() => dialog.value?.close())
-
-const link = ref('')
-const linkError = ref('')
-function useYouTube() {
-  const parsed = parseYouTube(link.value)
-  if (parsed) emit('choose', { kind: 'youtube', url: canonicalYouTubeUrl(parsed), videoId: parsed.videoId })
-  else linkError.value = 'That doesn’t look like a YouTube link.'
-}
 
 function upload(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
@@ -45,11 +36,6 @@ function upload(event: Event) {
         <span>Browse Drive<small>Including shared files</small></span>
       </button>
     </div>
-    <form @submit.prevent="useYouTube">
-      <input v-model="link" type="url" placeholder="Paste a YouTube link" aria-label="YouTube link" @input="linkError = ''" />
-      <button :disabled="!link.trim()">Use link</button>
-      <p v-if="linkError" class="field-error" role="alert">{{ linkError }}</p>
-    </form>
     <DriveLibrary :workspace="workspace" selecting @select="emit('choose', $event)" />
     <button v-if="replacing" class="quiet danger-text detach" @click="emit('choose', null)">
       <FontAwesomeIcon :icon="faLinkSlash" /> Detach video
@@ -60,9 +46,6 @@ function upload(event: Event) {
 <style scoped>
 dialog { width: min(550px, 94vw); }
 .sources { display: flex; gap: 10px; }
-form { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--line); padding: 12px 0 18px; }
-form input { flex: 1; min-width: 0; }
-form p { flex-basis: 100%; margin: 0; }
 .sources > * { text-align: left; justify-content: start; flex: 1; gap: 12px; padding: 14px; white-space: normal; }
 .sources svg { color: var(--accent); font-size: 20px; }
 small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }

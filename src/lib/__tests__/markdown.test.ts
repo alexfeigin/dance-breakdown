@@ -6,7 +6,6 @@ import { partRange, splitIntoParts } from '../splitParts'
 it('writes every field of a Breakdown as Markdown, in order', () => {
   const breakdown = makeBreakdown({
     title: 'Footwork!', song: 'Lucy – Allan Rayman', bpm: 89, description: 'Intermediate',
-    video: { kind: 'youtube', url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ' },
     patterns: [
       makePattern({ title: 'Inside turn', timestamp: 75, notes: 'Delayed 1.\n- already bulleted\n\n  Finish back-to-back.  ', leaders: 'Prep early', followers: 'Wait' }),
       makePattern({ title: '  ' }),
@@ -16,7 +15,6 @@ it('writes every field of a Breakdown as Markdown, in order', () => {
     '# Footwork!',
     'Song: Lucy – Allan Rayman (89 BPM)',
     'Intermediate',
-    'Video: https://youtu.be/dQw4w9WgXcQ',
     '### 1. Inside turn (1:15)',
     '- Delayed 1.\n- already bulleted\n- Finish back-to-back.',
     '**Leaders:**\nPrep early',

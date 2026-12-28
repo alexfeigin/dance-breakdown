@@ -4,7 +4,7 @@ import { checkVideoSize } from './videoSize'
 import { children, DriveError, everyPage, folderType, FolderUnavailable, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
 import { cannotOpen } from './fileTransfers'
 import { DamagedDocument, forgetTrashedFile, openDocument, saveEdits, uploadVideo } from './driveDocuments'
-import type { Breakdown, DriveReference, YouTubeVideo } from './types'
+import type { Breakdown, DriveReference } from './types'
 
 export function isDocument(file: DriveFile) {
   return file.mimeType !== folderType && (file.name.endsWith('.breakdown') || file.mimeType === 'application/json')
@@ -178,12 +178,12 @@ export function usableVideo(file: DriveFile, problem = 'Choose a downloadable vi
   return file
 }
 
-export type VideoChoice = DriveReference | File | YouTubeVideo | null
+export type VideoChoice = DriveReference | File | null
 /** What a Breakdown stores for a choice, after uploading a file. */
 export async function chosenVideo(
   workspace: ConnectedWorkspace, choice: VideoChoice, signal: AbortSignal, report: (message: string) => void,
 ): Promise<Breakdown['video']> {
-  if (!choice || 'kind' in choice) return choice
+  if (!choice) return null
   if (choice instanceof File && !choice.type.startsWith('video/')) throw new DriveError('Choose a video file.')
   const { id, resourceKey } = usableVideo(choice instanceof File
     ? await uploadVideo(workspace, choice, signal, report)

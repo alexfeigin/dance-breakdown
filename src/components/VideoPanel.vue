@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useDriveView } from '../composables/driveView'
 import type { Breakdown } from '../lib/types'
 import { formatTime } from '../lib/time'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faBackward, faFilm, faForward, faPlay, faRepeat, faRightLeft } from '@fortawesome/free-solid-svg-icons'
 import AppMessage from './AppMessage.vue'
-import { loadYouTubeApi, type YTPlayer } from '../lib/youtubeApi'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 
 const props = defineProps<{
@@ -23,15 +22,11 @@ const error = ref('')
 
 const drive = useDriveView()
 const local = computed(() => drive ? drive.video.value : (props.breakdown.video?.kind === 'local' ? getLocalVideo(props.breakdown.id) : null))
-const youtubeId = computed(() => (props.breakdown.video?.kind === 'youtube' ? props.breakdown.video.videoId : null))
-/** Without a player its controls can do nothing, so they aren't shown. */
-const playable = computed(() => Boolean(local.value || youtubeId.value))
-/** True when a player is actually showing something we can query. */
-const ready = computed(() => Boolean(local.value || (youtubeId.value && ytReady.value)))
+/** Whether there is a player. Without one its controls can do nothing, so they aren't shown. */
+const ready = computed(() => Boolean(local.value))
 /** Whether the video is playing (buffering counts as playing, so it doesn't flicker). */
 const playing = ref(false)
 
-/* ---------- local <video> ---------- */
 const videoEl = ref<HTMLVideoElement>()
 
 function reopen(event: Event) {
@@ -42,89 +37,24 @@ function reopen(event: Event) {
   error.value = ''
 }
 
-/* ---------- YouTube ---------- */
-const ytHost = ref<HTMLDivElement>()
-const ytReady = ref(false)
-let yt: YTPlayer | null = null
-
-async function mountYouTube(videoId: string) {
-  error.value = ''
-  if (yt) {
-    yt.cueVideoById({ videoId })
-    return
-  }
-  try {
-    const YT = await loadYouTubeApi()
-    await nextTick()
-    if (!ytHost.value || youtubeId.value !== videoId) return
-    const target = document.createElement('div')
-    ytHost.value.replaceChildren(target)
-    yt = new YT.Player(target, {
-      videoId,
-      width: '100%',
-      height: '100%',
-      playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
-      events: {
-        onReady: () => {
-          ytReady.value = true
-          yt?.setPlaybackRate(speed.value)
-        },
-        onError: () => (error.value = 'YouTube could not play this video (it may be private or block embedding).'),
-        onStateChange: ({ data }) => (playing.value = data === 1 || data === 3),
-      },
-    })
-  } catch (e) {
-    error.value = (e as Error).message
-  }
-}
-function destroyYouTube() {
-  yt?.destroy()
-  yt = null
-  ytReady.value = false
-  playing.value = false
-}
-watch(
-  youtubeId,
-  id => {
-    if (id) void mountYouTube(id)
-    else destroyYouTube()
-  },
-  { immediate: true },
-)
-
-/* ---------- shared controls ---------- */
+/* ---------- controls ---------- */
 function getCurrentTime(): number | null {
-  if (local.value && videoEl.value) return videoEl.value.currentTime
-  if (yt && ytReady.value) return yt.getCurrentTime()
-  return null
+  return videoEl.value?.currentTime ?? null
 }
 function duration(): number {
-  if (local.value && videoEl.value) return videoEl.value.duration
-  if (yt && ytReady.value) return yt.getDuration()
-  return Number.NaN
+  return videoEl.value?.duration ?? Number.NaN
 }
 function seek(seconds: number, play = true) {
-  const t = Math.max(0, seconds)
-  if (local.value && videoEl.value) {
-    videoEl.value.currentTime = t
-    if (play) videoEl.value.play().catch(() => {})
-  } else if (yt && ytReady.value) {
-    yt.seekTo(t, true)
-    if (play) yt.playVideo()
-  }
+  if (!videoEl.value) return
+  videoEl.value.currentTime = Math.max(0, seconds)
+  if (play) videoEl.value.play().catch(() => {})
 }
 function pause() {
-  if (local.value && videoEl.value) videoEl.value.pause()
-  else if (yt && ytReady.value) yt.pauseVideo()
+  videoEl.value?.pause()
 }
 function togglePlay() {
-  if (local.value && videoEl.value) {
-    if (videoEl.value.paused) videoEl.value.play().catch(() => {})
-    else videoEl.value.pause()
-  } else if (yt && ytReady.value) {
-    if (playing.value) yt.pauseVideo()
-    else yt.playVideo()
-  }
+  if (videoEl.value?.paused) videoEl.value.play().catch(() => {})
+  else pause()
 }
 
 /*
@@ -148,25 +78,19 @@ function nudge(delta: number) {
 }
 watch(speed, rate => {
   if (videoEl.value) videoEl.value.playbackRate = rate
-  yt?.setPlaybackRate(rate)
 })
 
 /* ---------- A–B loop (or a single play-through of a segment) ---------- */
 const loop = ref<{ start: number; end: number | null; label: string; once: boolean } | null>(null)
 let loopTimer: ReturnType<typeof setInterval> | undefined
-/** When the loop last seeked by itself; the player may report the old position for a moment after. */
-let loopSeekAt = 0
 let lastTickAt = 0
-let lastTickTime: number | null = null
-function loopSeek(t: number) {
-  loopSeekAt = performance.now()
-  seek(t)
-}
+let lastTickTime = 0
 /** Play start→end over and over, or with `once` play it a single time and pause. */
 function setLoop(start: number, end: number | null, label: string, once = false) {
   loop.value = { start, end, label, once }
-  lastTickTime = null
-  loopSeek(start)
+  lastTickAt = performance.now()
+  lastTickTime = start
+  seek(start)
   clearInterval(loopTimer)
   loopTimer = setInterval(() => {
     if (!loop.value) return
@@ -180,15 +104,14 @@ function setLoop(start: number, end: number | null, label: string, once = false)
     // A jump bigger than playback explains, landing outside the loop, is the viewer moving
     // the playhead elsewhere (player's seek bar, another pattern): let them go.
     const played = ((at - lastTickAt) / 1000) * speed.value
-    const jumped = lastTickTime != null && Math.abs(now - lastTickTime) > played + 1
+    const jumped = Math.abs(now - lastTickTime) > played + 1
     lastTickAt = at
     lastTickTime = now
-    const settled = at - loopSeekAt > 1000
-    if (settled && jumped && (now < loop.value.start - 0.5 || now > end + 0.5)) clearLoop()
+    if (jumped && (now < loop.value.start - 0.5 || now > end + 0.5)) clearLoop()
     else if (now >= end && loop.value.once) {
       pause()
       clearLoop()
-    } else if (now >= end) loopSeek(loop.value.start)
+    } else if (now >= end) seek(loop.value.start)
   }, 50)
 }
 function clearLoop() {
@@ -200,7 +123,6 @@ function clearLoop() {
 function removeVideo() {
   clearLoop()
   releaseLocalVideo(props.breakdown.id)
-  destroyYouTube()
   props.breakdown.video = null
 }
 
@@ -213,7 +135,6 @@ watch(
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onSpace)
   clearInterval(loopTimer)
-  destroyYouTube()
 })
 
 defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoop, ready, playing, loop })
@@ -236,7 +157,6 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
         @ended="playing = false"
         @emptied="playing = false"
       />
-      <div v-else-if="youtubeId" class="yt-wrap"><div ref="ytHost" class="yt-host" /></div>
       <div v-else-if="breakdown.video?.kind === 'local'" class="reopen">
         <p>
           This Breakdown uses <strong>{{ breakdown.video.fileName }}</strong>. Local videos stay on your device, so it needs to
@@ -250,11 +170,11 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
       <!-- A Drive recording that is loading or unavailable. The page says which. -->
       <div v-else class="waiting" aria-hidden="true"><FontAwesomeIcon :icon="faFilm" /></div>
     </div>
-    <div v-if="playable || !readOnly || $slots.tools" class="tools">
-      <template v-if="playable">
-        <button type="button" class="small" :disabled="!ready" aria-label="Back 5 seconds" @click="nudge(-5)"><FontAwesomeIcon :icon="faBackward" /> 5s</button>
-        <button type="button" class="small" :disabled="!ready" aria-label="Forward 5 seconds" @click="nudge(5)">5s <FontAwesomeIcon :icon="faForward" /></button>
-        <button type="button" class="small" :disabled="!ready" @click="seek(0)">Restart</button>
+    <div v-if="ready || !readOnly || $slots.tools" class="tools">
+      <template v-if="ready">
+        <button type="button" class="small" aria-label="Back 5 seconds" @click="nudge(-5)"><FontAwesomeIcon :icon="faBackward" /> 5s</button>
+        <button type="button" class="small" aria-label="Forward 5 seconds" @click="nudge(5)">5s <FontAwesomeIcon :icon="faForward" /></button>
+        <button type="button" class="small" @click="seek(0)">Restart</button>
         <label class="speed">
           Speed
           <select v-model.number="speed" aria-label="Playback speed">
@@ -278,22 +198,15 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
       <button type="button" class="small" @click="clearLoop">{{ loop.once ? 'Keep playing' : 'Stop loop' }}</button>
     </div>
     <AppMessage v-if="error" tone="error" class="problem">{{ error }}</AppMessage>
-    <div v-else-if="playable" class="caption">
-      <template v-if="local">{{ local.name }} · {{ drive ? 'Playing from Drive' : 'local playback' }}</template>
-      <template v-else-if="breakdown.video?.kind === 'youtube'">
-        <a :href="breakdown.video.url" target="_blank" rel="noopener">{{ breakdown.video.url }}</a>
-      </template>
-    </div>
+    <div v-else-if="local" class="caption">{{ local.name }} · {{ drive ? 'Playing from Drive' : 'local playback' }}</div>
   </aside>
 </template>
 
 <style scoped>
 .video-panel { overflow: hidden; min-width: 0; }
 .stage { background: #151a18; }
-.stage.mirrored video, .stage.mirrored .yt-wrap { transform: scaleX(-1); }
+.stage.mirrored video { transform: scaleX(-1); }
 video { width: 100%; display: block; max-height: 65vh; }
-.yt-wrap { position: relative; aspect-ratio: 16 / 9; }
-.yt-host, .yt-host :deep(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .waiting { display: grid; place-items: center; min-height: 120px; color: #8b9a92; font-size: 26px; }
 .reopen { color: #e6ece8; padding: 28px 22px; text-align: center; }
 .reopen p { margin: 0 0 14px; font-size: 14px; }

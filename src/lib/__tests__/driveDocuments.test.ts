@@ -56,12 +56,10 @@ it('opens every kind of video reference and refuses damaged documents', () => {
   const plan = sample()
   const encode = (video: unknown) => JSON.stringify(exportBreakdown({ ...plan, video: video as typeof plan.video }))
   expect(readDocument(encode(null)).video).toBeNull()
-  const youtube = { kind: 'youtube', url: 'https://www.youtube.com/watch?v=12345678901', videoId: '12345678901' }
-  expect(readDocument(encode(youtube)).video).toEqual(youtube)
   const recording = { kind: 'drive', id: 'clip', resourceKey: 'key' }
   expect(readDocument(encode(recording)).video).toEqual(recording)
   for (const invalid of [plan.video, { kind: 'drive', id: '../bad' }, { kind: 'drive', id: 'ok', resourceKey: 1 },
-    { ...youtube, url: 'javascript:bad' }]) expect(() => readDocument(encode(invalid))).toThrow('Damaged')
+    { kind: 'link', url: 'https://example.com' }]) expect(() => readDocument(encode(invalid))).toThrow('Damaged')
   const invalidDate = { ...plan, updatedAt: -1e30, video: null }
   expect(() => readDocument(JSON.stringify(exportBreakdown(invalidDate)))).toThrow('Damaged')
   plan.patterns[0].timestamp = -1

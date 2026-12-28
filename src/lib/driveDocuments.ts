@@ -5,7 +5,6 @@ import { DownloadDenied, MissingFile, TrashedFile } from './fileTransfers'
 import { exportBreakdown, normalizeBpm, SCHEMA_VERSION, withoutFolder } from './transfer'
 import { DEFAULT_TITLES } from './slug'
 import type { Breakdown, DriveReference, VideoRef } from './types'
-import { canonicalYouTubeUrl, parseYouTube } from './youtube'
 
 /** Drive returned the content, and it isn't a usable Breakdown. */
 export class DamagedDocument extends DriveError {
@@ -16,10 +15,7 @@ const identifier = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9
 
 function validVideo(video: VideoRef | null) {
   if (video === null) return true
-  if (video?.kind === 'drive') return identifier(video.id) && (video.resourceKey === undefined || identifier(video.resourceKey))
-  if (video?.kind !== 'youtube' || typeof video.url !== 'string') return false
-  const parsed = parseYouTube(video.url)
-  return parsed && parsed.videoId === video.videoId && canonicalYouTubeUrl(parsed) === video.url
+  return video?.kind === 'drive' && identifier(video.id) && (video.resourceKey === undefined || identifier(video.resourceKey))
 }
 
 // Local import intentionally regenerates IDs and normalizes annotations. Drive must

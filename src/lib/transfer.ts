@@ -2,7 +2,6 @@ import type { LibraryEntry, Pattern, Breakdown, VideoRef } from './types'
 import { validPath, type LocalFolder } from './folders'
 import { newId } from './ids'
 import { makePattern, makeBreakdown } from './seed'
-import { canonicalYouTubeUrl, parseYouTube } from './youtube'
 import { slugify } from './slug'
 
 export const SCHEMA_VERSION = 1
@@ -71,13 +70,7 @@ function toPattern(raw: unknown): Pattern | null {
 }
 
 function toVideo(raw: unknown): VideoRef | null {
-  if (!isObject(raw)) return null
-  if (raw.kind === 'youtube' && typeof raw.url === 'string') {
-    const parsed = parseYouTube(raw.url)
-    return parsed ? { kind: 'youtube', url: canonicalYouTubeUrl(parsed), videoId: parsed.videoId } : null
-  }
-  if (raw.kind === 'local' && typeof raw.fileName === 'string') return { kind: 'local', fileName: raw.fileName }
-  return null
+  return isObject(raw) && raw.kind === 'local' && typeof raw.fileName === 'string' ? { kind: 'local', fileName: raw.fileName } : null
 }
 
 /** A plausible tempo, or null. */

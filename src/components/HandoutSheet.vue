@@ -38,7 +38,6 @@ const lines = (text: string) =>
       </div>
       <p v-if="songLine(breakdown)" class="song">{{ songLine(breakdown) }}</p>
       <p v-if="breakdown.description" class="desc">{{ breakdown.description }}</p>
-      <p v-if="breakdown.video?.kind === 'youtube'" class="video">Video: {{ breakdown.video.url }}</p>
     </header>
     <header v-else class="continued">
       <span class="cont-title">{{ breakdown.title || 'Untitled Breakdown' }} <span class="muted">(continued)</span></span>
@@ -85,7 +84,6 @@ h1 { margin: 0 0 4px; font-size: 26px; }
 }
 .song { margin: 0 0 2px; font-weight: 600; }
 .desc { margin: 0; color: var(--muted); }
-.video { margin: 4px 0 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 header.full { border-bottom: 2px solid var(--ink); padding-bottom: 12px; margin-bottom: 8px; }
 header.continued {
   display: flex;

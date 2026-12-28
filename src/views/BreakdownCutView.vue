@@ -120,10 +120,7 @@ function onPointerDown(event: PointerEvent) {
   doCut()
 }
 
-/*
- * Keep keyboard focus on the cut area, so keys keep cutting after the player or a button was used.
- * Without this, a click on the YouTube player sends every key into its frame instead.
- */
+/** Keep keyboard focus on the cut area, so keys keep cutting after the player or a button was used. */
 function focusZone() {
   zone.value?.focus({ preventScroll: true })
 }
@@ -133,18 +130,13 @@ function onFocusIn(event: FocusEvent) {
 function onClickCapture(event: MouseEvent) {
   if ((event.target as HTMLElement).closest('button')) void nextTick(focusZone)
 }
-function onWindowBlur() {
-  setTimeout(() => document.activeElement?.tagName === 'IFRAME' && focusZone(), 0)
-}
 
 onMounted(() => {
   focusZone()
   window.addEventListener('keydown', onKey)
-  window.addEventListener('blur', onWindowBlur)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
-  window.removeEventListener('blur', onWindowBlur)
 })
 
 function back() {
@@ -259,7 +251,7 @@ function back() {
   }
 }
 .video-wrap { position: relative; min-height: 0; align-self: start; }
-.cut-video :deep(video), .cut-video :deep(.yt-wrap) { max-height: var(--video-max); width: 100%; }
+.cut-video :deep(video) { max-height: var(--video-max); width: 100%; }
 .cut-video :deep(.tools) { padding: 8px; gap: 6px; flex-wrap: nowrap; overflow-x: auto; }
 .cut-video :deep(.caption) { padding: 0 8px 8px; }
 
