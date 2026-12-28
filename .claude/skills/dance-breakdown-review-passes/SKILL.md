@@ -5,6 +5,12 @@ description: What made this repo's PR reviews slow or fast to converge, for revi
 
 # Review passes
 
+**The review agent reviews the [test suite design](../../../docs/testing.md#test-design) before clearing the PR.**
+Compare the ticket's **Tests** section with the contract, the flow map and the tests,
+including older ones that cover the same behaviour. Check for missing outcomes,
+duplicate coverage, leftover scaffolding and checks lost when tests were combined.
+Apply the same review to tests added or changed in later passes.
+
 #10 took three review passes
 ([1](https://github.com/alexfeigin/dance-breakdown/pull/10#issuecomment-7907121581),
 [2](https://github.com/alexfeigin/dance-breakdown/pull/10#issuecomment-7907583395),
@@ -69,7 +75,6 @@ Lessons from the #80 review, which replaced the test suite:
   any two is a finding. Green suites, coverage and `check:docs` show none of them.
 - **One lost check meant more.** Two findings had the same cause, so the reviewer asked for all rows of that kind to be checked, and
   the implementer found dozens in one pass.
-- **Review the test design too:** does each outcome deserve its test, and did scaffolding slip in?
 
 One-call answers (head checkout, running the checks, review comments):
 [`docs/agents/shortcuts.md`](../../../docs/agents/shortcuts.md).

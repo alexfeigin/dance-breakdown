@@ -7,9 +7,12 @@ description: What this repo expects between picking up a tracker ticket and a re
 
 - **Tracker**: [`docs/agents/issue-tracker.md`](../../../docs/agents/issue-tracker.md).
   Parents such as #1 carry requirements that apply to every ticket under them.
-- **The test design comes before the code.** It is in the ticket's **Tests** section
-  ([what it holds](../../../docs/testing.md#test-design)). If a ticket that changes behaviour has none, post one
-  as a comment on the ticket before you start. If the work shows that the design was wrong, change it and say so in the PR. Before the handoff, [sort your scaffolding](../../../docs/testing.md#scaffolding-and-the-suite).
+- **The impl agent owns the [test suite design](../../../docs/testing.md#test-design).**
+  Before changing behaviour, check the ticket's **Tests** section against the existing suite.
+  If the design is missing, post it on the ticket. When a new outcome turns up, even during
+  review, update the design first. Decide whether it belongs in an existing test or needs
+  its own. Explain changes in the PR and [sort your scaffolding](../../../docs/testing.md#scaffolding-and-the-suite)
+  before handoff.
 - **The base branch may not be `master`.** During the Drive MVP, `master`
   lagged behind the `drive-key-setup` integration branch that #10 targeted.
 - **The local tree is not the PR.** It can hold the owner's own files, such as `.env*.local`.
