@@ -197,8 +197,10 @@ async function shareImages() {
   const failed = onFailure()
   busy.value = true
   try {
+    // The Breakdown can be gone after the wait.
+    const { title } = breakdown.value
     const files = (await prepare()).map(p => new File([p.blob], p.fileName, { type: 'image/png' }))
-    await navigator.share({ files, title: breakdown.value.title })
+    await navigator.share({ files, title })
   } catch (error) {
     if ((error as Error).name !== 'AbortError') failed('The images', 'weren’t shared. Use Download PNG instead, and send the files yourself.')
   } finally {

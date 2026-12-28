@@ -198,6 +198,8 @@ async function follow() {
     mode.value = requested.value
     return
   }
+  // Without the right to edit, no other tab is asked to stop.
+  if (!editable.value) return fallBack('view')
   if (editing.waiting.value) return
   // The user can go elsewhere while another tab hands over.
   await editing.claim(() => { if (editable.value) mode.value = requested.value })
