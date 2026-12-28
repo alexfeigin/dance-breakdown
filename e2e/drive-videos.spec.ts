@@ -47,6 +47,21 @@ test('a Drive Video is attached, detached and trashed only after a yes', async (
     await expect(player(page)).toBeVisible()
   }
   await attach()
+
+  // Each screen has its address: Back returns to the one before, and a reload stays.
+  const title = page.getByLabel('Breakdown title')
+  await page.getByRole('button', { name: 'View', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Routine', exact: true })).toBeVisible()
+  await page.goBack()
+  await page.getByRole('button', { name: 'Cut times' }).click()
+  await expect(page.getByRole('button', { name: 'Done' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Done' })).toBeVisible()
+  await page.goBack()
+  await expect(title).toHaveValue('Routine')
+  await page.reload()
+  await expect(title).toHaveValue('Routine')
+  await expect(player(page)).toBeVisible()
   for (const answer of ['Cancel', 'Detach Video']) {
     await page.getByRole('button', { name: 'Change Video' }).click()
     await dialog(page, 'Change Video').getByRole('button', { name: 'Detach Video' }).click()
