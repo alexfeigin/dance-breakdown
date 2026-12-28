@@ -169,7 +169,8 @@ lands between the final check and upload. There is no merge.
   a refusal or with two versions, a message offers to open the Breakdown.
 - **Coming back to unsaved work.** If the tab that wrote it is gone, the app asks: “You have some unsaved work on this device. Would you like to recover it or abandon it?”
   **Recover** shows and saves it. **Abandon** is the only answer that deletes it. **Not now** and closing the question change nothing: the page shows what is in Drive, says
-  **Unsaved work on this device**, and asks again before editing. It isn't asked after a reload, a reconnect or a [handover](#one-editing-tab), because that work was never left. If Drive changed too, the
+  **Unsaved work on this device**, and asks again before editing. It isn't asked after a reload, a reconnect or a [handover](#one-editing-tab) from the tab that worked on it, because that work was never left. A tab that
+  only had the question open hands over the question. If Drive changed too, the
   user [chooses between the versions](#two-versions) instead. A new Breakdown that has no file yet waits [in the library](#create-in-drive).
 - Reopening requires a successful Drive read with the matching account before
   restoring and retrying a draft. A different account cannot see or retry it.
@@ -192,7 +193,7 @@ lands between the final check and upload. There is no merge.
   Replace only clean models. Refreshes never count as edits. A changed Video
   restarts playback preparation. A changed recording, Segment order or Cut
   timeline ends an active Cut session because the undo history may be invalid.
-- Unreadable drafts block editing. If browser storage refuses an edit, the status says **Only in this tab**, closing the tab warns, and it is still saved to Drive.
+- Unreadable drafts block editing. If browser storage refuses an edit, or can't be read for a moment, the status says **Only in this tab**, closing the tab warns, and it is still saved to Drive.
 - **What isn't protected:** clearing the browser's data, or the browser making room, removes what isn't in Drive yet. Changes marked **Only in this tab** are lost with the tab. Manual repair of damaged drafts is unsupported (unfiled).
 
 Tests: [Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive).

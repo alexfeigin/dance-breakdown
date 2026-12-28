@@ -135,6 +135,16 @@ it('warns on quota failure and still saves the current revision to Drive', async
   await editor.save()
   expect((await saved()).title).toBe('In memory')
   expect(editor.warning.value).toBe('')
+
+  // Storage that can't be read for a moment stops nothing for good.
+  vi.mocked(localStorage.setItem).mockRestore()
+  const read = vi.spyOn(localStorage, 'getItem').mockImplementation(() => { throw new Error('Unreadable') })
+  editor.breakdown.value!.title = 'Unreadable'
+  await nextTick()
+  await editor.save()
+  read.mockRestore()
+  await vi.advanceTimersByTimeAsync(3000)
+  await vi.waitFor(async () => expect((await saved()).title).toBe('Unreadable'))
 })
 
 it('does not route a late save into a reopened document or clear its newer draft', async () => {
@@ -185,6 +195,13 @@ it('protects phone notes when a laptop reopens an older offline draft', async ()
   await reopened.resolveDraft('overwrite', async () => false)
   expect(entries.size).toBe(1)
   expect(upload).toHaveBeenCalledTimes(2)
+  // A version that the user hasn't seen isn't replaced by their answer about the one before.
+  phone.patterns[0].leaders = 'More phone notes'
+  await saveEdits(drive, file, phone, new AbortController().signal)
+  await reopened.resolveDraft('overwrite', async () => true)
+  expect((await saved()).patterns[0].leaders).toBe('More phone notes')
+  expect(reopened.conflict.value).toBe(true)
+  expect(reopened.theirs.value?.patterns[0].leaders).toBe('More phone notes')
   await reopened.resolveDraft('overwrite', async () => true)
   expect((await saved()).title).toBe('Laptop title')
   expect(entries.size).toBe(0)

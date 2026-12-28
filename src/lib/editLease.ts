@@ -36,6 +36,23 @@ export class LeaseRefused extends UserFacingError {
 export const leasesSupported = () => typeof navigator !== 'undefined' && !!navigator.locks && typeof BroadcastChannel !== 'undefined'
 export const leaseName = (account: string, file: string) => 'drive-edit:' + JSON.stringify([account, file])
 
+/*
+ * A tab holds a lock of its own for as long as it is open, also while it is frozen. So another one can tell whether
+ * edits were left behind, or belong to a tab that just hands them over.
+ */
+const tabId = newId()
+const tabLock = (id: string) => 'drive-tab:' + id
+let known = false
+export function thisTab() {
+  if (!known && leasesSupported()) {
+    known = true
+    // Never given back. It ends with the tab.
+    navigator.locks.request(tabLock(tabId), () => new Promise(() => {})).catch(() => {})
+  }
+  return tabId
+}
+export const tabIsOpen = async (id: string) => !!await holder(tabLock(id))
+
 async function holder(name: string) {
   return (await navigator.locks.query()).held?.find(lock => lock.name === name)?.clientId
 }

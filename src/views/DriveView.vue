@@ -519,7 +519,12 @@ watch(workspace, target => {
 }, { immediate: true })
 
 /** The user chose between two versions, or gives up the unsaved edits. */
-const keepVersion = (version: 'first' | 'second') => editing.claim(() => sync.resolveDraft(version === 'first' ? 'overwrite' : 'discard', async () => true))
+function keepVersion(version: 'first' | 'second') {
+  // Editing can have to come back from another tab first, and that reads Drive again.
+  const seen = sync.snapshot()
+  return editing.claim(() => sync.resolveDraft(version === 'first' ? 'overwrite' : 'discard',
+    async () => sync.snapshot()?.file.sha256Checksum === seen?.file.sha256Checksum))
+}
 async function discardDraft() {
   const target = workspace.value
   if (!target || wrongAccount.value || resolving.value) return

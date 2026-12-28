@@ -204,6 +204,10 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
 
   /** The same account is connected again. Go on from what is here. */
   function attach(target: Target, signal: AbortSignal) {
+    // The page came back while its edits were still being saved. That save goes on.
+    if (session && reader?.signal === signal) return reconnect()
+    // The answer to a save over the last connection is never heard.
+    if (saving.value) happened({ type: 'goOn' })
     session = reader = { target, signal }
     if (held && !held.signal.aborted) own(held)
     reconnect()
@@ -224,16 +228,16 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
 
   /**
    * Start editing with a lease, from what Drive and this browser hold now. Without `remote`, Drive couldn't be read.
-   * `free`: no other tab was editing, so a draft that is there was left behind.
+   * `arriving`: no other tab handed its edits over, so a draft that is there was left behind.
    */
-  function claim(lease: EditLease, remote?: Snapshot, free = false) {
+  function claim(lease: EditLease, remote?: Snapshot, arriving = false) {
     if (!reader || !confirmed.value) return
     invalidateRead()
     own(lease)
     // Another tab created it meanwhile.
     if (remote) absent.value = undefined
     const before = breakdown.value
-    reconcile(remote ?? confirmed.value, free)
+    reconcile(remote ?? confirmed.value, arriving)
     if (before && breakdown.value && JSON.stringify(before) !== JSON.stringify(breakdown.value)) onRemoteChange(before, breakdown.value)
   }
 
@@ -336,6 +340,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     breakdown.value = edits
     happened({ type: 'edit' })
     durable.value = true
+    // They are this tab's from now on, also for the next one it hands them to. If that can't be stored, that one asks.
+    try { draft.value?.replace(edits, baseHash, sentHash) } catch { /* still stored as it was */ }
     noteWritten(owner.value, file.value?.id ?? confirmed.value?.file.id, true)
   }
   function compete() {
@@ -390,6 +396,17 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     declined = false
     return autosave()
   }
+  /** Whether another tab changed the draft. With a lease none can, so storage that can't be read doesn't matter then. */
+  function draftReplaced() {
+    if (!draft.value) return true
+    try {
+      return !draft.value.current()
+    } catch (cause) {
+      if (held) return false
+      throw new UserFacingError('The browser can’t read its storage.', { cause })
+    }
+  }
+
   async function autosave() {
     if (!conflict.value && !declined && !leftBehind.value) await write(baseHash)
   }
@@ -417,8 +434,10 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       return
     }
     happened({ type: 'send' })
+    let replaced = false
     try {
-      if (!draft.value?.current()) {
+      replaced = draftReplaced()
+      if (replaced) {
         durable.value = false
         throw new UserFacingError('Draft changed in another tab. Check that tab before retrying.')
       }
@@ -439,7 +458,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         if (!made) throw new UserFacingError('Not saved to Drive, because others can see the folder. Save changes asks again.')
         result = made.file
         landed = made.breakdown
-        absent.value = draft.value.create = undefined
+        absent.value = draft.value!.create = undefined
         creation.created(made)
         if (made.changed) {
           confirmed.value = { file: result, breakdown: landed }
@@ -478,7 +497,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       }
       const why = explain(cause) ?? 'Google Drive didn’t confirm the save.'
       // Without a file there is no access to lose.
-      if ((!absent.value && restrict(cause)) || declined || !draft.value?.current()) return happened({ type: 'refuse', why })
+      if ((!absent.value && restrict(cause)) || declined || replaced) return happened({ type: 'refuse', why })
       happened({ type: 'fail', why })
       schedule(retryRequested || state.value.at !== 'failed' ? undefined : retryDelay(state.value.failures))
     } finally {
