@@ -1,5 +1,6 @@
 import { children, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
-import { DriveError, AccessLost, GrantExpired } from './driveErrors'
+import { AccessLost, AlreadyCreated, DriveError, GrantExpired, MissingFile, TrashedFile } from './driveErrors'
+import { exclusively } from './locks'
 import { sameName, type FolderPath } from './folders'
 import { drivePrefix } from './storageKeys'
 import type { DriveReference } from './types'
@@ -73,26 +74,49 @@ export async function confirmDestination(library: Library, confirmed: Destinatio
   return current
 }
 
+export const folderKey = (parent: string, name: string) => parent + '/' + name
+
 /**
  * The folders of a confirmed destination, creating those still missing. One save at a
- * time per account, across tabs, so two saves can't both create the same folder.
+ * time per account, across tabs, so two saves can't both create the same folder. `reserved` has the ID of each
+ * folder that was asked for, and `keep` stores it before Drive is asked. A retry can come before Drive lists the folder.
  */
-export async function openDestination(library: Library, confirmed: Destination, signal: AbortSignal): Promise<DriveFile[]> {
+export async function openDestination(
+  library: Library, confirmed: Destination, reserved: Record<string, string>, keep: () => unknown, signal: AbortSignal,
+): Promise<DriveFile[]> {
   if (!confirmed.missing.length) return (await confirmDestination(library, confirmed, signal)).found
-  async function open() {
-    // What another save, or a try whose answer was lost, created meanwhile is found here.
-    const { found, missing } = await confirmDestination(library, confirmed, signal)
-    if (missing.length) await checkFolder(library.drive, found.at(-1)!, signal)
-    for (const name of missing) {
-      signal.throwIfAborted()
-      // Not cancelled with the save: a retry could look before Drive has finished creating it.
-      found.push(await library.drive.createFolder(found.at(-1)!.id, name))
+  const { drive } = library
+  async function create(parent: DriveFile, name: string) {
+    const key = folderKey(parent.id, name)
+    if (!reserved[key]) {
+      reserved[key] = await drive.reserve(signal)
+      await keep()
     }
+    const id = reserved[key]
+    signal.throwIfAborted()
+    try {
+      // Not cancelled with the save, so that the next one finds it listed.
+      return await drive.createFolder(parent.id, name, undefined, id).catch(cause => {
+        if (cause instanceof AlreadyCreated) return drive.metadata({ id }, signal)
+        throw cause
+      })
+    } catch (cause) {
+      if (cause instanceof TrashedFile || cause instanceof MissingFile) {
+        // Created earlier and deleted since. The next try asks for a new one.
+        delete reserved[key]
+        await keep()
+      }
+      throw cause
+    }
+  }
+  return exclusively(drivePrefix + library.account.permissionId + ':folders', signal, async () => {
+    // What another save created meanwhile is found here.
+    const { found, missing } = await confirmDestination(library, confirmed, signal)
+    if (missing.length) await checkFolder(drive, found.at(-1)!, signal)
+    for (const name of missing) found.push(await create(found.at(-1)!, name))
     signal.throwIfAborted()
     return found
-  }
-  const lock = drivePrefix + library.account.permissionId + ':folders'
-  return navigator.locks ? navigator.locks.request(lock, { signal }, open) : open()
+  })
 }
 
 /**

@@ -1,5 +1,6 @@
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
-import { connect, expectSynced, hold, refuseSaves, person, useDrive } from './fakeGoogle'
+import type { Page } from '@playwright/test'
+import { answerSignIn, connect, expectSynced, hold, interrupt, refuseSaves, person, useDrive, type Person } from './fakeGoogle'
 import {
   anotherTab, breakIndexedDB, choose, downloadFrom, expect, expectSegments, expectSaved, importFile, newFolder, openFolder, openMenu, openWith,
   place, practiceVideo, readDownload, seedStorage, test, tile, message,
@@ -91,15 +92,18 @@ test('a Breakdown moves to Drive with its folder and Video, and stays here if th
 
   const allowSaves = await refuseSaves(page)
   await saveToDrive('Save to Drive')
-  await expect(page.getByText(/Browser copy kept\./)).toBeVisible()
+  await expect(message(page, 'Saving “Turn” to Google Drive isn’t finished. It is still on this browser. Drive doesn’t answer right now.')).toBeVisible()
   await expect(tile(page, 'Turn')).toBeVisible()
   await allowSaves()
   let release = () => {}
   await saveToDrive('Save to Drive', () => { release = hold(ana) })
   await tile(page, 'Turn').getByLabel('Actions for Turn').click()
   await expect(tile(page, 'Turn').getByRole('button', { name: 'Delete' })).toBeDisabled()
+  // It goes on while the user is on another page.
+  await page.getByRole('link', { name: 'Library', exact: true }).click()
   release()
-  await expect(page.getByText('Saved to Google Drive', { exact: true })).toBeVisible()
+  await expect(message(page, '“Turn” saved to Google Drive.')).toBeVisible()
+  await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
   await expect(tile(page, 'Turn')).toHaveCount(0)
 
   const folder = ana.drive.files.filter(file => file.name === 'Lessons')
@@ -113,6 +117,76 @@ test('a Breakdown moves to Drive with its folder and Video, and stays here if th
   })
   await openFolder(place(page, 'Google Drive'), 'Lessons')
   await expect(tile(page, 'Turn')).toBeVisible()
+})
+
+/** A Local Breakdown with an open Video, and a click on **Save to Drive**. */
+async function startSave(page: Page, title: string) {
+  await tile(page, title).getByRole('link').click()
+  await openMenu(page, 'Add Video')
+  await page.getByLabel('Open a Video from this device…').setInputFiles(practiceVideo)
+  await expectSaved(page)
+  await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
+  await choose(tile(page, title), 'Actions for ' + title, 'Save to Google Drive')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
+}
+const inDrive = (me: Person) => me.drive.files.filter(file => !file.mimeType.includes('folder')).map(file => file.name).sort()
+
+test('a save to Drive that was interrupted loses nothing and makes nothing twice', async ({ page }) => {
+  const ana = person('ana')
+  await useDrive(page, ana)
+  await openWith(page, [lesson('Turn')])
+  await connect(page, ana)
+  // The tab closes while the Video is on its way, and the next one before Drive's last answer.
+  const videoSent = interrupt(ana, 'practice.webm', false)
+  await startSave(page, 'Turn')
+  await videoSent
+  const documentSent = interrupt(ana, 'Turn.breakdown', true)
+  const second = await anotherTab(page, '#/library')
+  await page.close()
+  await documentSent
+  expect(inDrive(ana)).toEqual(['Turn.breakdown', 'practice.webm'])
+  const third = await anotherTab(second)
+  await expect(place(third, 'On this browser').getByRole('heading', { name: 'Turn', exact: true })).toBeVisible()
+  await second.close()
+
+  await expect(message(third, '“Turn” saved to Google Drive.')).toBeVisible()
+  await expect(third.getByText('No Local Breakdowns yet.')).toBeVisible()
+  expect(inDrive(ana)).toEqual(['Turn.breakdown', 'practice.webm'])
+  await tile(third, 'Turn').getByRole('link').click()
+  await expectSegments(third, ['Whip'])
+})
+
+test('only the same account goes on with an interrupted save, in one tab, and not after Cancel', async ({ page }) => {
+  const [ana, ben] = [person('ana'), person('ben')]
+  await useDrive(page, ana, ben)
+  await openWith(page, [lesson('Turn'), lesson('Whip')])
+  // Too short to be used after a reload.
+  await connect(page, ana, 50)
+  const cancelled = interrupt(ana, 'practice.webm', false)
+  await startSave(page, 'Whip')
+  await cancelled
+  await page.getByRole('button', { name: 'Cancel upload' }).click()
+  await expect(message(page, 'Saving “Whip” to Google Drive was stopped.')).toBeVisible()
+  const sent = interrupt(ana, 'practice.webm', false)
+  await startSave(page, 'Turn')
+  await sent
+  await page.reload()
+  await expect(message(page, 'Saving “Turn” to Google Drive isn’t finished. It is still on this browser. It goes on when you reconnect.')).toBeVisible()
+  await message(page, 'isn’t finished').getByRole('button', { name: 'Reconnect' }).click()
+  await answerSignIn(page, { token: 'ben', expiresIn: 3600 })
+  await expect(page.getByText('ben@example.test').first()).toBeVisible()
+  await expect(message(page, 'isn’t finished')).toHaveCount(0)
+  await expect(tile(page, 'Turn')).toBeVisible()
+  expect([ana.sent, ben.sent]).toEqual([['practice.webm', 'practice.webm'], []])
+
+  const other = await anotherTab(page)
+  await choose(page, 'Account', 'Switch account')
+  await answerSignIn(page, { token: 'ana', expiresIn: 3600 })
+  const saved = '“Turn” saved to Google Drive.'
+  await expect.poll(async () => await message(page, saved).count() + await message(other, saved).count()).toBe(1)
+  await expect(place(other, 'On this browser').getByRole('heading', { name: 'Turn', exact: true })).toHaveCount(0)
+  await expect(tile(other, 'Whip')).toBeVisible()
+  expect([ana.sent, ben.sent]).toEqual([['practice.webm', 'practice.webm', 'practice.webm', 'Turn.breakdown'], []])
 })
 
 test('with the browser’s database broken, the latest edits can be downloaded and imported elsewhere', async ({ page, anotherBrowser }) => {

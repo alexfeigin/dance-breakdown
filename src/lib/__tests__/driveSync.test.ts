@@ -5,9 +5,10 @@ import { createDocumentCache } from '../../composables/documentCache'
 import { discoverWorkspace } from '../drive'
 import { beginDocument, finishDocument, newDocument } from '../driveCreate'
 import { newDrafts } from '../driveDraft'
-import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
+import { openDocument, readDocument, saveEdits } from '../driveDocuments'
 import { makeBreakdown, makeSegment } from '../seed'
 import { FakeDrive } from './fakeDrive'
+import { save } from './work'
 
 const entries = new Map<string, string>()
 beforeEach(() => {
@@ -31,9 +32,9 @@ async function setup() {
   const signal = new AbortController().signal
   const folders = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal)
   const workspace = { drive, signal, ...folders }
-  const { file } = await saveLocal(workspace, makeBreakdown({
+  const { file } = await save(workspace, makeBreakdown({
     title: 'Initial', patterns: [makeSegment({ title: 'A' }), makeSegment({ title: 'B' })],
-  }), undefined, signal, vi.fn())
+  }), undefined, signal)
   const upload = vi.spyOn(drive, 'upload')
   async function open(account = 'owner') {
     const sync = useDriveSync(vi.fn())

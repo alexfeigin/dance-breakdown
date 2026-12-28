@@ -1,6 +1,5 @@
 import { deleteItemForever, filesInside, isDocument, offerVideoTrash, restoreItem, trashItem, VideoCleanupError, videoUses } from '../lib/driveLibrary'
 import { folderType, type DriveFile } from '../lib/drive'
-import { forgetTrashedFile } from '../lib/driveDocuments'
 import { hasDraft, newDrafts } from '../lib/driveDraft'
 import { leasedWorkspace, leaseName, LeaseRefused, leasesSupported, requestLease, type EditLease } from '../lib/editLease'
 import type { FolderPath } from '../lib/folders'
@@ -99,8 +98,6 @@ export async function deleteInDrive(target: Workspace, file: DriveFile, signal: 
   } finally {
     leases.forEach(lease => lease.release())
   }
-  // It is in the trash, whatever happens to the page that asked for it.
-  for (const item of inside) forgetTrashedFile(item.id)
   if (target.signal.aborted) return
   target.removed(file.id, folder ? inside : [])
   const name = itemName(file)

@@ -32,8 +32,8 @@ export function cannotOpen(cause: unknown) {
 }
 
 /** The same request can work later, without the user changing anything. */
-export function isPassing(cause: unknown) {
-  return cause instanceof ConnectionLost || cause instanceof DriveBusy
+export function isPassing(cause: unknown): boolean {
+  return cause instanceof ConnectionLost || cause instanceof DriveBusy || (cause instanceof Error && !!cause.cause && isPassing(cause.cause))
 }
 
 export async function responseError(response: Response) {

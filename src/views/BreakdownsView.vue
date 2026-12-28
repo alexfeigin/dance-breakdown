@@ -109,7 +109,7 @@ function act(action: BreakdownAction, breakdown: Breakdown) {
     case 'print': return router.push({ name: 'print', params })
     case 'duplicate': return duplicate(breakdown)
     case 'export': return exportOne(breakdown)
-    case 'save': return save(breakdown, () => {})
+    case 'save': return save(breakdown)
   }
 }
 function exportAll() {
