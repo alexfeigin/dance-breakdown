@@ -27,8 +27,8 @@ Each kind of write has one owner:
   which also stores the duplicate's draft
 - folders created or moved inside a library: `driveLibrary`, and those a private save needs: `driveFolders`
 - what this browser remembers of unfinished work with Drive: `workStore`, written by `driveWork`
-- moves within a library, and their Undo: `moving`, through `store` or `driveLibrary`
-- what goes to a trash: `deleting`, and what leaves it: `TrashView` and Undo, both through `store` or `driveLibrary`
+- moves within a library, and their Undo: `moving`, through `store` or `driveMove`
+- what goes to a trash: `deleting`, and what leaves it: `TrashView` and Undo, both through `store` or `driveTrash`
 - the Google grant: the Drive session
 - the grant's library state (shared Breakdowns, known documents, Recent
   and its view times in Drive, last path and root listing): the `Workspace` methods in `composables/drive.ts`

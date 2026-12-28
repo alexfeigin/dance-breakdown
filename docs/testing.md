@@ -264,7 +264,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/localFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue` `composables/focus.ts`
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/localFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue` `composables/focus.ts` `lib/drive/driveMove.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -293,7 +293,7 @@ which is part of the MVP phone pass.
 
 Level 1 · target 90%
 
-**Files**: `composables/deleting.ts` `composables/undo.ts` `lib/local/localTrash.ts` `views/TrashView.vue`
+**Files**: `composables/deleting.ts` `composables/undo.ts` `lib/local/localTrash.ts` `views/TrashView.vue` `lib/drive/driveTrash.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -312,7 +312,7 @@ real Drive restores into a missing folder. That is in the [live checks](drive-pr
 
 Level 2 · target 85%
 
-**Files**: `composables/uploadVideo.ts` `lib/drive/driveVideo.ts` `lib/video/videoCache.ts` `components/VideoDialog.vue` `components/DriveVideoDialog.vue` `lib/video/videoSize.ts` `lib/video/videoChecksum.ts` `lib/video/videoChecksum.worker.ts`
+**Files**: `composables/uploadVideo.ts` `lib/drive/driveVideo.ts` `lib/video/videoCache.ts` `components/VideoDialog.vue` `components/DriveVideoDialog.vue` `lib/video/videoSize.ts` `lib/video/videoChecksum.ts` `lib/video/videoChecksum.worker.ts` `lib/drive/driveVideoChoice.ts` `lib/drive/driveVideoUses.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |

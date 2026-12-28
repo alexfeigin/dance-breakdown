@@ -1,7 +1,7 @@
 import { hasDraft } from '../lib/drive/driveDraft'
 import { openDocument } from '../lib/drive/driveDocuments'
 import { cannotOpen } from '../lib/drive/driveErrors'
-import { changeVideo } from '../lib/drive/driveLibrary'
+import { changeVideo } from '../lib/drive/driveVideoChoice'
 import { uploadVideo, VideoNeeded } from '../lib/drive/driveSave'
 import { leasedWorkspace, leaseName, leasesSupported, tryLease } from '../lib/drive/editLease'
 import type { Breakdown, DriveReference } from '../lib/breakdown/types'
