@@ -12,12 +12,11 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faCheck, faCopy, faDownload, faEllipsis, faEye, faFileLines, faFilm, faFloppyDisk, faGear, faLink, faMusic, faPlus, faPrint, faRotateRight, faScissors, faTrashCan, faUpload,
 } from '@fortawesome/free-solid-svg-icons'
-import { canonicalYouTubeUrl, parseYouTube } from '../lib/youtube'
 import { exportBreakdown, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
 import { objectKey } from '../lib/objectKey'
 import { addLibraryEntry, copyPattern, duplicateBreakdown, findBreakdown, isStored, nameSlug, patternFromLibrary, routeKey, state } from '../composables/store'
-import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
+import { getLocalVideo, setLocalVideo } from '../composables/localVideos'
 import { flash } from '../composables/flash'
 import { settings } from '../composables/settings'
 import PatternCard from '../components/PatternCard.vue'
@@ -133,8 +132,6 @@ const addMenu = ref<InstanceType<typeof DropMenu>>()
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
 const hasVideo = computed(() => Boolean(videoPanel.value?.ready))
 const loopingId = ref<string | null>(null)
-const youtubeDraft = ref('')
-const youtubeError = ref('')
 const videoMenu = ref<InstanceType<typeof DropMenu>>()
 
 function openLocal(event: Event) {
@@ -146,19 +143,6 @@ function openLocal(event: Event) {
   }
   input.value = ''
   videoMenu.value?.close()
-}
-function loadYouTube() {
-  const parsed = parseYouTube(youtubeDraft.value)
-  if (!parsed || !breakdown.value) {
-    youtubeError.value = 'That doesn’t look like a YouTube link.'
-    return
-  }
-  releaseLocalVideo(breakdown.value.id)
-  breakdown.value.video = { kind: 'youtube', url: canonicalYouTubeUrl(parsed), videoId: parsed.videoId }
-  youtubeDraft.value = ''
-  youtubeError.value = ''
-  videoMenu.value?.close()
-  if (parsed.start) setTimeout(() => videoPanel.value?.seek(parsed.start!, false), 1500)
 }
 /** Why the video of a Drive Breakdown can't be changed yet. Its button shows this, and says it when it is used anyway. */
 const videoWaits = computed(() => {
@@ -172,10 +156,8 @@ function chooseDriveVideo() {
   drive!.chooseVideo()
 }
 const videoLabel = computed(() => {
-  const v = breakdown.value?.video
-  if (!v) return 'Add video'
-  if (v.kind === 'youtube') return 'Video: YouTube'
-  return getLocalVideo(breakdown.value!.id) ? 'Video: local file' : 'Video: re-open file'
+  if (!breakdown.value?.video) return 'Add video'
+  return getLocalVideo(breakdown.value.id) ? 'Video: local file' : 'Video: re-open file'
 })
 
 /** Seconds a pattern's playback runs past the start of the next pattern. */
@@ -344,18 +326,10 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
         <div class="actions">
           <SaveToDrive v-if="!drive" ref="saver" :breakdown="breakdown" :saved="file => router.replace({ name: 'drive', params: { fileId: file.id } })" />
           <DropMenu v-if="!drive" ref="videoMenu" :label="videoLabel" align="right">
-            <div class="menu-label">Local file</div>
             <label class="btn">
               <FontAwesomeIcon :icon="faUpload" fixed-width /> Open a video from this device…
               <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="openLocal" />
             </label>
-            <div class="menu-divider" />
-            <div class="menu-label">YouTube</div>
-            <form class="yt-form" @submit.prevent="loadYouTube">
-              <input v-model="youtubeDraft" type="url" placeholder="Paste a YouTube link" aria-label="YouTube link" />
-              <button type="submit" class="primary small" data-keep-open="1">Load</button>
-            </form>
-            <p v-if="youtubeError" class="field-error yt-error" role="alert">{{ youtubeError }}</p>
           </DropMenu>
 
           <!-- Not `disabled`: it stays focused through an autosave, and a tap on it explains the wait. -->
@@ -547,10 +521,8 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
 .drive-video[aria-disabled='true'] { color: var(--muted); border-style: dashed; cursor: default; }
 .drive-video[aria-disabled='true']:hover { border-color: var(--line); }
 .actions { justify-content: flex-end; padding-top: 4px; }
-.yt-form, .search { display: flex; gap: 6px; padding: 4px 6px 6px; }
-.yt-form input, .search input { flex: 1; min-width: 0; font-size: 14px; }
-.yt-form button { width: auto !important; flex: 0 0 auto; background: var(--accent) !important; color: #fff; justify-content: center !important; }
-.yt-error { margin: 0 10px 6px; }
+.search { display: flex; gap: 6px; padding: 4px 6px 6px; }
+.search input { flex: 1; min-width: 0; font-size: 14px; }
 
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .workspace.with-video { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); align-items: start; }

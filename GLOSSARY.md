@@ -42,7 +42,7 @@ A new **Breakdown** that keeps one version of the edits when the same **Breakdow
 A **Breakdown** saved in Google Drive. It may reference one **Video** and can be private or shared independently of that **Video**.
 
 **Video**:
-A dance recording that can be used by any number of **Breakdowns**. Each **Breakdown** has its own **Segments**, **Cuts** and notes.
+A dance recording, always a file, that can be used by any number of **Breakdowns**. Each **Breakdown** has its own **Segments**, **Cuts** and notes.
 
 **Video Library**:
 A collection of **Videos** available for use in **Breakdowns**, including recordings that have yet to be annotated.

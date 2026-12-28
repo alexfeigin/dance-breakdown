@@ -26,11 +26,10 @@ import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
 import { driveUrl, linkedFiles } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
-import { changeVideo, checkPath, chosenVideo, videoReference, type VideoKeys } from '../lib/driveLibrary'
+import { changeVideo, checkPath, chosenVideo, videoReference, type VideoChoice, type VideoKeys } from '../lib/driveLibrary'
 import { deleteInDrive, offerUnusedVideo } from '../composables/deleting'
-import type { Breakdown, DriveReference, YouTubeVideo } from '../lib/types'
+import type { Breakdown, DriveReference } from '../lib/types'
 import { VideoTooLarge } from '../lib/videoSize'
-import { parseYouTube } from '../lib/youtube'
 import { UserFacingError } from '../lib/userFacingError'
 import BreakdownWatchView from './BreakdownWatchView.vue'
 import BreakdownEditorView from './BreakdownEditorView.vue'
@@ -560,7 +559,7 @@ async function authorize(kind: 'video' | 'document', browse = false) {
   }
 }
 
-type Management = DriveReference | File | YouTubeVideo | 'picker' | null
+type Management = VideoChoice | 'picker'
 /** The Video of a new Breakdown is an edit like any other, so the first save has it. */
 async function changeNew(action: Management) {
   const target = workspace.value
@@ -581,7 +580,7 @@ async function changeNew(action: Management) {
     signal.throwIfAborted()
     release()
     plan.value!.video = video
-    position = video?.kind === 'youtube' ? parseYouTube(video.url)?.start ?? 0 : 0
+    position = 0
     videoRevision.value++
     status.value = ''
     void loadVideo()
@@ -644,7 +643,7 @@ async function change(action: Management) {
     signal.throwIfAborted()
     target.documents.remember(result.file, result.plan)
     release()
-    position = result.plan.video?.kind === 'youtube' ? parseYouTube(result.plan.video.url)?.start ?? 0 : 0
+    position = 0
     videoRevision.value++
     sync.accept(result)
     void loadVideo()

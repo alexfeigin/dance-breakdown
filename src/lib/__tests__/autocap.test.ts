@@ -22,7 +22,7 @@ it('tidies text without changing names and abbreviations', () => {
     // never touched
     ['& 5 & 6', '& 5 & 6'],
     ['Already Capitalised. ALL CAPS', 'Already Capitalised. ALL CAPS'],
-    ['see https://youtu.be/abc?t=1. i like it', 'See https://youtu.be/abc?t=1. I like it'],
+    ['see https://example.com/abc?t=1. i like it', 'See https://example.com/abc?t=1. I like it'],
     ['link www.example.com/i/x', 'Link www.example.com/i/x'],
     ['\n\n', '\n\n'],
   ]

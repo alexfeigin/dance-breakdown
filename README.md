@@ -25,7 +25,7 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
 - **Move Library**: reusable pattern names (no notes: notes belong to each Breakdown), used by the
   *+ Add pattern* menu (searchable; typing an unknown name creates it). *Save to Move Library*
   from any card.
-- **Video**: a local file (played in the browser, and uploaded only if you save it to Google Drive) or a YouTube link.
+- **Video**: a file from this device, played in the browser and uploaded only if you save it to Google Drive, or one from Drive.
   ±5s, restart, speed, and *Mirror* (flips the picture like a studio mirror).
   - **Timestamps** (to hundredths, `mm:ss.cc`): set them with *Cut times* below, or with the
     clock (or pen) beside a pattern's name to type one (the × next to it clears it).
@@ -125,7 +125,7 @@ Astro needs that for absolute URLs and its sitemap.
 
 ```
 src/
-  lib/            pure logic: types, markdown export, time & YouTube parsing, import/export, seed data
+  lib/            pure logic: types, markdown export, time parsing, import/export, seed data
   composables/    reactive store + IndexedDB persistence, local-video registry, status flash
   components/     PatternCard, VideoPanel, DropMenu, AutoTextarea, CopyDialog
   views/          Breakdowns list, Breakdown editor, view mode, cut screen, print handout, Move Library
