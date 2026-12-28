@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { useDriveView } from '../composables/driveView'
+import { useOpenBreakdown } from '../composables/openBreakdown'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faChevronLeft, faChevronRight, faPause, faPen, faPlay } from '@fortawesome/free-solid-svg-icons'
-import { findBreakdown, routeKey } from '../composables/store'
 import { songLine } from '../lib/markdown'
 import { formatTime } from '../lib/time'
 import { nextStartAfter, segmentAt } from '../lib/playhead'
@@ -15,12 +13,9 @@ import { breakdownTitle, segmentTitle } from '../lib/wording'
  * View mode: the Video with the current Segment's card under it. While the Video plays the card
  * follows the playhead; once it is paused, the viewer can step through every Segment's notes.
  */
-const props = defineProps<{ id: string }>()
-const route = useRoute()
-const router = useRouter()
-const drive = useDriveView()
-const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
-const segments = computed(() => breakdown.value?.patterns ?? [])
+const open = useOpenBreakdown()
+const breakdown = computed(() => open.breakdown)
+const segments = computed(() => breakdown.value.patterns)
 
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
 const ready = computed(() => Boolean(videoPanel.value?.ready))
@@ -31,8 +26,8 @@ const now = ref<number | null>(null)
 const poll = setInterval(() => (now.value = videoPanel.value?.getCurrentTime() ?? null), 200)
 onBeforeUnmount(() => clearInterval(poll))
 
-/* Pick up where the editor was (?t=seconds). */
-const startAt = drive?.position ?? Number(route.query.t)
+/* Pick up where the editor was. */
+const startAt = open.startAt()
 watch(ready, isReady => {
   if (isReady && startAt > 0) videoPanel.value?.seek(startAt, false)
 }, { once: true })
@@ -97,34 +92,25 @@ function onKey(event: KeyboardEvent) {
 window.addEventListener('keydown', onKey)
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
-function edit() {
-  const t = videoPanel.value?.getCurrentTime()
-  if (drive) return drive.navigate('edit', t)
-  router.push({ name: 'breakdown', params: { id: breakdown.value ? routeKey(breakdown.value) : props.id }, query: t ? { t: t.toFixed(2) } : {} })
-}
+const edit = () => open.go('edit', videoPanel.value?.getCurrentTime())
 </script>
 
 <template>
-  <div v-if="!breakdown" class="page">
-    <div class="empty-state">
-      This Breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your Breakdowns</RouterLink>
-    </div>
-  </div>
-
-  <main v-else class="watch page">
+  <main class="watch page">
     <header class="watch-head">
       <h1>{{ breakdownTitle(breakdown.title) }}</h1>
-      <button v-if="!drive || drive.editable" type="button" class="small" @click="edit"><FontAwesomeIcon :icon="faPen" /> Edit Breakdown</button>
+      <button v-if="open.editable" type="button" class="small" @click="edit"><FontAwesomeIcon :icon="faPen" /> Edit Breakdown</button>
+      <div class="saved"><slot name="status" /></div>
       <div v-if="songLine(breakdown) || breakdown.description" class="about">
         <p v-if="songLine(breakdown)" class="song">{{ songLine(breakdown) }}</p>
         <p v-if="breakdown.description" class="muted">{{ breakdown.description }}</p>
       </div>
     </header>
 
-    <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" read-only class="watch-video" />
+    <VideoPanel v-if="breakdown.video" ref="videoPanel" class="watch-video" />
     <div v-else class="empty-state no-video">
-      This Breakdown has no Video. {{ !drive || drive.editable ? 'Add one in the editor and the notes follow along.' : '' }}
-      {{ !segments.length ? '' : !drive || drive.editable ? 'Until then, step through the Segments below.' : 'Step through the Segments below.' }}
+      This Breakdown has no Video. {{ open.editable ? 'Add one in the editor and the notes follow along.' : '' }}
+      {{ !segments.length ? '' : open.editable ? 'Until then, step through the Segments below.' : 'Step through the Segments below.' }}
     </div>
 
     <div v-if="!segments.length" class="empty-state">This Breakdown has no Segments yet.</div>
@@ -237,6 +223,8 @@ function edit() {
 .watch-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 16px; }
 .watch-head h1 { overflow-wrap: anywhere; text-wrap: balance; font-size: clamp(20px, 3vw, 26px); margin: 0; line-height: 1.25; }
 .about { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.saved { grid-column: 1 / -1; }
+.saved:empty { display: none; }
 .about p { margin: 0; max-width: 70ch; }
 .about p + p { margin-top: 4px; }
 .about .muted { font-size: 15px; }

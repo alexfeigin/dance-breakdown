@@ -85,8 +85,8 @@ test('a Breakdown moves to Drive with its folder and Video, and stays here if th
   }
   await saveToDrive('Cancel')
   await tile(page, 'Turn').getByRole('link').click()
-  await openMenu(page, 'Add Video')
-  await page.getByLabel('Open a Video from this device…').setInputFiles(practiceVideo)
+  await page.getByRole('button', { name: 'Add Video' }).click()
+  await page.getByLabel('Open a Video from this device').setInputFiles(practiceVideo)
   await expectSaved(page)
   await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
   expect(ana.names()).toEqual([])
@@ -124,8 +124,8 @@ test('a Breakdown moves to Drive with its folder and Video, and stays here if th
 /** A Local Breakdown with an open Video, and a click on **Save to Drive**. */
 async function startSave(page: Page, title: string) {
   await tile(page, title).getByRole('link').click()
-  await openMenu(page, 'Add Video')
-  await page.getByLabel('Open a Video from this device…').setInputFiles(practiceVideo)
+  await page.getByRole('button', { name: 'Add Video' }).click()
+  await page.getByLabel('Open a Video from this device').setInputFiles(practiceVideo)
   await expectSaved(page)
   await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
   await choose(tile(page, title), 'Actions for ' + title, 'Save to Google Drive')

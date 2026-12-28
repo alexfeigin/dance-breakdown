@@ -192,6 +192,15 @@ test('creating in a shared folder asks first', async ({ page }) => {
   await name(page, 'For both of us')
   await expectSynced(page)
   expect(files()).toMatchObject([{ name: 'For both of us.breakdown', parents: [partner.id] }])
+  // A duplicate goes into the same folder, so it asks too.
+  for (const reply of ['Cancel', 'Create']) {
+    await choose(page, 'More', 'Duplicate Breakdown')
+    await expect(page.getByRole('dialog')).toContainText('People with access to “With partner” will be able to see this Breakdown.')
+    expect(files()).toHaveLength(1)
+    await answer(page, reply)
+  }
+  await expect(title(page)).toHaveValue('For both of us (copy)')
+  await expect.poll(() => files().map(file => file.parents)).toEqual([[partner.id], [partner.id]])
 
   // A folder that is shared while the title is typed.
   await page.getByRole('link', { name: 'All Breakdowns' }).click()
@@ -203,7 +212,7 @@ test('creating in a shared folder asks first', async ({ page }) => {
   await name(page, 'Private')
   await answer(page, 'Cancel')
   await expect(page.getByText('Not saved to Drive, because others can see the folder.')).toBeVisible()
-  expect(files()).toHaveLength(1)
+  expect(files()).toHaveLength(2)
 })
 
 test('losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown', async ({ page }) => {

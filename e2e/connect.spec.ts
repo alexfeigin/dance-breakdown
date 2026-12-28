@@ -74,7 +74,7 @@ test('unsaved edits outlive an expired connection and are saved after Reconnect'
   expect((await ana.saved('routine')).title).toBe('Routine')
 
   await connect(page, ana)
-  await expect(page.getByRole('heading', { name: 'Edited', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Edited')
   await expectSynced(page)
   expect((await ana.saved('routine')).title).toBe('Edited')
 })
@@ -216,7 +216,7 @@ test('Disconnect clears the account from every tab and keeps its unsaved edits',
 
   await allowSaves()
   await connect(open, ana)
-  await expect(open.getByRole('heading', { name: 'Edited', exact: true })).toBeVisible()
+  await expect(open.getByLabel('Breakdown title')).toHaveValue('Edited')
   await expectSynced(open)
   expect((await ana.saved('routine')).title).toBe('Edited')
 })

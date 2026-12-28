@@ -60,6 +60,22 @@ export default tseslint.config(
     files: ['src/components/AppDialog.vue'],
     rules: { 'vue/no-restricted-html-elements': 'off', 'no-restricted-syntax': 'off' },
   },
+  // One way to use the open Breakdown. See "The open Breakdown" in CODING_STANDARDS.md.
+  {
+    files: ['src/views/Breakdown{Editor,Watch,Cut,Print}View.vue', 'src/components/{VideoPanel,HandoutSheet,SegmentCard}.vue'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', {
+        paths: [
+          { name: 'vue-router', message: 'Use `go` and `address` of the open Breakdown.' },
+          { name: '../composables/store', allowImportNames: ['addMove', 'copySegment', 'segmentFromMove', 'state'], message: 'Only for the Move Library and Segments. The rest is in the open Breakdown.' },
+        ],
+        patterns: [{
+          regex: '/(drive\\w*|\\w+Drive|localVideos|localStore|deleting|editLease|(Local|Drive)\\w*\\.vue)$',
+          message: 'This screen works wherever a Breakdown is kept. Add what it needs to src/composables/openBreakdown.ts, for LocalView and DriveView.',
+        }],
+      }],
+    },
+  },
   // The e2e build has a placeholder client ID: specs without the fixture's fake
   // sign-in would load Google's real script.
   {

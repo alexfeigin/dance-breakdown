@@ -49,7 +49,7 @@ function toggleConnection(event: MouseEvent) {
   else if (event.detail < 2) cancel()
 }
 
-/* Pressing a Drive tile asks for the editor. The tile's own address doesn't, so a copied link or a new tab
+/* Pressing a Drive tile opens the editor. The tile's own address is the one to share, so a copied link or a new tab
    opens View mode and takes no editing from another tab. Without a connection the press reconnects first:
    Google's window opens from this click. */
 const opening = ref<string>()
@@ -62,7 +62,7 @@ async function openTile(event: MouseEvent) {
   if (!link?.hash.startsWith('#/drive/') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
   const address = link.hash.slice(1)
   const { path, query } = router.resolve(address)
-  const open = () => router.push({ path, query: { ...query, edit: '1' } })
+  const open = () => router.push({ path: path + '/edit', query })
   if (workspace.value) {
     event.preventDefault()
     return open()
@@ -102,11 +102,11 @@ function unavailable(breakdown: Breakdown) {
 }
 
 function act(action: BreakdownAction, breakdown: Breakdown) {
-  const params = { id: routeKey(breakdown) }
+  const visit = (screen?: 'view' | 'print') => router.push({ name: 'breakdown', params: { id: routeKey(breakdown), screen } })
   switch (action) {
-    case 'open': return router.push({ name: 'breakdown', params })
-    case 'view': return router.push({ name: 'view', params })
-    case 'print': return router.push({ name: 'print', params })
+    case 'open': return visit()
+    case 'view': return visit('view')
+    case 'print': return visit('print')
     case 'duplicate': return duplicate(breakdown)
     case 'export': return exportOne(breakdown)
     case 'save': return save(breakdown)

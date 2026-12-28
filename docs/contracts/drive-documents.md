@@ -80,7 +80,7 @@ opens, the Video is read again: it must still be a downloadable Video within the
 | In trash | Nothing is written, and the draft stays. |
 | No answer, or no checksum yet | Nothing is written. The next save looks again. |
 
-- Only the click asks for the editor. Once the file exists, a reload or a copied address opens View mode.
+- Once the file exists, a reload stays in the editor, as for [any Breakdown](#opening). A [new one on this browser](local-persistence.md#desired-behaviour) follows the same rule about input.
 
 Known limits: a new Breakdown whose unconfirmed file was put in the trash can't be saved until it is restored in Drive. A folder that is
 shared between the last check and the upload gets the document without a notice. A [message](messages.md) then says that others may see it.
@@ -326,8 +326,15 @@ Tests: [Backup, and moving between browser and Drive](../testing.md#backup-and-m
 
 ## Opening
 
-A Drive Breakdown opens in View mode at `#/drive/<fileId>`. A [tile](drive-workspace.md#tile-actions)
-asks for the editor, which replaces View mode once Drive has confirmed the right to edit. The document
+**Each screen has its address, as on this browser:** `#/drive/<fileId>` with `/edit`, `/cut` or `/print`. Back returns to the
+screen before, and a reload stays. The address without a screen is View mode, although on this browser it is the
+editor, because this is the address that people share, also with **Share**. An address copied from the editor opens the editor for someone who may edit, and View mode for others. A [tile](drive-workspace.md#tile-actions) opens `/edit`.
+
+The editor and Cut mode show only once Drive has confirmed the right to edit and this tab [has the lease](#one-editing-tab). Until
+then the page is in View mode. If that is refused or ends, it stays there and the address follows. Addresses with `?edit=1`, from before the editor had its own, still open it.
+
+What differs between a Breakdown in Drive and one on this browser is in [`DriveView.vue`](../../src/views/DriveView.vue) and
+[`LocalView.vue`](../../src/views/LocalView.vue). The screens are the same ([#99](https://github.com/alexfeigin/dance-breakdown/issues/99)). The document
 and Video each require their own metadata and download access. A
 [cached preview](drive-workspace.md#drive-cards) of the user's own document is immediately
 readable during the access check. The preview of a document someone else owns stays hidden
@@ -353,6 +360,7 @@ the modified time, and a failure is ignored.
 screen of the same page as View mode and the editor, so it has the same access checks, account
 rules, reconnect and refresh, and it returns after a reload.
 
+- The way back leads to the screen it was opened from, and editing goes on there.
 - It shows what is on screen, including unsaved edits, which keep saving. Going there and back
   asks nothing about leaving.
 - Nothing shows until Drive confirms access, not even a remembered preview.
@@ -419,9 +427,26 @@ Cut, loop or mirror controls. See the [measurements and device checks](../drive-
 
 Tests: [Videos in Drive](../testing.md#videos-in-drive).
 
+## Duplicate
+
+**Duplicate**, in the editor or a tile's menu, makes “… (copy)” at once in the same folder, as on this browser
+([#99](https://github.com/alexfeigin/dance-breakdown/issues/99)). The editor then goes to it. Code:
+[`createInDrive.ts`](../../src/composables/createInDrive.ts).
+
+- **It has what the user sees**, with edits that Drive doesn't have yet. From a tile, those are the edits that opening the Breakdown
+  would bring up. They stay with the original too, and no other tab loses editing. If they can't be read, nothing is made.
+- **It references the same Video**, and nothing is asked about it: both are the user's own Breakdowns.
+- **The same folder** is looked up from the file when it is duplicated. If that isn't in the library, the duplicate goes to the top of Breakdowns.
+  If others can see the folder, the [notice for a new Breakdown](#create-in-drive) asks first.
+- **It is a new Breakdown like any other**: a draft with a reserved ID until Drive has it. If that fails, it waits in the library like any [new Breakdown](#create-in-drive), and opening it saves it.
+- **A Breakdown of someone else opens [Save a copy](#saving-a-copy) instead**, because its folder and Video belong to them. The user decides
+  what to do about the Video, and unsaved edits have to be saved first.
+
+Tests: [Find and organise](../testing.md#find-and-organise), [Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive).
+
 ## Saving a copy
 
-**Save a copy**, or **Duplicate** in a menu, ([#9](https://github.com/alexfeigin/dance-breakdown/issues/9)) is
+**Save a copy** ([#9](https://github.com/alexfeigin/dance-breakdown/issues/9)) is
 open to readers and editors of a saved revision. Code:
 [`driveCopy.ts`](../../src/lib/driveCopy.ts) and
 [`localCopy.ts`](../../src/composables/localCopy.ts). The dialog reads the
@@ -474,9 +499,10 @@ Tests: [Save a copy](../testing.md#save-a-copy).
 ## Changing Videos, deleting and retiming
 
 Save any dirty edits first. Until then the Video button shows that they are unsaved or being saved, and says so when it is
-used. It keeps its place, width and focus. In the Drive editor, **Add Video** or **Change Video**
-opens a dialog with **Upload Video**, **Browse Drive** (Google Picker) and the Videos folder. **Detach Video** leaves all Cuts
-and annotations intact. Confirming saves this document immediately. Check edit
+used. It keeps its place, width and focus. **Add Video** or **Change Video**
+opens the same dialog in both places. In Drive it has **Upload Video**, **Browse Drive** (Google Picker) and the Videos folder, and on this browser
+**Open a Video from this device**. **Detach Video** leaves all Cuts
+and annotations intact. On this browser it asks nothing, because no file is touched. In Drive, the rest of this section applies. Confirming saves this document immediately. Check edit
 rights and the current revision before uploading and again before the document
 write. Existing Videos stay in place. Failed changes retain the previous
 reference on screen. Check Drive after a lost acknowledgement or an upload
@@ -489,7 +515,8 @@ does not offer Reconnect.
 Cut mode retimes the existing Segments in order, including undo and skip.
 Drive autosaves the new times. Local persistence works as before.
 
-**More → Delete Breakdown**, or **Delete** in the tile's menu, moves only that document to the [Trash](trash.md), after
+**More → Delete Breakdown** saves unsaved edits first, for up to 5 s, so that Undo brings them back. If Drive doesn't get them, or both versions wait for
+a decision, nothing is deleted and a message says why. That, or **Delete** in the tile's menu, moves only that document to the [Trash](trash.md), after
 a revision check and live edit and trash checks. Its Video stays in Videos. After a confirmed
 replacement or detachment, check the old Video's ownership, trash capability,
 Video type, size and checksum. Read every visible workspace folder and known

@@ -1,56 +1,37 @@
 <script setup lang="ts">
 import { ask } from '../composables/confirmation'
-import { deleteLocal } from '../composables/deleting'
-import { useDriveView } from '../composables/driveView'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useOpenBreakdown } from '../composables/openBreakdown'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import type { Segment } from '../lib/types'
 import { makeSegment } from '../lib/seed'
 import { fileSlug, formatBreakdown } from '../lib/markdown'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faCheck, faCopy, faDownload, faEllipsis, faEye, faFileLines, faFilm, faFloppyDisk, faGear, faLink, faMusic, faPlus, faPrint, faRotateRight, faScissors, faTrashCan, faUpload,
+  faCheck, faCopy, faDownload, faEllipsis, faEye, faFileLines, faFilm, faFloppyDisk, faGear, faMusic, faPlus, faPrint, faScissors, faTrashCan,
 } from '@fortawesome/free-solid-svg-icons'
 import { exportBreakdown, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
-import { objectKey } from '../lib/objectKey'
-import { addMove, copySegment, duplicateBreakdown, findBreakdown, isStored, nameSlug, saveStatus, segmentFromMove, routeKey, state } from '../composables/store'
-import { getLocalVideo, setLocalVideo } from '../composables/localVideos'
+import { addMove, copySegment, segmentFromMove, state } from '../composables/store'
 import { tell } from '../composables/messages'
-import { driveSession } from '../composables/drive'
-import { useSaveToDrive } from '../composables/saveToDrive'
 import { settings } from '../composables/settings'
 import SegmentCard from '../components/SegmentCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import VideoPanel from '../components/VideoPanel.vue'
 import FieldProblem from '../components/FieldProblem.vue'
-import LocalSaveStatus from '../components/LocalSaveStatus.vue'
 import CopyDialog from '../components/CopyDialog.vue'
-import SlugDialog from '../components/SlugDialog.vue'
 import AutoTextarea from '../components/AutoTextarea.vue'
 import { count, segmentTitle } from '../lib/wording'
 
-const props = defineProps<{ id: string }>()
-const router = useRouter()
-const drive = useDriveView()
-const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
-
-/* Bump updatedAt whenever content (anything except updatedAt) is edited here. A newer version from another tab is as stored. */
-watch(
-  () => !drive && breakdown.value && JSON.stringify([breakdown.value.title, breakdown.value.description, breakdown.value.song, breakdown.value.bpm, breakdown.value.video, breakdown.value.patterns]),
-  (now, before) => {
-    if (breakdown.value && before !== undefined && now !== before && !isStored(breakdown.value)) breakdown.value.updatedAt = Date.now()
-  },
-)
+const open = useOpenBreakdown()
+const breakdown = computed(() => open.breakdown)
 
 /* ---------- song ---------- */
 /** What was typed, if it isn't a tempo. */
 const wrongBpm = ref<string>()
 const bpmText = computed({
-  get: () => wrongBpm.value ?? (breakdown.value?.bpm != null ? String(breakdown.value.bpm) : ''),
+  get: () => wrongBpm.value ?? (breakdown.value.bpm != null ? String(breakdown.value.bpm) : ''),
   set: (text: string) => {
-    if (!breakdown.value) return
     const bpm = text.trim() ? normalizeBpm(text) : null
     wrongBpm.value = text.trim() && bpm == null ? text : undefined
     if (wrongBpm.value === undefined) breakdown.value.bpm = bpm
@@ -59,7 +40,7 @@ const bpmText = computed({
 
 /* ---------- description ---------- */
 const showDescription = ref(false)
-const descriptionVisible = computed(() => showDescription.value || Boolean(breakdown.value?.description.trim()))
+const descriptionVisible = computed(() => showDescription.value || Boolean(breakdown.value.description.trim()))
 const descriptionInput = ref<InstanceType<typeof AutoTextarea>>()
 async function revealDescription() {
   showDescription.value = true
@@ -79,7 +60,6 @@ async function focusSegment(segment: Segment, select = false) {
 }
 
 function addSegment(segment: Segment = makeSegment(), index?: number) {
-  if (!breakdown.value) return
   const list = breakdown.value.patterns
   list.splice(index ?? list.length, 0, segment)
   compact.value = false
@@ -87,7 +67,7 @@ function addSegment(segment: Segment = makeSegment(), index?: number) {
   tell('Segment added')
 }
 function moveSegment(segment: Segment, delta: number) {
-  const list = breakdown.value!.patterns
+  const list = breakdown.value.patterns
   const from = list.indexOf(segment)
   const to = from + delta
   if (from < 0 || to < 0 || to >= list.length) return
@@ -97,7 +77,7 @@ function moveSegment(segment: Segment, delta: number) {
   tell('Order updated')
 }
 function removeSegment(segment: Segment) {
-  const list = breakdown.value!.patterns
+  const list = breakdown.value.patterns
   const index = list.indexOf(segment)
   if (index < 0) return
   removed.value = { segment, index, prevId: list[index - 1]?.id, nextId: list[index + 1]?.id }
@@ -106,7 +86,7 @@ function removeSegment(segment: Segment) {
   tell('Segment removed')
 }
 function undoRemove() {
-  if (!removed.value || !breakdown.value) return
+  if (!removed.value) return
   const list = breakdown.value.patterns
   const { segment, index, prevId, nextId } = removed.value
   const nextIndex = list.findIndex(p => p.id === nextId)
@@ -141,39 +121,18 @@ const addMenu = ref<InstanceType<typeof DropMenu>>()
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
 const hasVideo = computed(() => Boolean(videoPanel.value?.ready))
 const loopingId = ref<string | null>(null)
-const videoMenu = ref<InstanceType<typeof DropMenu>>()
 
-function openLocal(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file || !breakdown.value) return
-  if (setLocalVideo(breakdown.value.id, file)) {
-    breakdown.value.video = { kind: 'local', fileName: file.name }
-  }
-  input.value = ''
-  videoMenu.value?.close()
-}
-/** Why the Video of a Drive Breakdown can't be changed yet. Its button shows this, and says it when it is used anyway. */
-const videoWaits = computed(() => {
-  // A new one gets its Video with the first save.
-  if (!drive?.needsSave || (drive.isNew && !drive.saving)) return ''
-  return drive.saving ? 'Saving. Try again in a moment.' : 'Save your edits first.'
-})
-function chooseDriveVideo() {
-  if (videoWaits.value) return tell(videoWaits.value)
+function chooseVideo() {
+  if (open.video.waits) return tell(open.video.waits)
   videoPanel.value?.pause()
-  drive!.chooseVideo()
+  open.video.choose()
 }
-const videoLabel = computed(() => {
-  if (!breakdown.value?.video) return 'Add Video'
-  return getLocalVideo(breakdown.value.id) ? 'Video: local file' : 'Video: re-open file'
-})
 
 /** Seconds a Segment's playback runs past the start of the next Segment. */
 const LOOP_OVERLAP = 1.25
 /** Play a Segment's stretch of the Video, once or on repeat. */
 function playSegment(segment: Segment, repeat: boolean) {
-  if (segment.timestamp == null || !breakdown.value) return
+  if (segment.timestamp == null) return
   const start = segment.timestamp
   const later = breakdown.value.patterns.map(p => p.timestamp).filter((t): t is number => t != null && t > start)
   // Run a little past the next Segment's start so the transition into it is visible.
@@ -195,105 +154,64 @@ function loopSegment(segment: Segment) {
 
 /* ---------- cut times: on their own screen, so the place to tap never moves ---------- */
 // Leaving the editor, also because another tab took editing over, withdraws the question.
-const open = new AbortController()
-onBeforeUnmount(() => open.abort())
+const page = new AbortController()
+onBeforeUnmount(() => page.abort())
 async function clearCuts() {
   const current = breakdown.value
-  if (!current || !await ask({
+  if (!await ask({
     title: 'Clear all Cuts?', action: 'Clear all Cuts', destructive: true,
     message: 'Remove every start time? Your Segments, notes and Video will stay in place.',
-  }, open.signal) || current !== breakdown.value) return
+  }, page.signal) || current !== breakdown.value) return
   videoPanel.value?.clearLoop()
   for (const segment of current.patterns) segment.timestamp = null
 }
 
 function openCutMode() {
   videoPanel.value?.clearLoop()
-  if (drive) return drive.navigate('cut')
-  router.push({ name: 'cut', params: { id: routeKey(breakdown.value!) } })
+  open.go('cut')
 }
 
-/* ---------- view mode, keeping the Video position both ways (?t=seconds) ---------- */
-function openViewMode() {
-  const t = videoPanel.value?.getCurrentTime()
-  if (drive) return drive.navigate('view', t)
-  router.push({ name: 'view', params: { id: routeKey(breakdown.value!) }, query: t ? { t: t.toFixed(2) } : {} })
-}
-const resumeAt = drive?.position ?? Number(router.currentRoute.value.query.t)
-if (resumeAt > 0) {
-  watch(hasVideo, ready => ready && videoPanel.value?.seek(resumeAt, false), { once: true })
-  if (!drive) router.replace({ query: {} })
-}
+/* ---------- the Video starts where the other screen left it ---------- */
+const startAt = open.startAt()
+if (startAt > 0) watch(hasVideo, ready => ready && videoPanel.value?.seek(startAt, false), { once: true })
 
-/* ---------- Drive ---------- */
-const { save, saving } = useSaveToDrive()
-const { connecting, prepare } = driveSession
-if (!drive) onMounted(prepare)
-const saveToDrive = () => save(breakdown.value!)
-
-/* ---------- URL: made from the title the first time it is named, then kept ---------- */
-const slugDialog = ref<InstanceType<typeof SlugDialog>>()
-/** Called when the title field is left; the URL then switches over (see App.vue), or Drive gets the title. */
+/** Called when the title field is left. Switching to another window also blurs it, but it stays the active one. */
 function leaveTitle() {
-  // Switching to another window also blurs the field, but it stays the active one.
-  if (drive && document.activeElement !== titleInput.value?.el) drive.editingTitle(false)
-  if (!drive && breakdown.value && nameSlug(breakdown.value)) tell('Breakdown URL set from its name')
+  if (document.activeElement !== titleInput.value?.el) open.editingTitle(false)
 }
-onBeforeUnmount(() => drive ? drive.editingTitle(false) : breakdown.value && nameSlug(breakdown.value))
+onBeforeUnmount(() => open.editingTitle(false))
 
 /* ---------- export ---------- */
 const copyDialog = ref<InstanceType<typeof CopyDialog>>()
 async function copyBreakdown() {
-  const text = formatBreakdown(breakdown.value!)
+  const text = formatBreakdown(breakdown.value)
   if (await copyText(text)) tell('Copied!')
   else copyDialog.value?.show(text)
 }
 function downloadMarkdown() {
-  downloadText(fileSlug(breakdown.value!.title) + '.md', formatBreakdown(breakdown.value!), 'text/markdown')
+  downloadText(fileSlug(breakdown.value.title) + '.md', formatBreakdown(breakdown.value), 'text/markdown')
 }
 function downloadJson() {
-  downloadText(fileSlug(breakdown.value!.title) + '.json', JSON.stringify(exportBreakdown(breakdown.value!), null, 2), 'application/json')
+  downloadText(fileSlug(breakdown.value.title) + '.json', JSON.stringify(exportBreakdown(breakdown.value), null, 2), 'application/json')
 }
 function toggleAutoCapitalize() {
   settings.autoCapitalize = !settings.autoCapitalize
   tell(settings.autoCapitalize ? 'Auto-capitalize on' : 'Auto-capitalize off')
 }
-function openHandout() {
-  if (drive) return drive.print()
-  router.push({ name: 'print', params: { id: routeKey(breakdown.value!) } })
-}
-function duplicateThisBreakdown() {
-  if (drive) return drive.duplicate()
-  const copy = duplicateBreakdown(breakdown.value!)
-  router.push({ name: 'breakdown', params: { id: routeKey(copy) } })
-  tell('Breakdown duplicated')
-}
-async function deleteThisBreakdown() {
-  if (breakdown.value && await deleteLocal(breakdown.value)) router.push({ name: 'breakdowns' })
-}
-
-
 const vFocus = { mounted: (el: HTMLElement) => el.focus() }
 
 /* Focus the title of a brand-new Breakdown. */
 const titleInput = ref<InstanceType<typeof AutoTextarea>>()
-if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
+if (open.startInTitle()) {
   nextTick(() => {
     titleInput.value?.focus()
     titleInput.value?.el?.select()
-    if (!drive) router.replace({ query: {} })
   })
 }
 </script>
 
 <template>
-  <div v-if="!breakdown" class="page">
-    <div class="empty-state">
-      This Breakdown isn’t here. If it was deleted, look in the <RouterLink to="/trash">Trash</RouterLink>. <RouterLink to="/">Back to your Breakdowns</RouterLink>
-    </div>
-  </div>
-
-  <template v-else>
+  <div>
     <div class="breakdown-header">
       <div class="breakdown-header-inner">
         <div class="title-block">
@@ -306,7 +224,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             aria-label="Breakdown title"
             placeholder="Breakdown title"
             @keydown.enter.prevent="titleInput?.el?.blur()"
-            @focus="drive?.editingTitle(true)"
+            @focus="open.editingTitle(true)"
             @blur="leaveTitle"
           />
           <div class="song-row">
@@ -338,27 +256,16 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             @blur="showDescription = false"
           />
           <button v-else type="button" class="add-description" @click="revealDescription">+ Add description</button>
-          <LocalSaveStatus v-if="!drive" />
+          <slot name="status" />
         </div>
         <div class="actions">
-          <template v-if="!drive">
-            <button type="button" :disabled="!!saving || connecting || saveStatus === 'saving'" @click="saveToDrive">Save to Google Drive</button>
-            <button v-if="connecting" type="button" @click="driveSession.cancel">Cancel sign-in</button>
-          </template>
-          <DropMenu v-if="!drive" ref="videoMenu" :label="videoLabel" align="right">
-            <label class="btn">
-              <FontAwesomeIcon :icon="faUpload" fixed-width /> Open a Video from this device…
-              <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="openLocal" />
-            </label>
-          </DropMenu>
-
+          <slot name="actions" />
           <!-- Not `disabled`: it stays focused through an autosave, and a tap on it explains the wait. -->
-          <button v-if="drive" class="drive-video" :aria-disabled="!!videoWaits" :aria-describedby="videoWaits ? 'video-waits' : undefined"
-            :title="videoWaits || undefined" @click="chooseDriveVideo">
-            <FontAwesomeIcon fixed-width :icon="!videoWaits ? faFilm : drive.saving ? faRotateRight : faFloppyDisk" :spin="drive.saving" />
-            {{ breakdown.video ? 'Change Video' : 'Add Video' }}
+          <button type="button" class="choose-video" :aria-disabled="!!open.video.waits" :aria-describedby="open.video.waits ? 'video-waits' : undefined"
+            :title="open.video.waits" @click="chooseVideo">
+            <FontAwesomeIcon fixed-width :icon="open.video.waits ? faFloppyDisk : faFilm" /> {{ breakdown.video ? 'Change Video' : 'Add Video' }}
           </button>
-          <span v-if="videoWaits" id="video-waits" hidden>{{ videoWaits }}</span>
+          <span v-if="open.video.waits" id="video-waits" hidden>{{ open.video.waits }}</span>
           <DropMenu ref="addMenu" label="+ Add Segment" align="right">
             <button type="button" @click="addSegment()"><FontAwesomeIcon :icon="faPlus" fixed-width /> Blank Segment</button>
             <div class="menu-divider" />
@@ -376,7 +283,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             <RouterLink class="menu-link" to="/library"><FontAwesomeIcon :icon="faGear" fixed-width /> Manage Move Library</RouterLink>
           </DropMenu>
 
-          <button type="button" class="view" title="Watch the Video with each Segment's notes following along" @click="openViewMode">
+          <button type="button" class="view" title="Watch the Video with each Segment's notes following along" @click="open.go('view', videoPanel?.getCurrentTime())">
             <FontAwesomeIcon :icon="faEye" /> View
           </button>
 
@@ -385,9 +292,9 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           <DropMenu align="right" compact title="More">
             <template #label><FontAwesomeIcon :icon="faEllipsis" /><span class="visually-hidden">More</span></template>
             <button type="button" @click="downloadMarkdown"><FontAwesomeIcon :icon="faFileLines" fixed-width /> Download Markdown (.md)</button>
-            <button type="button" @click="openHandout"><FontAwesomeIcon :icon="faPrint" fixed-width /> Printable handout</button>
+            <button type="button" @click="open.go('print', videoPanel?.getCurrentTime())"><FontAwesomeIcon :icon="faPrint" fixed-width /> Printable handout</button>
             <button type="button" @click="downloadJson"><FontAwesomeIcon :icon="faDownload" fixed-width /> Export Breakdown file (.json)</button>
-            <button v-if="!drive" type="button" @click="slugDialog?.show()"><FontAwesomeIcon :icon="faLink" fixed-width /> Edit URL…</button>
+            <slot name="more" />
             <div class="menu-divider" />
             <button
               type="button"
@@ -400,18 +307,15 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             </button>
             <div class="menu-divider" />
             <button type="button" :disabled="!breakdown.patterns.some(p => p.timestamp != null)" @click="clearCuts"><FontAwesomeIcon :icon="faScissors" fixed-width /> Clear all Cuts</button>
-            <button type="button" :disabled="drive?.needsSave" :title="drive?.needsSave ? 'Save changes first' : undefined" @click="duplicateThisBreakdown"><FontAwesomeIcon :icon="faCopy" fixed-width /> Duplicate Breakdown</button>
-            <button v-if="!drive" type="button" class="danger" :disabled="!!saving" :title="saving ? 'It is being saved to Google Drive.' : undefined" @click="deleteThisBreakdown"><FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete Breakdown</button>
-            <button v-if="drive?.canDelete" class="danger" :disabled="drive.needsSave" :title="drive.needsSave ? 'Save changes first' : undefined" @click="drive.deleteDocument()">
-              <FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete Breakdown
-            </button>
+            <button type="button" :disabled="!!open.unavailable.duplicate" :title="open.unavailable.duplicate" @click="open.duplicate()"><FontAwesomeIcon :icon="faCopy" fixed-width /> Duplicate Breakdown</button>
+            <button v-if="open.canDelete" type="button" class="danger" :disabled="!!open.unavailable.delete" :title="open.unavailable.delete" @click="open.remove()"><FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete Breakdown</button>
           </DropMenu>
         </div>
       </div>
     </div>
 
     <main class="workspace page" :class="{ 'with-video': breakdown.video }">
-      <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" :read-only="!!drive" class="video-col" @loop-cleared="loopingId = null">
+      <VideoPanel v-if="breakdown.video" ref="videoPanel" class="video-col" @loop-cleared="loopingId = null">
         <template #tools>
           <button
             type="button"
@@ -452,7 +356,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
         >
           <SegmentCard
             v-for="(segment, index) in breakdown.patterns"
-            :key="drive ? segment.id : objectKey(segment)"
+            :key="open.segmentKey(segment)"
             :ref="el => (el ? cardRefs.set(segment.id, el as InstanceType<typeof SegmentCard>) : cardRefs.delete(segment.id))"
             :segment="segment"
             :index="index"
@@ -472,11 +376,12 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
       </section>
     </main>
     <CopyDialog ref="copyDialog" />
-    <SlugDialog v-if="!drive" ref="slugDialog" :breakdown="breakdown" />
-  </template>
+  </div>
 </template>
 
 <style scoped>
+.choose-video[aria-disabled='true'] { color: var(--muted); border-style: dashed; cursor: default; }
+.choose-video[aria-disabled='true']:hover { border-color: var(--line); }
 .breakdown-header {
   background: var(--bg);
   border-bottom: 1px solid var(--line);
@@ -538,8 +443,6 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
   padding: 2px 0;
 }
 .add-description:hover { color: var(--accent); }
-.drive-video[aria-disabled='true'] { color: var(--muted); border-style: dashed; cursor: default; }
-.drive-video[aria-disabled='true']:hover { border-color: var(--line); }
 .actions { justify-content: flex-end; padding-top: 4px; }
 .search { display: flex; gap: 6px; padding: 4px 6px 6px; }
 .search input { flex: 1; min-width: 0; font-size: 14px; }

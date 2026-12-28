@@ -81,6 +81,12 @@ every saved Breakdown, so a change here is a migration.
   compares revisions and writes. They run one at a time. If a stored record is
   damaged, nothing is written.
 
+**A new Breakdown**
+- **It is kept once something is in it**, as [in Drive](drive-documents.md#create-in-drive), where that is defined. Leaving it empty, or
+  reloading, drops it without a trace in the trash, and a reload goes to the library. That includes typing something and removing it again. Moving between its screens keeps it.
+- **A URL counts as something**, whether the user chose it or leaving a title made it.
+- Known limit: closing the tab on an empty one leaves it as “New Breakdown”.
+
 **Confirmation and Drive saves**
 - Deleting forever, reset and damaged Pending Save discard use an in-app
   dialog. [Delete](trash.md) doesn't ask, because it can be undone. Cancel receives focus first. Escape cancels without deleting data.

@@ -1,6 +1,7 @@
 import type { Move, Segment, Breakdown } from './types'
 import { newId } from './ids'
 import { breakdownTitle } from './wording'
+import { isNamed } from './slug'
 
 type SegmentDraft = Partial<Omit<Segment, 'id'>> & { title: string }
 
@@ -41,6 +42,15 @@ export function copyContent(source: Breakdown, changes: Partial<Pick<Breakdown, 
     ...changes,
   })
 }
+
+/** Whether the user entered anything. The title it starts with and the Drive Video it began with, by its ID, don't count. */
+export function hasInput({ title, description, song, bpm, video, patterns: segments }: Breakdown, begunWith?: string) {
+  return isNamed(title) || !!description.trim() || !!song.trim() || bpm !== null || !!segments.length
+    || (video?.kind === 'drive' ? video.id : video?.fileName) !== begunWith
+}
+
+/** What **Duplicate** makes. */
+export const duplicateContent = (source: Breakdown, folder?: string[]) => copyContent(source, { title: breakdownTitle(source.title) + ' (copy)', folder })
 
 const libraryNames = [
   'Starter step',
