@@ -2,7 +2,7 @@
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowTurnUp, faChevronRight, faFolder } from '@fortawesome/free-solid-svg-icons'
 
-/** A folder in a list of class `folders`. The slot is its menu. `up`: the way back to this folder from the one on screen. */
+/** A folder in a list of class `folder-tiles`. The slot is its menu. `up`: the way back to this folder from the one on screen. */
 defineProps<{ name: string; disabled?: boolean; up?: boolean }>()
 defineEmits<{ open: [] }>()
 </script>

@@ -177,7 +177,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `views/DriveView.vue` `lib/drive/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/drive/driveDraft.ts` `lib/drive/driveDocuments.ts` `lib/drive/driveCreate.ts` `composables/createInDrive.ts` `lib/drive/driveClient.ts` `lib/drive/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts` `composables/driveWorkspace.ts` `components/DriveBar.vue` `composables/driveScreens.ts`
+**Files**: `views/DriveView.vue` `lib/drive/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/drive/driveDraft.ts` `lib/drive/driveDocuments.ts` `lib/drive/driveCreate.ts` `composables/createInDrive.ts` `lib/drive/driveClient.ts` `lib/drive/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts` `composables/driveWorkspace.ts` `components/DriveBar.vue` `composables/driveScreens.ts` `components/DriveDrafts.vue` `composables/driveDrafts.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -264,7 +264,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/localFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue` `composables/focus.ts` `lib/drive/driveMove.ts` `composables/driveRecent.ts` `lib/drive/driveListings.ts`
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/localFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue` `composables/focus.ts` `lib/drive/driveMove.ts` `composables/driveRecent.ts` `lib/drive/driveListings.ts` `composables/driveFolder.ts` `composables/driveRequests.ts` `composables/driveListRefresh.ts` `composables/driveMoving.ts` `composables/driveTileActions.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -312,7 +312,7 @@ real Drive restores into a missing folder. That is in the [live checks](drive-pr
 
 Level 2 · target 85%
 
-**Files**: `composables/uploadVideo.ts` `lib/drive/driveVideo.ts` `lib/video/videoCache.ts` `components/VideoDialog.vue` `components/DriveVideoDialog.vue` `lib/video/videoSize.ts` `lib/video/videoChecksum.ts` `lib/video/videoChecksum.worker.ts` `lib/drive/driveVideoChoice.ts` `lib/drive/driveVideoUses.ts` `composables/drivePlayback.ts` `composables/driveVideoChange.ts`
+**Files**: `composables/uploadVideo.ts` `lib/drive/driveVideo.ts` `lib/video/videoCache.ts` `components/VideoDialog.vue` `components/DriveVideoDialog.vue` `lib/video/videoSize.ts` `lib/video/videoChecksum.ts` `lib/video/videoChecksum.worker.ts` `lib/drive/driveVideoChoice.ts` `lib/drive/driveVideoUses.ts` `composables/drivePlayback.ts` `composables/driveVideoChange.ts` `components/DriveVideoTile.vue` `components/DriveVideoFolder.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
