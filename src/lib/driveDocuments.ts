@@ -177,7 +177,7 @@ function createPrivate(
 }
 
 /** Create a private document. The same Breakdown produces the same bytes, so a retry cannot create a second file. */
-async function createDocument(workspace: ConnectedWorkspace, folder: DriveFile, breakdown: Breakdown, signal: AbortSignal) {
+async function createPrivateDocument(workspace: ConnectedWorkspace, folder: DriveFile, breakdown: Breakdown, signal: AbortSignal) {
   const { data, hash, name } = await documentFile(breakdown)
   return { file: await createPrivate(workspace, folder, name, data, hash, signal), breakdown }
 }
@@ -232,5 +232,5 @@ export async function saveLocal(
   // Before any folder is created for it.
   documentData(breakdown)
   const folders = await openDestination(workspace, destination, signal)
-  return { ...await createDocument(workspace, folders.at(-1)!, breakdown, signal), folders }
+  return { ...await createPrivateDocument(workspace, folders.at(-1)!, breakdown, signal), folders }
 }

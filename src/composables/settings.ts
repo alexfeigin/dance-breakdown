@@ -1,7 +1,7 @@
 import { settingsKey } from '../lib/storageKeys'
 import { reactive, watch } from 'vue'
 
-/** Per-browser UI preferences (not part of breakdown backups). */
+/** Per-browser UI preferences (not part of Breakdown backups). */
 interface Settings {
   /** Capitalise sentences and a lone "i" when leaving a notes field. */
   autoCapitalize: boolean

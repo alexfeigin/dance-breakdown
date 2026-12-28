@@ -66,24 +66,24 @@ export async function openWith(page: Page, breakdowns: Breakdown[], address = ''
 export const expectSaved = (page: Page) => expect(page.getByRole('banner').getByRole('status')).toHaveText('Saved on this browser')
 
 /** The names in the editor's sequence, top to bottom. */
-export const expectPatterns = (page: Page, names: string[]) => expect.poll(() =>
-  page.getByRole('combobox', { name: /^Pattern \d+ name$/ }).evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))).toEqual(names)
+export const expectSegments = (page: Page, names: string[]) => expect.poll(() =>
+  page.getByRole('combobox', { name: /^Segment \d+ name$/ }).evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))).toEqual(names)
 
-/** One pattern in the editor, by its name. The first one, if several have it. */
-export async function pattern(page: Page, name: string) {
+/** One Segment in the editor, by its name. The first one, if several have it. */
+export async function segment(page: Page, name: string) {
   const cards = page.getByRole('article')
   let index = -1
   await expect.poll(async () => {
     const names = await cards.getByRole('combobox').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))
     return index = names.indexOf(name)
-  }, `a pattern named “${name}”`).toBeGreaterThanOrEqual(0)
+  }, `a Segment named “${name}”`).toBeGreaterThanOrEqual(0)
   return cards.nth(index)
 }
 
 /** The Breakdown's tile in the library. */
 export const tile = (page: Page, title: string) => page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 
-/** Opens a menu of the page, a tile or a pattern, by the text on its button or the name of its icon. */
+/** Opens a menu of the page, a tile or a Segment, by the text on its button or the name of its icon. */
 export function openMenu(owner: Page | Locator, name: string) {
   return owner.locator('summary').and(owner.getByText(name).or(owner.getByLabel(name))).click()
 }

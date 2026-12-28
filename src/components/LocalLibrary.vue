@@ -22,6 +22,7 @@ import FolderForm from './FolderForm.vue'
 import FolderTile from './FolderTile.vue'
 import FolderTrail from './FolderTrail.vue'
 import MoveBar from './MoveBar.vue'
+import { breakdownTitle } from '../lib/wording'
 
 const props = defineProps<{
   search: string
@@ -70,7 +71,7 @@ function create(name: string) {
 }
 const isFolder = (item: Breakdown | FolderPath): item is FolderPath => 'length' in item
 const moveOf = (item: Breakdown | FolderPath): Moving => isFolder(item)
-  ? { name: item.at(-1)!, from: item.slice(0, -1), item } : { name: item.title || 'Untitled Breakdown', from: item.folder ?? [], item }
+  ? { name: item.at(-1)!, from: item.slice(0, -1), item } : { name: breakdownTitle(item.title), from: item.folder ?? [], item }
 function start(item: Moving) {
   open(item.from)
   moving.value = item
@@ -175,7 +176,7 @@ watch(() => {
         <BreakdownCard v-for="breakdown in shown" :key="breakdown.id" :breakdown="breakdown" :data-drag="breakdown.id" :class="{ 'being-dragged': isDragged(breakdown) }"
           :folder="searching && breakdown.folder ? pathLabel(breakdown.folder) : undefined"
           :to="{ name: 'breakdown', params: { id: routeKey(breakdown) } }">
-          <BreakdownMenu place="browser" :name="breakdown.title || 'Untitled Breakdown'"
+          <BreakdownMenu place="browser" :name="breakdownTitle(breakdown.title)"
             :unavailable="unavailable(breakdown)" @choose="act($event, breakdown)" />
         </BreakdownCard>
       </ul>

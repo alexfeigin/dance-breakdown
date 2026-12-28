@@ -178,10 +178,10 @@ export function usableVideo(file: DriveFile, problem = 'Choose a downloadable vi
   return file
 }
 
-export type VideoChoice = DriveReference | File | null
+export type NewVideo = DriveReference | File | null
 /** What a Breakdown stores for a choice, after uploading a file. */
 export async function chosenVideo(
-  workspace: ConnectedWorkspace, choice: VideoChoice, signal: AbortSignal, report: (message: string) => void,
+  workspace: ConnectedWorkspace, choice: NewVideo, signal: AbortSignal, report: (message: string) => void,
 ): Promise<Breakdown['video']> {
   if (!choice) return null
   if (choice instanceof File && !choice.type.startsWith('video/')) throw new DriveError('Choose a video file.')
@@ -192,7 +192,7 @@ export async function chosenVideo(
 }
 
 export async function changeVideo(
-  workspace: ConnectedWorkspace, file: DriveFile, breakdown: Breakdown, choice: VideoChoice,
+  workspace: ConnectedWorkspace, file: DriveFile, breakdown: Breakdown, choice: NewVideo,
   signal: AbortSignal, report: (message: string) => void,
 ) {
   const { drive } = workspace

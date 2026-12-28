@@ -4,20 +4,20 @@ export type VideoRef =
   | ({ kind: 'drive' } & DriveReference)
   | { kind: 'local'; fileName: string }
 
-export interface Pattern {
+export interface Segment {
   id: string
   title: string
   notes: string
   leaders: string
   followers: string
-  /** Seconds into the breakdown's video where this pattern starts. */
+  /** Seconds into the Breakdown's video where this Segment starts. */
   timestamp: number | null
 }
 
 export interface Breakdown {
   id: string
   /**
-   * The breakdown's URL key, made from its title the first time it is named and kept after
+   * The Breakdown's URL key, made from its title the first time it is named and kept after
    * that (it can be edited by hand). Unique, ignoring case. Null until named: the URL uses `id`.
    */
   slug: string | null
@@ -33,13 +33,13 @@ export interface Breakdown {
   /** Tempo of the song in beats per minute. */
   bpm: number | null
   video: VideoRef | null
-  patterns: Pattern[]
+  patterns: Segment[]
   createdAt: number
   updatedAt: number
 }
 
-/** A reusable pattern name. Notes belong to a pattern in a breakdown, never to the library. */
-export interface LibraryEntry {
+/** A move in the Move Library: a reusable name for Segments. Notes belong to a Segment, never to the library. */
+export interface Move {
   id: string
   name: string
 }

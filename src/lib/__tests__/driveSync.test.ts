@@ -6,7 +6,7 @@ import { discoverWorkspace } from '../drive'
 import { beginDocument, finishDocument, newDocument } from '../driveCreate'
 import { newDrafts } from '../driveDraft'
 import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 import { FakeDrive } from './fakeDrive'
 
 const entries = new Map<string, string>()
@@ -32,7 +32,7 @@ async function setup() {
   const folders = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal)
   const workspace = { drive, signal, ...folders }
   const { file } = await saveLocal(workspace, makeBreakdown({
-    title: 'Initial', patterns: [makePattern({ title: 'A' }), makePattern({ title: 'B' })],
+    title: 'Initial', patterns: [makeSegment({ title: 'A' }), makeSegment({ title: 'B' })],
   }), undefined, signal, vi.fn())
   const upload = vi.spyOn(drive, 'upload')
   async function open(account = 'owner') {

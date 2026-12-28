@@ -1,5 +1,6 @@
 import type { Breakdown } from './types'
 import { formatTime } from './time'
+import { breakdownTitle, segmentTitle } from './wording'
 
 function bulletLines(text: string): string {
   return text
@@ -10,22 +11,22 @@ function bulletLines(text: string): string {
     .join('\n')
 }
 
-/** Markdown rendition of a breakdown; matches the original mockup's "Copy full plan" format. */
+/** Markdown rendition of a Breakdown; matches the original mockup's "Copy full plan" format. */
 export function formatBreakdown(breakdown: Breakdown): string {
-  const head = ['# ' + (breakdown.title.trim() || 'Untitled Breakdown')]
+  const head = ['# ' + breakdownTitle(breakdown.title).trim()]
   const song = songLine(breakdown)
   if (song) head.push(song)
   if (breakdown.description.trim()) head.push(breakdown.description.trim())
-  const patterns = breakdown.patterns.map((item, index) => {
+  const segments = breakdown.patterns.map((item, index) => {
     const time = item.timestamp != null ? ` (${formatTime(item.timestamp, false)})` : ''
-    const parts = ['### ' + (index + 1) + '. ' + (item.title.trim() || 'Untitled pattern') + time]
+    const parts = ['### ' + (index + 1) + '. ' + segmentTitle(item.title).trim() + time]
     const notes = bulletLines(item.notes)
     if (notes) parts.push(notes)
     if (item.leaders.trim()) parts.push('**Leaders:**\n' + item.leaders.trim())
     if (item.followers.trim()) parts.push('**Followers:**\n' + item.followers.trim())
     return parts.join('\n\n')
   })
-  return [...head, ...patterns].join('\n\n')
+  return [...head, ...segments].join('\n\n')
 }
 
 /** "Song: X (96 BPM)", "Tempo: 96 BPM", or '' */

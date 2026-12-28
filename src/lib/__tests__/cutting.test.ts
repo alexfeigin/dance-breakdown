@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { makePattern } from '../seed'
+import { makeSegment } from '../seed'
 import { addedCount, cut, cutKeyAction, skip, startSession, undo } from '../cutting'
 
-const at = (...times: (number | null)[]) => times.map((timestamp, i) => makePattern({ title: `P${i + 1}`, timestamp }))
+const at = (...times: (number | null)[]) => times.map((timestamp, i) => makeSegment({ title: `P${i + 1}`, timestamp }))
 
 describe('cutting an empty breakdown', () => {
-  it('adds a blank pattern at each cut and never ends by itself', () => {
+  it('adds a blank Segment at each cut and never ends by itself', () => {
     const list = at()
     const { session, seekTo } = startSession(list)
     expect(session.adding).toBe(true)
@@ -16,7 +16,7 @@ describe('cutting an empty breakdown', () => {
     expect(session.index).toBe(2)
     expect(addedCount(session)).toBe(2)
   })
-  it('undo removes the added pattern and rewinds a little before it', () => {
+  it('undo removes the added Segment and rewinds a little before it', () => {
     const list = at()
     const { session } = startSession(list)
     cut(session, list, 4)
@@ -30,8 +30,8 @@ describe('cutting an empty breakdown', () => {
   })
 })
 
-describe('cutting existing patterns', () => {
-  it('starts at the first untimed pattern and seeks to the one before', () => {
+describe('cutting existing Segments', () => {
+  it('starts at the first untimed Segment and seeks to the one before', () => {
     const { session, seekTo } = startSession(at(2, 8, null, null))
     expect(session).toMatchObject({ index: 2, adding: false })
     expect(seekTo).toBe(8)

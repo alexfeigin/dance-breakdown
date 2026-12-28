@@ -102,7 +102,7 @@ function setLoop(start: number, end: number | null, label: string, once = false)
     const end = Math.min(loop.value.end ?? last, last)
     const at = performance.now()
     // A jump bigger than playback explains, landing outside the loop, is the viewer moving
-    // the playhead elsewhere (player's seek bar, another pattern): let them go.
+    // the playhead elsewhere (player's seek bar, another Segment): let them go.
     const played = ((at - lastTickAt) / 1000) * speed.value
     const jumped = Math.abs(now - lastTickTime) > played + 1
     lastTickAt = at

@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, person, useDrive, type Person } from './fakeGoogle'
 import { choose, expect, openFolder, place, practiceVideo, secondVideo, test, tile } from './fixtures'
 
 const lesson = (title: string, video?: string) => makeBreakdown({
   title, video: video ? { kind: 'drive', id: video } : null,
-  patterns: [makePattern({ title: 'Whip', notes: 'Stay low', timestamp: 1 }), makePattern({ title: 'Anchor', timestamp: 2 })],
+  patterns: [makeSegment({ title: 'Whip', notes: 'Stay low', timestamp: 1 }), makeSegment({ title: 'Anchor', timestamp: 2 })],
 })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
 const player = (page: Page) => page.locator('video')

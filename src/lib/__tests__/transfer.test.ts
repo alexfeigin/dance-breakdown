@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 import { exportBackup, exportBreakdown, parseImport } from '../transfer'
 
 const asFile = (data: unknown) => JSON.parse(JSON.stringify(data))
@@ -8,7 +8,7 @@ const file = (breakdowns: unknown[], schemaVersion = 1) => ({ app: 'wcs-sequence
 it('round-trips a backup and a single Breakdown with fresh IDs', () => {
   const breakdown = makeBreakdown({
     title: 'Lesson', description: 'Review', song: 'Lucy', bpm: 96, video: { kind: 'local', fileName: 'a.mp4' },
-    patterns: [makePattern({ title: 'Whip', timestamp: 3, notes: 'Step', leaders: 'Left', followers: 'Right' })],
+    patterns: [makeSegment({ title: 'Whip', timestamp: 3, notes: 'Step', leaders: 'Left', followers: 'Right' })],
   })
   const content = { ...breakdown, updatedAt: expect.any(Number), id: expect.any(String), patterns: [{ ...breakdown.patterns[0], id: expect.any(String) }] }
   const backup = parseImport(asFile(exportBackup([{ ...breakdown, folder: ['Lessons'] }], [{ id: 'l', name: 'Drill' }], [

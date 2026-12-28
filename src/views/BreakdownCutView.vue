@@ -9,6 +9,7 @@ import { flash } from '../composables/flash'
 import { formatTime } from '../lib/time'
 import { addedCount, cut, cutKeyAction, skip, startSession, undo, type CutSession } from '../lib/cutting'
 import VideoPanel from '../components/VideoPanel.vue'
+import { count, segmentTitle } from '../lib/wording'
 
 /*
  * The cut screen: the video and one big area to cut in, filling the window with nothing to scroll,
@@ -19,7 +20,7 @@ const props = defineProps<{ id: string }>()
 const router = useRouter()
 const drive = useDriveView()
 const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
-const patterns = computed(() => breakdown.value?.patterns ?? [])
+const segments = computed(() => breakdown.value?.patterns ?? [])
 
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
 const ready = computed(() => Boolean(videoPanel.value?.ready))
@@ -39,16 +40,16 @@ watch(
 )
 
 const label = (i: number) => {
-  const p = patterns.value[i]
-  if (p) return `${i + 1}. ${p.title.trim() || 'Untitled'}`
-  return session.value?.adding ? `${i + 1}. New pattern` : ''
+  const p = segments.value[i]
+  if (p) return `${i + 1}. ${segmentTitle(p.title)}`
+  return session.value?.adding ? `${i + 1}. New Segment` : ''
 }
 const from = computed(() => (session.value && session.value.index > 0 ? label(session.value.index - 1) : 'Beginning'))
 const to = computed(() => (session.value ? label(session.value.index) : ''))
 const progress = computed(() => {
   const s = session.value
   if (!s) return ''
-  return s.adding ? `${addedCount(s)} added` : `${s.index + 1} of ${patterns.value.length}`
+  return s.adding ? `${addedCount(s)} added` : `${s.index + 1} of ${segments.value.length}`
 })
 
 /* Feedback for eyes that are on the video: a flash around it, a badge on it, and a buzz on phones. */
@@ -64,11 +65,11 @@ function doCut() {
   lastCut.value = { label: cutLabel, time: t }
   pulse.value++
   navigator.vibrate?.(20)
-  if (!more) finish('All pattern times set')
+  if (!more) finish('All Segment times set')
 }
 function doSkip() {
   const s = session.value
-  if (s && breakdown.value && !skip(s, breakdown.value.patterns)) finish('All pattern times set')
+  if (s && breakdown.value && !skip(s, breakdown.value.patterns)) finish('All Segment times set')
 }
 function doUndo() {
   const s = session.value
@@ -83,7 +84,7 @@ function finish(message?: string) {
   const s = session.value
   const n = s?.adding ? addedCount(s) : 0
   if (message) flash(message)
-  else if (n) flash(`${n} ${n === 1 ? 'pattern' : 'patterns'} added. Name them when you're ready`)
+  else if (n) flash(`${count(n, 'Segment')} added. Name them when you're ready`)
   const t = videoPanel.value?.getCurrentTime()
   session.value = null
   if (drive) return drive.navigate('edit', t)
@@ -156,7 +157,7 @@ function back() {
         <button v-if="breakdown?.video" type="button" class="small" :disabled="!session?.undo.length" title="Undo the last cut (Backspace)" aria-label="Undo the last cut" @click="doUndo">
           <FontAwesomeIcon :icon="faRotateLeft" /> <span class="wide-only">Undo</span>
         </button>
-        <button v-if="session && !session.adding" type="button" class="small" title="Keep this pattern's time and move on" @click="doSkip">Skip</button>
+        <button v-if="session && !session.adding" type="button" class="small" title="Keep this Segment's time and move on" @click="doSkip">Skip</button>
         <button type="button" class="small primary" title="Back to the editor (Esc)" @click="finish()"><FontAwesomeIcon :icon="faCheck" /> Done</button>
       </span>
     </header>
@@ -188,12 +189,12 @@ function back() {
           </div>
           <div class="big" aria-hidden="true"><FontAwesomeIcon :icon="faScissors" /></div>
           <p class="hint">
-            <span class="touch-only">Tap anywhere here as each pattern starts</span>
-            <span class="mouse-only">Press any key, or click here, as each pattern starts</span>
+            <span class="touch-only">Tap anywhere here as each Segment starts</span>
+            <span class="mouse-only">Press any key, or click here, as each Segment starts</span>
           </p>
           <p v-if="ready && !playing" class="paused">Paused <span class="mouse-only">· Space to play</span></p>
           <p class="keys mouse-only">Space play/pause · ← → 5 s · Backspace undo · Esc done</p>
-          <p class="muted ends">{{ session.adding ? 'Each cut adds a blank pattern. Press Done at the end.' : 'Ends after the last pattern.' }}</p>
+          <p class="muted ends">{{ session.adding ? 'Each cut adds a blank Segment. Press Done at the end.' : 'Ends after the last Segment.' }}</p>
         </template>
         <p v-else class="muted">Waiting for the video…</p>
       </div>

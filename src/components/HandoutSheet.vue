@@ -3,14 +3,15 @@ import { computed } from 'vue'
 import type { Breakdown } from '../lib/types'
 import { formatTime } from '../lib/time'
 import { songLine } from '../lib/markdown'
+import { breakdownTitle, segmentTitle } from '../lib/wording'
 
 /**
- * The printable handout. Renders every pattern by default, or a subset
+ * The printable handout. Renders every Segment by default, or a subset
  * (`indices`) as one part of a multi-image export.
  */
 const props = defineProps<{
   breakdown: Breakdown
-  /** Pattern indices to show; all when omitted. */
+  /** Segment indices to show; all when omitted. */
   indices?: number[]
   /** Which part this is, for multi-image exports. */
   part?: { number: number; total: number }
@@ -19,7 +20,7 @@ const props = defineProps<{
 }>()
 
 const shown = computed(() =>
-  (props.indices ?? props.breakdown.patterns.map((_, i) => i)).map(i => ({ index: i, pattern: props.breakdown.patterns[i] })),
+  (props.indices ?? props.breakdown.patterns.map((_, i) => i)).map(i => ({ index: i, segment: props.breakdown.patterns[i] })),
 )
 const fullHeader = computed(() => !props.part || props.part.number === 1)
 const lines = (text: string) =>
@@ -33,19 +34,19 @@ const lines = (text: string) =>
   <article class="sheet" :class="{ image }">
     <header v-if="fullHeader" class="full">
       <div class="title-row">
-        <h1>{{ breakdown.title || 'Untitled Breakdown' }}</h1>
+        <h1>{{ breakdownTitle(breakdown.title) }}</h1>
         <span v-if="part && part.total > 1" class="part-label">Part 1 of {{ part.total }}</span>
       </div>
       <p v-if="songLine(breakdown)" class="song">{{ songLine(breakdown) }}</p>
       <p v-if="breakdown.description" class="desc">{{ breakdown.description }}</p>
     </header>
     <header v-else class="continued">
-      <span class="cont-title">{{ breakdown.title || 'Untitled Breakdown' }} <span class="muted">(continued)</span></span>
+      <span class="cont-title">{{ breakdownTitle(breakdown.title) }} <span class="muted">(continued)</span></span>
       <span class="part-label">Part {{ part!.number }} of {{ part!.total }}</span>
     </header>
-    <section v-for="{ index, pattern: p } in shown" :key="p.id" class="item">
+    <section v-for="{ index, segment: p } in shown" :key="p.id" class="item">
       <h2>
-        <span class="n">{{ index + 1 }}</span>{{ p.title || 'Untitled pattern' }}
+        <span class="n">{{ index + 1 }}</span>{{ segmentTitle(p.title) }}
         <span v-if="p.timestamp != null" class="time">{{ formatTime(p.timestamp, false) }}</span>
       </h2>
       <ul v-if="lines(p.notes).length">

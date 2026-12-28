@@ -1,6 +1,6 @@
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import {
-  anotherTab, choose, downloadFrom, expect, expectPatterns, expectSaved, openWith, pattern, pendingKey,
+  anotherTab, choose, downloadFrom, expect, expectSegments, expectSaved, openWith, segment, pendingKey,
   readDownload, seedStorage, test, tile,
 } from './fixtures'
 
@@ -15,11 +15,11 @@ test('a first Breakdown is written offline and is there after a reload', async (
   await page.getByLabel('Tempo (BPM)').fill('96')
   await page.getByRole('button', { name: '+ Add description' }).click()
   await page.getByLabel('Breakdown description').fill('for Tuesday.')
-  await choose(page, '+ Add pattern', 'Blank pattern')
-  await page.getByRole('combobox', { name: 'Pattern 1 name' }).fill('Anchor')
-  const anchor = await pattern(page, 'Anchor')
+  await choose(page, '+ Add Segment', 'Blank Segment')
+  await page.getByRole('combobox', { name: 'Segment 1 name' }).fill('Anchor')
+  const anchor = await segment(page, 'Anchor')
   await anchor.getByRole('button', { name: '+ Notes' }).click()
-  await anchor.getByLabel('Pattern notes').fill('stay heavy')
+  await anchor.getByLabel('Segment notes').fill('stay heavy')
   await anchor.getByRole('button', { name: '+ Leader remarks' }).click()
   await anchor.getByLabel('Leaders').fill('wait')
   await anchor.getByRole('button', { name: '+ Follower remarks' }).click()
@@ -33,39 +33,39 @@ test('a first Breakdown is written offline and is there after a reload', async (
   await expect(page.getByLabel('Song')).toHaveValue('Chris Stapleton – Tennessee Whiskey')
   await expect(page.getByLabel('Tempo (BPM)')).toHaveValue('96')
   await expect(page.getByLabel('Breakdown description')).toHaveValue('For Tuesday.')
-  await expectPatterns(page, ['Anchor'])
-  await expect(page.getByLabel('Pattern notes')).toHaveValue('Stay heavy')
+  await expectSegments(page, ['Anchor'])
+  await expect(page.getByLabel('Segment notes')).toHaveValue('Stay heavy')
   await expect(page.getByLabel('Leaders')).toHaveValue('Wait')
   await expect(page.getByLabel('Followers')).toHaveValue('Settle')
   await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
   await expect(tile(page, 'Offline practice')).toBeVisible()
 })
 
-test('patterns are added, reordered, deleted and brought back', async ({ page }) => {
-  await openWith(page, [makeBreakdown({ title: 'Routine', patterns: ['Starter step', 'Whip', 'Anchor'].map(title => makePattern({ title })) })], '#/breakdown/Routine')
+test('Segments are added, reordered, deleted and brought back', async ({ page }) => {
+  await openWith(page, [makeBreakdown({ title: 'Routine', patterns: ['Starter step', 'Whip', 'Anchor'].map(title => makeSegment({ title })) })], '#/breakdown/Routine')
 
-  await choose(await pattern(page, 'Anchor'), 'Pattern actions', 'Move up')
-  await expectPatterns(page, ['Starter step', 'Anchor', 'Whip'])
-  await choose(await pattern(page, 'Starter step'), 'Pattern actions', 'Move down')
-  await expectPatterns(page, ['Anchor', 'Starter step', 'Whip'])
-  await (await pattern(page, 'Whip')).getByTitle('Drag to reorder').dragTo((await pattern(page, 'Anchor')).getByTitle('Drag to reorder'))
-  await expectPatterns(page, ['Whip', 'Anchor', 'Starter step'])
+  await choose(await segment(page, 'Anchor'), 'Segment actions', 'Move up')
+  await expectSegments(page, ['Starter step', 'Anchor', 'Whip'])
+  await choose(await segment(page, 'Starter step'), 'Segment actions', 'Move down')
+  await expectSegments(page, ['Anchor', 'Starter step', 'Whip'])
+  await (await segment(page, 'Whip')).getByTitle('Drag to reorder').dragTo((await segment(page, 'Anchor')).getByTitle('Drag to reorder'))
+  await expectSegments(page, ['Whip', 'Anchor', 'Starter step'])
 
-  await choose(await pattern(page, 'Whip'), 'Pattern actions', 'Duplicate pattern')
-  await choose(await pattern(page, 'Anchor'), 'Pattern actions', 'Insert blank below')
-  await expectPatterns(page, ['Whip', 'Whip', 'Anchor', 'New pattern', 'Starter step'])
+  await choose(await segment(page, 'Whip'), 'Segment actions', 'Duplicate Segment')
+  await choose(await segment(page, 'Anchor'), 'Segment actions', 'Insert blank below')
+  await expectSegments(page, ['Whip', 'Whip', 'Anchor', 'New Segment', 'Starter step'])
   await page.keyboard.type('Sugar push')
   await page.keyboard.press('Enter')
-  await page.getByRole('button', { name: '+ Add pattern at end' }).click()
+  await page.getByRole('button', { name: '+ Add Segment at end' }).click()
   await page.keyboard.type('Free spin')
-  await expectPatterns(page, ['Whip', 'Whip', 'Anchor', 'Sugar push', 'Starter step', 'Free spin'])
+  await expectSegments(page, ['Whip', 'Whip', 'Anchor', 'Sugar push', 'Starter step', 'Free spin'])
 
-  await choose(await pattern(page, 'Anchor'), 'Pattern actions', 'Delete pattern')
-  await expectPatterns(page, ['Whip', 'Whip', 'Sugar push', 'Starter step', 'Free spin'])
+  await choose(await segment(page, 'Anchor'), 'Segment actions', 'Delete Segment')
+  await expectSegments(page, ['Whip', 'Whip', 'Sugar push', 'Starter step', 'Free spin'])
   await page.getByRole('button', { name: 'Undo removal' }).click()
   await expectSaved(page)
   await page.reload()
-  await expectPatterns(page, ['Whip', 'Whip', 'Anchor', 'Sugar push', 'Starter step', 'Free spin'])
+  await expectSegments(page, ['Whip', 'Whip', 'Anchor', 'Sugar push', 'Starter step', 'Free spin'])
 })
 
 test('an edit made right before the tab closes is there next time', async ({ page }) => {
@@ -101,12 +101,12 @@ test('data and links saved by an older version still open', async ({ page }) => 
 
   await expect(page).toHaveURL(/#\/breakdown\/Footwork_edited$/)
   await expect(page.getByLabel('Breakdown title')).toHaveValue('Footwork (edited)')
-  await expectPatterns(page, ['Starter step', 'my own name'])
+  await expectSegments(page, ['Starter step', 'my own name'])
   await expect(page.getByRole('button', { name: '00:08.75' })).toBeVisible()
   await expect(page.getByLabel('Followers').last()).toHaveValue('Quiet on 4.')
   await expect(page.getByText('This Breakdown uses lesson.mp4.')).toBeVisible()
   await page.goto('#/library')
-  await expect(page.getByLabel('Pattern name', { exact: true })).toHaveValue('Footwork drill')
+  await expect(page.getByLabel('Move name', { exact: true })).toHaveValue('Footwork drill')
   await page.goto('#/breakdown/old-1')
   await expect(page).toHaveURL(/#\/breakdown\/Footwork_edited$/)
   await page.goto('#/')
@@ -129,7 +129,7 @@ test('damaged unsaved edits can be downloaded, then discarded to reach the saved
 })
 
 test('a deleted Breakdown comes back with Undo or from the trash', async ({ page }) => {
-  const breakdown = makeBreakdown({ title: 'Turn', folder: ['Lessons'], patterns: [makePattern({ title: 'Whip' })] })
+  const breakdown = makeBreakdown({ title: 'Turn', folder: ['Lessons'], patterns: [makeSegment({ title: 'Whip' })] })
   await openWith(page, [breakdown, makeBreakdown({ title: 'Keep' }), makeBreakdown({ title: 'Drop' })])
   const undo = page.getByRole('button', { name: 'Undo' })
   await tile(page, 'Drop').getByRole('link').click()
@@ -166,5 +166,5 @@ test('a deleted Breakdown comes back with Undo or from the trash', async ({ page
   await expect(page.getByText('Nothing in the trash.')).toBeVisible()
   await page.goto('#/breakdown/Turn')
   await expect(page.getByLabel('Breakdown title')).toHaveValue('Turn')
-  await expectPatterns(page, ['Whip'])
+  await expectSegments(page, ['Whip'])
 })

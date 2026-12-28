@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test'
 import type { DriveFile } from '../src/lib/drive'
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, hold, installFakePicker, person, pickerWindows, reader, useDrive, type Person } from './fakeGoogle'
 import { choose, expect, secondVideo, test, tile } from './fixtures'
 
-const breakdown = makeBreakdown({ title: 'Feedback', patterns: [makePattern({ title: 'Turn' })], video: { kind: 'drive', id: 'clip' } })
+const breakdown = makeBreakdown({ title: 'Feedback', patterns: [makeSegment({ title: 'Turn' })], video: { kind: 'drive', id: 'clip' } })
 
 /** Someone whose Drive has a Breakdown with a video. */
 async function teacher() {

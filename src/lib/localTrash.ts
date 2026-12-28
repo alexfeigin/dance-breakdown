@@ -2,6 +2,7 @@ import { isInside, samePath, spelled, type FolderPath, type LocalFolder } from '
 import { newId } from './ids'
 import { breakdownKind, folderKind, Records, same, type Change, type Kind, type StoredRecord } from './localRecords'
 import type { Breakdown } from './types'
+import { breakdownTitle } from './wording'
 
 /*
  * The trash of this browser. What was deleted leaves its collection in the same transaction in which
@@ -48,7 +49,7 @@ const find = (values: Map<string, unknown>, id: string) => {
 export const trashedItems = (values: Map<string, unknown>): TrashedItem[] => entries(values)
   .sort((a, b) => b.deletedAt - a.deletedAt)
   .map(({ id, deletedAt, folder, breakdowns }) => ({
-    id, deletedAt, folder: !!folder, name: folder ? folder.at(-1)! : breakdowns[0].value.title || 'Untitled Breakdown',
+    id, deletedAt, folder: !!folder, name: folder ? folder.at(-1)! : breakdownTitle(breakdowns[0].value.title),
   }))
 
 const put = (values: Map<string, unknown>, entry: TrashEntry) => values.set(prefix + entry.id, entry)

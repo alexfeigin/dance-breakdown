@@ -1,13 +1,13 @@
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { choose, downloadFrom, expect, openWith, readDownload, test } from './fixtures'
 
-test('the handout and the copied text have every pattern with its notes', async ({ page, context }) => {
+test('the handout and the copied text have every Segment with its notes', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await openWith(page, [
     makeBreakdown({ title: 'Short', song: 'Lucy', bpm: 89, description: 'For Tuesday', patterns: [
-      makePattern({ title: 'Whip', notes: 'Delayed 1', leaders: 'Prep early', followers: 'Settle', timestamp: 75 }), makePattern({ title: 'Anchor' }),
+      makeSegment({ title: 'Whip', notes: 'Delayed 1', leaders: 'Prep early', followers: 'Settle', timestamp: 75 }), makeSegment({ title: 'Anchor' }),
     ] }),
-    makeBreakdown({ title: 'Long', patterns: Array.from({ length: 24 }, (_, i) => makePattern({ title: `Pattern ${i + 1}`, notes: 'One\nTwo' })) }),
+    makeBreakdown({ title: 'Long', patterns: Array.from({ length: 24 }, (_, i) => makeSegment({ title: `Segment ${i + 1}`, notes: 'One\nTwo' })) }),
   ], '#/breakdown/Short')
   const text = '# Short\n\nSong: Lucy (89 BPM)\n\nFor Tuesday\n\n### 1. Whip (1:15)\n\n- Delayed 1\n\n'
     + '**Leaders:**\nPrep early\n\n**Followers:**\nSettle\n\n### 2. Anchor'

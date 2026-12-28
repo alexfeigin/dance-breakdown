@@ -9,11 +9,11 @@ import {
 } from './localRecords'
 import { clearExpired, lateEdit, takeOut, trashedItems, trashRecords, type TrashedItem } from './localTrash'
 import { databaseName, openFolderKey, pendingKey, settingsKey } from './storageKeys'
-import type { Breakdown, LibraryEntry } from './types'
+import type { Breakdown, Move } from './types'
 
 export interface LocalData {
   breakdowns: Breakdown[]
-  library: LibraryEntry[]
+  library: Move[]
   folders: LocalFolder[]
 }
 
@@ -24,7 +24,7 @@ export interface LocalEvents {
   /** This tab's edits are now in a conflicting copy. `from` is the ID they had, if they were on screen. */
   conflict(copy: Breakdown, from?: string): void
   /** Move Library entries were changed in two tabs, and both names are kept. */
-  entryConflict(entry: LibraryEntry): void
+  entryConflict(entry: Move): void
   /** Other tabs changed the Segments or Cuts of these Breakdowns. Reported once per update. */
   cutsReplaced(ids: ReadonlySet<string>): void
   /** This Breakdown was deleted, here or in another tab. */

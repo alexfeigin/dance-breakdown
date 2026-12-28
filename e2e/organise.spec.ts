@@ -1,10 +1,10 @@
 import type { Locator } from '@playwright/test'
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, expectSynced, hold, person, reader, refuseSaves, useDrive } from './fakeGoogle'
 import { anotherTab, bin, choose, downloadFrom, dragOver, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile, wayUp } from './fixtures'
 
 const lesson = (title: string, folder?: string[]) =>
-  makeBreakdown({ title, folder, patterns: [makePattern({ title: title + ' turn' })] })
+  makeBreakdown({ title, folder, patterns: [makeSegment({ title: title + ' turn' })] })
 
 test('Breakdowns and folders on this browser are moved, and stay there after a reload', async ({ page }) => {
   await openWith(page, [lesson('Turn'), lesson('Spin')])

@@ -3,11 +3,11 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCloud, faUpload, faLinkSlash, faXmark } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
-import type { VideoChoice } from '../lib/driveLibrary'
+import type { NewVideo } from '../lib/driveLibrary'
 import DriveLibrary from './DriveLibrary.vue'
 
 defineProps<{ workspace: Workspace; replacing: boolean }>()
-const emit = defineEmits<{ cancel: []; choose: [choice: VideoChoice | 'picker'] }>()
+const emit = defineEmits<{ cancel: []; choose: [choice: NewVideo | 'picker'] }>()
 const dialog = ref<HTMLDialogElement>()
 onMounted(() => dialog.value?.showModal())
 onBeforeUnmount(() => dialog.value?.close())

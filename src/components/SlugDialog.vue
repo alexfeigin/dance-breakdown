@@ -5,7 +5,7 @@ import { slugify } from '../lib/slug'
 import { setSlug, slugInUse } from '../composables/store'
 import { flash } from '../composables/flash'
 
-/** Edit a breakdown's URL. Refuses an empty one or one another breakdown already uses. */
+/** Edit a Breakdown's URL. Refuses an empty one or one another Breakdown already uses. */
 const props = defineProps<{ breakdown: Breakdown }>()
 
 const dialog = ref<HTMLDialogElement>()

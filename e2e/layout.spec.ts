@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, hold, person, useDrive } from './fakeGoogle'
 import { expect, place, seedStorage, test, tile } from './fixtures'
 
-const lesson = (title: string) => makeBreakdown({ title, patterns: [makePattern({ title: 'Whip' })] })
+const lesson = (title: string) => makeBreakdown({ title, patterns: [makeSegment({ title: 'Whip' })] })
 
 test('Recent and the tiles seen before show at once after a reload', async ({ page }) => {
   const ana = person('ana')
@@ -33,10 +33,10 @@ test('Recent and the tiles seen before show at once after a reload', async ({ pa
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
 test('every main screen fits a small phone, a phone and a desktop', async ({ page }) => {
-  const name = 'A pattern with quite a long name that has to share its row'
+  const name = 'A Segment with quite a long name that has to share its row'
   const breakdown = makeBreakdown({
     title: 'A class with a title that needs more than one line',
-    patterns: [makePattern({ title: name, notes: 'Stay low', leaders: 'Lead left', followers: 'Follow right', timestamp: 1 }), makePattern({ title: 'Whip' })],
+    patterns: [makeSegment({ title: name, notes: 'Stay low', leaders: 'Lead left', followers: 'Follow right', timestamp: 1 }), makeSegment({ title: 'Whip' })],
   })
   const ana = person('ana')
   await ana.save('drive', breakdown)

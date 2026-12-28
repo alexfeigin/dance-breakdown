@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 
 vi.mock('../kv', () => import('./fakeKv'))
 const kv = await import('./fakeKv')
@@ -53,7 +53,7 @@ const titles = () => storedBreakdowns().map(item => item.title).sort()
 
 /** Two tabs showing the same stored data. */
 async function pair() {
-  const breakdown = makeBreakdown({ title: 'Turn', patterns: [makePattern({ title: 'A', timestamp: 1 }), makePattern({ title: 'B' })] })
+  const breakdown = makeBreakdown({ title: 'Turn', patterns: [makeSegment({ title: 'A', timestamp: 1 }), makeSegment({ title: 'B' })] })
   const other = makeBreakdown({ title: 'Other' })
   db.set('plans', [breakdown, other])
   db.set('library', [{ id: 'move', name: 'Pivot' }, { id: 'spin', name: 'Spin' }])
@@ -392,7 +392,7 @@ describe('several tabs', () => {
     await vi.advanceTimersByTimeAsync(1)
     stored()
     await settle()
-    expect(storedBreakdowns().filter(item => item.id !== other.id).flatMap(item => item.patterns.map(pattern => pattern.notes)))
+    expect(storedBreakdowns().filter(item => item.id !== other.id).flatMap(item => item.patterns.map(segment => segment.notes)))
       .toEqual(expect.arrayContaining(['From A', 'From B']))
 
     // Two new Breakdowns with one title never share an address.

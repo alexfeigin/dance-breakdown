@@ -1,12 +1,12 @@
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, expectSynced, hold, refuseSaves, person, useDrive } from './fakeGoogle'
 import {
-  anotherTab, breakIndexedDB, choose, downloadFrom, expect, expectPatterns, expectSaved, importFile, newFolder, openFolder, openMenu, openWith,
+  anotherTab, breakIndexedDB, choose, downloadFrom, expect, expectSegments, expectSaved, importFile, newFolder, openFolder, openMenu, openWith,
   place, practiceVideo, readDownload, seedStorage, test, tile,
 } from './fixtures'
 
 const lesson = (title: string, folder?: string[]) =>
-  makeBreakdown({ title, folder, patterns: [makePattern({ title: 'Whip', notes: 'Stay low', timestamp: 2.5 })] })
+  makeBreakdown({ title, folder, patterns: [makeSegment({ title: 'Whip', notes: 'Stay low', timestamp: 2.5 })] })
 
 test('a backup restores everything after a reset', async ({ page }) => {
   const ana = person('ana')
@@ -21,8 +21,8 @@ test('a backup restores everything after a reset', async ({ page }) => {
   await reset('Cancel')
   await newFolder(local, 'Empty')
   await page.goto('#/library')
-  await page.getByLabel('New pattern name').fill('My own drill')
-  await page.getByLabel('New pattern name').press('Enter')
+  await page.getByLabel('New move name').fill('My own drill')
+  await page.getByLabel('New move name').press('Enter')
   await page.goto('')
   await openMenu(page, 'Backup')
   const backup = await readDownload(await downloadFrom(page, () =>
@@ -53,8 +53,8 @@ test('a backup restores everything after a reset', async ({ page }) => {
   for (const name of ['Empty', 'Made since']) await expect(local.getByRole('button', { name, exact: true })).toBeVisible()
   await openFolder(local, 'Lessons')
   await tile(page, 'Turn').getByRole('link').click()
-  await expectPatterns(page, ['Whip'])
-  await expect(page.getByLabel('Pattern notes')).toHaveValue('Stay low')
+  await expectSegments(page, ['Whip'])
+  await expect(page.getByLabel('Segment notes')).toHaveValue('Stay low')
   await page.goto('#/library')
   await expect(page.getByRole('button', { name: 'Remove My own drill' })).toBeVisible()
 })
@@ -130,7 +130,7 @@ test('with the browser’s database broken, the latest edits can be downloaded a
   await other.goto('')
   await importFile(other, 'pending-backup.json', backup)
   await tile(other, 'Latest edits').getByRole('link').click()
-  await expectPatterns(other, ['Whip'])
+  await expectSegments(other, ['Whip'])
   // An import adds to what is there.
   await other.goto('#/library')
   await expect(other.getByRole('button', { name: 'Remove My own drill' })).toBeVisible()

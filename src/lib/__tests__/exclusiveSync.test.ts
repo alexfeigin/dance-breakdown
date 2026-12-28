@@ -5,7 +5,7 @@ import { useDriveSync } from '../../composables/driveSync'
 import { discoverWorkspace } from '../drive'
 import { openDocument, readDocument, saveLocal } from '../driveDocuments'
 import type { EditLease } from '../editLease'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 import { FakeDrive } from './fakeDrive'
 import { fakeStorage } from './fakeKv'
 
@@ -43,7 +43,7 @@ async function setup() {
   const drive = new FakeDrive('owner')
   const folders = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, forever)
   const workspace = { drive, signal: forever, ...folders, account: { permissionId: 'owner' } }
-  const { file } = await saveLocal(workspace, makeBreakdown({ title: 'Initial', patterns: [makePattern()] }), undefined, forever, vi.fn())
+  const { file } = await saveLocal(workspace, makeBreakdown({ title: 'Initial', patterns: [makeSegment()] }), undefined, forever, vi.fn())
   const read = async () => structuredClone(await openDocument(drive, file, forever))
   async function open(lease?: EditLease) {
     const sync = useDriveSync(vi.fn(), true)

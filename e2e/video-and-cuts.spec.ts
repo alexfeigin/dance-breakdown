@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makePattern } from '../src/lib/seed'
-import { choose, expect, expectPatterns, expectSaved, openMenu, openWith, pattern, practiceVideo, test } from './fixtures'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import { choose, expect, expectSegments, expectSaved, openMenu, openWith, segment, practiceVideo, test } from './fixtures'
 
 const player = (page: Page) => page.getByLabel('Video player')
 const position = (page: Page) => page.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime)
@@ -35,21 +35,21 @@ function expectStarterStep(positions: number[]) {
 /** A Breakdown in the editor, with its video open. */
 async function openPractice(page: Page, times: Array<number | null>) {
   const names = ['Starter step', 'Whip', 'Anchor']
-  const patterns = times.map((timestamp, i) => makePattern({ title: names[i], timestamp }))
-  await openWith(page, [makeBreakdown({ title: 'Practice', patterns })], '#/breakdown/Practice')
+  const segments = times.map((timestamp, i) => makeSegment({ title: names[i], timestamp }))
+  await openWith(page, [makeBreakdown({ title: 'Practice', patterns: segments })], '#/breakdown/Practice')
   await openMenu(page, 'Add video')
   await page.getByLabel('Open a video from this device…').setInputFiles(practiceVideo)
   await expect(player(page).getByText('practice.webm · local playback')).toBeVisible()
   await expect.poll(() => page.locator('video').evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(0)
 }
 
-test('a video file plays, and a pattern plays once or loops', async ({ page }) => {
+test('a video file plays, and a Segment plays once or loops', async ({ page }) => {
   await openPractice(page, [1, 1.5, 4])
   await page.getByLabel('Playback speed').selectOption('1.5×')
   await page.getByRole('button', { name: 'Mirror' }).click()
   await expect(page.getByRole('button', { name: 'Mirror' })).toHaveAttribute('aria-pressed', 'true')
 
-  // Once: from its start until a moment into the next pattern.
+  // Once: from its start until a moment into the next Segment.
   const once = await recordPlayback(page)
   await page.getByRole('button', { name: '00:01.00' }).click()
   await expect(player(page).getByText('Playing 1. Starter step')).toBeVisible()
@@ -60,18 +60,18 @@ test('a video file plays, and a pattern plays once or loops', async ({ page }) =
   expectStarterStep(runs[0])
 
   // Looping: the same part again and again, each time from its start.
-  const starter = await pattern(page, 'Starter step')
+  const starter = await segment(page, 'Starter step')
   const looped = await recordPlayback(page)
-  await starter.getByRole('button', { name: 'Loop this pattern' }).click()
+  await starter.getByRole('button', { name: 'Loop this Segment' }).click()
   await expect.poll(async () => (await looped()).length).toBeGreaterThan(2)
   for (const run of (await looped()).slice(0, 2)) expectStarterStep(run)
   await player(page).getByRole('button', { name: 'Stop loop' }).click()
-  await starter.getByRole('button', { name: 'Loop this pattern' }).click()
+  await starter.getByRole('button', { name: 'Loop this Segment' }).click()
   await starter.getByRole('button', { name: 'Stop looping' }).click()
   await expect(player(page).getByText('Looping 1. Starter step')).toBeHidden()
 
   // Jumping somewhere else in the video ends the loop too, also right after it began.
-  await starter.getByRole('button', { name: 'Loop this pattern' }).click()
+  await starter.getByRole('button', { name: 'Loop this Segment' }).click()
   await expect(player(page).getByText('Looping 1. Starter step')).toBeVisible()
   await player(page).getByRole('button', { name: 'Forward 5 seconds' }).click()
   await expect(player(page).getByText('Looping 1. Starter step')).toBeHidden()
@@ -108,10 +108,10 @@ test('Cuts are set while the video plays, skipped and undone', async ({ page }) 
   await page.keyboard.press('Space')
   await page.keyboard.press('Enter')
 
-  // After the last pattern it is back in the editor.
+  // After the last Segment it is back in the editor.
   await expect(page.getByLabel('Breakdown title')).toBeVisible()
   await expect(page.getByRole('button', { name: '00:03.00' })).toBeVisible()
-  const times = await page.getByRole('article').getByTitle('Play this pattern once').allTextContents()
+  const times = await page.getByRole('article').getByTitle('Play this Segment once').allTextContents()
   const [first, , last] = times.map(text => Number(text.trim().split(':')[1]))
   expect(first).toBeLessThan(3)
   expect(last).toBeGreaterThan(5)
@@ -119,7 +119,7 @@ test('Cuts are set while the video plays, skipped and undone', async ({ page }) 
 
 test('a start time is typed, corrected and cleared', async ({ page }) => {
   await openPractice(page, [null, 2, 4])
-  const first = await pattern(page, 'Starter step')
+  const first = await segment(page, 'Starter step')
   const time = page.getByLabel('Video time (mm:ss.cc). Leave empty to clear.')
 
   await first.getByRole('button', { name: 'Add a video time' }).click()
@@ -143,7 +143,7 @@ test('a start time is typed, corrected and cleared', async ({ page }) => {
   await choose(page, 'More', 'Clear all Cuts')
   await page.getByRole('dialog').getByRole('button', { name: 'Clear all Cuts' }).click()
   await expect(page.getByRole('button', { name: 'Add a video time' })).toHaveCount(3)
-  await expectPatterns(page, ['Starter step', 'Whip', 'Anchor'])
+  await expectSegments(page, ['Starter step', 'Whip', 'Anchor'])
 })
 
 test('after a reload the video file is asked for again, and a file that is too large changes nothing', async ({ page }) => {

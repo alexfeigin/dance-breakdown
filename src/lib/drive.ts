@@ -27,9 +27,9 @@ export interface DriveFile {
   parents?: string[]
 }
 
-interface Move { addParents: string; removeParents?: string }
+interface ParentChange { addParents: string; removeParents?: string }
 /** `trashed: false` takes a file out of the trash and, with a move, into another folder in the same step. */
-export type FileChange = { trashed: true } | ({ trashed: false } & (Move | object)) | Move
+export type FileChange = { trashed: true } | ({ trashed: false } & (ParentChange | object)) | ParentChange
 
 export interface Drive extends FileTransfers {
   account(): Promise<{ permissionId: string; emailAddress?: string; displayName?: string }>
