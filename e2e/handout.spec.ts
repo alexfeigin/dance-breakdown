@@ -1,4 +1,4 @@
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { choose, downloadFrom, expect, openWith, readDownload, test } from './fixtures'
 
 test('the handout and the copied text have every Segment with its notes', async ({ page, context }) => {

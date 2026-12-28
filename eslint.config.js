@@ -41,9 +41,9 @@ export default tseslint.config(
   // One way to talk to Drive. See "Working with Drive" in CODING_STANDARDS.md.
   {
     files: ['src/**/*.{ts,vue}'],
-    ignores: ['src/lib/driveClient.ts'],
+    ignores: ['src/lib/drive/driveClient.ts'],
     rules: {
-      'no-restricted-globals': ['error', ...['fetch', 'XMLHttpRequest'].map(name => ({ name, message: 'Requests to Drive go through src/lib/driveClient.ts.' }))],
+      'no-restricted-globals': ['error', ...['fetch', 'XMLHttpRequest'].map(name => ({ name, message: 'Requests to Drive go through src/lib/drive/driveClient.ts.' }))],
     },
   },
   {
@@ -88,7 +88,7 @@ export default tseslint.config(
   },
   // Deliberate exceptions, each checked once: NUL sentinels around URLs, a fallback
   // that reassigns for clarity, and an ideographic space that keeps a toggle's width.
-  { files: ['src/lib/autocap.ts'], rules: { 'no-control-regex': 'off' } },
+  { files: ['src/lib/breakdown/autocap.ts'], rules: { 'no-control-regex': 'off' } },
   { files: ['src/lib/browser.ts'], rules: { 'no-useless-assignment': 'off' } },
   { files: ['src/views/BreakdownEditorView.vue'], rules: { 'no-irregular-whitespace': 'off' } },
 )

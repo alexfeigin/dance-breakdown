@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { downloadVideo } from '../driveVideo'
+import { downloadVideo } from '../drive/driveVideo'
 import { FakeDrive } from './fakeDrive'
 
 async function setup() {

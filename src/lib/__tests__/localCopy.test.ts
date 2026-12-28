@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { FakeDrive } from './fakeDrive'
-import { makeBreakdown, makeSegment } from '../seed'
-import { exportBreakdown } from '../transfer'
+import { makeBreakdown, makeSegment } from '../breakdown/seed'
+import { exportBreakdown } from '../breakdown/transfer'
 
 vi.mock('../kv', () => import('./fakeKv'))
 const kv = await import('./fakeKv')
@@ -25,7 +25,7 @@ async function setup() {
   vi.doMock('../kv', () => kv)
   const store = await import('../../composables/store')
   const { saveLocally } = await import('../../composables/localCopy')
-  const { readCopySource } = await import('../driveCopy')
+  const { readCopySource } = await import('../drive/driveCopy')
   await store.loadStore()
   const drive = new FakeDrive('student')
   const controller = new AbortController()

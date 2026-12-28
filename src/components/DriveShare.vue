@@ -11,11 +11,11 @@ import {
 import AppDialog from './AppDialog.vue'
 import FieldProblem from './FieldProblem.vue'
 import type { Workspace } from '../composables/drive'
-import type { DriveFile, Permission } from '../lib/drive'
-import { DriveError, InvitationRejected } from '../lib/driveErrors'
-import { videoReference, type VideoKeys } from '../lib/driveLibrary'
-import type { DriveReference } from '../lib/types'
-import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access, type ShareResult } from '../lib/driveSharing'
+import type { DriveFile, Permission } from '../lib/drive/drive'
+import { DriveError, InvitationRejected } from '../lib/drive/driveErrors'
+import { videoReference, type VideoKeys } from '../lib/drive/driveLibrary'
+import type { DriveReference } from '../lib/breakdown/types'
+import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access, type ShareResult } from '../lib/drive/driveSharing'
 import { explain } from '../lib/userFacingError'
 
 const props = defineProps<{ workspace: Workspace; document: DriveFile; video?: DriveReference; videoKeys: VideoKeys; replacement: boolean }>()

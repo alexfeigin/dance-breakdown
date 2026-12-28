@@ -7,9 +7,9 @@ import { confirmForever, deleteForeverInDrive, itemName, restoredMessage, restor
 import { driveSession, type Workspace } from '../composables/drive'
 import { tell } from '../composables/messages'
 import { deleteLocalForever, localTrash, restoreLocal } from '../composables/store'
-import { folderType, type DriveFile } from '../lib/drive'
-import { isDocument } from '../lib/driveLibrary'
-import { keptFor } from '../lib/localTrash'
+import { folderType, type DriveFile } from '../lib/drive/drive'
+import { isDocument } from '../lib/drive/driveLibrary'
+import { keptFor } from '../lib/local/localTrash'
 import { explain } from '../lib/userFacingError'
 
 const { workspace, lapsed, connecting, connect, cancel } = driveSession

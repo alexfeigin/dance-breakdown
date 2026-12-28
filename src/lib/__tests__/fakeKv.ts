@@ -1,9 +1,9 @@
 import { vi } from 'vitest'
 import type { Transact } from '../kv'
-import type { Choice } from '../localChoices'
-import type { StoredRecord } from '../localRecords'
+import type { Choice } from '../local/localChoices'
+import type { StoredRecord } from '../local/localRecords'
 import { workDatabase } from '../storageKeys'
-import type { Breakdown, Move } from '../types'
+import type { Breakdown, Move } from '../breakdown/types'
 
 /**
  * `openKv` over a Map that every module instance shares, like tabs share a

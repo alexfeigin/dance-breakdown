@@ -2,12 +2,12 @@
 
 How Local Breakdowns, Local Folders, the Move Library and the Pending Save survive reloads,
 failures, resets and edits in several tabs. Code:
-[`localRecords.ts`](../../src/lib/localRecords.ts) (the format and
-the rules for combining edits), [`localMarker.ts`](../../src/lib/localMarker.ts) (the migration),
-[`localChoices.ts`](../../src/lib/localChoices.ts) (versions that wait for the user), [`localStore.ts`](../../src/lib/localStore.ts)
+[`localRecords.ts`](../../src/lib/local/localRecords.ts) (the format and
+the rules for combining edits), [`localMarker.ts`](../../src/lib/local/localMarker.ts) (the migration),
+[`localChoices.ts`](../../src/lib/local/localChoices.ts) (versions that wait for the user), [`localStore.ts`](../../src/lib/local/localStore.ts)
 (what this tab changed, and the Pending Save) and
 [`store.ts`](../../src/composables/store.ts) (loading, autosave and reset). The states an edit can be in, and what leads from one to
-the next, are in [`editState.ts`](../../src/lib/editState.ts), here and in Drive. Terms are defined in the [glossary](../../GLOSSARY.md).
+the next, are in [`editState.ts`](../../src/lib/breakdown/editState.ts), here and in Drive. Terms are defined in the [glossary](../../GLOSSARY.md).
 
 ## Storage format
 
@@ -134,7 +134,7 @@ every saved Breakdown, so a change here is a migration.
 ## Folders
 
 Local Breakdowns can be in Local Folders ([#36](https://github.com/alexfeigin/dance-breakdown/issues/36)). Code:
-[`folders.ts`](../../src/lib/folders.ts) (paths and names), [`store.ts`](../../src/composables/store.ts)
+[`folders.ts`](../../src/lib/breakdown/folders.ts) (paths and names), [`store.ts`](../../src/composables/store.ts)
 (creating and moving) and [`LocalLibrary.vue`](../../src/components/LocalLibrary.vue).
 
 - **A path is a list of names** in the Breakdown's `folder` field, from the top level down, so a name may

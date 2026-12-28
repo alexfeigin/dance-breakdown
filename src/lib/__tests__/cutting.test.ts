@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { makeSegment } from '../seed'
-import { addedCount, cut, cutKeyAction, skip, startSession, undo } from '../cutting'
+import { makeSegment } from '../breakdown/seed'
+import { addedCount, cut, cutKeyAction, skip, startSession, undo } from '../video/cutting'
 
 const at = (...times: (number | null)[]) => times.map((timestamp, i) => makeSegment({ title: `P${i + 1}`, timestamp }))
 

@@ -16,4 +16,4 @@ The old `plans` and `library` lists stay in the database after the migration, as
 
 A tab still running an old version keeps writing the old lists. The marker keeps a digest of every version of an item already taken from them, so new edits come in and deleted items don't return. An item missing from an old list is not treated as a deletion, because a stale list looks the same. Deleting a Breakdown in such a tab has no effect elsewhere.
 
-The database can't be read by eye as two lists any more, and every write path has to go through the comparison in [`localRecords.ts`](../../src/lib/localRecords.ts).
+The database can't be read by eye as two lists any more, and every write path has to go through the comparison in [`localRecords.ts`](../../src/lib/local/localRecords.ts).

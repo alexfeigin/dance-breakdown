@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { tidyText } from '../lib/autocap'
+import { tidyText } from '../lib/breakdown/autocap'
 import { settings } from '../composables/settings'
 
 const model = defineModel<string>({ required: true })

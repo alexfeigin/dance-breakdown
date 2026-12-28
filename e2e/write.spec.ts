@@ -1,5 +1,5 @@
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
-import { exportBreakdown } from '../src/lib/transfer'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
+import { exportBreakdown } from '../src/lib/breakdown/transfer'
 import { connect, person, useDrive } from './fakeGoogle'
 import {
   anotherTab, choose, downloadFrom, dismissAll, expect, expectSegments, expectSaved, openWith, segment, pendingKey,

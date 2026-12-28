@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFilm } from '@fortawesome/free-solid-svg-icons'
-import type { DriveFile } from '../lib/drive'
+import type { DriveFile } from '../lib/drive/drive'
 
 const props = defineProps<{ file: DriveFile; compact?: boolean }>()
 const failed = ref(false)

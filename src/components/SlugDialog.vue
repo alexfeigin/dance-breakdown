@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import type { Breakdown } from '../lib/types'
-import { slugify } from '../lib/slug'
+import type { Breakdown } from '../lib/breakdown/types'
+import { slugify } from '../lib/breakdown/slug'
 import { setSlug, slugInUse } from '../composables/store'
 import { tell } from '../composables/messages'
 import AppDialog from './AppDialog.vue'

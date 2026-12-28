@@ -1,7 +1,7 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import { inject, type InjectionKey } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import type { Breakdown, Segment } from '../lib/types'
+import type { Breakdown, Segment } from '../lib/breakdown/types'
 
 /*
  * The Breakdown on screen, wherever it is kept. `LocalView` and `DriveView` each provide it for their place, and

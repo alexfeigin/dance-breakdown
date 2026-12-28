@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Breakdown } from '../lib/types'
-import { formatTime } from '../lib/time'
-import { songLine } from '../lib/markdown'
+import type { Breakdown } from '../lib/breakdown/types'
+import { formatTime } from '../lib/video/time'
+import { songLine } from '../lib/breakdown/markdown'
 import { breakdownTitle, segmentTitle } from '../lib/wording'
 
 /**

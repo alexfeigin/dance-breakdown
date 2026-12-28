@@ -2,7 +2,7 @@
 
 The lifetime of a Google grant and the connection attempt that produces it.
 Code: [`composables/drive.ts`](../../src/composables/drive.ts), with sign-in in
-[`googleAuth.ts`](../../src/lib/googleAuth.ts). Folder discovery inside a
+[`googleAuth.ts`](../../src/lib/drive/googleAuth.ts). Folder discovery inside a
 session is the [Drive Workspace](drive-workspace.md) contract.
 
 #10's last two bugs came from a review suggestion that split one lifetime into
@@ -97,7 +97,7 @@ An expired connection comes back while the user works ([#100](https://github.com
 
 [ADR 0002](../adr/0002-remember-the-drive-connection.md) keeps the active grant
 across reloads, new tabs and browser restarts. The owner of what is stored is
-[`rememberedGrant.ts`](../../src/lib/rememberedGrant.ts); only the session
+[`rememberedGrant.ts`](../../src/lib/drive/rememberedGrant.ts); only the session
 calls it.
 
 - **Discovery succeeds**: the token, its expiry, the account and its email are

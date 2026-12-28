@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { makeBreakdown, makeSegment } from '../seed'
+import { makeBreakdown, makeSegment } from '../breakdown/seed'
 
 vi.mock('../kv', () => import('./fakeKv'))
 const kv = await import('./fakeKv')

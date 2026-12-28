@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { leaseName, LeaseRefused, requestLease, type EditLease, type Refusal } from '../editLease'
+import { leaseName, LeaseRefused, requestLease, type EditLease, type Refusal } from '../drive/editLease'
 import { fakeLocks } from './fakeLocks'
 
 let tabs: ReturnType<typeof fakeLocks>

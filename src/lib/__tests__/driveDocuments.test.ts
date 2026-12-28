@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest'
-import { discoverWorkspace } from '../drive'
-import { openDocument, readDocument } from '../driveDocuments'
-import { makeBreakdown, makeSegment } from '../seed'
-import { exportBreakdown } from '../transfer'
+import { discoverWorkspace } from '../drive/drive'
+import { openDocument, readDocument } from '../drive/driveDocuments'
+import { makeBreakdown, makeSegment } from '../breakdown/seed'
+import { exportBreakdown } from '../breakdown/transfer'
 import { FakeDrive } from './fakeDrive'
-import { saveWork } from '../driveSave'
-import { keepWork } from '../workStore'
+import { saveWork } from '../drive/driveSave'
+import { keepWork } from '../drive/workStore'
 import { resumeSave, save } from './work'
 
 const file = new File(['recording'], 'practice.mp4', { type: 'video/mp4' })

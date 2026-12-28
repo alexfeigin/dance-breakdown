@@ -2,8 +2,8 @@
 
 Deleting works the same for every item, here and in Drive ([#85](https://github.com/alexfeigin/dance-breakdown/issues/85)). Code:
 [`deleting.ts`](../../src/composables/deleting.ts) (the one Delete, used by the editors, every menu and [the bin](drive-workspace.md#dragging-tiles)),
-[`undo.ts`](../../src/composables/undo.ts) (the offer), [`localTrash.ts`](../../src/lib/localTrash.ts)
-(this browser), [`driveLibrary.ts`](../../src/lib/driveLibrary.ts) (Drive) and
+[`undo.ts`](../../src/composables/undo.ts) (the offer), [`localTrash.ts`](../../src/lib/local/localTrash.ts)
+(this browser), [`driveLibrary.ts`](../../src/lib/drive/driveLibrary.ts) (Drive) and
 [`TrashView.vue`](../../src/views/TrashView.vue).
 
 - **Delete never asks.** The item goes to the trash of the place it is in, a message names it and offers

@@ -1,10 +1,10 @@
 import { vi } from 'vitest'
-import type { ConnectedWorkspace } from '../drive'
-import { copyToDrive, copyWork, readCopySource, type CopySource, type VideoChoice } from '../driveCopy'
-import { findDestination } from '../driveFolders'
-import { saveLocal, saveWork } from '../driveSave'
-import type { Breakdown } from '../types'
-import { keepWork, loadWork, type SaveWork } from '../workStore'
+import type { ConnectedWorkspace } from '../drive/drive'
+import { copyToDrive, copyWork, readCopySource, type CopySource, type VideoChoice } from '../drive/driveCopy'
+import { findDestination } from '../drive/driveFolders'
+import { saveLocal, saveWork } from '../drive/driveSave'
+import type { Breakdown } from '../breakdown/types'
+import { keepWork, loadWork, type SaveWork } from '../drive/workStore'
 
 /*
  * Saves and copies without a page. What an earlier try left is chosen by the app's own code. One that succeeds leaves its record too.

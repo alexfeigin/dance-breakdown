@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { makeBreakdown, makeSegment } from '../seed'
-import { exportBackup, exportBreakdown, parseImport } from '../transfer'
+import { makeBreakdown, makeSegment } from '../breakdown/seed'
+import { exportBackup, exportBreakdown, parseImport } from '../breakdown/transfer'
 
 const asFile = (data: unknown) => JSON.parse(JSON.stringify(data))
 const file = (breakdowns: unknown[], schemaVersion = 1) => ({ app: 'wcs-sequence-planner', schemaVersion, plans: breakdowns })

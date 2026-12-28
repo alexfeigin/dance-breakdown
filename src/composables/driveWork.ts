@@ -1,8 +1,8 @@
 import { computed, shallowReactive } from 'vue'
-import { isPassing } from '../lib/driveErrors'
+import { isPassing } from '../lib/drive/driveErrors'
 import { newId } from '../lib/ids'
 import { drivePrefix } from '../lib/storageKeys'
-import { dropFile, endWork, fileOf, keepFile, keepWork, loadWork, stopWork, workKey, type Work } from '../lib/workStore'
+import { dropFile, endWork, fileOf, keepFile, keepWork, loadWork, stopWork, workKey, type Work } from '../lib/drive/workStore'
 import type { Workspace } from './drive'
 import { during, tell } from './messages'
 
