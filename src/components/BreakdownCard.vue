@@ -2,8 +2,8 @@
 import type { RouteLocationRaw } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolder, faMusic, faPlay } from '@fortawesome/free-solid-svg-icons'
-import type { Breakdown, VideoRef } from '../lib/types'
-import { differentFileName, listedSegments, tileTitle } from '../lib/lookalikes'
+import type { Breakdown, VideoRef } from '../lib/breakdown/types'
+import { differentFileName, listedSegments, tileTitle } from '../lib/breakdown/lookalikes'
 import { count, segmentTitle } from '../lib/wording'
 
 defineProps<{

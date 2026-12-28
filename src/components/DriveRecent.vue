@@ -2,7 +2,7 @@
 import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faChevronRight, faFileLines } from '@fortawesome/free-solid-svg-icons'
-import type { DriveFile } from '../lib/drive'
+import type { DriveFile } from '../lib/drive/drive'
 
 const props = defineProps<{
   files: readonly DriveFile[]

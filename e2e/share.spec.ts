@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
-import type { DriveFile } from '../src/lib/drive'
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import type { DriveFile } from '../src/lib/drive/drive'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { connect, hold, installFakePicker, person, pickerWindows, reader, useDrive, type Person } from './fakeGoogle'
 import { choose, expect, secondVideo, test, tile } from './fixtures'
 

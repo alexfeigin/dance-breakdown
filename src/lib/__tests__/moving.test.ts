@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { confirmation } from '../../composables/confirmation'
-import { createDriveSession } from '../../composables/drive'
+import { createDriveSession } from '../../composables/driveSession'
 import { moveInDrive } from '../../composables/moving'
 import { messages, missed, tell, undoLast } from '../../composables/messages'
-import type { DriveFile } from '../drive'
+import type { DriveFile } from '../drive/drive'
 import { folderHover, openDelay } from '../folderHover'
-import { exportBreakdown } from '../transfer'
-import { makeBreakdown } from '../seed'
+import { exportBreakdown } from '../breakdown/transfer'
+import { makeBreakdown } from '../breakdown/seed'
 import { FakeDrive } from './fakeDrive'
 
 vi.mock('idb-keyval', () => import('./fakeViews'))

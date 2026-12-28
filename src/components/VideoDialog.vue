@@ -2,15 +2,11 @@
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faLinkSlash, faUpload, faXmark } from '@fortawesome/free-solid-svg-icons'
 import AppDialog from './AppDialog.vue'
+import VideoFileInput from './VideoFileInput.vue'
 
 /** The one way to choose a Breakdown's Video. `file` and `hint` say what happens to a file from this device. Other places to choose from go in the slots. */
 defineProps<{ replacing: boolean; file: string; hint: string }>()
 const emit = defineEmits<{ cancel: []; open: [file: File]; detach: [] }>()
-
-function open(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (file) emit('open', file)
-}
 </script>
 
 <template>
@@ -24,7 +20,7 @@ function open(event: Event) {
       <label class="btn">
         <FontAwesomeIcon :icon="faUpload" />
         <span>{{ file }}<small>{{ hint }}</small></span>
-        <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="open" />
+        <VideoFileInput @choose="emit('open', $event)" />
       </label>
       <slot name="sources" />
     </div>

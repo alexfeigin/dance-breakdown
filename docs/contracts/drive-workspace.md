@@ -1,7 +1,7 @@
 # Drive Workspace
 
 Finding or creating the Drive Workspace folders for an account. Code:
-`discoverWorkspace` and the Drive adapter in [`lib/drive.ts`](../../src/lib/drive.ts).
+`discoverWorkspace` and the Drive adapter in [`drive.ts`](../../src/lib/drive/drive.ts).
 The [in-memory fake](../../src/lib/__tests__/fakeDrive.ts) implements the same
 operations as the network adapter. Extend both when adding Drive operations.
 
@@ -56,7 +56,7 @@ are remembered in this browser (see below).
 differs. Those still alike are numbered by creation time, such as "1 of 2 alike". It uses only loaded previews and compares the tiles of
 one grid. Two Breakdowns that differ only in their recording, the text of their notes, or a part of the song or description that a
 narrow tile can cut off are numbered. Deleting one
-renumbers the rest. Code: [`lookalikes.ts`](../../src/lib/lookalikes.ts).
+renumbers the rest. Code: [`lookalikes.ts`](../../src/lib/breakdown/lookalikes.ts).
 
 **Footers in one row line up**, for local, Drive and Video tiles, also when the details of one wrap. Browsers without CSS
 subgrid align only the bottom edges.
@@ -89,7 +89,7 @@ The owner expects a refresh to change nothing on screen
 ([#21](https://github.com/alexfeigin/dance-breakdown/issues/21)). The last root
 listing and every confirmed preview are kept per account in the
 `dance-breakdown-drive` IndexedDB database, which
-[`driveViewCache.ts`](../../src/lib/driveViewCache.ts) owns. A stored preview is
+[`driveViewCache.ts`](../../src/lib/drive/driveViewCache.ts) owns. A stored preview is
 `{ file, plan }`: `plan` is the Breakdown, under its old name. Local backup
 and import never touch it. [Reset](local-persistence.md#desired-behaviour) wipes it, because it disconnects.
 
@@ -147,7 +147,7 @@ readers hear "Create on this browser" or "Create in Google Drive". There is no g
 
 Local and Drive Breakdowns offer the same actions, names and order
 ([#35](https://github.com/alexfeigin/dance-breakdown/issues/35)), from one definition in
-[`breakdownActions.ts`](../../src/lib/breakdownActions.ts): **Open**, **View mode**,
+[`breakdownActions.ts`](../../src/lib/breakdown/breakdownActions.ts): **Open**, **View mode**,
 **Printable handout**, **Duplicate**, **Export**, **Move to folder** and **Delete**. Drive adds **Share**.
 This browser adds **Save to Google Drive**. Folders, **New folder**, moving and [deleting](trash.md) use the same controls on both sides. In Drive, Videos and other files can be deleted too.
 

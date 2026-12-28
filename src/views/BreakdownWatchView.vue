@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { useOpenBreakdown } from '../composables/openBreakdown'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faChevronLeft, faChevronRight, faPause, faPen, faPlay } from '@fortawesome/free-solid-svg-icons'
-import { songLine } from '../lib/markdown'
-import { formatTime } from '../lib/time'
-import { nextStartAfter, segmentAt } from '../lib/playhead'
+import { noteLines, songLine } from '../lib/breakdown/markdown'
+import { formatTime } from '../lib/video/time'
+import { nextStartAfter, segmentAt } from '../lib/video/playhead'
 import VideoPanel from '../components/VideoPanel.vue'
 import { breakdownTitle, segmentTitle } from '../lib/wording'
+import { useEventListener } from '@vueuse/core'
 
 /*
  * View mode: the Video with the current Segment's card under it. While the Video plays the card
@@ -17,7 +18,7 @@ const open = useOpenBreakdown()
 const breakdown = computed(() => open.breakdown)
 const segments = computed(() => breakdown.value.patterns)
 
-const videoPanel = ref<InstanceType<typeof VideoPanel>>()
+const videoPanel = useTemplateRef('videoPanel')
 const ready = computed(() => Boolean(videoPanel.value?.ready))
 const playing = computed(() => Boolean(videoPanel.value?.playing))
 
@@ -74,11 +75,6 @@ const nextSegment = computed(() => {
   return i >= 0 ? { index: i, segment: segments.value[i] } : null
 })
 
-const lines = (text: string) =>
-  text
-    .split(/\r?\n/)
-    .map(l => l.trim().replace(/^[-*]\s+/, ''))
-    .filter(Boolean)
 const title = (i: number) => segmentTitle(segments.value[i]?.title)
 
 /* Arrow keys step through Segments while paused (unless a control or the player has focus). */
@@ -89,8 +85,7 @@ function onKey(event: KeyboardEvent) {
   event.preventDefault()
   browse(event.key === 'ArrowLeft' ? -1 : 1)
 }
-window.addEventListener('keydown', onKey)
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+useEventListener(window, 'keydown', onKey)
 
 const edit = () => open.go('edit', videoPanel.value?.getCurrentTime())
 </script>
@@ -177,8 +172,8 @@ const edit = () => open.go('edit', videoPanel.value?.getCurrentTime())
             <span class="card-title">{{ title(shownIndex) }}</span>
             <span v-if="shown.timestamp != null" class="time">{{ formatTime(shown.timestamp, false) }}</span>
           </h2>
-          <ul v-if="lines(shown.notes).length" class="notes">
-            <li v-for="(line, j) in lines(shown.notes)" :key="j">{{ line }}</li>
+          <ul v-if="noteLines(shown.notes).length" class="notes">
+            <li v-for="(line, j) in noteLines(shown.notes)" :key="j">{{ line }}</li>
           </ul>
           <div
             v-if="shown.leaders.trim() || shown.followers.trim()"
@@ -188,7 +183,7 @@ const edit = () => open.go('edit', videoPanel.value?.getCurrentTime())
             <div v-if="shown.leaders.trim()" class="role"><strong>Leaders</strong><p>{{ shown.leaders.trim() }}</p></div>
             <div v-if="shown.followers.trim()" class="role"><strong>Followers</strong><p>{{ shown.followers.trim() }}</p></div>
           </div>
-          <p v-if="!lines(shown.notes).length && !shown.leaders.trim() && !shown.followers.trim()" class="muted blank">
+          <p v-if="!noteLines(shown.notes).length && !shown.leaders.trim() && !shown.followers.trim()" class="muted blank">
             No notes for this Segment.
           </p>
         </article>

@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref, useId } from 'vue'
+import { onMounted, ref, useId, useTemplateRef } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faXmark } from '@fortawesome/free-solid-svg-icons'
 import FieldProblem from './FieldProblem.vue'
 
 defineProps<{ busy?: boolean; /** What is wrong with the name. */ problem?: string }>()
-const problemId = useId()
 const emit = defineEmits<{ create: [name: string]; cancel: []; edited: [] }>()
+const problemId = useId()
 const name = ref('')
-const input = ref<HTMLInputElement>()
+const input = useTemplateRef('input')
 onMounted(() => input.value?.focus())
 function create() {
   if (name.value.trim()) emit('create', name.value.trim())

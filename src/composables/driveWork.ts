@@ -1,10 +1,11 @@
 import { computed, shallowReactive } from 'vue'
-import { isPassing } from '../lib/driveErrors'
+import { isPassing } from '../lib/drive/driveErrors'
 import { newId } from '../lib/ids'
 import { drivePrefix } from '../lib/storageKeys'
-import { dropFile, endWork, fileOf, keepFile, keepWork, loadWork, stopWork, workKey, type Work } from '../lib/workStore'
-import type { Workspace } from './drive'
+import { dropFile, endWork, fileOf, keepFile, keepWork, loadWork, stopWork, workKey, type Work } from '../lib/drive/workStore'
+import type { Workspace } from './driveWorkspace'
 import { during, tell } from './messages'
+import { untilAny } from '../lib/signals'
 
 /*
  * Work with Drive that takes long or several steps. It belongs to the app, not to the page that started it. What
@@ -74,7 +75,7 @@ async function perform<T, W extends Work>(target: Workspace, work: W, { text, ca
     Object.assign(work, stored)
     file = await fileOf(work)
   }
-  const signal = AbortSignal.any([target.signal, stop.signal, ...until ? [until] : []])
+  const signal = untilAny(target.signal, stop.signal, until)
   const keep = () => keepWork(work)
   let kept: Promise<void> | undefined
   try {

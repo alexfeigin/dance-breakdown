@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { tidyText } from '../lib/autocap'
+import { nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { tidyText } from '../lib/breakdown/autocap'
 import { settings } from '../composables/settings'
 
-const model = defineModel<string>({ required: true })
 const props = withDefaults(defineProps<{ minHeight?: number; tidy?: boolean }>(), { minHeight: 70, tidy: false })
+const model = defineModel<string>({ required: true })
 
 /** Fix capitalisation once the user is done with the field, never while typing. */
 function onBlur() {
@@ -12,7 +12,7 @@ function onBlur() {
   const tidied = tidyText(model.value)
   if (tidied !== model.value) model.value = tidied
 }
-const el = ref<HTMLTextAreaElement>()
+const el = useTemplateRef('el')
 defineExpose({ focus: () => el.value?.focus(), el })
 
 function resize() {

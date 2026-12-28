@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { itemName } from '../composables/deleting'
+import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import { tell } from '../composables/messages'
 import { about } from '../lib/wording'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -10,20 +9,21 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import AppDialog from './AppDialog.vue'
 import FieldProblem from './FieldProblem.vue'
-import type { Workspace } from '../composables/drive'
-import type { DriveFile, Permission } from '../lib/drive'
-import { DriveError, InvitationRejected } from '../lib/driveErrors'
-import { videoReference, type VideoKeys } from '../lib/driveLibrary'
-import type { DriveReference } from '../lib/types'
-import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access, type ShareResult } from '../lib/driveSharing'
+import type { Workspace } from '../composables/driveWorkspace'
+import type { DriveFile, Permission } from '../lib/drive/drive'
+import { DriveError, InvitationRejected } from '../lib/drive/driveErrors'
+import { itemName, type VideoKeys, videoReference } from '../lib/drive/driveLibrary'
+import type { DriveReference } from '../lib/breakdown/types'
+import { access, appUrl, changeRole, driveUrl, grantAtLeast, inheritedOnly, manageable, recipient, share, transferable, type Access, type ShareResult } from '../lib/drive/driveSharing'
 import { explain } from '../lib/userFacingError'
+import { useLifetime } from '../composables/lifetime'
+import { untilAny } from '../lib/signals'
 
 const props = defineProps<{ workspace: Workspace; document: DriveFile; video?: DriveReference; videoKeys: VideoKeys; replacement: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const { drive } = props.workspace
-const lifetime = new AbortController()
-const signal = AbortSignal.any([props.workspace.signal, lifetime.signal])
-const link = ref<HTMLInputElement>()
+const signal = untilAny(props.workspace.signal, useLifetime())
+const link = useTemplateRef('link')
 const doc = shallowRef<Access>()
 const recording = shallowRef<Access>()
 const sections = computed(() => [doc.value, recording.value].filter((entry): entry is Access => !!entry))
@@ -143,7 +143,6 @@ async function copy() {
 }
 
 onMounted(() => run())
-onBeforeUnmount(() => lifetime.abort())
 </script>
 
 <template>

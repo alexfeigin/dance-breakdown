@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { DriveFile } from '../drive'
-import * as errors from '../driveErrors'
-import { makeBreakdown, makeSegment } from '../seed'
-import { exportBreakdown } from '../transfer'
-import type { Breakdown } from '../types'
+import type { DriveFile } from '../drive/drive'
+import * as errors from '../drive/driveErrors'
+import { makeBreakdown, makeSegment } from '../breakdown/seed'
+import { exportBreakdown } from '../breakdown/transfer'
+import type { Breakdown } from '../breakdown/types'
 import { FakeDrive } from './fakeDrive'
 import { commit, fakeStorage, read, resetKv } from './fakeKv'
 
@@ -19,12 +19,12 @@ afterEach(() => vi.unstubAllGlobals())
 async function reload() {
   vi.resetModules()
   // Drive outlives the page, and its errors are told apart by class.
-  vi.doMock('../driveErrors', () => errors)
+  vi.doMock('../drive/driveErrors', () => errors)
   return import('./work')
 }
 async function connect() {
   await reload()
-  const { discoverWorkspace } = await import('../drive')
+  const { discoverWorkspace } = await import('../drive/drive')
   const drive = new FakeDrive(crypto.randomUUID())
   const { signal } = new AbortController()
   const target = { ...await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal), drive, signal }
@@ -72,7 +72,7 @@ it('lost answers make nothing twice, also after a reload and an edit', async () 
   // A new folder. Asked for again after the first was deleted, it is made again.
   const add = async () => {
     await reload()
-    return (await import('../driveLibrary')).addFolder(target, [target.breakdowns], 'Practice', target.signal)
+    return (await import('../drive/driveLibrary')).addFolder(target, [target.breakdowns], 'Practice', target.signal)
   }
   lose('createFolder')
   await expect(add()).rejects.toThrow()
@@ -142,9 +142,9 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   // Stopped by the user, until they ask for it again.
   commit.mockImplementation(async () => {})
   await reload()
-  const store = await import('../workStore')
+  const store = await import('../drive/workStore')
   const work = (await store.loadWork({ kind: 'save', account: target.account.permissionId, of: breakdown.id }))!
-  const going = async () => (await (await reload(), import('../workStore'))).unfinishedWork(work.account)
+  const going = async () => (await (await reload(), import('../drive/workStore'))).unfinishedWork(work.account)
   await store.keepWork(work)
   expect(await going()).toHaveLength(1)
   commit.mockRejectedValue(new Error('Full'))

@@ -1,6 +1,7 @@
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch, type ShallowRef } from 'vue'
 import { folderHover, type Place } from '../lib/folderHover'
 import { tell } from './messages'
+import { useEventListener } from '@vueuse/core'
 
 /*
  * Dragging a tile of a library onto a folder, through folders and out again, with a mouse, a pen or a finger.
@@ -9,7 +10,7 @@ import { tell } from './messages'
  * whenever a folder opens. Touch events go on for a tile that is gone, and a mouse is followed through the library.
  *
  * In the page, `data-drag` marks a tile that can be dragged and `data-place` a folder to drop on. The library says
- * what they stand for right now, so either can turn out to be nothing. `data-bin` marks the bin of `DragPreview.vue`.
+ * what they stand for right now, so either can turn out to be nothing. The bin is in `DragPreview.vue`.
  */
 
 /** How long a finger rests on a tile to pick it up. Shorter than the browsers' own long press. */
@@ -24,7 +25,7 @@ const fastest = 14
 interface Point { x: number; y: number }
 interface Dragged<Item> { name: string; item: Item }
 
-export function useTileDrag<Item, Path>(root: Ref<HTMLElement | undefined>, library: {
+export function useTileDrag<Item, Path>(root: Readonly<ShallowRef<HTMLElement | null>>, preview: Readonly<ShallowRef<{ bin: HTMLElement | null } | null>>, library: {
   /** The item of a tile, unless it can't be dragged now. */
   item(id: string): Dragged<Item> | undefined
   /** A folder that this item can go into, or nothing. */
@@ -84,7 +85,7 @@ export function useTileDrag<Item, Path>(root: Ref<HTMLElement | undefined>, libr
     mark(hover.move(at, place) && element ? element : undefined)
   }
   function onBin(at: Point) {
-    const box = bin.value && document.querySelector('[data-bin]')?.getBoundingClientRect()
+    const box = bin.value && preview.value?.bin?.getBoundingClientRect()
     if (!box) return false
     const inside = ({ x, y }: Point) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
     binReady ||= !inside(at) || !inside(binAppearedAt)
@@ -263,14 +264,11 @@ export function useTileDrag<Item, Path>(root: Ref<HTMLElement | undefined>, libr
     if (press) event.preventDefault()
   }
 
-  onMounted(() => {
-    const element = root.value!
-    element.addEventListener('pointerdown', onPointerDown)
-    element.addEventListener('touchstart', onTouchStart, { passive: true })
-    // Safari lets a touch be kept from scrolling only if something listened before it began.
-    element.addEventListener('touchmove', () => {}, { passive: false })
-    element.addEventListener('dragstart', onDragStart)
-  })
+  useEventListener(root, 'pointerdown', onPointerDown)
+  useEventListener(root, 'touchstart', onTouchStart, { passive: true })
+  // Safari lets a touch be kept from scrolling only if something listened before it began.
+  useEventListener(root, 'touchmove', () => {}, { passive: false })
+  useEventListener(root, 'dragstart', onDragStart)
   onBeforeUnmount(() => {
     cancel()
     end()

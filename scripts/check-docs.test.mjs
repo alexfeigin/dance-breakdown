@@ -31,7 +31,7 @@ it('finds the old names of a Segment and a Breakdown in code, text and file name
   ]) expect(words(text), text).toEqual([word])
   for (const text of ['breakdown.patterns.map(f)', '{ patterns: segments }', 'the key `plans`',
     "'untitled pattern'", 'the strategy pattern', '#/plan/old-1', 'explanation', 'wcs-sequence-planner']) expect(words(text), text).toEqual([])
-  expect(words("kind: 'plan'", 'src/lib/transfer.ts')).toEqual([])
+  expect(words("kind: 'plan'", 'src/lib/breakdown/transfer.ts')).toEqual([])
   expect(findOldWords([{ path: 'src/components/PatternCard.vue', text: '' }])).toHaveLength(1)
 })
 

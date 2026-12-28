@@ -1,8 +1,8 @@
 # Drive session
 
 The lifetime of a Google grant and the connection attempt that produces it.
-Code: [`composables/drive.ts`](../../src/composables/drive.ts), with sign-in in
-[`googleAuth.ts`](../../src/lib/googleAuth.ts). Folder discovery inside a
+Code: [`composables/driveSession.ts`](../../src/composables/driveSession.ts), with sign-in in
+[`googleAuth.ts`](../../src/lib/drive/googleAuth.ts). Folder discovery inside a
 session is the [Drive Workspace](drive-workspace.md) contract.
 
 #10's last two bugs came from a review suggestion that split one lifetime into
@@ -82,7 +82,7 @@ A [switch in another tab](#other-tabs) replaces it with the new account.
 ## Renewing
 
 An expired connection comes back while the user works ([#100](https://github.com/alexfeigin/dance-breakdown/issues/100)). `renew` in
-[`drive.ts`](../../src/composables/drive.ts) does it, called by [`App.vue`](../../src/App.vue) for clicks.
+[`driveSession.ts`](../../src/composables/driveSession.ts) does it, called by [`App.vue`](../../src/App.vue) for clicks.
 
 - **Any click on the page can do it**, if something needs Drive: an open Drive Breakdown, edits that wait or unfinished work. Google's window opens for a moment
   and closes by itself. Typing doesn't, because the window could take the keys. **Reconnect** stays for the rest.
@@ -97,7 +97,7 @@ An expired connection comes back while the user works ([#100](https://github.com
 
 [ADR 0002](../adr/0002-remember-the-drive-connection.md) keeps the active grant
 across reloads, new tabs and browser restarts. The owner of what is stored is
-[`rememberedGrant.ts`](../../src/lib/rememberedGrant.ts); only the session
+[`rememberedGrant.ts`](../../src/lib/drive/rememberedGrant.ts); only the session
 calls it.
 
 - **Discovery succeeds**: the token, its expiry, the account and its email are

@@ -1,10 +1,10 @@
-import { isDocument } from '../lib/driveLibrary'
+import { isDocument } from '../lib/drive/driveLibrary'
 import { shallowReactive } from 'vue'
-import type { ConnectedWorkspace, DriveFile } from '../lib/drive'
-import { AccessLost, GrantExpired } from '../lib/driveErrors'
-import { DamagedDocument, openDocument } from '../lib/driveDocuments'
-import type { Breakdown, DriveReference } from '../lib/types'
-import type { CachedDocument, driveViewWriter } from '../lib/driveViewCache'
+import type { ConnectedWorkspace, DriveFile } from '../lib/drive/drive'
+import { AccessLost, GrantExpired } from '../lib/drive/driveErrors'
+import { DamagedDocument, openDocument } from '../lib/drive/driveDocuments'
+import type { Breakdown, DriveReference } from '../lib/breakdown/types'
+import type { CachedDocument, driveViewWriter } from '../lib/drive/driveViewCache'
 
 const refreshInterval = 5 * 60_000
 const recheckAfter = 60_000

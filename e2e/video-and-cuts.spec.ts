@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { choose, expect, expectSegments, expectSaved, openWith, segment, practiceVideo, test, message } from './fixtures'
 
 const player = (page: Page) => page.getByLabel('Video player')

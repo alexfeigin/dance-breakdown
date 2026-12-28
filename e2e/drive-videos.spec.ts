@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { connect, interrupt, person, refuseSaves, useDrive, type Person } from './fakeGoogle'
 import { anotherTab, choose, dismiss, dismissAll, expect, message, openFolder, place, practiceVideo, secondVideo, test, tile, undo } from './fixtures'
 

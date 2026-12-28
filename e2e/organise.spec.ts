@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test'
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { connect, expectSynced, hold, person, reader, refuseSaves, useDrive } from './fakeGoogle'
 import { anotherTab, bin, choose, downloadFrom, dragOver, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile, wayUp, dismiss, message, undo } from './fixtures'
 

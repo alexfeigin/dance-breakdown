@@ -1,16 +1,19 @@
 import { onScopeDispose, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import type { DriveFile } from '../lib/drive'
-import { rememberedAccount } from '../lib/rememberedGrant'
+import type { DriveFile } from '../lib/drive/drive'
+import { rememberedAccount } from '../lib/drive/rememberedGrant'
 import { breakdownTitle, count } from '../lib/wording'
-import { endWork, loadWork, RecordUnavailable, unfinishedWork, type Work } from '../lib/workStore'
+import { endWork, loadWork, RecordUnavailable, unfinishedWork, type Work } from '../lib/drive/workStore'
 import { carryOutCopy } from './copyToDrive'
-import { driveSession, type Workspace } from './drive'
+import { driveSession } from './driveSession'
+import type { Workspace } from './driveWorkspace'
 import { canContinue, isRunning, lockFor, runningNow, whenAnnounced } from './driveWork'
 import { tell, tellWhile } from './messages'
 import { carryOutSave } from './saveToDrive'
-import { readFailed, state } from './store'
+import { readFailed } from './store'
+import { state } from './localState'
 import { carryOutVideo } from './uploadVideo'
+import { useEventListener } from '@vueuse/core'
 
 /*
  * Goes on with work that a closed tab, a lost connection or an expiry interrupted: for the same account, in one tab,
@@ -144,13 +147,11 @@ export function useUnfinishedWork() {
   watch([driveSession.workspace, () => driveSession.lapsed.value?.account, () => state.loaded, readFailed], () => look(true), { immediate: true })
   watch(runningNow, () => show().catch(() => look()))
   const leave = whenAnnounced(() => void look())
-  window.addEventListener('online', back)
-  document.addEventListener('visibilitychange', back)
+  useEventListener(window, 'online', back)
+  useEventListener(document, 'visibilitychange', back)
   onScopeDispose(() => {
     clearTimeout(timer)
     leave()
-    window.removeEventListener('online', back)
-    document.removeEventListener('visibilitychange', back)
   })
 
   /** Whose work the message is about. It must not outlast that account, also while nothing can be read. */

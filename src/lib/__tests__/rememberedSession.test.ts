@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createDriveSession } from '../../composables/drive'
-import { GrantExpired } from '../driveErrors'
-import { SignInClosed } from '../googleAuth'
-import { rememberedToken } from '../rememberedGrant'
+import { createDriveSession } from '../../composables/driveSession'
+import { GrantExpired } from '../drive/driveErrors'
+import { SignInClosed } from '../drive/googleAuth'
+import { rememberedToken } from '../drive/rememberedGrant'
 import { FakeDrive } from './fakeDrive'
 
 let storage: Map<string, string>

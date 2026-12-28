@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { tidyText } from '../autocap'
+import { tidyText } from '../breakdown/autocap'
 
 it('tidies text without changing names and abbreviations', () => {
   const cases = [

@@ -1,13 +1,13 @@
-import type { DriveFile } from '../lib/drive'
-import { CopySourceChanged, copyToDrive, readCopySource, type CopySource } from '../lib/driveCopy'
-import { EarlierFileFound } from '../lib/driveOnce'
+import { accountName, type DriveFile } from '../lib/drive/drive'
+import { CopySourceChanged, copyToDrive, readCopySource, type CopySource } from '../lib/drive/driveCopy'
+import { EarlierFileFound } from '../lib/drive/driveOnce'
 import { explain } from '../lib/userFacingError'
 import { about } from '../lib/wording'
-import type { CopyWork } from '../lib/workStore'
-import { itemName } from './deleting'
-import type { Workspace } from './drive'
+import type { CopyWork } from '../lib/drive/workStore'
+import type { Workspace } from './driveWorkspace'
 import { carryOut } from './driveWork'
 import { tell } from './messages'
+import { itemName } from '../lib/drive/driveLibrary'
 
 /**
  * Make the copy, or go on with it after a fault, and say what came of it. `open` shows it. `settled`: the user has
@@ -36,7 +36,7 @@ export async function carryOutCopy(
     case 'done': {
       const { file, elsewhere, videoElsewhere } = ending.value
       const shared = work.choice === 'reuse' && !source!.video?.ownedByMe
-      tell('Copy saved to ' + (target.account.emailAddress || target.account.displayName || 'the connected account') + '.'
+      tell('Copy saved to ' + accountName(target.account) + '.'
         + (elsewhere ? ' It is in another folder, from an earlier try.' : '')
         + (shared ? ' It still depends on someone else’s Video.'
           : work.choice === 'copy' ? ' Its own Video is in ' + (videoElsewhere ? 'another folder in your Drive.' : 'your Videos folder.') : ''),

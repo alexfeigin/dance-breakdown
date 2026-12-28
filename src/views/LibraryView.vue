@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { Move } from '../lib/types'
-import { addMove, state } from '../composables/store'
-import { seedLibrary } from '../lib/seed'
+import type { Move } from '../lib/breakdown/types'
+import { addMove } from '../composables/moveLibrary'
+import { state } from '../composables/localState'
+import { seedLibrary } from '../lib/breakdown/seed'
 import { tell } from '../composables/messages'
 import { count } from '../lib/wording'
 import LocalSaveStatus from '../components/LocalSaveStatus.vue'

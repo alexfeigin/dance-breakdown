@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, useTemplateRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCheck, faCircleExclamation, faCircleInfo, faRotateRight, faTriangleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons'
 import { frontDialog } from '../composables/dialogs'
 import { act, dismiss, hold, messages, notice, release, undoLast, type Message } from '../composables/messages'
+import { useEventListener } from '@vueuse/core'
 
 const icons = { error: faCircleExclamation, warning: faTriangleExclamation, info: faCircleInfo, busy: faRotateRight, done: faCheck }
 const said = { error: 'Error: ', warning: 'Warning: ', info: '' }
@@ -14,7 +15,7 @@ function split(text: string) {
   return { words, percent }
 }
 
-const box = ref<HTMLElement>()
+const box = useTemplateRef('box')
 /** Where the focus was before it came here, to give it back. */
 let before: Element | null = null
 const inside = (node: EventTarget | null) => !!box.value?.contains(node as Node | null)
@@ -51,8 +52,7 @@ function onShortcut(event: KeyboardEvent) {
   if ((event.target as Element).closest?.('input, textarea, select, dialog, [contenteditable]')) return
   if (undoLast()) event.preventDefault()
 }
-onMounted(() => document.addEventListener('keydown', onShortcut))
-onBeforeUnmount(() => document.removeEventListener('keydown', onShortcut))
+useEventListener(document, 'keydown', onShortcut)
 </script>
 
 <template>

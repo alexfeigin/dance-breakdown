@@ -1,16 +1,19 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolderTree, faTrashCan } from '@fortawesome/free-solid-svg-icons'
 
 /** What is being dragged, beside the pointer, a bin to delete it, and room below the tiles to drop it in the open folder. */
 defineProps<{ name?: string; point: { x: number; y: number }; bin: boolean; /** A drop now would delete. */ overBin: boolean }>()
+const binElement = useTemplateRef('binElement')
+defineExpose({ bin: binElement })
 </script>
 
 <template>
   <div v-if="name !== undefined" class="room" />
   <Teleport to="body">
     <!-- Only for the pointer that drags. The menu of each tile has Delete too. -->
-    <div v-if="bin" class="bin" :class="{ over: overBin }" data-bin aria-hidden="true">
+    <div v-if="bin" ref="binElement" class="bin" :class="{ over: overBin }" aria-hidden="true">
       <FontAwesomeIcon :icon="faTrashCan" /> Delete
     </div>
     <div v-if="name !== undefined" class="drag-preview" aria-hidden="true" :style="{ transform: `translate(${point.x}px, ${point.y}px)` }">

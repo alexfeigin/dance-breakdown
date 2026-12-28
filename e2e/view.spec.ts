@@ -1,4 +1,4 @@
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { connect, person, reader, useDrive } from './fakeGoogle'
 import { expect, openWith, practiceVideo, test } from './fixtures'
 

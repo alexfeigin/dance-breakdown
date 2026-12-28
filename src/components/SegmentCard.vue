@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref, useTemplateRef } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowDown, faArrowUp, faBookmark, faClock, faCopy, faEllipsis, faGripVertical, faPen, faPlay, faPlus, faRepeat, faTrashCan, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
-import type { Segment } from '../lib/types'
-import { formatTime, parseTime } from '../lib/time'
+import type { Segment } from '../lib/breakdown/types'
+import { formatTime, parseTime } from '../lib/video/time'
 import FieldProblem from './FieldProblem.vue'
 import AutoTextarea from './AutoTextarea.vue'
 import DropMenu from './DropMenu.vue'
@@ -22,6 +22,8 @@ const props = defineProps<{
   looping: boolean
 }>()
 const emit = defineEmits<{
+  /** New values for some of its fields. */
+  edit: [changes: Partial<Omit<Segment, 'id'>>]
   move: [delta: number]
   insertBelow: []
   duplicate: []
@@ -43,7 +45,7 @@ async function reveal(key: FieldKey) {
 }
 function collapseIfEmpty(key: FieldKey) {
   if (!props.segment[key].trim()) {
-    props.segment[key] = ''
+    emit('edit', { [key]: '' })
     opened[key] = false
   }
 }
@@ -60,7 +62,7 @@ const hiddenFields = computed(() => fields.filter(f => !visible(f.key)))
 const editingTime = ref(false)
 const timeDraft = ref('')
 const timeProblem = ref('')
-const timeInput = ref<HTMLInputElement>()
+const timeInput = useTemplateRef('timeInput')
 async function editTime() {
   timeDraft.value = props.segment.timestamp != null ? formatTime(props.segment.timestamp) : ''
   timeProblem.value = ''
@@ -76,28 +78,31 @@ function commitTime() {
     timeProblem.value = 'Type a time such as 1:15.5, or press Escape.'
     return
   }
-  props.segment.timestamp = parsed
+  emit('edit', { timestamp: parsed })
   editingTime.value = false
 }
 
-
-const titleInput = ref<InstanceType<typeof SegmentTitleInput>>()
+const card = useTemplateRef('card')
+const titleInput = useTemplateRef('titleInput')
 defineExpose({
-  focusTitle(select = false) {
+  /** Bring it into view, ready to type its name. */
+  show(select = false) {
+    card.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     titleInput.value?.focus(select)
   },
 })
 </script>
 
 <template>
-  <article class="segment panel" :class="{ looping }" :data-segment-id="segment.id">
+  <article ref="card" class="segment panel" :class="{ looping }">
     <div class="segment-heading">
       <span class="drag-handle" title="Drag to reorder" aria-hidden="true"><FontAwesomeIcon :icon="faGripVertical" /></span>
       <span class="num">{{ index + 1 }}</span>
       <SegmentTitleInput
         ref="titleInput"
-        v-model="segment.title"
+        :model-value="segment.title"
         :label="`Segment ${index + 1} name`"
+        @update:model-value="emit('edit', { title: $event })"
       />
       <input
         v-if="editingTime"
@@ -151,7 +156,7 @@ defineExpose({
           class="icon"
           title="Clear time"
           aria-label="Clear time"
-          @click="segment.timestamp = null"
+          @click="emit('edit', { timestamp: null })"
         >
           <FontAwesomeIcon :icon="faXmark" />
         </button>
@@ -175,10 +180,11 @@ defineExpose({
         <AutoTextarea
           :id="`notes-${segment.id}`"
           :ref="el => (inputs.notes = el as InstanceType<typeof AutoTextarea>)"
-          v-model="segment.notes"
+          :model-value="segment.notes"
           :min-height="70"
           tidy
           placeholder="Add shared details…"
+          @update:model-value="emit('edit', { notes: $event })"
           @blur="collapseIfEmpty('notes')"
         />
       </div>
@@ -189,10 +195,11 @@ defineExpose({
             <AutoTextarea
               :id="`${f.key}-${segment.id}`"
               :ref="el => (inputs[f.key] = el as InstanceType<typeof AutoTextarea>)"
-              v-model="segment[f.key]"
+              :model-value="segment[f.key]"
               :min-height="85"
               tidy
               :placeholder="f.placeholder"
+              @update:model-value="emit('edit', { [f.key]: $event })"
               @blur="collapseIfEmpty(f.key)"
             />
           </div>

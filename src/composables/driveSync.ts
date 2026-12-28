@@ -1,18 +1,19 @@
 import { computed, ref, shallowRef, watch } from 'vue'
-import type { DriveFile } from '../lib/drive'
-import { AccessLost } from '../lib/driveErrors'
-import { DraftStorageFull, driveDraft, noteWritten, peekDraft, storeDraft, takeDraft, writtenHere, type DriveDraft } from '../lib/driveDraft'
-import { leasedDrive, type EditLease } from '../lib/editLease'
-import { EditingDenied, openDocument, RevisionChanged, saveEdits } from '../lib/driveDocuments'
-import { createDocument, type ConfirmShared, type Created } from '../lib/driveCreate'
-import { isUnsaved, next as after, saved, type EditEvent, type EditState } from '../lib/editState'
+import type { DriveFile } from '../lib/drive/drive'
+import { AccessLost } from '../lib/drive/driveErrors'
+import { DraftStorageFull, driveDraft, type DriveDraft, type NewDocument, noteWritten, peekDraft, storeDraft, takeDraft, writtenHere } from '../lib/drive/driveDraft'
+import { leasedDrive, type EditLease } from '../lib/drive/editLease'
+import { EditingDenied, openDocument, RevisionChanged, saveEdits } from '../lib/drive/driveDocuments'
+import { createDocument, type ConfirmShared, type Created } from '../lib/drive/driveCreate'
+import { isUnsaved, next as after, saved, type EditEvent, type EditState } from '../lib/breakdown/editState'
 import { retryDelay } from '../lib/retry'
-import { hasInput } from '../lib/seed'
-import type { NewDocument } from '../lib/driveDraft'
+import { hasInput } from '../lib/breakdown/seed'
 import { explain, UserFacingError } from '../lib/userFacingError'
 import { timings } from '../lib/timings'
-import type { Breakdown } from '../lib/types'
-import type { Workspace } from './drive'
+import type { Breakdown } from '../lib/breakdown/types'
+import type { Workspace } from './driveWorkspace'
+import { clone } from '../lib/clone'
+import { untilAny } from '../lib/signals'
 
 type Snapshot = { file: DriveFile; breakdown: Breakdown }
 type Target = Pick<Workspace, 'drive' | 'account' | 'signal' | 'documents' | 'breakdowns'>
@@ -142,7 +143,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     if (!next || next !== before || content === previous || !file.value) return
     if (!owned.value) {
       // Something started while this tab was editing finished too late. View shows what is in Drive.
-      if (!dirty.value && confirmed.value) breakdown.value = structuredClone(confirmed.value.breakdown)
+      if (!dirty.value && confirmed.value) breakdown.value = clone(confirmed.value.breakdown)
       return
     }
     if (!editable.value) return
@@ -167,7 +168,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   function accept(snapshot: Snapshot) {
     confirmed.value = snapshot
     file.value = snapshot.file
-    breakdown.value = structuredClone(snapshot.breakdown)
+    breakdown.value = clone(snapshot.breakdown)
   }
 
   // An earlier upload may have landed without its response. Only that exact
@@ -220,7 +221,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     owned.value = true
     session = {
       target: { ...target, account: target.account, documents: target.documents, breakdowns: target.breakdowns, drive: leasedDrive(target.drive, lease) },
-      signal: AbortSignal.any([signal, lease.signal]),
+      signal: untilAny(signal, lease.signal),
     }
     // Edits that storage refused earlier need an entry again before anything is done with them.
     if (dirty.value && !durable.value) durable.value = persist(breakdown.value)
@@ -267,7 +268,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     if (!dirty.value) return
     happened({ type: 'settle' })
     const before = breakdown.value
-    breakdown.value = confirmed.value && file.value && structuredClone(confirmed.value.breakdown)
+    breakdown.value = confirmed.value && file.value && clone(confirmed.value.breakdown)
     if (!breakdown.value) owner.value = ''
     if (before && breakdown.value) onRemoteChange(before, breakdown.value)
   }
@@ -417,7 +418,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     if (!active || active.signal.aborted || !ref || !editable.value || !owned.value || !dirty.value || saving.value || deciding.value) return
     clearTimeout(timer)
     reading = undefined
-    const snapshot: Breakdown = JSON.parse(JSON.stringify(breakdown.value))
+    const snapshot: Breakdown = clone(breakdown.value!)
     const creation = absent.value
     if (creation && !creation.doc.hashes.length && !hasInput(snapshot, creation.doc.video)) {
       happened({ type: 'settle' })
@@ -555,7 +556,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     happened({ type: 'settle' })
     if (confirmed.value && file.value) {
       const before = breakdown.value
-      breakdown.value = structuredClone(confirmed.value.breakdown)
+      breakdown.value = clone(confirmed.value.breakdown)
       if (before) onRemoteChange(before, confirmed.value.breakdown)
       await refresh()
     } else {
