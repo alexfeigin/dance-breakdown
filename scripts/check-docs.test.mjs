@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { anchors, avoidedTerms, findAvoidedTerms, findBrokenLinks } from './check-docs.mjs'
+import { anchors, avoidedTerms, findAvoidedTerms, findBrokenLinks, findOldWords } from './check-docs.mjs'
 
 let root
 afterEach(() => root && rmSync(root, { recursive: true, force: true }))
@@ -20,6 +20,18 @@ it('flags avoided glossary terms in UI and docs, but not in exempt fixtures', ()
     'src/views/A.vue:2: “lesson\n  plans” is listed under _Avoid_ in GLOSSARY.md',
     'docs/x.md:1: “routines” is listed under _Avoid_ in GLOSSARY.md',
   ])
+})
+
+it('finds the old names of a Segment and a Breakdown in code, text and file names, but not in stored keys', () => {
+  const words = text => findOldWords([{ path: 'src/a.ts', text }]).map(problem => /“(.+?)”/.exec(problem)[1])
+  for (const [text, word] of [
+    ['function makePattern() {}', 'Pattern'], ['const patterns = list', 'patterns'], ['<b>+ Add pattern</b>', 'pattern'],
+    ["it('adds a pattern')", 'pattern'], ['class="pattern-heading"', 'pattern'], ['const plan = ref()', 'plan'],
+    ['result.plan.title', 'plan'], ['savedPlan', 'Plan'], ['type A = { plan: Breakdown }', 'plan'],
+  ]) expect(words(text), text).toEqual([word])
+  for (const text of ['breakdown.patterns.map(f)', '{ patterns: segments }', "db.set('plans', list)", "kind !== 'plan'",
+    "'untitled pattern'", 'the strategy pattern', '#/plan/old-1', 'explanation', 'wcs-sequence-planner']) expect(words(text), text).toEqual([])
+  expect(findOldWords([{ path: 'src/components/PatternCard.vue', text: '' }])).toHaveLength(1)
 })
 
 it('reports missing files and headings but skips external links and code', () => {

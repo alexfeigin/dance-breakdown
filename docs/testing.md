@@ -123,12 +123,12 @@ A file belongs to the highest-level flow that relies on it.
 
 Level 1 · target 90%
 
-**Files**: `views/BreakdownEditorView.vue` `components/PatternCard.vue` `components/PatternTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
+**Files**: `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A first Breakdown is written without a connection and is there after a reload | Browser: a first Breakdown is written offline and is there after a reload |
-| 1 | Patterns are added, named, reordered, deleted and brought back | Browser: patterns are added, reordered, deleted and brought back |
+| 1 | Segments are added, named, reordered, deleted and brought back | Browser: Segments are added, reordered, deleted and brought back |
 | 1 | What was typed right before the tab closes is there next time | Browser: an edit made right before the tab closes is there next time |
 | 1 | Data and links from older versions open | Browser: data and links saved by an older version still open |
 | 1 | Damaged unsaved edits can be downloaded, are discarded only after a yes, and what was saved is back then | Browser: damaged unsaved edits can be downloaded, then discarded to reach the saved ones |
@@ -153,14 +153,14 @@ Level 1 · target 90%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | A video file plays, and Space pauses it. A pattern plays once or loops, until it is stopped or the user goes elsewhere in the video | Browser: a video file plays, and a pattern plays once or loops |
-| 1 | Cuts are set while the video plays, skipped and undone | Browser: Cuts are set while the video plays, skipped and undone |
+| 1 | A video file plays, and Space pauses it. A Segment plays once or loops, until it is stopped or the user goes elsewhere in the Video | Browser: a video file plays, and a Segment plays once or loops |
+| 1 | Cuts are set while the Video plays, skipped and undone | Browser: Cuts are set while the Video plays, skipped and undone |
 | 1 | A start time is typed, corrected and cleared, and clearing all asks first | Browser: a start time is typed, corrected and cleared |
-| 2 | After a reload the file is asked for by name, and one that is too large leaves the video alone | Browser: after a reload the video file is asked for again, and a file that is too large changes nothing |
-| 1 | Cutting an empty Breakdown adds a pattern each time | Unit: adds a blank pattern at each cut and never ends by itself |
-| 1 | Undo takes the added pattern away | Unit: undo removes the added pattern and rewinds a little before it |
-| 1 | Cutting goes on at the first pattern without a time | Unit: starts at the first untimed pattern and seeks to the one before |
-| 1 | Each pattern gets its time in turn | Unit: sets each time in turn and ends after the last |
+| 2 | After a reload the file is asked for by name, and one that is too large leaves the Video alone | Browser: after a reload the video file is asked for again, and a file that is too large changes nothing |
+| 1 | Cutting an empty Breakdown adds a Segment each time | Unit: adds a blank Segment at each Cut and never ends by itself |
+| 1 | Undo takes the added Segment away | Unit: undo removes the added Segment and rewinds a little before it |
+| 1 | Cutting goes on at the first Segment without a time | Unit: starts at the first untimed Segment and seeks to the one before |
+| 1 | Each Segment gets its time in turn | Unit: sets each time in turn and ends after the last |
 | 1 | Skip and undo keep and restore times | Unit: skip keeps the time; undo restores it and does not rewind past the previous start |
 | 2 | Almost any key cuts, but not the ones that do something else | Unit: cuts on almost any key, but not on control keys, shortcuts or held keys |
 | 2 | Times are understood however they are typed | Unit: reads and writes times in every form people type |
@@ -192,7 +192,7 @@ Level 1 · target 90%
 | 1 | A new Breakdown changed elsewhere before its answer came is a conflict | Unit: a new Breakdown that landed and was then changed elsewhere is a conflict, not overwritten |
 | 1 | Nothing is created without a yes where others can see it, also through a folder around it or since the start | Unit: creates nothing without a yes when the folder was shared since the start |
 | 1 | A private save refuses a shared folder, reports a file that became shared, and belongs to one account | Unit: isolates retries by account, rejects unavailable files and refuses shared destinations |
-| 1 | Damaged documents are refused before editing | Unit: opens every kind of video reference and refuses damaged documents |
+| 1 | Damaged documents are refused before editing | Unit: opens every kind of Video reference and refuses damaged documents |
 | 1 | The app’s folders are found again, never guessed, made twice or taken from someone else | Unit: finds or creates the workspace folders once, and nothing from uncertain answers |
 | 1 | A workspace folder that went missing is replaced only after a yes | Unit: replaces a missing workspace folder only after a yes |
 
@@ -226,7 +226,7 @@ Level 2 · target 85%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 2 | The patterns follow the video, and stepping through them moves it | Browser: View mode follows the video, and stepping through the patterns moves it |
+| 2 | The Segments follow the Video, and stepping through them moves it | Browser: View mode follows the Video, and stepping through the Segments moves it |
 | 1 | Someone with read rights can’t change anything | Browser: a reader sees everything in View mode and can change nothing |
 
 ### Share, and open a shared Breakdown
@@ -238,15 +238,15 @@ Level 2 · target 85%
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | Only the chosen files are shared, a half-done share says so, and access can be taken back | Browser: sharing gives access to the chosen files, says when half of it failed, and can be undone |
-| 1 | Leaving the video out leaves its access alone, and one attached since isn’t included by itself | Browser: sharing without the video leaves its access alone |
+| 1 | Leaving the Video out leaves its access alone, and one attached since isn’t included by itself | Browser: sharing without the Video leaves its access alone |
 | 2 | The recipient approves both files once, sees the Breakdown and finds it again | Browser: a recipient approves both files once and finds the Breakdown again in any browser |
 | 1 | What someone else shared is hidden until Drive confirms access, and goes when access ends | Browser: a shared Breakdown stays hidden until Drive confirms access, and goes when access ends |
-| 1 | A replaced video is offered to the recipients, never shared by itself or with someone whose access ended | Browser: a replaced video is shared only after a yes |
+| 1 | A replaced Video is offered to the recipients, never shared by itself or with someone whose access ended | Browser: a replaced Video is shared only after a yes |
 | 1 | Changing one file’s access leaves the other’s, and access from a folder can’t be changed here | Unit: keeps stronger rights and changes or revokes a single file only |
 | 1 | A retry shares only what is missing | Unit: reports the denied second grant and retries only missing work |
 | 1 | After a failed check nothing is shared | Unit: does not silently fall back to document only or share after a failed read or expired grant |
-| 1 | The video is not shared while the Breakdown’s share is unconfirmed | Unit: never attempts the video when a new document grant stays absent |
-| 1 | A share without an answer is read back, not repeated | Unit: reads back an uncertain first grant and preserves stronger video access under a Gmail alias |
+| 1 | The Video is not shared while the Breakdown’s share is unconfirmed | Unit: never attempts the Video when a new document grant stays absent |
+| 1 | A share without an answer is read back, not repeated | Unit: reads back an uncertain first grant and preserves stronger Video access under a Gmail alias |
 | 2 | A move out of a shared folder keeps people’s access or says it couldn’t | Unit: restores only lost inherited roles after a move and reports unsafe copies |
 | 2 | Shared Breakdowns stay listed unless Drive says that access is gone | Unit: keeps a shared Breakdown through every failure except lost access |
 | 1 | Only the files the link names can be approved, and only while connected | Unit: offers linked files in one window and accepts any of them, but nothing else |
@@ -271,7 +271,7 @@ Level 2 · target 85%
 | 2 | Search covers this browser, the open Drive folder and shared Breakdowns | Browser: one search finds Breakdowns on this browser, in Drive and shared by others |
 | 1 | A tile’s menu acts on that Breakdown only, and never deletes a version the user hasn’t seen or edits that another tab has | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
 | 2 | Search looks at every part of a Breakdown | Unit: finds a word in any part of a Breakdown, or in the name of one that is not loaded |
-| 1 | A move, a deletion or a new video checks the item and the rights again | Unit: refuses to move, trash or give a new video to an item that changed |
+| 1 | A move, a deletion or a new Video checks the item and the rights again | Unit: refuses to move, trash or give a new Video to an item that changed |
 | 1 | Moving a folder takes everything in it along | Unit: moves a folder with everything in it, and refuses a name that is taken |
 | 2 | A folder path in Drive is reused, and only what is missing is made | Unit: reuses the folders of a path in Drive and creates each missing one once |
 | 1 | After a failed listing, or in a folder that others see, no folder is made | Unit: creates no folder in Drive after a failed listing or on the way through a shared one |
@@ -289,12 +289,12 @@ Level 1 · target 90%
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A Breakdown or folder deleted on this browser comes back with all its content, and is gone for good only after a yes | Browser: a deleted Breakdown comes back with Undo or from the trash |
-| 1 | A Breakdown, folder or video deleted in Drive comes back, and a Breakdown stays usable without its video | Browser: what is deleted in Drive comes back from the trash |
+| 1 | A Breakdown, folder or Video deleted in Drive comes back, and a Breakdown stays usable without its Video | Browser: what is deleted in Drive comes back from the trash |
 | 1 | Nothing leaves this browser’s trash before 30 days | Unit: the trash keeps an item for 30 days |
 | 1 | Undo never overwrites what happened to the item since | Unit: Undo changes nothing if the item changed since |
 | 1 | A folder comes back whole, and overwrites nothing that took its name or URL | Unit: a folder comes back whole, around what took its place meanwhile |
 | 1 | An item whose Drive folder is in the trash too stays in the library when it is restored | Unit: an item whose folder is in the trash too comes back to the top of its library |
-| 2 | The message about a deleted video never claims uses that weren’t checked | Unit: counts the uses of a deleted video only when all of them can be read |
+| 2 | The message about a deleted Video never claims uses that weren’t checked | Unit: counts the uses of a deleted Video only when all of them can be read |
 
 Unprotected on purpose: how the message looks and exactly how long it stays, because that changes after use, and how the
 real Drive restores into a missing folder. That is in the [live checks](drive-probe.md#trash--2026-12-27).
@@ -307,16 +307,16 @@ Level 2 · target 85%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | A video is attached, replaced and detached with all Cuts and notes kept, and only a yes detaches or trashes anything | Browser: a Drive video is attached, detached and trashed only after a yes |
-| 2 | An uploaded video replaces another, and a failed clean-up is told apart from the change | Browser: an uploaded video replaces the old one and starts a Breakdown of its own |
-| 2 | A video is downloaded once and plays again after a reload | Browser: a video is downloaded once, plays again after a reload and stops when access ends |
-| 2 | Without its video a Breakdown stays usable, and says what can be done | Browser: a video that is missing, too large or interrupted leaves the notes usable |
-| 1 | Every reader of a cached video is checked for access | Unit: shares one transfer across consumers but checks each permission and revision |
+| 1 | A Video is attached, replaced and detached with all Cuts and notes kept, and only a yes detaches or trashes anything | Browser: a Drive Video is attached, detached and trashed only after a yes |
+| 2 | An uploaded Video replaces another, and a failed clean-up is told apart from the change | Browser: an uploaded Video replaces the old one and starts a Breakdown of its own |
+| 2 | A Video is downloaded once and plays again after a reload | Browser: a Video is downloaded once, plays again after a reload and stops when access ends |
+| 2 | Without its Video a Breakdown stays usable, and says what can be done | Browser: a Video that is missing, too large or interrupted leaves the notes usable |
+| 1 | Every reader of a cached Video is checked for access | Unit: shares one transfer across consumers but checks each permission and revision |
 | 2 | Incomplete or damaged downloads are never played | Unit: rejects truncated and same-length wrong content and retries without stale bytes |
 | 2 | The size limit holds with and without a listed size | Unit: accepts exactly 250 MB and refuses more, also when Drive omits the size |
-| 1 | A video goes to trash only if nothing uses it, checked again after the yes | Unit: checks nested, shared and newly added uses before a video is trashed |
-| 1 | If someone else’s Breakdown uses it or the uses can’t be known, the video is kept without asking | Unit: keeps the video without asking when its uses or rights are uncertain |
-| 1 | A video used by a Breakdown that another tab opened is kept, and Disconnect forgets that Breakdown | Unit: counts a Breakdown another tab opens while the cleanup question is on screen |
+| 1 | A Video goes to trash only if nothing uses it, checked again after the yes | Unit: checks nested, shared and newly added uses before a Video is trashed |
+| 1 | If someone else’s Breakdown uses it or the uses can’t be known, the Video is kept without asking | Unit: keeps the Video without asking when its uses or rights are uncertain |
+| 1 | A Video used by a Breakdown that another tab opened is kept, and Disconnect forgets that Breakdown | Unit: counts a Breakdown another tab opens while the cleanup question is on screen |
 
 ### Backup, and moving between browser and Drive
 
@@ -327,7 +327,7 @@ Level 2 · target 85%
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A reset happens only after a yes and keeps unsent edits of Drive Breakdowns, and a backup adds everything else again | Browser: a backup restores everything after a reset |
-| 1 | Saving to Drive needs a yes, takes the folder and video along, and removes the local copy only when Drive has it | Browser: a Breakdown moves to Drive with its folder and video, and stays here if that fails |
+| 1 | Saving to Drive needs a yes, takes the folder and Video along, and removes the local copy only when Drive has it | Browser: a Breakdown moves to Drive with its folder and Video, and stays here if that fails |
 | 1 | With the browser’s database broken, the latest edits can be downloaded, and importing them elsewhere adds to what is there | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |
 | 1 | Import and export keep every field, with new identities | Unit: round-trips a backup and a single Breakdown with fresh IDs |
 | 2 | Old and incomplete files open, and other files are refused | Unit: opens old and incomplete files and rejects junk |
@@ -363,12 +363,12 @@ Level 3 · target 80%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | A reader’s copy is their own, with the video chosen for it | Browser: a reader makes a copy of their own, with the original video, a copy of it or none |
+| 1 | A reader’s copy is their own, with the Video chosen for it | Browser: a reader makes a copy of their own, with the original Video, a copy of it or none |
 | 2 | A copy on this browser plays after Disconnect | Browser: a copy saved on this browser plays after Disconnect |
 | 1 | A retry finishes the same copy, for its own account, and never one that others see | Unit: continues the same copy after a lost answer, never in another account |
 | 2 | Rights decide which choices are offered | Unit: reads the two sets of rights separately and never picks another choice |
-| 1 | A source that changed since the choice is asked about again | Unit: asks again when either file changed since the choice, but ignores a video being left out |
-| 1 | A copy that couldn’t be stored, was cancelled or whose video changed leaves nothing behind | Unit: a local copy that fails or is cancelled leaves nothing behind |
+| 1 | A source that changed since the choice is asked about again | Unit: asks again when either file changed since the choice, but ignores a Video being left out |
+| 1 | A copy that couldn’t be stored, was cancelled or whose Video changed leaves nothing behind | Unit: a local copy that fails or is cancelled leaves nothing behind |
 
 ### Handout and Markdown
 
@@ -378,9 +378,9 @@ Level 3 · target 80%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 3 | The handout and the copied text have everything on screen | Browser: the handout and the copied text have every pattern with its notes |
+| 3 | The handout and the copied text have everything on screen | Browser: the handout and the copied text have every Segment with its notes |
 | 3 | The text has every field, in order | Unit: writes every field of a Breakdown as Markdown, in order |
-| 3 | A long handout is split between patterns, and nothing is left out | Unit: splits a long handout between patterns without leaving any out |
+| 3 | A long handout is split between Segments, and nothing is left out | Unit: splits a long handout between Segments without leaving any out |
 
 ### Move Library
 
@@ -414,5 +414,6 @@ Level 4 · target 75%
 | 3 | Drive setup keeps the key private and never overwrites other settings | Unit: sets up the key privately and never overwrites another configuration |
 | 4 | Broken links in the docs are found | Unit: reports missing files and headings but skips external links and code |
 | 4 | Words the glossary avoids are found | Unit: flags avoided glossary terms in UI and docs, but not in exempt fixtures |
+| 4 | Old names of a Segment and a Breakdown are found, except where stored data has them | Unit: finds the old names of a Segment and a Breakdown in code, text and file names, but not in stored keys |
 | 4 | Repo skills work for every agent | Unit: requires each repo skill to have valid frontmatter and a Codex symlink |
 

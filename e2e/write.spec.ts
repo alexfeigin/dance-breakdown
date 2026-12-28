@@ -118,7 +118,7 @@ test('damaged unsaved edits can be downloaded, then discarded to reach the saved
   await page.goto('')
 
   await expect(page.getByRole('heading', { name: 'Couldn’t read your local data' })).toBeVisible()
-  const download = await downloadFrom(page, () => page.getByRole('button', { name: 'Download pending save' }).click())
+  const download = await downloadFrom(page, () => page.getByRole('button', { name: 'Download Pending Save' }).click())
   expect(await readDownload(download)).toBe('{"plans": [{"id": "trunc')
   for (const answer of ['Cancel', 'Discard and reload']) {
     await page.getByRole('button', { name: 'Discard damaged save and reload' }).click()

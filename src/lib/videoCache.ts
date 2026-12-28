@@ -69,7 +69,7 @@ async function checksum(data: Blob, signal: AbortSignal) {
       abort = () => reject(signal.reason)
       signal.addEventListener('abort', abort, { once: true })
       worker.onerror = () => reject(new Error('Video checksum failed'))
-      worker.onmessage = event => event.data ? resolve(event.data) : reject(new Error('Unreadable video'))
+      worker.onmessage = event => event.data ? resolve(event.data) : reject(new Error('Unreadable Video'))
       worker.postMessage(data)
     })
   } finally {
@@ -87,7 +87,7 @@ export async function videoBytes(
     signal.throwIfAborted()
     if (!data.size || (size && size !== data.size)) return false
     if (!file.sha256Checksum) return true
-    report('Checking video…')
+    report('Checking Video…')
     return await checksum(data, signal) === file.sha256Checksum
   }
   function typed(data: Blob) {
@@ -138,7 +138,7 @@ export async function videoBytes(
       await sink.abort().catch(() => {})
       await dir.removeEntry(name).catch(() => {})
       if (error instanceof DOMException && error.name === 'QuotaExceededError') {
-        throw new BrowserStorageFull('Browser storage full. Retry without caching or open the video in Drive.')
+        throw new BrowserStorageFull('Browser storage full. Retry without caching or open the Video in Drive.')
       }
       throw error
     }
@@ -157,5 +157,5 @@ export async function videoBytes(
 }
 
 function damaged() {
-  return new DriveError('Video incomplete or changed. Retry video to get the latest recording.')
+  return new DriveError('Video incomplete or changed. Retry Video to get the latest recording.')
 }

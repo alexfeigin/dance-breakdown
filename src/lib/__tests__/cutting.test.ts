@@ -5,7 +5,7 @@ import { addedCount, cut, cutKeyAction, skip, startSession, undo } from '../cutt
 const at = (...times: (number | null)[]) => times.map((timestamp, i) => makeSegment({ title: `P${i + 1}`, timestamp }))
 
 describe('cutting an empty breakdown', () => {
-  it('adds a blank Segment at each cut and never ends by itself', () => {
+  it('adds a blank Segment at each Cut and never ends by itself', () => {
     const list = at()
     const { session, seekTo } = startSession(list)
     expect(session.adding).toBe(true)

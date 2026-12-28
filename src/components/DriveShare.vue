@@ -58,7 +58,7 @@ async function load() {
   if (!linked) return
   try {
     const video = await access(drive, linked, signal)
-    if (!video.file.mimeType.startsWith('video/')) throw new DriveError('Invalid video.')
+    if (!video.file.mimeType.startsWith('video/')) throw new DriveError('Invalid Video.')
     recording.value = video
   } catch {
     signal.throwIfAborted()
@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
     <header>
       <h2 id="sharing">
         <FontAwesomeIcon :icon="replacement ? faFilm : faShareNodes" />
-        {{ replacement ? 'Share the new video?' : 'Share Breakdown' }}
+        {{ replacement ? 'Share the new Video?' : 'Share Breakdown' }}
       </h2>
       <button class="quiet icon-only" aria-label="Close" @click="emit('close')"><FontAwesomeIcon :icon="faXmark" /></button>
     </header>
@@ -179,14 +179,14 @@ onBeforeUnmount(() => {
           <label v-if="canShareVideo">
             <input v-model="includeVideo" type="checkbox" :disabled="busy" />
             <span>
-              Include video
+              Include Video
               <small v-if="!includeVideo">Video access stays unchanged.</small>
-              <small v-else-if="role === 'writer'">Grants Viewer access to the video.</small>
+              <small v-else-if="role === 'writer'">Grants Viewer access to the Video.</small>
             </span>
           </label>
           <button class="primary" :disabled="busy">
             <FontAwesomeIcon :icon="faUserPlus" />
-            {{ displayedVideo && !canShareVideo && !busy ? 'Share without video' : 'Share' }}
+            {{ displayedVideo && !canShareVideo && !busy ? 'Share without Video' : 'Share' }}
           </button>
         </div>
       </form>
@@ -228,7 +228,7 @@ onBeforeUnmount(() => {
           <button v-if="entry === doc && canShareVideo && transferable(p) && p.type === 'user' && p.emailAddress
             && !recording?.permissions.some(other => other.id === p.id)"
             class="quiet offer" :disabled="busy" @click="offerVideo(p)">
-            <FontAwesomeIcon :icon="faFilm" /> Share video as Viewer
+            <FontAwesomeIcon :icon="faFilm" /> Share Video as Viewer
           </button>
         </div>
       </section>

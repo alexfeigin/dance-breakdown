@@ -99,7 +99,7 @@ every saved Breakdown, so a change here is a migration.
   kept and reported as saved.
 - The player reads the cached Drive bytes without copying them into memory. It
   holds them independently of the Google grant, so Disconnect, expiry and
-  eviction leave it playing. Closing the video, deleting the copy or reset
+  eviction leave it playing. Closing the Video, deleting the copy or reset
   frees them. Closing the tab frees them too, but bytes that outlived a
   Disconnect stay on disk until the next cache cleanup.
 - The file also goes to the browser's downloads. After a reload the session URL
@@ -162,7 +162,7 @@ and to Breakdowns and Move Library entries one at a time.
 
 - A conflicting copy has new Breakdown and Segment IDs, the title “… (conflicting
   copy)” and a unique URL. A tab that was editing continues on the copy: the
-  address bar follows, and the fields and a local video on screen stay as they
+  address bar follows, and the fields and a local Video on screen stay as they
   are. Later edits go to the copy. For a Move Library entry both names are kept,
   without a suffix. Two new entries with the same name become one.
 - If two tabs give different Breakdowns the same URL, the one stored later gets a

@@ -42,7 +42,7 @@ export async function readCopySource(
     signal.throwIfAborted()
     return { ...source, problem: cause instanceof AccessLost
       ? 'Video missing or inaccessible. Close this to authorize it or request access.'
-      : 'Could not check the video. Check again before copying it.' }
+      : 'Could not check the Video. Check again before copying it.' }
   }
 }
 
@@ -52,19 +52,19 @@ export function restriction({ file, video, problem }: CopySource, action: 'drive
   if (action === 'drive') {
     return file.capabilities?.canCopy ? undefined : 'Drive doesn’t allow you to copy this Breakdown. Ask its owner.'
   }
-  if (!video) return problem ?? 'No Drive video.'
-  if (!video.capabilities?.canDownload) return 'Drive doesn’t allow you to download this video. Ask its owner.'
+  if (!video) return problem ?? 'No Drive Video.'
+  if (!video.capabilities?.canDownload) return 'Drive doesn’t allow you to download this Video. Ask its owner.'
   if (action === 'reuse') return
-  if (exceedsVideoLimit(Number(video.size))) return `This video exceeds the ${videoLimitLabel} limit.`
+  if (exceedsVideoLimit(Number(video.size))) return `This Video exceeds the ${videoLimitLabel} limit.`
   if (action === 'copy') {
-    if (!video.capabilities.canCopy) return 'Drive doesn’t allow you to copy this video. Ask its owner.'
-    if (!video.sha256Checksum || !video.size) return 'Drive cannot confirm this video’s size yet. Try again later.'
+    if (!video.capabilities.canCopy) return 'Drive doesn’t allow you to copy this Video. Ask its owner.'
+    if (!video.sha256Checksum || !video.size) return 'Drive cannot confirm this Video’s size yet. Try again later.'
   }
 }
 
 export class CopySourceChanged extends DriveError {
   constructor(readonly current: CopySource) {
-    super('The Breakdown or its video changed in Drive. Review your choices and try again.')
+    super('The Breakdown or its Video changed in Drive. Review your choices and try again.')
   }
 }
 
@@ -148,17 +148,17 @@ async function resume(workspace: ConnectedWorkspace, slot: string, revision: str
   const altered = video.state === 'changed' || video.state === 'shared' ? video : undefined
   if (document.file) {
     unfinished.delete(slot)
-    throw new EarlierCopyFound(document.file, inLibrary, altered ? ' Its video ' + (altered.state === 'shared' ? 'is now shared.' : 'has changed.')
-      : usable ? '' : ' Its video is missing.')
+    throw new EarlierCopyFound(document.file, inLibrary, altered ? ' Its Video ' + (altered.state === 'shared' ? 'is now shared.' : 'has changed.')
+      : usable ? '' : ' Its Video is missing.')
   }
-  // Without its document, a copied video that is still as Drive made it can be used.
+  // Without its document, a copied Video that is still as Drive made it can be used.
   // One that never arrived is asked for again, unless the document already pointed to it.
   if (current && document.state !== 'trashed' && (usable || (video.state === 'missing' && !entry.document))) {
     return { entry, video: video.file }
   }
   unfinished.delete(slot)
   if (current && altered) {
-    throw new DriveError('The video copy “' + altered.file.name + '” in your Drive ' + (altered.state === 'shared' ? 'is now shared.' : 'has changed.')
+    throw new DriveError('The Video copy “' + altered.file.name + '” in your Drive ' + (altered.state === 'shared' ? 'is now shared.' : 'has changed.')
       + ' It was kept. Save again to make a new copy.')
   }
 }
@@ -188,7 +188,7 @@ export async function copyToDrive(
   const earlier = await resume(workspace, slot, revision, signal)
   const entry: Unfinished = earlier?.entry
     ?? { revision, copy: copyContent(current.breakdown, { title: breakdownTitle(current.breakdown.title) + ' (copy)' }) }
-  // A copied video the user moved stays where it is. Only the messages change.
+  // A copied Video the user moved stays where it is. Only the messages change.
   const videoElsewhere = !!earlier?.video && !earlier.video.parents?.includes(videos.id)
   if (earlier?.document) {
     unfinished.delete(slot)
@@ -202,7 +202,7 @@ export async function copyToDrive(
     let video = entry.copy.video
     if (video?.kind === 'drive') {
       if (choice === 'copy') {
-        report('Copying video in Drive…')
+        report('Copying Video in Drive…')
         // Never match an existing file by checksum, as uploads do: it could be the source itself.
         const created = entry.video ??= { id: await drive.reserve(signal), hash: original!.sha256Checksum! }
         const file = earlier?.video ?? await create(drive, created, videos, signal, () =>
@@ -227,7 +227,7 @@ export async function copyToDrive(
     }
     if (!copied) throw cause
     throw new DriveError((cause instanceof DriveError ? cause.message : 'Breakdown not confirmed.')
-      + ' The video copy finished and is in ' + (videoElsewhere ? 'another folder in your Drive' : 'your Videos folder') + '. Retry to use it.')
+      + ' The Video copy finished and is in ' + (videoElsewhere ? 'another folder in your Drive' : 'your Videos folder') + '. Retry to use it.')
   }
 }
 

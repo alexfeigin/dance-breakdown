@@ -209,7 +209,7 @@ export function person(name: string) {
       const create = drive.contents.has(id) ? undefined : { parent: folder, name: breakdown.title + '.breakdown' }
       return drive.upload({ id, create, data }, signal)
     },
-    /** Puts the six-second practice video in their Drive. */
+    /** Puts the six-second practice Video in their Drive. */
     saveVideo: (id: string, folder = videos.id) => drive.upload({
       id, create: { parent: folder, name: id + '.webm' },
       data: new Blob([new Uint8Array(readFileSync('e2e/practice.webm'))], { type: 'video/webm' }),

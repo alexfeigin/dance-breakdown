@@ -8,7 +8,7 @@ const breakdown = makeBreakdown({
   title: 'Feedback', video: { kind: 'drive', id: 'class' }, patterns: [makeSegment({ title: 'Turn', leaders: 'Lead left', timestamp: 1 })],
 })
 
-/** Ben reads a teacher's Breakdown and video, which are shared with them. */
+/** Ben reads a teacher's Breakdown and Video, which are shared with them. */
 async function openFeedback(page: Page) {
   const ben = person('ben')
   await ben.saveVideo('class')
@@ -21,7 +21,7 @@ async function openFeedback(page: Page) {
   return ben
 }
 
-test('a reader makes a copy of their own, with the original video, a copy of it or none', async ({ page }) => {
+test('a reader makes a copy of their own, with the original Video, a copy of it or none', async ({ page }) => {
   const ben = await openFeedback(page)
   const dialog = page.getByRole('dialog')
   const copy = async (video: string) => {
@@ -30,11 +30,11 @@ test('a reader makes a copy of their own, with the original video, a copy of it 
     await dialog.getByRole('button', { name: 'Save a copy to my Drive' }).click()
     await expect(dialog.getByRole('heading', { name: 'Copy saved' })).toBeVisible()
   }
-  for (const video of ['Use the original video', 'Save without the video']) {
+  for (const video of ['Use the original Video', 'Save without the Video']) {
     await copy(video)
     await dialog.getByRole('button', { name: 'Close' }).click()
   }
-  await copy('Copy the video too')
+  await copy('Copy the Video too')
   await dialog.getByRole('button', { name: 'Open copy' }).click()
   await expect(page.locator('video')).toBeVisible()
   const own = ben.drive.files.filter(file => file.parents?.includes(ben.videos.id))
@@ -51,7 +51,7 @@ test('a reader makes a copy of their own, with the original video, a copy of it 
   expect(await ben.saved(copies[2].id)).toMatchObject({ title: 'My notes', patterns: [{ title: 'Turn', leaders: 'Lead left', timestamp: 1 }] })
   expect(await ben.saved('feedback')).toMatchObject({ title: 'Feedback', video: { id: 'class' } })
 
-  // When the teacher takes the video back, only the copy that used it loses it.
+  // When the teacher takes the Video back, only the copy that used it loses it.
   ben.file('class').capabilities = {}
   await page.goto('#/drive/' + copies[0].id)
   await expect(page.getByText(/Video download denied/)).toBeVisible()
@@ -75,9 +75,9 @@ test('a copy saved on this browser plays after Disconnect', async ({ page }) => 
   await tile(page, 'Feedback').getByRole('link').click()
   await expect.poll(() => page.locator('video').evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(0)
 
-  // After a reload the downloaded file brings the video back.
+  // After a reload the downloaded file brings the Video back.
   await page.reload()
-  await page.getByLabel('Re-open video').setInputFiles(practiceVideo)
+  await page.getByLabel('Re-open Video').setInputFiles(practiceVideo)
   await expect(page.locator('video')).toBeVisible()
   expect(ben.names()).toEqual([])
 })

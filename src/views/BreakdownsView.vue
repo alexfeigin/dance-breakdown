@@ -164,7 +164,7 @@ async function importFile(event: Event) {
 
 async function clearVideos() {
   if (await clearVideoCache()) flash('Video cache cleared')
-  else void tell('Couldn’t clear the video cache', 'Some videos are in use or storage is unavailable. Close other tabs and retry.')
+  else void tell('Couldn’t clear the Video cache', 'Some Videos are in use or storage is unavailable. Close other tabs and retry.')
 }
 </script>
 
@@ -213,7 +213,7 @@ async function clearVideos() {
             </template>
             <div class="menu-label">{{ workspace ? 'Connected to Google Drive' : 'Not connected' }}</div>
             <button @click="switchAccount"><FontAwesomeIcon :icon="faUserGroup" fixed-width /> Switch account</button>
-            <button @click="clearVideos"><FontAwesomeIcon :icon="faBroom" fixed-width /> Clear video cache</button>
+            <button @click="clearVideos"><FontAwesomeIcon :icon="faBroom" fixed-width /> Clear Video cache</button>
             <button @click="disconnect"><FontAwesomeIcon :icon="faRightFromBracket" fixed-width /> Disconnect</button>
           </DropMenu>
           <button v-if="connecting || !workspace" type="button" :aria-label="connecting ? 'Cancel connection' : undefined" @click="toggleConnection">

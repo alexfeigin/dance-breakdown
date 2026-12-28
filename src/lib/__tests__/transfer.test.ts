@@ -29,7 +29,7 @@ it('opens old and incomplete files and rejects junk', () => {
   const first = (data: unknown) => parseImport(data).breakdowns[0]
   expect(first([{ title: 'Starter step', followers: 'x' }]).patterns[0], 'the first format').toMatchObject({ title: 'Starter step', followers: 'x', timestamp: null })
   expect(first(file([{ title: 'Old', patterns: [] }]))).toMatchObject({ song: '', bpm: null })
-  expect(first(file([{ title: 'Old', patterns: [], video: { kind: 'link', url: 'https://example.com' } }])).video, 'an unknown kind of video').toBeNull()
+  expect(first(file([{ title: 'Old', patterns: [], video: { kind: 'link', url: 'https://example.com' } }])).video, 'an unknown kind of Video').toBeNull()
   const tempos = ['96', 95.6, 'fast', 5, 1000].map(bpm => first(file([{ title: 'T', bpm, patterns: [] }])).bpm)
   expect(tempos).toEqual([96, 96, null, null, null])
   for (const junk of [{ foo: 1 }, [], [{ notes: 'no title' }], file([{ title: 'x' }])]) expect(() => parseImport(junk)).toThrow()

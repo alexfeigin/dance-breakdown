@@ -6,7 +6,7 @@ import { anotherTab, choose, driveKeyPrefix, expect, openWith, place, test, tile
 const reconnect = (page: Page) => page.getByRole('button', { name: 'Reconnect', exact: true })
 const hour = '01:00:01'
 
-/** Someone whose Drive has one Breakdown with a video. Its ID is the same for everyone, as if both had it. */
+/** Someone whose Drive has one Breakdown with a Video. Its ID is the same for everyone, as if both had it. */
 async function dancer(name: string, title: string) {
   const me = person(name)
   await me.saveVideo('clip')

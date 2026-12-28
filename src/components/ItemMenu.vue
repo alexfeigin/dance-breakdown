@@ -3,7 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faEllipsis, faFolderTree, faTrashCan } from '@fortawesome/free-solid-svg-icons'
 import DropMenu from './DropMenu.vue'
 
-/** The menu of a folder, here or in Drive, or of a Drive video. Breakdowns have `BreakdownMenu`. */
+/** The menu of a folder, here or in Drive, or of a Drive Video. Breakdowns have `BreakdownMenu`. */
 defineProps<{ name: string; busy: boolean; note?: string; /** This user has no right to delete it. */ keep?: boolean; /** Why it can't be deleted right now. */ stays?: string }>()
 defineEmits<{ move: []; delete: [] }>()
 </script>

@@ -17,7 +17,7 @@ const props = defineProps<{
   index: number
   total: number
   hasVideo: boolean
-  /** This Segment is on repeat in the video. */
+  /** This Segment is on repeat in the Video. */
   looping: boolean
 }>()
 const emit = defineEmits<{
@@ -124,7 +124,7 @@ defineExpose({
           type="button"
           class="time-chip"
           :disabled="!hasVideo"
-          :title="hasVideo ? 'Play this Segment once' : 'Open the video to play from here'"
+          :title="hasVideo ? 'Play this Segment once' : 'Open the Video to play from here'"
           @click="emit('seek')"
         >
           <FontAwesomeIcon :icon="faPlay" class="play" /> {{ formatTime(segment.timestamp) }}
@@ -132,8 +132,8 @@ defineExpose({
         <button
           type="button"
           class="icon"
-          :title="segment.timestamp != null ? 'Edit time' : 'Add a video time'"
-          :aria-label="segment.timestamp != null ? 'Edit time' : 'Add a video time'"
+          :title="segment.timestamp != null ? 'Edit time' : 'Add a Video time'"
+          :aria-label="segment.timestamp != null ? 'Edit time' : 'Add a Video time'"
           @click="editTime"
         >
           <FontAwesomeIcon :icon="segment.timestamp != null ? faPen : faClock" />

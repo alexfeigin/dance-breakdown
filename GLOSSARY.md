@@ -5,20 +5,17 @@ Dancers and teachers use Breakdowns to plan classes, give feedback and track wha
 ## Language
 
 **Breakdown**:
-An ordered collection of **Segments** and their annotations, optionally accompanied by a dance video.
+An ordered collection of **Segments** and their annotations, optionally accompanied by a **Video**. “Plan” is its old name, which only stored data and old links still have.
 _Avoid_: Lesson plan
 
 **Segment**:
-A part of a dance that can have a name, a start time, general notes and remarks for individual dance roles.
-
-**Pattern**:
-A named move or sequence of moves in a dance style. A **Segment** can describe a **Pattern** or have a free-form name.
+A part of a **Breakdown**, such as one move or four in a row. It can have a name in free text, a start time, notes, and remarks for each role. “Pattern” is its old name, which only stored data still has.
 
 **Move Library**:
-A collection of reusable move names, such as West Coast Swing **Pattern** names. Notes and remarks belong to the **Segment** in a particular **Breakdown**.
+A collection of **moves**: reusable names, such as “Sugar push”, that it suggests for **Segments**. Notes and remarks belong to the **Segment** in a particular **Breakdown**.
 
 **Cut**:
-The point in a video where a **Segment** begins.
+The point in a **Video** where a **Segment** begins.
 
 **Local Breakdown**:
 A **Breakdown** saved in one browser on one device.

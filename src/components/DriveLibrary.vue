@@ -196,11 +196,11 @@ async function create(name: string) {
   await browse(path.value)
 }
 
-/* ---------- Create: a new Breakdown in the open folder, from the section's heading, or for a video, from its tile. ---------- */
+/* ---------- Create: a new Breakdown in the open folder, from the section's heading, or for a Video, from its tile. ---------- */
 /** Whether a new Breakdown has a folder on screen to go in. */
 const canStart = computed(() => !props.selecting && !moving.value && !showRecent.value && documents.value && !!canCreate.value)
 const starting = ref(false)
-/** The video that the new Breakdown is for. */
+/** The Video that the new Breakdown is for. */
 const startingFor = ref<string>()
 const notice = computed(() => !props.selecting && createNotice.value?.account === target.account.permissionId ? createNotice.value.text : '')
 function dropNotice() {
@@ -646,7 +646,7 @@ function openLibrary(root: DriveFile) {
         </template>
       </ul>
       <p v-else-if="!items.length && !folders.length && !busy && !message && !moving" class="empty-state">
-        <template v-if="selecting">No videos here yet. Upload one or browse Drive.</template>
+        <template v-if="selecting">No Videos here yet. Upload one or browse Drive.</template>
         <template v-else>
           No files in your Drive folder “{{ folder.name }}” yet.
           <template v-if="!documents && path.length === 1">Videos you add to a Breakdown appear here.</template>

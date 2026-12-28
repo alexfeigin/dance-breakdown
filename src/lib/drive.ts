@@ -36,7 +36,7 @@ export interface Drive extends FileTransfers {
   list(parent: string, pageToken?: string, attempt?: AbortSignal): Promise<{ files: DriveFile[]; nextPageToken?: string; incompleteSearch?: boolean }>
   /** Files other people own that this account can open and has authorized the app to use. */
   listShared(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
-  /** Files this account has viewed, newest first, without folders and videos. Files never viewed can follow. */
+  /** Files this account has viewed, newest first, without folders and Videos. Files never viewed can follow. */
   listViewed(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
   /** What was moved to the trash itself, among the files this app may use. */
   listTrashed(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>

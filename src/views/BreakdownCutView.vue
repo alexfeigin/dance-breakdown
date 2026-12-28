@@ -12,9 +12,9 @@ import VideoPanel from '../components/VideoPanel.vue'
 import { count, segmentTitle } from '../lib/wording'
 
 /*
- * The cut screen: the video and one big area to cut in, filling the window with nothing to scroll,
+ * The cut screen: the Video and one big area to cut in, filling the window with nothing to scroll,
  * so the place to tap never moves. Almost any key cuts, and so does a tap or click anywhere outside
- * the video and the buttons: you can keep your eyes on the dancing.
+ * the Video and the buttons: you can keep your eyes on the dancing.
  */
 const props = defineProps<{ id: string }>()
 const router = useRouter()
@@ -52,7 +52,7 @@ const progress = computed(() => {
   return s.adding ? `${addedCount(s)} added` : `${s.index + 1} of ${segments.value.length}`
 })
 
-/* Feedback for eyes that are on the video: a flash around it, a badge on it, and a buzz on phones. */
+/* Feedback for eyes that are on the Video: a flash around it, a badge on it, and a buzz on phones. */
 const pulse = ref(0)
 const lastCut = ref<{ label: string; time: number } | null>(null)
 
@@ -79,7 +79,7 @@ function doUndo() {
   lastCut.value = null
   videoPanel.value?.seek(rewindTo)
 }
-/** Back to the editor, at the same point in the video. */
+/** Back to the editor, at the same point in the Video. */
 function finish(message?: string) {
   const s = session.value
   const n = s?.adding ? addedCount(s) : 0
@@ -112,7 +112,7 @@ function onKey(event: KeyboardEvent) {
   else if (action === 'done') finish()
   else videoPanel.value?.nudge(action === 'back' ? -5 : 5)
 }
-/** pointerdown rather than click: the cut lands as the finger touches, not when it lifts. */
+/** pointerdown rather than click: the Cut lands as the finger touches, not when it lifts. */
 function onPointerDown(event: PointerEvent) {
   if (event.pointerType === 'mouse' && event.button !== 0) return
   if ((event.target as HTMLElement).closest(CONTROLS)) return
@@ -154,7 +154,7 @@ function back() {
         <button v-if="breakdown?.video" type="button" class="small" :disabled="!ready" :aria-label="playing ? 'Pause' : 'Play'" @click="videoPanel?.togglePlay()">
           <FontAwesomeIcon :icon="playing ? faPause : faPlay" /> <span class="wide-only">{{ playing ? 'Pause' : 'Play' }}</span>
         </button>
-        <button v-if="breakdown?.video" type="button" class="small" :disabled="!session?.undo.length" title="Undo the last cut (Backspace)" aria-label="Undo the last cut" @click="doUndo">
+        <button v-if="breakdown?.video" type="button" class="small" :disabled="!session?.undo.length" title="Undo the last Cut (Backspace)" aria-label="Undo the last Cut" @click="doUndo">
           <FontAwesomeIcon :icon="faRotateLeft" /> <span class="wide-only">Undo</span>
         </button>
         <button v-if="session && !session.adding" type="button" class="small" title="Keep this Segment's time and move on" @click="doSkip">Skip</button>
@@ -166,7 +166,7 @@ function back() {
       This Breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your Breakdowns</RouterLink>
     </div></div>
     <div v-else-if="!breakdown.video" class="missing"><div class="empty-state">
-      <p>This Breakdown has no video to cut.</p>
+      <p>This Breakdown has no Video to cut.</p>
       <button type="button" class="small" @click="back">Back to the editor</button>
     </div></div>
 
@@ -194,9 +194,9 @@ function back() {
           </p>
           <p v-if="ready && !playing" class="paused">Paused <span class="mouse-only">· Space to play</span></p>
           <p class="keys mouse-only">Space play/pause · ← → 5 s · Backspace undo · Esc done</p>
-          <p class="muted ends">{{ session.adding ? 'Each cut adds a blank Segment. Press Done at the end.' : 'Ends after the last Segment.' }}</p>
+          <p class="muted ends">{{ session.adding ? 'Each Cut adds a blank Segment. Press Done at the end.' : 'Ends after the last Segment.' }}</p>
         </template>
-        <p v-else class="muted">Waiting for the video…</p>
+        <p v-else class="muted">Waiting for the Video…</p>
       </div>
     </div>
   </div>
@@ -233,7 +233,7 @@ function back() {
 .missing { padding: 24px; }
 .missing p { margin: 0 0 12px; }
 
-/* Portrait: video on top, cut area under it. */
+/* Portrait: Video on top, cut area under it. */
 .cut-body {
   --video-max: 40dvh;
   min-height: 0;
@@ -243,7 +243,7 @@ function back() {
   gap: 10px;
   padding: 10px;
 }
-/* Landscape: video on the left, cut area on the right. */
+/* Landscape: Video on the left, cut area on the right. */
 @media (min-aspect-ratio: 1/1) and (min-width: 700px) {
   .cut-body {
     --video-max: calc(100dvh - 150px);

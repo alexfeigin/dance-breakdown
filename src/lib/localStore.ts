@@ -39,7 +39,7 @@ export type TrashChange = (values: Map<string, unknown>, knows: (id: string, rev
 /** What can still be saved to a file when loading failed: all data that could be read, or a damaged Pending Save as text. */
 export class PendingSaveRecovery extends Error {
   constructor(readonly raw: string | undefined, readonly data?: LocalData, options?: ErrorOptions) {
-    super(data ? 'Unable to read local data' : 'Invalid pending save', options)
+    super(data ? 'Unable to read local data' : 'Invalid Pending Save', options)
   }
 }
 

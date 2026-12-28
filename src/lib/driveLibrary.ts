@@ -172,7 +172,7 @@ async function currentDocument(drive: Drive, file: DriveFile, signal: AbortSigna
 }
 
 /** Returns the file if a Breakdown can use it as its Video. `problem` is what to say when it can't be downloaded. */
-export function usableVideo(file: DriveFile, problem = 'Choose a downloadable video in Drive.') {
+export function usableVideo(file: DriveFile, problem = 'Choose a downloadable Video in Drive.') {
   if (!file.mimeType.startsWith('video/') || !file.capabilities?.canDownload) throw new DriveError(problem)
   checkVideoSize(Number(file.size))
   return file
@@ -200,7 +200,7 @@ export async function changeVideo(
   if (!current.capabilities?.canEdit) throw new DriveError('Editing denied. Check Drive access.')
   const video = await chosenVideo(workspace, choice, signal, report)
   const snapshot = { ...breakdown, video, updatedAt: Date.now() }
-  report('Saving video selection…')
+  report('Saving Video selection…')
   return { file: await saveEdits(drive, file, snapshot, signal, file.sha256Checksum), breakdown: snapshot }
 }
 
@@ -340,7 +340,7 @@ export async function videoUses(
   return count
 }
 
-/** Every document known to this browser, read again for each check. A rejection keeps the video. */
+/** Every document known to this browser, read again for each check. A rejection keeps the Video. */
 type References = () => Promise<ReadonlyMap<string, DriveReference>>
 
 // Check live documents, including shared ones and previously opened files outside the library.
@@ -381,7 +381,7 @@ export async function offerVideoTrash(
   signal.throwIfAborted()
   const checked = await unusedVideo(workspace, references, ref, signal)
   if (!checked || checked.sha256Checksum !== video.sha256Checksum || checked.name !== video.name) {
-    throw new VideoCleanupError('Usage or video details changed. Video kept.')
+    throw new VideoCleanupError('Usage or Video details changed. Video kept.')
   }
   const latest = await workspace.drive.metadata(checked, signal)
   if (!latest.ownedByMe || !latest.capabilities?.canTrash || latest.sha256Checksum !== checked.sha256Checksum
@@ -392,6 +392,6 @@ export async function offerVideoTrash(
     forgetTrashedFile(latest.id)
     return latest
   } catch {
-    throw new VideoCleanupError('Could not confirm moving the video to trash. Check Drive.')
+    throw new VideoCleanupError('Could not confirm moving the Video to trash. Check Drive.')
   }
 }

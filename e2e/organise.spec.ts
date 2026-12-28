@@ -351,7 +351,7 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await expect(folder('Week 2')).toBeVisible()
   expect(next.trashed).toBeFalsy()
 
-  // A video, in its own library.
+  // A Video, in its own library.
   await folder('Videos').click()
   await dragOver(page, bin(page), drive.getByText('clip.webm', { exact: true }))
   await page.mouse.up()
