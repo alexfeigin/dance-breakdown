@@ -4,7 +4,7 @@ import { makeBreakdown, makeSegment } from '../seed'
 
 vi.mock('../kv', () => import('./fakeKv'))
 const kv = await import('./fakeKv')
-const { db, commit, storedBreakdowns, storedEntries } = kv
+const { db, commit, storedBreakdowns, storedEntries, waitingVersions } = kv
 /** Where versions before several tabs could edit left their Pending Save. */
 const pendingKey = 'wcs-sequence-planner:pending'
 let storage: ReturnType<typeof kv.fakeStorage>
@@ -50,6 +50,7 @@ async function open() {
 /** Long enough for an autosave. */
 const settle = () => vi.advanceTimersByTimeAsync(400)
 const titles = () => storedBreakdowns().map(item => item.title).sort()
+const waiting = () => waitingVersions().map(item => item.title).sort()
 
 /** Two tabs showing the same stored data. */
 async function pair() {
@@ -140,6 +141,15 @@ describe('writing', () => {
     await settle()
     expect(storedBreakdowns().find(item => item.id === breakdown.id)!.patterns[0].notes).toBe('One two')
 
+    // One that failed is tried again without another edit. Until then it is at least in a Pending Save.
+    commit.mockRejectedValueOnce(Error('Full')).mockRejectedValueOnce(Error('Full'))
+    typing.find(breakdown.id).patterns[0].notes = 'One two three'
+    await settle()
+    expect([typing.saveStatus.value, typing.keptAside.value, storage.items.size]).toEqual(['error', true, 1])
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(typing.saveStatus.value).toBe('saved')
+    expect(storedBreakdowns().find(item => item.id === breakdown.id)!.patterns[0].notes).toBe('One two three')
+
     // An undo also survives a crash, whether or not the edit was stored.
     for (const outcome of ['commits', 'is aborted']) {
       kv.resetKv()
@@ -212,17 +222,22 @@ describe('Pending Save', () => {
     await vi.advanceTimersByTimeAsync(1)
     const [[key, raw]] = [...storage.items]
     await open()
-    expect(titles()).toEqual(['Mine (conflicting copy)', 'Other', 'Theirs'])
+    expect([titles(), waiting()]).toEqual([['Other', 'Theirs'], ['Mine']])
     storage.items.set(key, raw)
     await open()
-    expect(titles()).toEqual(['Mine (conflicting copy)', 'Other', 'Theirs'])
+    expect([titles(), waiting()]).toEqual([['Other', 'Theirs'], ['Mine']])
     a.page.show()
     a.find(breakdown.id).title = 'Mine, later'
     await settle()
-    // The copy moved on, and a late replay still changes nothing.
+    // That version moved on, and a late replay still changes nothing.
+    storage.items.set(key, raw)
+    const tab = await open()
+    expect([titles(), waiting()]).toEqual([['Other', 'Theirs'], ['Mine, later']])
+    // Nor does it ask again about what was decided.
+    await tab.chooseVersion(tab.waitingVersions.value[0], false)
     storage.items.set(key, raw)
     await open()
-    expect(titles()).toEqual(['Mine, later (conflicting copy)', 'Other', 'Theirs'])
+    expect([titles(), waiting()]).toEqual([['Other', 'Theirs'], []])
   })
 
   it('a Pending Save that could not be removed does not bring back what was deleted since', async () => {
@@ -264,7 +279,8 @@ describe('data from older versions', () => {
     pending('Unsaved', breakdown.updatedAt + 1)
     expect((await open()).titles()).toEqual(['Newer work'])
     pending('Stale tab', breakdown.updatedAt - 1)
-    expect((await open()).titles().sort()).toEqual(['Newer work', 'Stale tab (conflicting copy)'])
+    expect((await open()).titles()).toEqual(['Newer work'])
+    expect(waiting()).toEqual(['Stale tab'])
   })
 
   it('migrates once, leaves the old lists alone and can be interrupted', async () => {
@@ -369,6 +385,59 @@ describe('several tabs', () => {
     expect([titles(), b.titles()]).toEqual([[], []])
   })
 
+  it('a version that waits for a choice is safe until the user makes it', async () => {
+    const { a, b, breakdown, other } = await pair()
+    const id = breakdown.id
+    a.find(id).title = 'From A'
+    await settle()
+    // Typing goes on while the first part of it is being stored.
+    b.find(id).patterns[0].notes = 'One'
+    let stored = () => {}
+    commit.mockImplementationOnce(() => new Promise<void>(resolve => { stored = resolve }))
+    await settle()
+    b.find(id).patterns[0].notes = 'One two'
+    await vi.advanceTimersByTimeAsync(1)
+    stored()
+    await settle()
+    expect(titles()).toEqual(['From A', 'Other'])
+    expect(waitingVersions()).toMatchObject([{ id, title: 'Turn', patterns: [{ notes: 'One two' }, {}] }])
+    expect(b.find(id).title).toBe('From A')
+
+    // A backup has both, and Drive gets neither.
+    expect(b.forBackup().map(item => item.title).sort()).toEqual(['From A', 'Other', 'Turn (other version)'])
+    expect(await b.removeSavedLocal(b.find(id), JSON.parse(JSON.stringify(b.find(id))), () => true)).toBe(false)
+
+    // It goes to the trash and comes back with its Breakdown.
+    await a.look()
+    const deleted = await a.trashLocal(a.find(id))
+    expect([titles(), waiting()]).toEqual([['Other'], []])
+    await a.restoreLocal(deleted.id)
+    expect([titles(), waiting()]).toEqual([['From A', 'Other'], ['Turn']])
+
+    // What the user didn't see isn't replaced.
+    const c = await open()
+    const [choice] = c.waitingVersions.value
+    await a.look()
+    a.find(id).title = 'From A, later'
+    await settle()
+    await expect(c.chooseVersion(choice, true)).rejects.toThrow('nothing was replaced')
+    expect([titles(), waiting()]).toEqual([['From A, later', 'Other'], ['Turn']])
+
+    // The chosen version stays where the Breakdown is by now, and the other one is gone everywhere.
+    a.moveBreakdown(a.find(id), ['Lessons'])
+    await settle()
+    await c.look()
+    const earlier = { ...choice, record: { ...choice.record, revision: 'earlier' } }
+    await expect(c.chooseVersion(earlier, false)).rejects.toThrow('nothing was replaced')
+    expect(waiting()).toEqual(['Turn'])
+    await c.chooseVersion(choice, true)
+    expect([titles(), waiting()]).toEqual([['Other', 'Turn'], []])
+    expect(c.find(id)).toMatchObject({ folder: ['Lessons'], patterns: [{ notes: 'One two' }, {}] })
+    await a.look()
+    expect(a.find(id).title).toBe('Turn')
+    expect(a.find(other.id).title).toBe('Other')
+  })
+
   it('combines a new URL or folder with edits from another tab', async () => {
     const { a, b, breakdown, other } = await pair()
     a.setSlug(a.find(breakdown.id), 'lesson')
@@ -392,8 +461,9 @@ describe('several tabs', () => {
     await vi.advanceTimersByTimeAsync(1)
     stored()
     await settle()
-    expect(storedBreakdowns().filter(item => item.id !== other.id).flatMap(item => item.patterns.map(segment => segment.notes)))
-      .toEqual(expect.arrayContaining(['From A', 'From B']))
+    const notes = (list: typeof breakdown[]) => list.filter(item => item.id !== other.id).map(item => item.patterns.map(segment => segment.notes))
+    expect(notes(storedBreakdowns())).toEqual([['From A', '']])
+    expect(notes(waitingVersions())).toEqual([['Slower', 'From B']])
 
     // Two new Breakdowns with one title never share an address.
     a.nameSlug(a.createBreakdown({ title: 'Same' }))
@@ -431,14 +501,14 @@ describe('the trash', () => {
     expect([...db]).toEqual(before)
     expect(a.titles().sort()).toEqual(['Other', 'Turn, edited'])
 
-    // Edits that didn't begin with the deleted version compete with it, so both are kept.
+    // Edits that didn't begin with the deleted version compete with it, so the user chooses.
     const { id } = await a.trashLocal(a.find(breakdown.id))
     const [key, live] = ['breakdown:' + breakdown.id, { ...breakdown, title: 'Theirs' }]
     db.set(key, { revision: 'theirs', history: [], position: 0, value: live })
     await expect(a.restoreLocal(id, true)).rejects.toThrow('nothing was changed')
     expect(titles()).toEqual(['Other', 'Theirs'])
     await a.restoreLocal(id)
-    expect(titles()).toEqual(['Other', 'Theirs', 'Turn, edited (conflicting copy)'])
+    expect([titles(), waiting()]).toEqual([['Other', 'Theirs'], ['Turn, edited']])
   })
 
   it('a folder comes back whole, around what took its place meanwhile', async () => {
@@ -525,7 +595,7 @@ describe('folders, backups and saving to Drive', () => {
     const before = [structuredClone([...db]), new Map(storage.items)]
     const data = (await open()).pendingSaveRecovery.value!.data!
     expect([[...db], storage.items]).toEqual(before)
-    expect(data.breakdowns.map(item => item.title.replace(' (conflicting copy)', '')).sort()).toEqual(['From A', 'From B', 'New', 'Other, edited'])
+    expect(data.breakdowns.map(item => item.title.replace(' (other version)', '')).sort()).toEqual(['From A', 'From B', 'New', 'Other, edited'])
     expect(data.library.map(item => item.name)).toEqual(['Move A', 'Spin'])
     expect(data.folders.map(folder => folder.path)).toEqual([['Lessons']])
   })

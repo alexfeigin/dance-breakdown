@@ -32,7 +32,7 @@ export interface Change<T> {
   lineage: string[]
   /** The item as this tab loaded it. */
   base?: T
-  /** Where these edits go if another tab changed the item too. Fixed, so a repeated write makes one copy. */
+  /** The ID under which these edits are kept if another tab changed the item too. Fixed, so that a repeated write keeps them once. */
   copyId: string
 }
 
@@ -48,11 +48,10 @@ export interface Kind<T extends Item> {
   prepare(values: T[], stored: T[]): T[]
   /** The result when both sides changed parts that don't compete. */
   combine(base: T | undefined, ours: T, theirs: T): T | undefined
+  /** The same content as an item of its own, for a move or a backup. A Breakdown in the app never doubles by itself. */
   copy(value: T, id: string): T
   /** Adjust a value that must be unique among the others. Undefined: another item already says the same. */
   fit(value: T, others: T[], isNew: boolean): T | undefined
-  /** Move an item that is still being edited to the identity of its stored copy. */
-  rekey(live: T, sent: T, copy: T): void
   /** Take what storage adjusted in `sent`, unless it was edited again since. */
   follow(live: T, sent: T, stored: T): void
   updatedAt(value: T): number
@@ -65,13 +64,14 @@ export function fingerprint(value: unknown): string {
 }
 export const same = (a: unknown, b: unknown) => fingerprint(a) === fingerprint(b)
 
-const suffix = ' (conflicting copy)'
-/** The title of a version that was kept beside another one. */
-export const conflictTitle = (title: string) => title.endsWith(suffix) ? title : breakdownTitle(title) + suffix
+const suffix = ' (other version)'
+/** The title of a version in a backup that also has the other one. Earlier versions of the app kept both, as a “conflicting copy”. */
+const otherTitle = (title: string) => title.endsWith(suffix) || title.endsWith(' (conflicting copy)') ? title : breakdownTitle(title) + suffix
 
 const text = (value: unknown) => typeof value === 'string'
 /** Where an item is found: its URL and folder. They change independently of its content. */
 export const nowhere = { slug: null, folder: null }
+/** What the user wrote, whatever its URL and folder are. */
 const content = (value: Breakdown | undefined) => value && fingerprint({ ...value, ...nowhere })
 function setFolder(value: Breakdown, folder: string[] | undefined) {
   if (folder?.length) value.folder = [...folder]
@@ -115,19 +115,12 @@ export const breakdownKind: Kind<Breakdown> = {
     return undefined
   },
   copy: (value, id) => withSlug({
-    ...value, id, slug: null, title: conflictTitle(value.title),
+    ...value, id, slug: null, title: otherTitle(value.title),
     patterns: value.patterns.map(segment => ({ ...segment, id: newId() })),
   }),
   fit(value, others) {
     const taken = slugs(others)
     return value.slug && taken.some(slug => sameSlug(slug, value.slug!)) ? { ...value, slug: uniqueSlug(value.slug, taken) } : value
-  },
-  rekey(live, sent, copy) {
-    const ids = new Map(sent.patterns.map((segment, i) => [segment.id, copy.patterns[i].id]))
-    for (const segment of live.patterns) segment.id = ids.get(segment.id) ?? segment.id
-    if (live.title === sent.title) live.title = copy.title
-    if (live.slug === sent.slug) live.slug = copy.slug
-    live.id = copy.id
   },
   // Only the URL and the folder can differ from what was sent.
   follow(live, sent, stored) {
@@ -153,7 +146,6 @@ export const libraryKind: Kind<Move> = {
     const name = value.name.trim().toLowerCase()
     return isNew && others.some(other => other.name.trim().toLowerCase() === name) ? undefined : value
   },
-  rekey(live, _sent, copy) { live.id = copy.id },
   follow() {},
   updatedAt: () => 0,
 }
@@ -171,10 +163,12 @@ export const folderKind: Kind<LocalFolder> = {
   combine: (_base, ours) => ours,
   copy: (value, id) => ({ ...value, id }),
   fit: (value, others, isNew) => isNew && others.some(other => samePath(other.path, value.path)) ? undefined : value,
-  rekey(live, _sent, copy) { live.id = copy.id },
   follow() {},
   updatedAt: () => 0,
 }
+
+/** What `apply` answers when both sides changed the item. Nothing was stored, and the caller decides what becomes of the change. */
+export const competes = Symbol('competes')
 
 /** The records of one kind within a transaction. */
 export class Records<T extends Item> {
@@ -212,11 +206,10 @@ export class Records<T extends Item> {
   }
 
   /**
-   * Store one tab's change. Returns the ID that holds it: a copy's if another tab
-   * changed the item too, or undefined if what is stored already stands. `before`
-   * says that this change was stored earlier.
+   * Store one tab's change. Returns the ID that holds it, undefined if what is stored already stands,
+   * or `competes`. `before` says that this change was stored earlier.
    */
-  apply(change: Change<T>, before = false): string | undefined {
+  apply(change: Change<T>, before = false): string | typeof competes | undefined {
     const { id, value, position, revision, lineage } = change
     const stored = this.get(id)
     // Another page may have recovered these edits, and gone on from there or deleted the item.
@@ -249,16 +242,17 @@ export class Records<T extends Item> {
       else this.put(fitted, stored.position, newId(), [...lineage, revision])
       return ours ? id : undefined
     }
-    return this.conflict(change, stored.position)
+    return competes
   }
 
-  private conflict({ value, revision, lineage, copyId }: Change<T>, position: number) {
+  /** Keep a change that competes as an item of its own. */
+  keepBoth({ id: original, value, revision, lineage, copyId }: Change<T>) {
     const earlier = this.get(copyId)
     // Another page may have recovered this tab's Pending Save, and the copy may have been edited there.
     const id = earlier && !lineage.includes(earlier.revision) ? newId() : copyId
     const copy = this.kind.fit(this.kind.copy(value!, id), this.others(id), true)
     if (!copy) return undefined
-    this.put(copy, earlier?.position ?? position, revision, lineage)
+    this.put(copy, earlier?.position ?? this.get(original)!.position, revision, lineage)
     return id
   }
 
@@ -270,7 +264,7 @@ export class Records<T extends Item> {
   }
 }
 
-const contains = (record: StoredRecord<unknown>, revision: string) =>
+export const contains = (record: StoredRecord<unknown>, revision: string) =>
   record.revision === revision || record.history.includes(revision)
 
 /** Give every folder of a stored Breakdown a record, so it stays when the Breakdown leaves. */
@@ -295,3 +289,6 @@ export function nameBreakdowns(values: Map<string, unknown>) {
     records.put(breakdownKind.fit(withSlug(value), records.others(value.id), false)!, position, newId())
   }
 }
+
+/** Keep both in Drive still uses this title. */
+export const conflictTitle = (title: string) => title.endsWith(' (conflicting copy)') ? title : breakdownTitle(title) + ' (conflicting copy)'
