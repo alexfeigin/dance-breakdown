@@ -77,8 +77,8 @@ What comes in several kinds, such as a Video, is one union in [`types.ts`](src/l
 
 - **Something for each kind** is a `Record` over the union, like the labels in
   [`BreakdownCard`](src/components/BreakdownCard.vue). Adding or removing a kind then fails the type check there.
-- **Unknown kinds stop where data comes in:** [`readDocument`](src/lib/driveDocuments.ts) refuses them and
-  [`parseImport`](src/lib/transfer.ts) drops them. The code behind them trusts the type.
+- **Unknown kinds in files from outside stop at the reader:** [`readDocument`](src/lib/driveDocuments.ts) refuses such a
+  Drive document, and [`parseImport`](src/lib/transfer.ts) drops such a Video. The code behind them trusts the type.
 
 ## Compatibility
 

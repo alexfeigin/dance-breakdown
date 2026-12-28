@@ -153,7 +153,7 @@ Level 1 · target 90%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | A video file plays, and a pattern plays once or loops | Browser: a video file plays, and a pattern plays once or loops |
+| 1 | A video file plays, and Space pauses it. A pattern plays once or loops, until it is stopped or the user goes elsewhere in the video | Browser: a video file plays, and a pattern plays once or loops |
 | 1 | Cuts are set while the video plays, skipped and undone | Browser: Cuts are set while the video plays, skipped and undone |
 | 1 | A start time is typed, corrected and cleared, and clearing all asks first | Browser: a start time is typed, corrected and cleared |
 | 2 | After a reload the file is asked for by name, and one that is too large leaves the video alone | Browser: after a reload the video file is asked for again, and a file that is too large changes nothing |
