@@ -45,9 +45,13 @@ test('a video file plays, and a pattern plays once or loops', async ({ page }) =
   await expect(player(page).getByText('Looping 1. Starter step')).toBeVisible()
   await player(page).getByRole('button', { name: 'Forward 5 seconds' }).click()
   await expect(player(page).getByText('Looping 1. Starter step')).toBeHidden()
+  // Space pauses and plays. Near the start, so that the video can't have stopped by itself.
+  await player(page).getByRole('button', { name: 'Restart' }).click()
   await page.keyboard.press('Space')
   await expect.poll(() => paused(page)).toBe(true)
-  await player(page).getByRole('button', { name: 'Restart' }).click()
+  expect(await position(page)).toBeLessThan(3)
+  await page.keyboard.press('Space')
+  await expect.poll(() => paused(page)).toBe(false)
   await player(page).getByRole('button', { name: 'Forward 5 seconds' }).click()
   await expect.poll(() => position(page)).toBeGreaterThanOrEqual(5)
 
