@@ -73,13 +73,14 @@ test('a menu is used with the arrow keys', async ({ page }) => {
 
   // The first Segment can't move up, so that is passed over.
   await (await segment(page, 'Whip')).getByLabel('Segment actions').focus()
-  await press('ArrowDown')
-  await expect(item('Move down')).toBeFocused()
-  await press('End')
-  await expect(item('Delete Segment')).toBeFocused()
-  await press('ArrowDown')
-  await expect(item('Move down')).toBeFocused()
-  await press('ArrowUp', 'Home', 'Enter')
+  for (const [key, choice] of [
+    ['ArrowDown', 'Move down'], ['ArrowDown', 'Insert blank below'], ['ArrowUp', 'Move down'], ['ArrowUp', 'Delete Segment'],
+    ['ArrowDown', 'Move down'], ['End', 'Delete Segment'], ['Home', 'Move down'],
+  ]) {
+    await press(key)
+    await expect(item(choice), key).toBeFocused()
+  }
+  await press('Enter')
   await expectSegments(page, ['Tuck turn', 'Whip'])
 
   // A field in a menu gets the focus, and keeps the keys that move in its text.
@@ -87,15 +88,23 @@ test('a menu is used with the arrow keys', async ({ page }) => {
   await press('ArrowDown')
   const search = page.getByLabel('Search Move Library')
   await expect(search).toBeFocused()
-  await search.fill('Piv')
-  await press('Home')
+  await search.fill('iv')
+  await press('Home', 'P')
+  await expect(search).toHaveValue('Piv')
+  // An automated End doesn't always move the caret, also without a menu. So this asks whether the menu leaves the key alone.
+  expect(await search.evaluate(field => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })))).toBe(true)
   await expect(search).toBeFocused()
-  await press('ArrowDown', 'Enter')
+  // A link is a choice too.
+  await press('ArrowUp', 'ArrowUp')
+  await expect(page.getByRole('link', { name: 'Manage Move Library' })).toBeFocused()
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter')
   await expectSegments(page, ['Tuck turn', 'Whip', 'Pivot'])
 
-  // A file to choose and a link are choices too.
+  // So is a file to choose. Up opens a menu at its end.
   await page.goto('')
   await page.getByText('Backup', { exact: true }).focus()
-  await press('ArrowDown')
+  await press('ArrowUp')
+  await expect(item('Reset local data')).toBeFocused()
+  await press('Home')
   await expect(page.getByLabel('Import a Breakdown or backup')).toBeFocused()
 })
