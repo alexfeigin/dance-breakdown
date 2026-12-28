@@ -6,7 +6,7 @@ import { isPrivate } from './driveFolders'
 import { createClaimed, outcomeOf } from './driveOnce'
 import { checkPath, usableVideo, withKey } from './driveLibrary'
 import { makeBreakdown } from './seed'
-import { DEFAULT_TITLE, isNamed } from './slug'
+import { DEFAULT_TITLE } from './slug'
 import type { Breakdown, DriveReference } from './types'
 
 /*
@@ -91,12 +91,6 @@ export function newDocument(account: string, id: string) {
   return { doc, file, breakdown: structuredClone(here?.breakdown ?? makeBreakdown({ title: DEFAULT_TITLE })) }
 }
 export const finishDocument = (account: string, id: string) => { begun.delete(keyOf(account, id)) }
-
-/** Whether the user entered anything. The title it starts with and the Video it began with don't count. */
-export function hasInput({ title, description, song, bpm, video, patterns: segments }: Breakdown, doc: NewDocument) {
-  return isNamed(title) || !!description.trim() || !!song.trim() || bpm !== null || !!segments.length
-    || (video?.kind === 'drive' ? video.id : undefined) !== doc.video
-}
 
 /**
  * Create the document, named by its title. `beforeSend` must store the checksum with the draft: a later try then

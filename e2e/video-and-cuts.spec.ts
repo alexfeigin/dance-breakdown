@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
-import { choose, expect, expectSegments, expectSaved, openMenu, openWith, segment, practiceVideo, test, message } from './fixtures'
+import { choose, expect, expectSegments, expectSaved, openWith, segment, practiceVideo, test, message } from './fixtures'
 
 const player = (page: Page) => page.getByLabel('Video player')
 const position = (page: Page) => page.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime)
@@ -37,8 +37,8 @@ async function openPractice(page: Page, times: Array<number | null>) {
   const names = ['Starter step', 'Whip', 'Anchor']
   const segments = times.map((timestamp, i) => makeSegment({ title: names[i], timestamp }))
   await openWith(page, [makeBreakdown({ title: 'Practice', patterns: segments })], '#/breakdown/Practice')
-  await openMenu(page, 'Add Video')
-  await page.getByLabel('Open a Video from this device…').setInputFiles(practiceVideo)
+  await page.getByRole('button', { name: 'Add Video' }).click()
+  await page.getByLabel('Open a Video from this device').setInputFiles(practiceVideo)
   await expect(player(page).getByText('practice.webm · local playback')).toBeVisible()
   await expect.poll(() => page.locator('video').evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(0)
 }
@@ -85,7 +85,8 @@ test('a video file plays, and a Segment plays once or loops', async ({ page }) =
   await player(page).getByRole('button', { name: 'Forward 5 seconds' }).click()
   await expect.poll(() => position(page)).toBeGreaterThanOrEqual(5)
 
-  await player(page).getByRole('button', { name: 'Remove Video' }).click()
+  await page.getByRole('button', { name: 'Change Video' }).click()
+  await page.getByRole('button', { name: 'Detach Video' }).click()
   await expect(player(page)).toHaveCount(0)
 })
 
@@ -155,8 +156,8 @@ test('after a reload the video file is asked for again, and a file that is too l
 
   // Only the reported size matters, so the test needs no such file.
   await page.evaluate(() => Object.defineProperty(File.prototype, 'size', { get: () => 250_000_001 }))
-  await openMenu(page, 'Video: local file')
-  await page.getByLabel('Open a Video from this device…').setInputFiles({ ...practiceVideo, name: 'long.webm' })
+  await page.getByRole('button', { name: 'Change Video' }).click()
+  await page.getByLabel('Open a Video from this device').setInputFiles({ ...practiceVideo, name: 'long.webm' })
   await expect(message(page, '“long.webm” wasn’t added.')).toContainText('250 MB')
   await expect(player(page).getByText('practice.webm · local playback')).toBeVisible()
 })

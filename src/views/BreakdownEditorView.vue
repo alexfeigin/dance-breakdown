@@ -8,7 +8,7 @@ import { makeSegment } from '../lib/seed'
 import { fileSlug, formatBreakdown } from '../lib/markdown'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faCheck, faCopy, faDownload, faEllipsis, faEye, faFileLines, faGear, faMusic, faPlus, faPrint, faScissors, faTrashCan,
+  faCheck, faCopy, faDownload, faEllipsis, faEye, faFileLines, faFilm, faFloppyDisk, faGear, faMusic, faPlus, faPrint, faScissors, faTrashCan,
 } from '@fortawesome/free-solid-svg-icons'
 import { exportBreakdown, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
@@ -121,6 +121,12 @@ const addMenu = ref<InstanceType<typeof DropMenu>>()
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
 const hasVideo = computed(() => Boolean(videoPanel.value?.ready))
 const loopingId = ref<string | null>(null)
+
+function chooseVideo() {
+  if (open.video.waits) return tell(open.video.waits)
+  videoPanel.value?.pause()
+  open.video.choose()
+}
 
 /** Seconds a Segment's playback runs past the start of the next Segment. */
 const LOOP_OVERLAP = 1.25
@@ -253,7 +259,13 @@ if (open.startInTitle()) {
           <slot name="status" />
         </div>
         <div class="actions">
-          <slot name="actions" :pause="() => videoPanel?.pause()" />
+          <slot name="actions" />
+          <!-- Not `disabled`: it stays focused through an autosave, and a tap on it explains the wait. -->
+          <button type="button" class="choose-video" :aria-disabled="!!open.video.waits" :aria-describedby="open.video.waits ? 'video-waits' : undefined"
+            :title="open.video.waits" @click="chooseVideo">
+            <FontAwesomeIcon fixed-width :icon="open.video.waits ? faFloppyDisk : faFilm" /> {{ breakdown.video ? 'Change Video' : 'Add Video' }}
+          </button>
+          <span v-if="open.video.waits" id="video-waits" hidden>{{ open.video.waits }}</span>
           <DropMenu ref="addMenu" label="+ Add Segment" align="right">
             <button type="button" @click="addSegment()"><FontAwesomeIcon :icon="faPlus" fixed-width /> Blank Segment</button>
             <div class="menu-divider" />
@@ -368,6 +380,8 @@ if (open.startInTitle()) {
 </template>
 
 <style scoped>
+.choose-video[aria-disabled='true'] { color: var(--muted); border-style: dashed; cursor: default; }
+.choose-video[aria-disabled='true']:hover { border-color: var(--line); }
 .breakdown-header {
   background: var(--bg);
   border-bottom: 1px solid var(--line);

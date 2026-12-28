@@ -100,13 +100,14 @@ const edit = () => open.go('edit', videoPanel.value?.getCurrentTime())
     <header class="watch-head">
       <h1>{{ breakdownTitle(breakdown.title) }}</h1>
       <button v-if="open.editable" type="button" class="small" @click="edit"><FontAwesomeIcon :icon="faPen" /> Edit Breakdown</button>
+      <div class="saved"><slot name="status" /></div>
       <div v-if="songLine(breakdown) || breakdown.description" class="about">
         <p v-if="songLine(breakdown)" class="song">{{ songLine(breakdown) }}</p>
         <p v-if="breakdown.description" class="muted">{{ breakdown.description }}</p>
       </div>
     </header>
 
-    <VideoPanel v-if="breakdown.video" ref="videoPanel" read-only class="watch-video" />
+    <VideoPanel v-if="breakdown.video" ref="videoPanel" class="watch-video" />
     <div v-else class="empty-state no-video">
       This Breakdown has no Video. {{ open.editable ? 'Add one in the editor and the notes follow along.' : '' }}
       {{ !segments.length ? '' : open.editable ? 'Until then, step through the Segments below.' : 'Step through the Segments below.' }}
@@ -222,6 +223,8 @@ const edit = () => open.go('edit', videoPanel.value?.getCurrentTime())
 .watch-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 16px; }
 .watch-head h1 { overflow-wrap: anywhere; text-wrap: balance; font-size: clamp(20px, 3vw, 26px); margin: 0; line-height: 1.25; }
 .about { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.saved { grid-column: 1 / -1; }
+.saved:empty { display: none; }
 .about p { margin: 0; max-width: 70ch; }
 .about p + p { margin-top: 4px; }
 .about .muted { font-size: 15px; }

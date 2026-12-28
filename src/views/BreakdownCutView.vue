@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
 
     <div v-else class="cut-body">
       <div class="video-wrap">
-        <VideoPanel ref="videoPanel" read-only class="cut-video" />
+        <VideoPanel ref="videoPanel" class="cut-video" />
         <div v-if="pulse" :key="pulse" class="flash" aria-hidden="true" />
         <div v-if="lastCut" :key="`badge-${pulse}`" class="badge" aria-hidden="true">
           <FontAwesomeIcon :icon="faScissors" /> {{ lastCut.label }} · {{ formatTime(lastCut.time) }}

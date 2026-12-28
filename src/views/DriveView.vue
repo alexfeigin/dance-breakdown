@@ -18,7 +18,7 @@ import { leasedWorkspace, leasesSupported, trackWrites } from '../lib/editLease'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowLeft, faArrowUpRightFromSquare, faCloud, faCopy, faEye, faFloppyDisk,
-  faFilm, faFolderOpen, faKey, faLock, faPen, faRotateRight, faShareNodes, faUserGroup,
+  faFolderOpen, faKey, faLock, faPen, faRotateRight, faShareNodes, faUserGroup,
 } from '@fortawesome/free-solid-svg-icons'
 import SaveStatus from '../components/SaveStatus.vue'
 import SaveCopy from '../components/SaveCopy.vue'
@@ -220,11 +220,19 @@ const videoWaits = computed(() => {
   if (!needsSave.value || (absent.value && !saving.value)) return ''
   return saving.value ? 'Saving. Try again in a moment.' : 'Save your edits first.'
 })
-function chooseVideo(pause: () => void) {
-  if (videoWaits.value) return tell(videoWaits.value)
-  pause()
-  choosing.value = true
-}
+/** What the page says about the Breakdown on it, beside the title or, on a screen without that, in the bar. */
+const saveState = computed((): { state: 'saved' | 'saving' | 'unsaved' | 'stale'; text: string } | undefined => {
+  const here = dirty.value && !durable.value
+  if (documentFile.value && saving.value) return { state: 'saving', text: 'Saving…' }
+  if (documentFile.value && absent.value) {
+    return { state: 'unsaved', text: (unconfirmed() ? 'Not confirmed in Drive' : 'Not in Drive yet') + (here ? ', in this tab only' : '') }
+  }
+  if (dirty.value || unavailableDraft.value) return { state: 'unsaved', text: 'Unsaved edits' + (here ? ' in this tab only' : '') }
+  if (!documentFile.value) return
+  if (refreshError.value) return { state: 'stale', text: 'Not up to date' }
+  if (editable.value && !managing.value) return { state: 'saved', text: 'Synced' }
+  return undefined
+})
 /** What the user can do about a Video that isn't playing. */
 function videoWays(): VideoWay[] {
   const href = driveLink.value
@@ -240,6 +248,7 @@ function videoWays(): VideoWay[] {
     ...failed === 'playback' ? [{ label: 'Retry without caching', run: () => retry(false) }] : [],
   ]
 }
+const shown = computed(() => !!workspace.value && !wrongAccount.value && !!(documentFile.value || (opening.value && !dirty.value && !printing.value)) && !!breakdown.value)
 const address = (to: Screen) => ({
   name: 'drive', params: { fileId: props.fileId, screen: to === 'view' ? undefined : to }, query: router.currentRoute.value.query,
 })
@@ -273,6 +282,8 @@ const view: OpenBreakdown = {
     else void router.push(address(next))
   },
   video: {
+    get waits() { return videoWaits.value || undefined },
+    choose() { choosing.value = true },
     get source() { return video.value && { url: video.value.url, name: video.value.name, note: 'Playing from Drive' } },
     get problem() { return mediaStatus.value ? { text: mediaStatus.value, ways: videoWays() } : undefined },
     failed(url) {
@@ -788,7 +799,7 @@ async function change(action: Management) {
         <button class="quiet" @click="open()"><FontAwesomeIcon :icon="faRotateRight" /> Retry</button>
         <button class="quiet" @click="authorize('document', true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
       </template>
-      <SaveStatus v-if="(dirty && !absent && !saving) || unavailableDraft" state="unsaved">Unsaved edits{{ dirty && !durable ? ' in this tab only' : '' }}</SaveStatus>
+      <SaveStatus v-if="saveState && (!shown || printing || mode === 'cut')" :state="saveState.state">{{ saveState.text }}</SaveStatus>
       <!-- A question that stays until it is answered. Nothing here has to wait for it. -->
       <div v-if="conflict && documentFile" class="question panel" role="group" aria-labelledby="two-versions">
         <p id="two-versions">
@@ -806,10 +817,6 @@ async function change(action: Management) {
       <button v-if="!saving && !opening && !managing && (status || failure || refreshError)" class="quiet" :disabled="connecting" @click="connect">Reconnect</button>
       <template v-if="documentFile">
         <span v-if="!editable" class="muted"><FontAwesomeIcon :icon="faEye" /> View only</span>
-        <SaveStatus v-if="saving" state="saving">Saving…</SaveStatus>
-        <SaveStatus v-else-if="absent" state="unsaved">{{ unconfirmed() ? 'Not confirmed in Drive' : 'Not in Drive yet' }}{{ dirty && !durable ? ', in this tab only' : '' }}</SaveStatus>
-        <span v-else-if="refreshError && !dirty" class="muted">Not up to date</span>
-        <SaveStatus v-else-if="editable && !dirty && !managing" state="saved">Synced</SaveStatus>
         <div class="doc-actions">
           <button v-if="dirty && !editable" @click="refresh">Retry access</button>
           <button v-if="editable && !conflict && (mode === 'edit' || dirty)" :class="{ primary: dirty }" :disabled="!dirty || saving || managing" @click="saveNow">
@@ -840,16 +847,8 @@ async function change(action: Management) {
     :workspace="workspace" :replacing="!!breakdown?.video" @cancel="choosing = false" @choose="manage" />
   <div :inert="managing || keeping || frozen" style="display: contents">
     <component :is="printing ? BreakdownPrintView : screens[mode]" :key="videoRevision"
-      v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty && !printing)) && breakdown">
-      <template #actions="{ pause }">
-        <!-- Not `disabled`: it stays focused through an autosave, and a tap on it explains the wait. -->
-        <button class="drive-video" :aria-disabled="!!videoWaits" :aria-describedby="videoWaits ? 'video-waits' : undefined"
-          :title="videoWaits || undefined" @click="chooseVideo(pause)">
-          <FontAwesomeIcon fixed-width :icon="!videoWaits ? faFilm : saving ? faRotateRight : faFloppyDisk" :spin="saving" />
-          {{ breakdown.video ? 'Change Video' : 'Add Video' }}
-        </button>
-        <span v-if="videoWaits" id="video-waits" hidden>{{ videoWaits }}</span>
-      </template>
+      v-if="shown">
+      <template #status><SaveStatus v-if="saveState" :state="saveState.state">{{ saveState.text }}</SaveStatus></template>
     </component>
   </div>
 </template>
@@ -873,8 +872,6 @@ async function change(action: Management) {
 .direct { display: inline-flex; justify-content: center; align-items: center; gap: 5px; }
 .direct svg { font-size: 11px; }
 .drive-bar span:empty { display: none; }
-.drive-video[aria-disabled='true'] { color: var(--muted); border-style: dashed; cursor: default; }
-.drive-video[aria-disabled='true']:hover { border-color: var(--line); }
 @media print {
   .drive-bar { display: none; }
 }
