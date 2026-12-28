@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { BreakdownAction } from '../lib/breakdownActions'
 import type { Breakdown } from '../lib/types'
-import { applyImport, createBreakdown, duplicateBreakdown, routeKey, state, wipeAllData } from '../composables/store'
+import { applyImport, createBreakdown, duplicateBreakdown, forBackup, routeKey, state, wipeAllData } from '../composables/store'
 import { exportBackup, exportBreakdown, parseImport } from '../lib/transfer'
 import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
@@ -114,7 +114,7 @@ function act(action: BreakdownAction, breakdown: Breakdown) {
 }
 function exportAll() {
   const stamp = new Date().toISOString().slice(0, 10)
-  downloadText(`dance-breakdown-backup-${stamp}.json`, JSON.stringify(exportBackup(state.breakdowns, state.library, state.folders), null, 2), 'application/json')
+  downloadText(`dance-breakdown-backup-${stamp}.json`, JSON.stringify(exportBackup(forBackup(), state.library, state.folders), null, 2), 'application/json')
 }
 async function resetEverything() {
   const ok = await ask({

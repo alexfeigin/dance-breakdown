@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faLink } from '@fortawesome/free-solid-svg-icons'
 import LocalSaveStatus from '../components/LocalSaveStatus.vue'
+import TwoVersions from '../components/TwoVersions.vue'
 import SlugDialog from '../components/SlugDialog.vue'
 import VideoDialog from '../components/VideoDialog.vue'
 import { deleteLocal } from '../composables/deleting'
@@ -12,9 +13,10 @@ import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/
 import { tell } from '../composables/messages'
 import { openBreakdownKey, type OpenBreakdown, type Screen } from '../composables/openBreakdown'
 import { useSaveToDrive } from '../composables/saveToDrive'
-import { begunHere, cutsReplaced, dropEmpty, duplicateBreakdown, findBreakdown, isEmpty, isStored, nameSlug, routeKey, saveStatus } from '../composables/store'
+import { begunHere, chooseVersion, cutsReplaced, dropEmpty, duplicateBreakdown, findBreakdown, isEmpty, isStored, nameSlug, routeKey, saveStatus, waitingVersion } from '../composables/store'
 import { objectKey } from '../lib/objectKey'
-import { breakdownTitle } from '../lib/wording'
+import { explain } from '../lib/userFacingError'
+import { about, breakdownTitle } from '../lib/wording'
 import BreakdownCutView from './BreakdownCutView.vue'
 import BreakdownEditorView from './BreakdownEditorView.vue'
 import BreakdownPrintView from './BreakdownPrintView.vue'
@@ -44,6 +46,22 @@ watch(cutsReplaced, changed => {
     { tone: 'warning' })
   void router.replace(address('edit'))
 })
+
+/* ---------- changed in two places: nothing can be edited until the user chose ---------- */
+const other = computed(() => breakdown.value && waitingVersion(breakdown.value))
+const choosingVersion = ref(false)
+async function keepVersion(version: 'first' | 'second') {
+  if (!breakdown.value || !other.value) return
+  const title = breakdownTitle(breakdown.value.title)
+  choosingVersion.value = true
+  try {
+    await chooseVersion(other.value, version === 'second')
+  } catch (cause) {
+    tell(about(title, explain(cause) ?? 'Nothing was replaced. Try again.'), { tone: 'error' })
+  } finally {
+    choosingVersion.value = false
+  }
+}
 
 /* ---------- a new one is kept once the user puts something in it, as in Drive ---------- */
 const isNew = !!route.query.new
@@ -114,10 +132,9 @@ const slugDialog = ref<InstanceType<typeof SlugDialog>>()
 
 provide(openBreakdownKey, {
   get breakdown() { return breakdown.value! },
-  editable: true,
+  get editable() { return !other.value },
   canDelete: true,
   get unavailable() { return { delete: saving.value ? 'It is being saved to Google Drive.' : undefined } },
-  // A conflicting copy gives the Segments on screen new IDs, and keeps their objects.
   segmentKey: objectKey,
   address,
   go(to, time) {
@@ -153,17 +170,19 @@ provide(openBreakdownKey, {
       This Breakdown isn’t here. If it was deleted, look in the <RouterLink to="/trash">Trash</RouterLink>. <RouterLink to="/">Back to your Breakdowns</RouterLink>
     </div>
   </div>
-  <component :is="screens[screen]" v-else>
+  <TwoVersions v-if="breakdown && other" :busy="choosingVersion" :first="{ label: 'The version on screen', breakdown }"
+    :second="{ label: 'The other version', breakdown: other.record.value }" @keep="keepVersion" />
+  <component :is="screens[other && screen !== 'print' ? 'view' : screen]" v-if="breakdown">
     <template #status><LocalSaveStatus /></template>
     <template #actions>
-      <button type="button" :disabled="!!saving || connecting || saveStatus === 'saving'" @click="save(breakdown)">Save to Google Drive</button>
+      <button type="button" :disabled="!!saving || !!other || connecting || saveStatus === 'saving'" @click="save(breakdown)">Save to Google Drive</button>
       <button v-if="connecting" type="button" @click="driveSession.cancel">Cancel sign-in</button>
     </template>
     <template #more>
       <button type="button" @click="slugDialog?.show()"><FontAwesomeIcon :icon="faLink" fixed-width /> Edit URL…</button>
     </template>
   </component>
-  <VideoDialog v-if="choosing && breakdown && screen === 'edit'" :replacing="!!breakdown.video" file="Open a Video from this device" hint="It stays on this device"
+  <VideoDialog v-if="choosing && breakdown && !other && screen === 'edit'" :replacing="!!breakdown.video" file="Open a Video from this device" hint="It stays on this device"
     @cancel="choosing = false" @open="openFile" @detach="detach" />
   <SlugDialog v-if="breakdown" ref="slugDialog" :breakdown="breakdown" />
 </template>

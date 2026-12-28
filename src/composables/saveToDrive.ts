@@ -13,7 +13,7 @@ import { driveSession, type Workspace } from './drive'
 import * as driveWork from './driveWork'
 import { getLocalVideo, releaseLocalVideo } from './localVideos'
 import { during, tell } from './messages'
-import { isShown, removeSavedLocal, state } from './store'
+import { isShown, removeSavedLocal, state, waitingVersion } from './store'
 
 /** It can be deleted from its tile, or in another tab, at any point of a save. */
 const stored = (breakdown: Breakdown) => state.breakdowns.includes(breakdown)
@@ -147,6 +147,9 @@ export function useSaveToDrive() {
 
   /** Without a connection this opens Google's window, so call it directly from the click. */
   async function save(original: Breakdown) {
+    if (waitingVersion(original)) {
+      return void tell('“' + breakdownTitle(original.title) + '” was changed in two places. Open it and choose a version, then save it to Google Drive.', { tone: 'warning' })
+    }
     const blocked = () => asking || !!savingNow.value || page.signal.aborted || !stored(original)
     if (blocked()) return
     const target = driveSession.workspace.value ?? await driveSession.connect()

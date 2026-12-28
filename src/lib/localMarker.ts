@@ -1,6 +1,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { newId } from './ids'
+import { waitFromOldList } from './localChoices'
 import { breakdownKind, fingerprint, libraryKind, nowhere, Records, same, type Kind } from './localRecords'
 import { seedLibrary } from './seed'
 import type { Breakdown, Move } from './types'
@@ -45,8 +46,9 @@ export const validList = <T extends { id: string }>(kind: Kind<T>, list: unknown
  * Bring in what a tab running an older version saved. Each version of an item is
  * taken once, so a list that still holds a deleted item doesn't bring it back.
  * An item missing from the list is not a deletion: that tab may never have seen it.
+ * `wait` takes a version that competes with the stored one. Without it, both are kept as items of their own.
  */
-function importList<T extends { id: string }>(records: Records<T>, list: T[], imported: ImportedItems): { imported: ImportedItems; copies: string[] } {
+function importList<T extends { id: string }>(records: Records<T>, list: T[], imported: ImportedItems, wait?: (id: string, value: T) => void): { imported: ImportedItems; copies: string[] } {
   const { kind } = records
   const next = { ...imported }
   const copies: string[] = []
@@ -73,8 +75,10 @@ function importList<T extends { id: string }>(records: Records<T>, list: T[], im
       revision = newId()
       const slug = (value as Partial<Breakdown>).slug ?? (stored.value as Partial<Breakdown>).slug
       records.put(fit(placed(slug ? { ...value, slug } : value)), stored.position, revision)
+    } else if (wait) {
+      // Edited here too, or older than what is stored. The user chooses.
+      wait(target, placed(value))
     } else {
-      // Edited here too, or older than what is stored. Keep both.
       target = newId()
       const copy = kind.fit(placed(kind.copy(original, target)), records.others(target), true)
       if (copy) {
@@ -99,7 +103,8 @@ export const isMigrated = (values: Map<string, unknown>) => !!readMarker(values)
 /**
  * Create the records from the old lists, or take later edits from a tab that
  * still writes them. The old lists themselves are never changed here. `pending`
- * is a Pending Save in the old format. `seed` allows the first-run Move Library. Returns the IDs of conflicting copies.
+ * is a Pending Save in the old format. `seed` allows the first-run Move Library.
+ * Returns the IDs of moves that were kept beside another one.
  */
 export function importOldLists(values: Map<string, unknown>, { pending, seed }: { pending?: OldLists; seed: boolean }): string[] {
   const existing = readMarker(values)
@@ -114,7 +119,7 @@ export function importOldLists(values: Map<string, unknown>, { pending, seed }: 
   const next = { ...marker, imported: { ...marker.imported } }
   const copies: string[] = []
   for (const list of [{ breakdowns: oldBreakdowns, library: entries ?? [] }, ...pending ? [pending] : []]) {
-    const first = importList(breakdowns, list.breakdowns, next.imported.breakdowns)
+    const first = importList(breakdowns, list.breakdowns, next.imported.breakdowns, (id, value) => waitFromOldList(values, id, value))
     const second = importList(library, list.library, next.imported.library)
     next.imported = { breakdowns: first.imported, library: second.imported }
     copies.push(...first.copies, ...second.copies)
