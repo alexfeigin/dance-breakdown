@@ -2,8 +2,8 @@
 import { computed, ref, useTemplateRef } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faGear, faPlus } from '@fortawesome/free-solid-svg-icons'
-import { segmentFromMove, state } from '../composables/store'
-import { makeSegment } from '../lib/breakdown/seed'
+import { makeSegment, segmentFromMove } from '../lib/breakdown/seed'
+import { state } from '../composables/localState'
 import type { Segment } from '../lib/breakdown/types'
 import DropMenu from './DropMenu.vue'
 

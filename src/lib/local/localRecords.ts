@@ -10,6 +10,12 @@ import { breakdownTitle } from '../wording'
  * synchronous and works on the contents of one transaction.
  */
 
+export interface LocalData {
+  breakdowns: Breakdown[]
+  library: Move[]
+  folders: LocalFolder[]
+}
+
 /** One stored item. Fields this version doesn't know are kept. */
 export interface StoredRecord<T> {
   revision: string

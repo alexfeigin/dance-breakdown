@@ -1,4 +1,5 @@
 import type { Move, Segment, Breakdown } from './types'
+import { clone } from '../clone'
 import { newId } from '../ids'
 import { breakdownTitle } from '../wording'
 import { isNamed } from './slug'
@@ -14,6 +15,14 @@ export function makeSegment(draft: SegmentDraft = { title: 'New Segment' }): Seg
     followers: draft.followers ?? '',
     timestamp: draft.timestamp ?? null,
   }
+}
+
+export function copySegment(segment: Segment): Segment {
+  return { ...clone(segment), id: newId() }
+}
+
+export function segmentFromMove(entry: Move): Segment {
+  return makeSegment({ title: entry.name })
 }
 
 export function makeBreakdown(fields: Partial<Omit<Breakdown, 'id' | 'createdAt' | 'updatedAt'>> = {}): Breakdown {

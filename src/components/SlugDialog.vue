@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import type { Breakdown } from '../lib/breakdown/types'
 import { slugify } from '../lib/breakdown/slug'
-import { setSlug, slugInUse } from '../composables/store'
+import { setSlug, slugInUse } from '../composables/localUrls'
 import { tell } from '../composables/messages'
 import AppDialog from './AppDialog.vue'
 import FieldProblem from './FieldProblem.vue'
