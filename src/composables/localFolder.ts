@@ -1,5 +1,5 @@
 import { computed, shallowRef } from 'vue'
-import { validPath, type FolderPath } from '../lib/folders'
+import { validPath, type FolderPath } from '../lib/breakdown/folders'
 import { openFolderKey } from '../lib/storageKeys'
 import { existingFolder } from './store'
 

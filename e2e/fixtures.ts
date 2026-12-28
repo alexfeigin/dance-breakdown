@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { test as base, expect, type BrowserContext, type Download, type Locator, type Page } from '@playwright/test'
 import type { Timings } from '../src/lib/timings'
-import type { Breakdown } from '../src/lib/types'
+import type { Breakdown } from '../src/lib/breakdown/types'
 import { recordCoverage } from './coverage'
 import { installFakeSignIn } from './fakeGoogle'
 

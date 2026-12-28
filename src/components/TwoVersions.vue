@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ask } from '../composables/confirmation'
-import type { Breakdown } from '../lib/types'
-import { differences } from '../lib/versions'
+import type { Breakdown } from '../lib/breakdown/types'
+import { differences } from '../lib/breakdown/versions'
 import { breakdownTitle } from '../lib/wording'
 
 /*

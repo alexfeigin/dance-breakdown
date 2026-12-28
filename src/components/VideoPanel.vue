@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useOpenBreakdown } from '../composables/openBreakdown'
-import { formatTime } from '../lib/time'
+import { formatTime } from '../lib/video/time'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faBackward, faFilm, faForward, faPlay, faRepeat, faRightLeft } from '@fortawesome/free-solid-svg-icons'
 

@@ -4,8 +4,8 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowDown, faArrowUp, faBookmark, faClock, faCopy, faEllipsis, faGripVertical, faPen, faPlay, faPlus, faRepeat, faTrashCan, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
-import type { Segment } from '../lib/types'
-import { formatTime, parseTime } from '../lib/time'
+import type { Segment } from '../lib/breakdown/types'
+import { formatTime, parseTime } from '../lib/video/time'
 import FieldProblem from './FieldProblem.vue'
 import AutoTextarea from './AutoTextarea.vue'
 import DropMenu from './DropMenu.vue'

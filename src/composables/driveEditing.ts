@@ -1,9 +1,9 @@
 import { nextTick, ref, shallowRef, watch, type Ref } from 'vue'
-import { openDocument } from '../lib/driveDocuments'
-import { hasDraft, noteWritten, writerIsOpen } from '../lib/driveDraft'
-import { MissingFile, AccessLost } from '../lib/driveErrors'
+import { openDocument } from '../lib/drive/driveDocuments'
+import { hasDraft, noteWritten, writerIsOpen } from '../lib/drive/driveDraft'
+import { MissingFile, AccessLost } from '../lib/drive/driveErrors'
 import { during } from './messages'
-import { leaseName, LeaseRefused, leasesSupported, requestLease, tryLease, type EditLease } from '../lib/editLease'
+import { leaseName, LeaseRefused, leasesSupported, requestLease, tryLease, type EditLease } from '../lib/drive/editLease'
 import type { Workspace } from './drive'
 import type { useDriveSync } from './driveSync'
 

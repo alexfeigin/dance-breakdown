@@ -131,7 +131,7 @@ A file belongs to the highest-level flow that relies on it.
 
 Level 1 · target 90%
 
-**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/localMarker.ts` `lib/localChoices.ts` `lib/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
+**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -157,7 +157,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/cutting.ts` `lib/time.ts` `lib/playhead.ts` `composables/localVideos.ts` `lib/browser.ts`
+**Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/video/cutting.ts` `lib/video/time.ts` `lib/video/playhead.ts` `composables/localVideos.ts` `lib/browser.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -177,7 +177,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `views/DriveView.vue` `lib/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/driveDraft.ts` `lib/driveDocuments.ts` `lib/driveCreate.ts` `composables/createInDrive.ts` `lib/driveClient.ts` `lib/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
+**Files**: `views/DriveView.vue` `lib/drive/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/drive/driveDraft.ts` `lib/drive/driveDocuments.ts` `lib/drive/driveCreate.ts` `composables/createInDrive.ts` `lib/drive/driveClient.ts` `lib/drive/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -208,7 +208,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `lib/googleAuth.ts` `lib/rememberedGrant.ts`
+**Files**: `lib/drive/googleAuth.ts` `lib/drive/rememberedGrant.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -242,7 +242,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `components/DriveShare.vue` `lib/driveSharing.ts` `lib/googlePicker.ts`
+**Files**: `components/DriveShare.vue` `lib/drive/driveSharing.ts` `lib/drive/googlePicker.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -264,7 +264,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `lib/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue`
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/localFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -293,7 +293,7 @@ which is part of the MVP phone pass.
 
 Level 1 · target 90%
 
-**Files**: `composables/deleting.ts` `composables/undo.ts` `lib/localTrash.ts` `views/TrashView.vue`
+**Files**: `composables/deleting.ts` `composables/undo.ts` `lib/local/localTrash.ts` `views/TrashView.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -312,7 +312,7 @@ real Drive restores into a missing folder. That is in the [live checks](drive-pr
 
 Level 2 · target 85%
 
-**Files**: `composables/uploadVideo.ts` `lib/driveVideo.ts` `lib/videoCache.ts` `components/VideoDialog.vue` `components/DriveVideoDialog.vue` `lib/videoSize.ts` `lib/videoChecksum.ts` `lib/videoChecksum.worker.ts`
+**Files**: `composables/uploadVideo.ts` `lib/drive/driveVideo.ts` `lib/video/videoCache.ts` `components/VideoDialog.vue` `components/DriveVideoDialog.vue` `lib/video/videoSize.ts` `lib/video/videoChecksum.ts` `lib/video/videoChecksum.worker.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -332,7 +332,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `lib/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/driveSave.ts` `lib/driveOnce.ts` `lib/driveFolderOnce.ts` `lib/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts`
+**Files**: `lib/breakdown/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/drive/driveSave.ts` `lib/drive/driveOnce.ts` `lib/drive/driveFolderOnce.ts` `lib/drive/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -355,7 +355,7 @@ Level 2 · target 85%
 
 Level 3 · target 80%
 
-**Files**: `composables/driveEditing.ts` `lib/editLease.ts` `components/TwoVersions.vue` `lib/versions.ts`
+**Files**: `composables/driveEditing.ts` `lib/drive/editLease.ts` `components/TwoVersions.vue` `lib/breakdown/versions.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -375,7 +375,7 @@ Level 3 · target 80%
 
 Level 3 · target 80%
 
-**Files**: `components/SaveCopy.vue` `composables/copyToDrive.ts` `lib/driveCopy.ts` `composables/localCopy.ts`
+**Files**: `components/SaveCopy.vue` `composables/copyToDrive.ts` `lib/drive/driveCopy.ts` `composables/localCopy.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -390,7 +390,7 @@ Level 3 · target 80%
 
 Level 3 · target 80%
 
-**Files**: `views/BreakdownPrintView.vue` `components/HandoutSheet.vue` `lib/markdown.ts` `lib/splitParts.ts` `components/CopyDialog.vue`
+**Files**: `views/BreakdownPrintView.vue` `components/HandoutSheet.vue` `lib/breakdown/markdown.ts` `lib/breakdown/splitParts.ts` `components/CopyDialog.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -427,7 +427,7 @@ Level 3 · target 80%
 
 Level 4 · target 75%
 
-**Files**: `components/DriveRecent.vue` `lib/driveViewCache.ts` `components/DriveThumbnail.vue` `lib/lookalikes.ts` `lib/autocap.ts` `components/SlugDialog.vue` `lib/slug.ts` `composables/settings.ts` `lib/objectKey.ts`
+**Files**: `components/DriveRecent.vue` `lib/drive/driveViewCache.ts` `components/DriveThumbnail.vue` `lib/breakdown/lookalikes.ts` `lib/breakdown/autocap.ts` `components/SlugDialog.vue` `lib/breakdown/slug.ts` `composables/settings.ts` `lib/objectKey.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |

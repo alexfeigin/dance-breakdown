@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import type { Move } from '../lib/types'
+import type { Move } from '../lib/breakdown/types'
 import { addMove, state } from '../composables/store'
 import { tell } from '../composables/messages'
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { pickFiles } from '../googlePicker'
+import { pickFiles } from '../drive/googlePicker'
 
 afterEach(() => {
   vi.unstubAllGlobals()

@@ -45,7 +45,7 @@ remains separate and creates fresh IDs. It does not restore Drive links.
 selected. **Nothing is created in Drive until there is something to save**: the file is created when the title is
 [left](#the-title-and-the-filename) after a change, and is named by it. Owner decision, 24 December 2026
 ([#57](https://github.com/alexfeigin/dance-breakdown/issues/57), changing [#49](https://github.com/alexfeigin/dance-breakdown/issues/49)).
-Code: [`driveCreate.ts`](../../src/lib/driveCreate.ts). [Where the button shows](drive-workspace.md#create).
+Code: [`driveCreate.ts`](../../src/lib/drive/driveCreate.ts). [Where the button shows](drive-workspace.md#create).
 
 **Create Breakdown** on a tile in Videos does the same for that Video ([#53](https://github.com/alexfeigin/dance-breakdown/issues/53)).
 The new Breakdown goes to the top of the Breakdowns folder and references the Video from its first write. Before the editor
@@ -104,7 +104,7 @@ nothing is sent to Drive by a timer, a poll or a reconnect. The draft in this br
 ### Destination folder
 
 A Local Breakdown goes to the same path under Breakdowns as its [Local Folder](local-persistence.md#folders).
-Code: [`driveFolders.ts`](../../src/lib/driveFolders.ts), and the confirmation in
+Code: [`driveFolders.ts`](../../src/lib/drive/driveFolders.ts), and the confirmation in
 [`saveToDrive.ts`](../../src/composables/saveToDrive.ts).
 
 **An existing folder is always reused.** Each part of the path is looked up in the folder found before it.
@@ -144,7 +144,7 @@ Other browsers and devices aren't coordinated. A detected conflict pauses autosa
 when the user [chooses their version](#two-versions) or a concurrent update
 lands between the final check and upload. There is no merge.
 
-**Edits belong to the app, not to the page.** The states an edit can be in are in [`editState.ts`](../../src/lib/editState.ts), the same as
+**Edits belong to the app, not to the page.** The states an edit can be in are in [`editState.ts`](../../src/lib/breakdown/editState.ts), the same as
 [on this browser](local-persistence.md). [`driveSync.ts`](../../src/composables/driveSync.ts) saves one Breakdown, and
 [`driveEdits.ts`](../../src/composables/driveEdits.ts) keeps it going after its page was left.
 
@@ -216,9 +216,9 @@ Tests: [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
 
 Only the tab that holds the lease for an account and Drive file edits, saves or
 reads its stored draft ([#43](https://github.com/alexfeigin/dance-breakdown/issues/43)).
-Code: [`editLease.ts`](../../src/lib/editLease.ts) (the lock and the messages
+Code: [`editLease.ts`](../../src/lib/drive/editLease.ts) (the lock and the messages
 between tabs), [`driveEditing.ts`](../../src/composables/driveEditing.ts) (when a tab
-takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
+takes and leaves it), [`driveDraft.ts`](../../src/lib/drive/driveDraft.ts) and
 [`driveSync.ts`](../../src/composables/driveSync.ts).
 
 - **Taking it.** Edit, Cut, changing the Video and deleting, also from
@@ -263,8 +263,8 @@ Tests: [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
 
 ## When something interrupts Drive work
 
-[#98](https://github.com/alexfeigin/dance-breakdown/issues/98). Code: [`driveOnce.ts`](../../src/lib/driveOnce.ts) (creating a file once),
-[`workStore.ts`](../../src/lib/workStore.ts) (what is remembered), [`driveWork.ts`](../../src/composables/driveWork.ts) (doing it) and
+[#98](https://github.com/alexfeigin/dance-breakdown/issues/98). Code: [`driveOnce.ts`](../../src/lib/drive/driveOnce.ts) (creating a file once),
+[`workStore.ts`](../../src/lib/drive/workStore.ts) (what is remembered), [`driveWork.ts`](../../src/composables/driveWork.ts) (doing it) and
 [`unfinishedWork.ts`](../../src/composables/unfinishedWork.ts) (going on with it).
 
 Saving to Drive, saving a copy there and uploading a Video belong to the app, not to the page that started them. **Moving to
@@ -361,7 +361,7 @@ rules, reconnect and refresh, and it returns after a reload.
 
 ## Video size limit
 
-The [per-video limit](../../src/lib/videoSize.ts) is **250 MB** (250,000,000
+The [per-video limit](../../src/lib/video/videoSize.ts) is **250 MB** (250,000,000
 bytes inclusive). Local selection, reselection and replacement check the file
 before releasing the previous player. Drive uploads check before hashing or
 uploading. The in-app Videos folder marks oversized files and disables
@@ -382,7 +382,7 @@ Tests: [Videos in Drive](../testing.md#videos-in-drive).
 
 ## Reusing a Drive Video
 
-Playback and [Save locally](#saving-a-copy) use [downloadVideo](../../src/lib/driveVideo.ts). Each caller supplies a signal
+Playback and [Save locally](#saving-a-copy) use [downloadVideo](../../src/lib/drive/driveVideo.ts). Each caller supplies a signal
 and aborts it when finished with the Blob. Each request checks live metadata
 and download permission before joining any transfer or reading storage. The
 account permission ID, Video ID, SHA-256 and size must match. A rename or move
@@ -397,7 +397,7 @@ URL and position. A same-size replacement without comparable checksums or
 revision IDs can go undetected until the next open. Permission changes during
 uninterrupted playback can go unnoticed until the next check.
 
-[Video storage](../../src/lib/videoCache.ts) streams to the origin private
+[Video storage](../../src/lib/video/videoCache.ts) streams to the origin private
 file system (OPFS). Only closed, size-checked and checksum-verified bytes
 can be played from disk. Every disk read checks again, including after a
 restart. Interrupted, corrupt and evicted entries can be downloaded again.
@@ -440,7 +440,7 @@ Tests: [Find and organise](../testing.md#find-and-organise), [Create, save and r
 
 **Save a copy** ([#9](https://github.com/alexfeigin/dance-breakdown/issues/9)) is
 open to readers and editors of a saved revision. Code:
-[`driveCopy.ts`](../../src/lib/driveCopy.ts) and
+[`driveCopy.ts`](../../src/lib/drive/driveCopy.ts) and
 [`localCopy.ts`](../../src/composables/localCopy.ts). The dialog reads the
 document and its Video separately when it opens, and again right before writing.
 A changed revision, size or owner stops the copy and shows the new state for

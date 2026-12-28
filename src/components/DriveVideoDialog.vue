@@ -2,7 +2,7 @@
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCloud } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
-import type { NewVideo } from '../lib/driveLibrary'
+import type { NewVideo } from '../lib/drive/driveLibrary'
 import DriveLibrary from './DriveLibrary.vue'
 import VideoDialog from './VideoDialog.vue'
 

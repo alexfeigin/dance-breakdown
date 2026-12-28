@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { checkVideoSize, VideoTooLarge } from '../lib/videoSize'
+import { checkVideoSize, VideoTooLarge } from '../lib/video/videoSize'
 import { tell } from './messages'
 
 /**

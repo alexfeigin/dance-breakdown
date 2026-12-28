@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown } from '../src/lib/seed'
+import { makeBreakdown } from '../src/lib/breakdown/seed'
 import { answerSignIn, connect, expectSynced, hold, loseConnection, person, reader, refuseSaves, signInWindows, useDrive } from './fakeGoogle'
 import { anotherTab, choose, driveKeyPrefix, expect, message, openMenu, openWith, place, test, tile } from './fixtures'
 

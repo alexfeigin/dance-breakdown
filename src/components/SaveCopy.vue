@@ -13,12 +13,12 @@ import { saveLocally } from '../composables/localCopy'
 import { getLocalVideo } from '../composables/localVideos'
 import { routeKey } from '../composables/store'
 import { downloadUrl } from '../lib/browser'
-import type { DriveFile } from '../lib/drive'
-import { copyWork, CopySourceChanged, readCopySource, restriction, type CopySource, type VideoChoice } from '../lib/driveCopy'
-import type { VideoKeys } from '../lib/driveLibrary'
+import type { DriveFile } from '../lib/drive/drive'
+import { copyWork, CopySourceChanged, readCopySource, restriction, type CopySource, type VideoChoice } from '../lib/drive/driveCopy'
+import type { VideoKeys } from '../lib/drive/driveLibrary'
 import { explain } from '../lib/userFacingError'
-import { BrowserStorageFull } from '../lib/videoCache'
-import { fileSize } from '../lib/videoSize'
+import { BrowserStorageFull } from '../lib/video/videoCache'
+import { fileSize } from '../lib/video/videoSize'
 
 const props = defineProps<{ workspace: Workspace; document: DriveFile; videoKeys: VideoKeys; persist: boolean }>()
 const emit = defineEmits<{ close: [] }>()

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { fileSlug, formatBreakdown } from '../markdown'
-import { makeBreakdown, makeSegment } from '../seed'
-import { partRange, splitIntoParts } from '../splitParts'
+import { fileSlug, formatBreakdown } from '../breakdown/markdown'
+import { makeBreakdown, makeSegment } from '../breakdown/seed'
+import { partRange, splitIntoParts } from '../breakdown/splitParts'
 
 it('writes every field of a Breakdown as Markdown, in order', () => {
   const breakdown = makeBreakdown({
