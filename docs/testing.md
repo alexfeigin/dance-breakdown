@@ -308,6 +308,8 @@ Level 2 · target 85%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
+| 1 | An interrupted upload goes on with the file chosen last, or asks for it | Browser: an interrupted upload never goes on with a file that was chosen before |
+| 1 | While storage can’t be read, work waits between tries, and its message never reaches another account | Browser: work whose file can’t be read waits before the next try, says why, and is told to its own account only |
 | 1 | An upload and a copy with a Video go on on another page and after a closed tab | Browser: a Video upload and a copy go on after leaving the page and after a closed tab |
 | 1 | A Video is attached, replaced and detached with all Cuts and notes kept, and only a yes detaches or trashes anything | Browser: a Drive Video is attached, detached and trashed only after a yes |
 | 2 | An uploaded Video replaces another, and a failed clean-up is told apart from the change | Browser: an uploaded Video replaces the old one and starts a Breakdown of its own |

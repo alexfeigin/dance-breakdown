@@ -294,9 +294,11 @@ another page doesn't stop them.** The message about them has a button that does.
   Without Web Locks nothing goes on by itself, and a message says so.
 - **Until it goes on, a message says** what isn't finished and what is safe, with **Reconnect** if that is what it waits for.
 - **When Drive doesn't answer**, it is tried again after 30 s, 1 min and then every 5 min, and at once when the browser is online or the page is seen again.
+  If this browser's storage doesn't answer, it waits 30 s between tries, and the message says so.
 - **What the user stopped, or was told about, isn't tried again.** What it had created is remembered, so that the next try uses it.
 - **What is remembered**, in this browser only: the account, the IDs reserved, checksums of what was sent, the destination or choice, and
-  the title or file name for the messages. Never someone else's content. The video file is kept too, until it is in Drive.
+  the title or file name for the messages. Never someone else's content. The video file is kept too, until it is in Drive
+  or another one is chosen for the same Breakdown.
   Disconnect keeps all this, like unsaved drafts, for when the account returns. A reset removes it. It is forgotten after 30 days.
 - **Nothing is made twice.** Each file and folder gets an ID from Drive, which is stored before anything is sent. The next try looks there first:
 

@@ -1,9 +1,9 @@
-import { onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { onScopeDispose, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { DriveFile } from '../lib/drive'
 import { rememberedAccount } from '../lib/rememberedGrant'
 import { breakdownTitle, count } from '../lib/wording'
-import { endWork, fileOf, loadWork, unfinishedWork, type Work } from '../lib/workStore'
+import { endWork, fileOf, loadWork, RecordUnavailable, unfinishedWork, type Work } from '../lib/workStore'
 import { carryOutCopy } from './copyToDrive'
 import { driveSession, type Workspace } from './drive'
 import { canContinue, isRunning, lockFor, runningNow, whenAnnounced } from './driveWork'
@@ -58,6 +58,10 @@ export function useUnfinishedWork() {
   const waiting = shallowRef<Work[]>([])
   /** By lock, with the connection it is lined up for. */
   const queued = new Map<string, AbortSignal>()
+  /** What could not even begin, by lock, and why. Only here, because storage may be the reason. */
+  const failed = shallowReactive(new Map<string, { until: number; why: string }>())
+  /** What is unfinished isn't known. */
+  const unreadable = ref(false)
   let turn: Promise<unknown> = Promise.resolve()
   /** Some of it was tried again already. */
   const trying = ref(false)
@@ -69,6 +73,7 @@ export function useUnfinishedWork() {
   async function resume(target: Workspace, found: Work, now: boolean) {
     const name = lockFor(found)
     if (queued.get(name) === target.signal || isRunning(found)) return
+    if (!now && (failed.get(name)?.until ?? 0) > Date.now()) return
     queued.set(name, target.signal)
     try {
       // Another tab that is doing it keeps the lock. When that closes, this one goes on.
@@ -80,8 +85,12 @@ export function useUnfinishedWork() {
         // The tab that had it is waiting for Drive. `now` says that this can work already, unless that was found out since.
         if (work.later && work.later.at > Date.now() && !(now && work.later.tries === found.later?.tries)) return
         await kindOf(work).resume(target, work, open)
+        failed.delete(name)
+      }).catch(cause => {
+        console.error('Going on with work failed', cause)
+        failed.set(name, { until: Date.now() + pause, why: cause instanceof RecordUnavailable ? 'This browser’s storage doesn’t answer right now.' : 'It could not begin.' })
       })
-      turn = next.catch(cause => console.error('Going on with work failed', cause))
+      turn = next
       await next
     } catch { /* The connection ended first. The next one looks again. */ } finally {
       if (queued.get(name) === target.signal) queued.delete(name)
@@ -92,6 +101,7 @@ export function useUnfinishedWork() {
   const look = (now = false) => check(now).catch(cause => {
     // Nothing is known, so nothing is done or removed.
     console.error('Reading unfinished work failed', cause)
+    unreadable.value = true
     clearTimeout(timer)
     timer = setTimeout(() => look(), pause)
   })
@@ -104,6 +114,7 @@ export function useUnfinishedWork() {
       return
     }
     const works = await unfinishedWork(id)
+    unreadable.value = false
     if (id !== account()) return
     // Not every page connects by itself. An unfinished save is a reason to, on any page.
     if (works.length) driveSession.prepare()
@@ -117,12 +128,14 @@ export function useUnfinishedWork() {
     const held = new Set(canContinue() ? (await navigator.locks.query()).held?.map(lock => lock.name) : [])
     if (id !== account()) return
     const unfinished = works.filter(work => kindOf(work).unfinished)
-    waiting.value = unfinished.filter(work => !isRunning(work) && !held.has(lockFor(work)))
+    waiting.value = unfinished.filter(work => !isRunning(work) && !held.has(lockFor(work))
+      && queued.get(lockFor(work)) !== (driveSession.workspace.value?.signal ?? null))
     clearTimeout(timer)
     trying.value = unfinished.some(work => work.later)
     if (waiting.value.length && driveSession.workspace.value && canContinue()) {
-      const due = Math.min(...waiting.value.map(work => work.later?.at ?? Date.now() + pause))
-      timer = setTimeout(() => look(), Math.max(due - Date.now(), 0))
+      // This just looked. What is due and still waits didn't work, so it never tries again without a pause.
+      const due = Math.min(...waiting.value.map(work => Math.max(work.later?.at ?? 0, failed.get(lockFor(work))?.until ?? 0) - Date.now()).map(left => left > 0 ? left : pause))
+      timer = setTimeout(() => look(), due)
     }
   }
 
@@ -140,17 +153,23 @@ export function useUnfinishedWork() {
     document.removeEventListener('visibilitychange', back)
   })
 
+  /** Whose work the message is about. It must not outlast that account, also while nothing can be read. */
+  let toldFor: string | undefined
   tellWhile(() => {
-    const [first, ...others] = waiting.value
-    if (!first || driveSession.connecting.value) return ''
+    const mine = account()
+    if (!mine || driveSession.connecting.value) return ''
+    if (unreadable.value) return 'This browser’s storage doesn’t answer, so the app can’t tell whether work with Google Drive is unfinished. It keeps trying.'
+    const [first, ...others] = waiting.value.filter(work => work.account === mine)
+    if (!first) return ''
     const [what, kept] = kindOf(first).unfinished!(first)
     const more = others.length ? ' ' + count(others.length, 'other task') + ' also ' + (others.length === 1 ? 'waits.' : 'wait.') : ''
     return what + ' isn’t finished. ' + kept + ' ' + (!canContinue() ? 'This browser can’t go on with it by itself, so start it again.'
-      : driveSession.workspace.value ? 'Drive doesn’t answer right now. The app keeps trying.'
+      : driveSession.workspace.value ? (failed.get(lockFor(first))?.why ?? 'Drive doesn’t answer right now.') + ' The app keeps trying.'
         : 'It goes on when you reconnect.') + more
-  }, () => ({
+  }, () => (toldFor = account(), {
     tone: 'warning',
+    signal: driveSession.workspace.value?.accountSignal,
     actions: driveSession.workspace.value ? [] : [{ label: 'Reconnect', run: () => driveSession.connect() }],
     // The next try isn't news. Otherwise the message would come back after each.
-  }), { lasts: () => driveSession.connecting.value || trying.value })
+  }), { lasts: () => toldFor === account() && (driveSession.connecting.value || trying.value) })
 }

@@ -1,7 +1,8 @@
 import { computed, shallowReactive } from 'vue'
 import { isPassing } from '../lib/driveErrors'
+import { newId } from '../lib/ids'
 import { drivePrefix } from '../lib/storageKeys'
-import { endWork, keepFile, keepWork, loadWork, stopWork, workKey, type Work } from '../lib/workStore'
+import { dropFile, endWork, keepFile, keepWork, loadWork, stopWork, workKey, type Work } from '../lib/workStore'
 import type { Workspace } from './drive'
 import { during, tell } from './messages'
 
@@ -75,9 +76,13 @@ async function perform<T, W extends Work>(target: Workspace, work: W, { text, ca
   let kept: Promise<void> | undefined
   try {
     work.going = true
+    const before = continued ? undefined : await loadWork(work)
+    if (!continued) work.kept = file && newId()
     // It may only go on where this is stored, so without that it doesn't begin.
     await keep()
     announce()
+    // Only now, because until then the earlier try could still go on.
+    if (before) await dropFile(before)
     // Not waited for: sending it matters more, and it only helps if this tab closes.
     kept = file && keepFile(work, file)
     const value = await during(text, report => run(work, { keep, signal, report }),

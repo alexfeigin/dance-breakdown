@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
-import { connect, interrupt, person, reader, useDrive, type Person } from './fakeGoogle'
+import { answerSignIn, connect, interrupt, person, reader, refuseSaves, useDrive, type Person } from './fakeGoogle'
 import { anotherTab, choose, expect, message, openFolder, place, practiceVideo, secondVideo, test, tile, undo } from './fixtures'
 
 const lesson = (title: string, video?: string) => makeBreakdown({
@@ -17,6 +17,13 @@ async function open(page: Page, ana: Person) {
 }
 const view = (page: Page, title: string) => choose(tile(page, title), 'Actions for ' + title + '.breakdown', 'View mode')
 const home = (page: Page) => page.getByRole('link', { name: 'All Breakdowns' }).click()
+
+/** Chooses a file for the open Breakdown. */
+async function upload(page: Page, video: typeof practiceVideo) {
+  await page.getByRole('button', { name: 'Add Video' }).click()
+  await page.getByLabel('Upload Video').setInputFiles(video)
+  await dialog(page, 'Save Video?').getByRole('button', { name: 'Save Video' }).click()
+}
 
 /** Counts how often the page asks Drive for a Video's bytes. */
 function countDownloads(page: Page, id: string) {
@@ -99,12 +106,6 @@ test('a Video upload and a copy go on after leaving the page and after a closed 
   await ana.save('shared', lesson('Shared', 'class'))
   for (const id of ['class', 'shared']) Object.assign(ana.file(id), reader)
   await open(page, ana)
-  const upload = async (tab: Page, title: string, video: typeof practiceVideo) => {
-    await tile(tab, title).getByRole('link').click()
-    await tab.getByRole('button', { name: 'Add Video' }).click()
-    await tab.getByLabel('Upload Video').setInputFiles(video)
-    await dialog(tab, 'Save Video?').getByRole('button', { name: 'Save Video' }).click()
-  }
   const id = (name: string) => ana.drive.files.find(file => file.name === name)?.id
   // Only its page is left.
   let arrive = () => {}
@@ -116,7 +117,8 @@ test('a Video upload and a copy go on after leaving the page and after a closed 
       return false
     }
   })
-  await upload(page, 'Routine', practiceVideo)
+  await tile(page, 'Routine').getByRole('link').click()
+  await upload(page, practiceVideo)
   await sent
   await home(page)
   arrive()
@@ -124,7 +126,8 @@ test('a Video upload and a copy go on after leaving the page and after a closed 
   expect(await ana.saved('routine')).toMatchObject({ video: { kind: 'drive', id: id('practice.webm') } })
 
   const lost = interrupt(ana, 'second.webm', false)
-  await upload(page, 'Other', secondVideo)
+  await tile(page, 'Other').getByRole('link').click()
+  await upload(page, secondVideo)
   await lost
   const second = await anotherTab(page, '#/library')
   await page.close()
@@ -143,6 +146,73 @@ test('a Video upload and a copy go on after leaving the page and after a closed 
   await expect(message(third, 'Copy saved to ana@example.test. Its own Video is in your Videos folder.')).toBeVisible()
   expect(ana.names().filter(name => name === 'Shared (copy).breakdown')).toHaveLength(1)
   expect(ana.drive.files.filter(file => file.parents?.includes(ana.videos.id))).toHaveLength(3)
+})
+
+test('an interrupted upload never goes on with a file that was chosen before', async ({ page }) => {
+  const ana = person('ana')
+  await ana.save('routine', lesson('Routine'))
+  await open(page, ana)
+  await tile(page, 'Routine').getByRole('link').click()
+  const allowSaves = await refuseSaves(page)
+  await upload(page, practiceVideo)
+  await expect(message(page, 'isn’t finished')).toBeVisible()
+  await allowSaves()
+  // The next one has the same name, and the browser has no room for it.
+  await page.evaluate(() => { navigator.storage.estimate = async () => ({ quota: 1, usage: 1 }) })
+  const lost = interrupt(ana, 'practice.webm', false)
+  await upload(page, { ...secondVideo, name: 'practice.webm' })
+  await lost
+  await page.reload()
+  await expect(message(page, '“practice.webm” was not added. The page closed before it was sent, and this browser could not keep it. Choose the file again.')).toBeVisible()
+  expect(ana.sent).toEqual(['practice.webm'])
+  expect((await ana.saved('routine')).video).toBeNull()
+})
+
+test('work whose file can’t be read waits before the next try, says why, and is told to its own account only', async ({ page }) => {
+  const [ana, ben] = [person('ana'), person('ben')]
+  await ana.save('routine', lesson('Routine'))
+  await useDrive(page, ana, ben)
+  await page.clock.install()
+  await page.goto('')
+  await connect(page, ana)
+  await tile(page, 'Routine').getByRole('link').click()
+  const allowSaves = await refuseSaves(page)
+  await upload(page, practiceVideo)
+  await expect(message(page, 'isn’t finished')).toBeVisible()
+  await allowSaves()
+  await home(page)
+  await page.evaluate(() => {
+    const counter = window as unknown as { reads: number }
+    counter.reads = 0
+    const { get } = IDBObjectStore.prototype
+    IDBObjectStore.prototype.get = function (key) {
+      if (this.name !== 'files') return get.call(this, key)
+      counter.reads++
+      throw new DOMException('Broken by the test', 'UnknownError')
+    }
+  })
+  const reads = () => page.evaluate(() => (window as unknown as { reads: number }).reads)
+  await page.clock.fastForward(31_000)
+  await expect(message(page, 'This browser’s storage doesn’t answer right now. The app keeps trying.')).toBeVisible()
+  const first = await reads()
+  await page.clock.runFor(20_000)
+  expect(await reads()).toBe(first)
+  await page.clock.runFor(15_000)
+  await expect.poll(reads).toBe(first + 1)
+
+  // Now nothing at all can be read, and someone else connects.
+  await page.evaluate(() => {
+    const { getAll } = IDBObjectStore.prototype
+    IDBObjectStore.prototype.getAll = function (...query) {
+      if (this.name === 'work') throw new DOMException('Broken by the test', 'UnknownError')
+      return getAll.apply(this, query)
+    }
+  })
+  await choose(page, 'Account', 'Switch account')
+  await answerSignIn(page, { token: 'ben', expiresIn: 3600 })
+  await expect(message(page, 'the app can’t tell whether work with Google Drive is unfinished')).toBeVisible()
+  await expect(page.getByText('for “Routine”')).toHaveCount(0)
+  expect([ana.sent, ben.sent]).toEqual([[], []])
 })
 
 test('a Video is downloaded once, plays again after a reload and stops when access ends', async ({ page }) => {
