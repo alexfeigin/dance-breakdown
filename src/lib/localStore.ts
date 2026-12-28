@@ -2,11 +2,12 @@ import { toRaw } from 'vue'
 import { isInside, type LocalFolder } from './folders'
 import { newId } from './ids'
 import { openKv } from './kv'
+import { asBreakdowns, choiceRecords, choices, choicesFor, settleChoices, wait, type Choice } from './localChoices'
 import {
-  breakdownKind, clearRecords, fingerprint, folderKind, importOldLists, isMigrated, keepFolders, libraryKind, nameBreakdowns, noteStored, Records, markSeeded, same, storedFrom,
-  validList,
+  breakdownKind, competes, fingerprint, folderKind, keepFolders, libraryKind, nameBreakdowns, Records, same,
   type Change, type Kind, type StoredRecord,
 } from './localRecords'
+import { clearRecords, importOldLists, isMigrated, markSeeded, noteStored, storedFrom, validList } from './localMarker'
 import { clearExpired, lateEdit, takeOut, trashedItems, trashRecords, type TrashedItem } from './localTrash'
 import { databaseName, openFolderKey, pendingKey, settingsKey } from './storageKeys'
 import type { Breakdown, Move } from './types'
@@ -21,8 +22,8 @@ export interface LocalData {
 export interface LocalEvents {
   /** Wraps every update of the data on screen, so the caller can follow the Breakdown it shows. */
   applying(update: () => void): void
-  /** This tab's edits are now in a conflicting copy. `from` is the ID they had, if they were on screen. */
-  conflict(copy: Breakdown, from?: string): void
+  /** Every version of a Breakdown that waits for the user's choice, newest first. */
+  waiting(choices: Choice[]): void
   /** A move was changed in two tabs, and both names are kept in the Move Library. */
   moveConflict(move: Move): void
   /** Other tabs changed the Segments or Cuts of these Breakdowns. Reported once per update. */
@@ -33,8 +34,8 @@ export interface LocalEvents {
   trashed(items: TrashedItem[]): void
 }
 
-/** A deletion or restoration, within the transaction that stores this tab's edits. `knows`: whether this tab has seen that revision. */
-export type TrashChange = (values: Map<string, unknown>, knows: (id: string, revision: string) => boolean) => void
+/** A deletion, restoration or choice, within the transaction that stores this tab's edits. `knows`: whether this tab has seen that revision. */
+export type ExtraChange = (values: Map<string, unknown>, knows: (id: string, revision: string) => boolean) => void
 
 /** What can still be saved to a file when loading failed: all data that could be read, or a damaged Pending Save as text. */
 export class PendingSaveRecovery extends Error {
@@ -267,7 +268,7 @@ class Collection<T extends { id: string }> {
 
   /**
    * Show what is stored after this tab sent `sent`. `holders` says which record has
-   * each change: its own, a conflicting copy, or none when the stored one stands. The
+   * each change: its own, that of a move kept beside another, or none when the stored one stands. The
    * user may have gone on editing since `snapshot`. Those edits stay on screen, and
    * the next save compares them with what they were based on.
    */
@@ -295,10 +296,10 @@ class Collection<T extends { id: string }> {
       const edited = snapshot.get(id) !== fingerprint(toRaw(item))
       const copy = holder && holder !== id ? stored.get(holder) : undefined
       if (copy) {
-        this.kind.rekey(item, change!.value!, copy.value)
+        item.id = copy.value.id
         this.track(copy, since(id))
         moved.add(id)
-        events.conflict(item, id)
+        events.moved(item)
       } else if (edited && holder && record) {
         track(record)
         this.kind.follow(item, change!.value!, record.value)
@@ -332,7 +333,8 @@ class Collection<T extends { id: string }> {
 }
 
 interface FollowEvents<T> {
-  conflict(item: T, from?: string): void
+  /** The edits on screen are in a record of their own now. */
+  moved(item: T): void
   removed(id: string): void
   replaced(item: T): void
 }
@@ -358,10 +360,16 @@ export function browserLocalStore(events: LocalEvents) {
     return { breakdowns: breakdowns.changes(live.breakdowns), library: library.changes(live.library), folders: folders.changes(live.folders) }
   }
 
+  /** For what has no content but its name, such as a move. */
+  function keepBoth<T extends { id: string }>(records: Records<T>, change: Change<T>, before: Set<string>) {
+    const holder = records.apply(change, before.has(change.revision))
+    return holder === competes ? records.keepBoth(change) : holder
+  }
+
   /** `before` has the revisions that were already stored once. */
   function applyChanges(values: Map<string, unknown>, changes: Changes, before: Set<string>) {
     const store = <T extends { id: string }>(kind: Kind<T>, list: Change<T>[], apply = (records: Records<T>, change: Change<T>) =>
-      records.apply(change, before.has(change.revision))) => {
+      keepBoth(records, change, before)) => {
       const records = new Records(kind, values)
       // Checks every record before the first one is written.
       records.all()
@@ -371,13 +379,18 @@ export function browserLocalStore(events: LocalEvents) {
       const late = lateEdit(values, change)
       if (late === 'drop') return undefined
       const holder = records.apply(change, before.has(change.revision))
+      if (holder === competes) {
+        // The stored version stays on screen, and the user chooses.
+        wait(values, change)
+        return undefined
+      }
       if (late && holder) takeOut(values, change)
       return holder
     }
     return { breakdowns: store(breakdownKind, changes.breakdowns, applyBreakdown), library: store(libraryKind, changes.library), folders: store(folderKind, changes.folders) }
   }
 
-  /** Bring in old lists and Pending Saves. Returns the IDs of conflicting copies. */
+  /** Bring in old lists and Pending Saves. Returns the IDs of moves that were kept beside another one. */
   function recover(values: Map<string, unknown>, saves: PendingSave[], seed: boolean) {
     const copies = importOldLists(values, { pending: saves.find(save => !save.changes)?.data, seed })
     for (const { key, changes } of saves) {
@@ -389,10 +402,9 @@ export function browserLocalStore(events: LocalEvents) {
         breakdowns: changes.breakdowns.filter(isNew), library: changes.library.filter(isNew), folders: changes.folders.filter(isNew),
       }, before)
       noteStored(values, key, revisions(changes), pendingKeys)
-      for (const list of [holders.breakdowns, holders.library]) {
-        for (const [id, holder] of list) if (holder && holder !== id) copies.push(holder)
-      }
+      for (const [id, holder] of holders.library) if (holder && holder !== id) copies.push(holder)
     }
+    settleChoices(values)
     nameBreakdowns(values)
     keepFolders(values)
     clearExpired(values)
@@ -401,37 +413,42 @@ export function browserLocalStore(events: LocalEvents) {
 
   const contents = (values: Map<string, unknown>) => ({
     breakdowns: new Records(breakdownKind, values).all(), library: new Records(libraryKind, values).all(),
-    folders: new Records(folderKind, values).all(), trash: trashedItems(values),
+    folders: new Records(folderKind, values).all(), trash: trashedItems(values), choices: choices(values),
   })
 
   type Outcome = ReturnType<typeof contents> & { holders: ReturnType<typeof applyChanges>; copies: string[] }
+  /** For a backup, so it has every version. */
   const data = (stored: ReturnType<typeof contents>): LocalData => ({
-    breakdowns: stored.breakdowns.map(record => record.value), library: stored.library.map(record => record.value),
+    breakdowns: [...stored.breakdowns.map(record => record.value), ...asBreakdowns(stored.choices)], library: stored.library.map(record => record.value),
     folders: stored.folders.map(record => record.value),
   })
   const nothing = (): Changes => ({ breakdowns: [], library: [], folders: [] })
 
+  let waiting = new Set<string>()
   function show(live: LocalData, outcome: Outcome, snapshots: { [K in keyof LocalData]: Map<string, string> }, sent: Changes) {
     const replaced = new Set<string>()
+    const before = waiting
+    waiting = new Set(outcome.choices.map(choice => choice.of))
     events.applying(() => {
       breakdowns.follow(live.breakdowns, outcome.breakdowns, snapshots.breakdowns, sent.breakdowns, outcome.holders.breakdowns, {
-        conflict: events.conflict, removed: events.removed, replaced: item => replaced.add(item.id),
+        moved: () => {}, removed: events.removed,
+        // While the user has a choice to make, and right after it, there is no Cut mode to stop.
+        replaced: item => { if (!before.has(item.id) && !waiting.has(item.id)) replaced.add(item.id) },
       })
       library.follow(live.library, outcome.library, snapshots.library, sent.library, outcome.holders.library, {
-        conflict: events.moveConflict, removed: () => {}, replaced: () => {},
+        moved: events.moveConflict, removed: () => {}, replaced: () => {},
       })
       folders.follow(live.folders, outcome.folders, snapshots.folders, sent.folders, outcome.holders.folders, {
-        conflict: () => {}, removed: () => {}, replaced: () => {},
+        moved: () => {}, removed: () => {}, replaced: () => {},
       })
-      // Copies made from an earlier page's edits. There is nothing on screen to move.
+      // Made from an earlier page's edits.
       for (const id of outcome.copies) {
-        const copy = live.breakdowns.find(item => item.id === id)
-        if (copy) events.conflict(copy)
         const entry = live.library.find(item => item.id === id)
         if (entry) events.moveConflict(entry)
       }
     })
     if (replaced.size) events.cutsReplaced(replaced)
+    events.waiting(outcome.choices)
     events.trashed(outcome.trash)
   }
 
@@ -474,9 +491,9 @@ export function browserLocalStore(events: LocalEvents) {
     /**
      * Store what changed in `live` and show what other tabs stored. Returns whether
      * anything was written. `older` also takes edits from tabs running an older version.
-     * `change` deletes or restores something in the same transaction, after this tab's edits.
+     * `change` deletes, restores or chooses something in the same transaction, after this tab's edits.
      */
-    async sync(live: LocalData, older = false, change?: TrashChange): Promise<boolean> {
+    async sync(live: LocalData, older = false, change?: ExtraChange): Promise<boolean> {
       const pending = ownPending
       const sent = changesIn(live)
       const snapshots = {
@@ -489,6 +506,7 @@ export function browserLocalStore(events: LocalEvents) {
         noteStored(values, ownKey, [...new Set([...revisions(sent), ...pending?.revisions ?? []])], pendingKeys)
         if (sent.library.length) markSeeded(values)
         change?.(values, (id, revision) => breakdowns.has(id, revision))
+        settleChoices(values)
         keepFolders(values)
         clearExpired(values)
         return { ...contents(values), copies, holders }
@@ -515,10 +533,13 @@ export function browserLocalStore(events: LocalEvents) {
       && folders.unchanged(live.folders),
     isStored: (breakdown: Breakdown) => breakdowns.stored(breakdown),
 
-    /** Synchronous, for a page that may not live to finish a transaction. Storage can be full. */
-    writePendingSave(live: LocalData): void {
+    /**
+     * Synchronous, for a page that may not live to finish a transaction. Returns whether everything unsaved is
+     * kept: storage can be full.
+     */
+    writePendingSave(live: LocalData): boolean {
       const changes = changesIn(live)
-      if (!changes.breakdowns.length && !changes.library.length && !changes.folders.length) return
+      if (!changes.breakdowns.length && !changes.library.length && !changes.folders.length) return true
       const changed = <T extends { id: string }>(items: T[], list: Change<T>[]) => items.filter(item => list.some(change => change.id === item.id))
       const bare = <T>(list: Change<T>[]) => list.map(change => ({ ...change, value: undefined }))
       const recorded = { breakdowns: bare(changes.breakdowns), library: bare(changes.library), folders: bare(changes.folders) }
@@ -536,11 +557,12 @@ export function browserLocalStore(events: LocalEvents) {
           const raw = JSON.stringify(contents)
           localStorage.setItem(ownKey, raw)
           ownPending = { raw, revisions: revisions(changes) }
-          return
+          return true
         } catch {
           // IndexedDB may still succeed when the synchronous fallback is full.
         }
       }
+      return false
     },
     discardPendingSave,
 
@@ -569,7 +591,7 @@ export function browserLocalStore(events: LocalEvents) {
       await transact(values => {
         const records = new Records(breakdownKind, values)
         const record = records.get(saved.id)
-        if (!record || fingerprint(record.value) !== fingerprint(saved) || pendingKeys().length || !stillCurrent()) {
+        if (!record || fingerprint(record.value) !== fingerprint(saved) || choicesFor(values, saved.id).length || pendingKeys().length || !stillCurrent()) {
           throw Error('Local revision changed')
         }
         records.delete(saved.id)
@@ -578,8 +600,8 @@ export function browserLocalStore(events: LocalEvents) {
     },
 
     async reset(): Promise<void> {
-      const { result: trash } = await transact(values => {
-        const kept = trashRecords(values)
+      const { result: others } = await transact(values => {
+        const kept = [...trashRecords(values), ...choiceRecords(values)]
         clearRecords(values)
         return kept
       })
@@ -593,7 +615,7 @@ export function browserLocalStore(events: LocalEvents) {
         localStorage.removeItem(settingsKey)
         localStorage.removeItem(openFolderKey)
       } catch (error) {
-        await transact(values => trash.forEach(([key, value]) => values.set(key, value)))
+        await transact(values => others.forEach(([key, value]) => values.set(key, value)))
         throw error
       }
     },

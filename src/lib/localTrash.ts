@@ -1,3 +1,4 @@
+import { putChoice, takeChoices, validChoice, type Choice } from './localChoices'
 import { isInside, samePath, spelled, type FolderPath, type LocalFolder } from './folders'
 import { newId } from './ids'
 import { breakdownKind, folderKind, Records, same, type Change, type Kind, type StoredRecord } from './localRecords'
@@ -18,6 +19,8 @@ export interface TrashEntry {
   folder?: string[]
   breakdowns: StoredRecord<Breakdown>[]
   folders: StoredRecord<LocalFolder>[]
+  /** Other versions of these Breakdowns that waited for a choice. */
+  choices?: Choice[]
 }
 /** What the app shows of an entry. */
 export interface TrashedItem { id: string; name: string; folder: boolean; deletedAt: number }
@@ -34,6 +37,7 @@ function validEntry(value: unknown): value is TrashEntry {
   return typeof entry?.id === 'string' && Number.isFinite(entry.deletedAt)
     && Array.isArray(entry.breakdowns) && entry.breakdowns.every(record => validRecord(breakdownKind, record))
     && Array.isArray(entry.folders) && entry.folders.every(record => validRecord(folderKind, record))
+    && (entry.choices === undefined || (Array.isArray(entry.choices) && entry.choices.every(validChoice)))
     && (entry.folder ? folderKind.valid({ id: entry.id, path: entry.folder }) : entry.breakdowns.length === 1)
 }
 
@@ -59,7 +63,7 @@ export function trashBreakdown(values: Map<string, unknown>, id: string, knows: 
   const records = new Records(breakdownKind, values)
   const record = records.get(id)
   if (!record || !knows(record.revision)) return false
-  put(values, { id: entryId, deletedAt: Date.now(), breakdowns: [record], folders: [] })
+  put(values, { id: entryId, deletedAt: Date.now(), breakdowns: [record], folders: [], choices: takeChoices(values, id) })
   records.delete(id)
   return true
 }
@@ -73,7 +77,7 @@ export function trashFolder(values: Map<string, unknown>, path: FolderPath, entr
     folders: folders.all().filter(({ value }) => isInside(value.path, path)),
   }
   if (!inside.breakdowns.length && !inside.folders.length) return false
-  put(values, { id: entryId, deletedAt: Date.now(), folder: [...path], ...inside })
+  put(values, { id: entryId, deletedAt: Date.now(), folder: [...path], ...inside, choices: inside.breakdowns.flatMap(({ value }) => takeChoices(values, value.id)) })
   inside.breakdowns.forEach(({ value }) => breakdowns.delete(value.id))
   inside.folders.forEach(({ value }) => folders.delete(value.id))
   return true
@@ -82,7 +86,7 @@ export function trashFolder(values: Map<string, unknown>, path: FolderPath, entr
 /**
  * Put everything of an entry back: in its old folder or, if that is gone, at the top level. What is there
  * by now stays as it is. A URL that is taken gets a number, a folder with the same name gets the contents,
- * and a Breakdown that another tab goes on editing gets a second copy beside it, or stops an `undo`.
+ * and a Breakdown that another tab goes on editing waits for the user's choice, or stops an `undo`.
  * Returns where it is now, or nothing if it wasn't restored.
  */
 export function restoreEntry(values: Map<string, unknown>, id: string, undo = false): { folder: string[]; moved: boolean } | undefined {
@@ -108,9 +112,10 @@ export function restoreEntry(values: Map<string, unknown>, id: string, undo = fa
     const { folder, ...rest } = record.value
     const path = place(folder ?? [])
     const placed: Breakdown = path.length ? { ...rest, folder: path } : rest
-    const value = breakdowns.get(placed.id) ? breakdownKind.copy(placed, newId()) : placed
-    returnRecord(values, breakdownKind, record, breakdownKind.fit(value, breakdowns.others(value.id), true)!)
+    if (breakdowns.get(placed.id)) putChoice(values, { id: newId(), of: placed.id, record: { ...record, value: placed } })
+    else returnRecord(values, breakdownKind, record, breakdownKind.fit(placed, breakdowns.others(placed.id), true)!)
   }
+  entry.choices?.forEach(choice => putChoice(values, choice))
   values.delete(prefix + id)
   return { folder: place(parent), moved }
 }
@@ -144,7 +149,9 @@ export function takeOut(values: Map<string, unknown>, { id, lineage }: Change<Br
   for (const entry of entries(values)) {
     const breakdowns = entry.breakdowns.filter(record => record.value.id !== id || !lineage.includes(record.revision))
     if (breakdowns.length === entry.breakdowns.length) continue
-    if (entry.folder) put(values, { ...entry, breakdowns })
+    const [back, choices] = [entry.choices?.filter(({ of }) => of === id), entry.choices?.filter(({ of }) => of !== id)]
+    back?.forEach(choice => putChoice(values, choice))
+    if (entry.folder) put(values, { ...entry, breakdowns, choices })
     else values.delete(prefix + entry.id)
   }
 }

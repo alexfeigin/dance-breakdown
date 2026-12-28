@@ -131,14 +131,14 @@ A file belongs to the highest-level flow that relies on it.
 
 Level 1 · target 90%
 
-**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
+**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/localMarker.ts` `lib/localChoices.ts` `lib/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A first Breakdown is written without a connection and is there after a reload | Browser: a first Breakdown is written offline and is there after a reload |
 | 1 | Segments are added, named, reordered, deleted and brought back | Browser: Segments are added, reordered, deleted and brought back |
 | 1 | What was typed right before the tab closes is there next time | Browser: an edit made right before the tab closes is there next time |
-| 1 | Data and links from older versions open | Browser: data and links saved by an older version still open |
+| 1 | Data and links from older versions open, also edits that never reached Drive | Browser: data and links saved by an older version still open |
 | 1 | Damaged unsaved edits can be downloaded, are discarded only after a yes, and what was saved is back then | Browser: damaged unsaved edits can be downloaded, then discarded to reach the saved ones |
 | 1 | After a failed or damaged read nothing is written or reset | Unit: a failed or damaged read never leads to a write |
 | 1 | A page that is being hidden stores its edits before anything else | Unit: a page that is hidden stores its edits at once |
@@ -147,7 +147,7 @@ Level 1 · target 90%
 | 1 | Recovering never repeats or undoes later work | Unit: applies a Pending Save once, even if its tab lives on or two pages recover it |
 | 1 | Recovering never brings back what was deleted since | Unit: a Pending Save that could not be removed does not bring back what was deleted since |
 | 1 | An older Pending Save never replaces newer work | Unit: recovers an old Pending Save, but not over newer work |
-| 1 | What is typed or undone while an edit is being stored is kept, also after a crash | Unit: what is typed or undone while an edit is being stored is kept |
+| 1 | What is typed or undone while an edit is being stored is kept, also after a crash, and a save that failed is tried again | Unit: what is typed or undone while an edit is being stored is kept |
 | 1 | Old data is converted once, an interruption loses nothing, and an old tab brings back nothing that was deleted or reset | Unit: migrates once, leaves the old lists alone and can be interrupted |
 | 1 | Old data that can’t be converted can be downloaded | Unit: offers everything as a backup when the migration cannot be stored |
 | 1 | A reset that fails keeps the data, and one that works keeps what belongs to Drive | Unit: a reset that fails keeps the data and goes on saving |
@@ -177,23 +177,23 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `views/DriveView.vue` `lib/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `lib/driveDraft.ts` `lib/driveDocuments.ts` `lib/driveCreate.ts` `composables/createInDrive.ts` `lib/driveClient.ts` `lib/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
+**Files**: `views/DriveView.vue` `lib/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/driveDraft.ts` `lib/driveDocuments.ts` `lib/driveCreate.ts` `composables/createInDrive.ts` `lib/driveClient.ts` `lib/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A new Breakdown becomes one file, follows its title, and opens elsewhere with every edit | Browser: a new Breakdown becomes one file in Drive and opens in another browser |
 | 1 | A new Breakdown that didn’t reach Drive waits to be opened, and is discarded only after a yes and not while another tab has it open | Browser: a new Breakdown that never reached Drive waits in the library |
-| 1 | Edits made offline arrive when the connection returns | Browser: edits made offline are saved when the connection returns, also after closing the tab |
-| 1 | A version that is newer in Drive is replaced only after a yes | Browser: a newer version in Drive is replaced only after a yes |
+| 1 | A failed save is tried again until it works, also after leaving the page or coming back to it, and the user knows that the changes are only on this device. After closing the tab they are recovered or abandoned only as the user answers, whichever tab asks, and closing the question loses nothing | Browser: edits made offline are saved when the connection returns, or recovered or abandoned after closing the tab |
+| 1 | A version that is newer in Drive is replaced only after a yes, and the user can tell the two apart | Browser: a newer version in Drive is replaced only after a yes |
 | 1 | A folder that others can see is named before anything is created or duplicated in it | Browser: creating in a shared folder asks first |
-| 1 | Losing edit rights keeps the unsaved edits, and losing access hides the Breakdown | Browser: losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown |
+| 1 | Losing edit rights keeps the unsaved edits, also through a reload or after leaving the page, and losing access hides the Breakdown | Browser: losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown |
 | 1 | What is typed during a save is saved after it | Unit: serializes edits during a held acknowledgement and refreshes an idle editor without echoing the change |
 | 1 | A save whose answer was lost is recognized, also with newer edits or an undo | Unit: recognizes a lost acknowledgement while newer edits still need saving |
-| 1 | An older offline draft never replaces newer notes | Unit: protects phone notes when a laptop reopens an older offline draft |
+| 1 | An older offline draft never replaces newer notes, nor does a choice made before the user saw them | Unit: protects phone notes when a laptop reopens an older offline draft |
 | 1 | Drive is checked again right before each save, and a draft without a known base replaces nothing | Unit: checks the draft base again when Drive changes between reopen and retry |
 | 1 | A failed save or create keeps the edits, for their account only | Unit: retains failed drafts through a different account, a failed retry and loss of edit rights |
 | 1 | A late save never lands in what was opened since | Unit: does not route a late save into a reopened document or clear its newer draft |
-| 1 | Full browser storage is reported, and Drive still gets the edits | Unit: warns on quota failure and still saves the current revision to Drive |
+| 1 | Full browser storage is reported, or storage that can’t be read for a moment, and Drive still gets the edits | Unit: warns on quota failure and still saves the current revision to Drive |
 | 1 | Discarding drops only the draft it asked about, and nothing if that fails | Unit: discards only the draft that the question was about |
 | 2 | A file follows its title, unless it was renamed in Drive | Unit: renames a file with its title, unless it was renamed in Drive |
 | 1 | A create without an answer ends in one file with the latest edits | Unit: a new Breakdown whose answer was lost becomes one file with the latest edits |
@@ -213,14 +213,15 @@ Level 1 · target 90%
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | The connection lasts through reloads until it expires, one click brings it back, and a tile of the first account doesn’t open for another | Browser: a connection lasts through reloads until it expires, then one click brings it back |
-| 1 | An expiry keeps the edits of an open Breakdown, and Reconnect saves them | Browser: unsaved edits outlive an expired connection and are saved after Reconnect |
+| 1 | An expiry keeps an open Breakdown and its edits, and an ordinary click or Reconnect brings the connection back and saves them | Browser: unsaved edits outlive an expired connection and are saved once a click or Reconnect brings it back |
+| 1 | A renewal never changes the account, and Google’s window isn’t opened again by the next click | Unit: a renewal is for the same account, is tried once until the user reconnects, and stops at Disconnect |
 | 1 | Another account sees and saves nothing of the first, also of what it opened or was sent, also in messages and the drawer of missed ones | Browser: another account sees nothing of the first one and never saves its edits |
 | 1 | Disconnect clears the account from every tab and from this browser’s storage, and unsaved edits wait for it | Browser: Disconnect clears the account from every tab and keeps its unsaved edits |
 | 2 | Closing, cancelling or refusing Google’s window changes nothing and says what to do | Browser: closing, refusing or cancelling the sign-in leaves everything as it was |
 | 1 | A late answer for a replaced sign-in changes nothing | Unit: ignores late account results and keeps the previous workspace on denial until expiry |
 | 1 | A cancelled or replaced sign-in is never remembered | Unit: a superseded or cancelled attempt never writes the remembered grant |
 | 1 | A connection that Google ended, or that ran out while the computer slept, ends like any expiry | Unit: a token that Google rejects, or that ran out during sleep, ends the connection like an expiry |
-| 1 | Disconnect also ends a sign-in in another tab, whether under way or just finished | Unit: Disconnect ends an attempt in another tab, in the chooser or while it connects |
+| 1 | Disconnect also ends a sign-in or renewal in another tab, and a switch isn’t undone by one, whether under way or just finished | Unit: Disconnect ends an attempt in another tab, in the chooser or while it connects |
 | 1 | A switch reaches the other tabs, whatever they were doing, and a suspended one when it is back on screen | Unit: a switch replaces an attempt in the other tab, and its late answer changes nothing |
 | 1 | A tab that is still loading never undoes a switch | Unit: a tab still loading the old account never stores it over a switch |
 | 1 | A failed switch never brings the old account back | Unit: a switch whose account cannot be reached from the other tab never brings the old one back |
@@ -354,14 +355,14 @@ Level 2 · target 85%
 
 Level 3 · target 80%
 
-**Files**: `composables/driveEditing.ts` `lib/editLease.ts`
+**Files**: `composables/driveEditing.ts` `lib/editLease.ts` `components/TwoVersions.vue` `lib/versions.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | Tabs show each other’s changes, and competing edits both stay | Browser: two tabs follow each other, and competing edits leave both versions |
+| 1 | Tabs show each other’s changes, and after competing edits the user chooses. There is never a second Breakdown | Browser: two tabs follow each other, and competing edits wait for a choice |
+| 1 | Both versions are safe until the choice, and what the user hasn’t seen isn’t dropped | Unit: a version that waits for a choice is safe until the user makes it |
 | 1 | Editing a Drive Breakdown moves to the tab that asks, with the last edits, unless they exist nowhere else. A draft that another tab left comes up before a deletion | Browser: editing moves to the tab that asks for it, with the last edits |
 | 1 | A tab that doesn’t answer loses editing and writes nothing after that | Browser: a tab that does not answer loses editing and writes nothing more |
-| 1 | Keep both saves the draft beside the changed original | Browser: Keep both saves the draft beside the changed original |
 | 1 | An item edited here and deleted there is kept, and one that wasn’t edited stays deleted | Unit: keeps an edited item that another tab deleted, whichever saves first |
 | 1 | A new address or folder and an edit from another tab are combined, and typing meanwhile overwrites neither | Unit: combines a new URL or folder with edits from another tab |
 | 1 | A tab whose edits exist nowhere else is never overruled, nor one that only just got editing | Unit: a tab that refuses keeps editing, however long the other waits |
@@ -369,7 +370,6 @@ Level 3 · target 80%
 | 1 | A tab that wakes up can’t write over its successor | Unit: a tab that wakes up after losing the lease cannot write to its successor’s draft or to Drive |
 | 1 | A late upload that lands on newer edits doesn’t lose them | Unit: brings a newer version back when the previous tab’s upload lands on top of it |
 | 1 | Edits that couldn’t be stored stay in their tab | Unit: edits the browser cannot store stay in their tab, unsaved, until editing returns |
-| 1 | Keep both sends nothing it can’t find again, ends in one copy, and never in one that others see | Unit: a retried Keep both finishes the same private copy |
 
 ### Save a copy
 

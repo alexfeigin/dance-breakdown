@@ -33,9 +33,9 @@ function grant(token: string, expires = hour) {
 /** A new page load: a fresh session reading the same browser storage. */
 async function reload(drives: Record<string, FakeDrive>) {
   const login = vi.fn(grant('fresh'))
-  const api = vi.fn((token: string) => {
-    if (!drives[token]) throw new GrantExpired()
-    return drives[token]
+  const api = vi.fn((token: () => string) => {
+    if (!drives[token()]) throw new GrantExpired()
+    return drives[token()]
   })
   const session = createDriveSession(login, api)
   session.prepare()
@@ -49,7 +49,7 @@ it('a superseded or cancelled attempt never writes the remembered grant', async 
   let finish!: (value: { permissionId: string; emailAddress: string }) => void
   vi.mocked(a.account).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
   const login = vi.fn(grant('token-a')).mockImplementationOnce(grant('token-a')).mockImplementationOnce(grant('token-b'))
-  const session = createDriveSession(login, token => token === 'token-a' ? a : b)
+  const session = createDriveSession(login, token => token() === 'token-a' ? a : b)
   const late = session.connect()
   await vi.advanceTimersByTimeAsync(1)
   await session.connect()
@@ -70,7 +70,10 @@ it('a superseded or cancelled attempt never writes the remembered grant', async 
 
 /** A Drive whose token Google rejects from now on, on every request. */
 function rejecting(drive: FakeDrive) {
-  return (_token: string, _signal: AbortSignal, rejected?: () => void) => Object.assign(drive, { reject: rejected })
+  return (token: () => string, _signal: AbortSignal, rejected?: (token: string) => void) => {
+    const first = token()
+    return Object.assign(drive, { reject: () => rejected?.(first) })
+  }
 }
 
 it('a token that Google rejects, or that ran out during sleep, ends the connection like an expiry', async () => {
@@ -103,6 +106,94 @@ it('a token that Google rejects, or that ran out during sleep, ends the connecti
   page.dispatchEvent(new Event('visibilitychange'))
   expect(asleep.workspace.value).toBeUndefined()
   expect(asleep.lapsed.value?.account).toBe('a')
+})
+
+it('a renewal is for the same account, is tried once until the user reconnects, and stops at Disconnect', async () => {
+  const drives: Record<string, FakeDrive> = { theirs: account('b') }
+  drives.first = drives.second = drives.third = account('a')
+  const login = vi.fn(grant('first'))
+  let current!: () => string
+  const session = createDriveSession(login, token => {
+    current = token
+    if (!drives[token()]) throw new GrantExpired()
+    return drives[token()]
+  })
+  const click = async () => {
+    session.renew()
+    await vi.advanceTimersByTimeAsync(1)
+  }
+  await click()
+  expect(login, 'nobody was connected').not.toHaveBeenCalled()
+  await session.connect()
+  let shown = session.workspace.value
+  let used = current
+  await click()
+  expect(login, 'there is plenty of time left').toHaveBeenCalledOnce()
+
+  // Just before the end, the same connection goes on with a new token, but never with another account's.
+  await vi.advanceTimersByTimeAsync((hour - 200) * 1000)
+  login.mockImplementationOnce(grant('theirs'))
+  await click()
+  expect(session.workspace.value).toBe(shown)
+  expect(used()).toBe('first')
+  expect(token()?.token).toBe('first')
+  await session.connect()
+  shown = session.workspace.value
+  used = current
+  await vi.advanceTimersByTimeAsync((hour - 200) * 1000)
+  login.mockImplementationOnce(grant('second'))
+  await click()
+  expect(session.workspace.value).toBe(shown)
+  expect(shown!.signal.aborted).toBe(false)
+  expect(used()).toBe('second')
+  expect(token()?.token).toBe('second')
+  await vi.advanceTimersByTimeAsync(300 * 1000)
+  expect(session.workspace.value).toBe(shown)
+
+  // Google's window can be used for another account. Nothing of that one is shown or remembered.
+  await vi.advanceTimersByTimeAsync(hour * 1000)
+  expect(session.lapsed.value?.account).toBe('a')
+  login.mockImplementationOnce(grant('theirs'))
+  await click()
+  expect(session.workspace.value).toBeUndefined()
+  expect(session.lapsed.value?.account).toBe('a')
+  expect(session.info.value).toContain('another account')
+  expect(token()).toBeUndefined()
+  // One attempt is enough. After that it is the button's turn, and then the next expiry gets a new one.
+  const tries = login.mock.calls.length
+  await click()
+  expect(login).toHaveBeenCalledTimes(tries)
+  login.mockImplementationOnce(grant('first'))
+  await session.connect()
+  await vi.advanceTimersByTimeAsync(hour * 1000)
+  login.mockRejectedValueOnce(new SignInClosed('Closed'))
+  await click()
+  expect(login).toHaveBeenCalledTimes(tries + 2)
+  await click()
+  expect(login).toHaveBeenCalledTimes(tries + 2)
+  expect(session.info.value).toContain('Choose Reconnect')
+
+  // The button opens it, and the click that cancels or closes that doesn't open another.
+  login.mockReturnValueOnce(new Promise(() => {}))
+  void session.connect()
+  session.cancel()
+  await click()
+  expect(login).toHaveBeenCalledTimes(tries + 3)
+
+  // What another tab got for the same account needs no window.
+  await session.connect()
+  await vi.advanceTimersByTimeAsync(hour * 1000)
+  const elsewhere = createDriveSession(grant('third'), () => drives.third)
+  await elsewhere.connect()
+  const before = login.mock.calls.length
+  await click()
+  expect(login).toHaveBeenCalledTimes(before)
+  expect(session.workspace.value?.account.permissionId).toBe('a')
+
+  session.disconnect()
+  await click()
+  expect(login).toHaveBeenCalledTimes(before)
+  expect(session.workspace.value).toBeUndefined()
 })
 
 it('sign-in recovers from blocked storage and a script that failed to load', async () => {

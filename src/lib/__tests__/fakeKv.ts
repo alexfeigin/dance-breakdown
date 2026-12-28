@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import type { Transact } from '../kv'
+import type { Choice } from '../localChoices'
 import type { StoredRecord } from '../localRecords'
 import { workDatabase } from '../storageKeys'
 import type { Breakdown, Move } from '../types'
@@ -61,6 +62,8 @@ function records<T>(prefix: string) {
     .sort((a, b) => a.position - b.position).map(record => record.value)
 }
 export const storedBreakdowns = () => records<Breakdown>('breakdown:')
+/** The versions that wait for the user's choice. */
+export const waitingVersions = () => [...db].flatMap(([key, value]) => key.startsWith('choice:') ? [(value as Choice).record.value] : [])
 export const storedEntries = () => records<Move>('move:')
 
 /** localStorage backed by a Map that tests can read and change directly. */

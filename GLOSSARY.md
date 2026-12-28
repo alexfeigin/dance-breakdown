@@ -35,8 +35,8 @@ The “Dance Breakdown” folder in a connected Google account and its “Breakd
 **Pending Save**:
 A temporary browser copy of Local Breakdowns and the Move Library that one tab makes while its edits are still being saved. It can contain newer edits than the last completed save.
 
-**Conflicting copy**:
-A new **Breakdown** that keeps one version of the edits when the same **Breakdown** was changed in two places. The other version stays in the original.
+**Two versions**:
+What a **Breakdown** has after it was changed in two places. Both are safe until the user chooses the one to keep. The other then goes. Earlier versions of the app made a second **Breakdown** titled “(conflicting copy)” instead.
 
 **Drive Breakdown**:
 A **Breakdown** saved in Google Drive. It may reference one **Video** and can be private or shared independently of that **Video**.

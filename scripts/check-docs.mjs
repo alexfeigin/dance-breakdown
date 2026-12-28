@@ -56,7 +56,7 @@ const oldWordsAllowed = [
 /** Stored keys and values in a form that would hide an old name elsewhere, such as in `'Segment' : 'patterns'`. */
 const oldWordsAllowedIn = {
   'src/lib/localStore.ts': /'patterns'/g,
-  'src/lib/localRecords.ts': /'plans'/g,
+  'src/lib/localMarker.ts': /'plans'/g,
   'src/lib/__tests__/localStore.test.ts': /'plans'/g,
   'src/lib/transfer.ts': /'plan'/g,
   'src/lib/driveDocuments.ts': /'plan'/g,

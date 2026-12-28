@@ -37,12 +37,12 @@ test('a backup restores everything after a reset', async ({ page }) => {
   await page.getByLabel('Breakdown title').press('Enter')
   await expect(page.getByRole('button', { name: 'Retry save' })).toBeVisible()
   await page.getByRole('link', { name: 'All Breakdowns' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
-  await allowSaves()
+  // It can't be saved before the reset.
 
   await reset('Reset local data')
   await expect(page.getByText('No Local Breakdowns yet.')).toBeVisible()
   await expect(local.getByRole('button', { name: 'Lessons', exact: true })).toHaveCount(0)
+  await allowSaves()
   await connect(page, ana)
   await tile(page, 'Routine').getByRole('link').click()
   await expect(page.getByLabel('Breakdown title')).toHaveValue('Unsent')

@@ -46,6 +46,9 @@ export async function answerSignIn(page: Page, outcome: Outcome) {
   }, outcome)
 }
 
+/** How many of Google's sign-in windows the app has open. */
+export const signInWindows = (page: Page) => page.evaluate(() => (window as never as { __fakeSignIn: { requests: unknown[] } }).__fakeSignIn.requests.length)
+
 /**
  * The Drive v3 endpoints the app uses, served from in-memory FakeDrives keyed by
  * access token. Hold an account's responses with `hold` to make them arrive late.
@@ -68,7 +71,8 @@ async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<stri
       // The page can be gone by now.
       await upload().then(file => put.fulfill({ json: file }), error => refuse(put, error)).catch(() => {})
     }, { times: 1 })
-    await route.fulfill({ status: 200, headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } })
+    // The app tries again by itself, so a test can close a tab in the middle of this.
+    await route.fulfill({ status: 200, headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } }).catch(() => {})
   })
   const refuse = (route: Route, error: unknown) => {
     if (error instanceof FileUnavailable) return route.fulfill({ status: 404, json: {} })

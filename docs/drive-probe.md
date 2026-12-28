@@ -5,6 +5,16 @@ This is evidence and history. The behaviour the app must have is in the [contrac
 [#1](https://github.com/alexfeigin/dance-breakdown/issues/1) holds the requirements. The oldest observations come from an
 experimental probe that was retired in [#12](https://github.com/alexfeigin/dance-breakdown/issues/12).
 
+## Renewing an expired connection · 28 December 2026
+
+Desktop Chrome on macOS, for [#100](https://github.com/alexfeigin/dance-breakdown/issues/100), with an account that had already agreed. The token was asked for with a hint and an empty `prompt`.
+
+- **From a click on an ordinary field**, a window of 590×830 opened and closed by itself after about 0.7 s, without a chooser or a question. The new token lasted 3599 s. The field stayed the page's active element.
+- **While the old token was still valid**, it worked the same way. Drive accepted both tokens afterwards.
+- **Without a click**, Chrome blocked the window, and Google reported `popup_failed_to_open`.
+- **Not shown:** whether the window takes keys from someone who is typing, because the clicks were automated. The app therefore renews from clicks only. Not tried on a phone,
+  in Safari, or with several Google accounts signed in.
+
 ## App verification · 21 December 2026
 
 - On macOS Chrome at localhost port 5174, two signed-in profiles connected
