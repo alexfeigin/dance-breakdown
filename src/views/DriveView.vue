@@ -4,7 +4,7 @@ import { useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ask } from '../composables/confirmation'
 import { during, tell, tellWhile } from '../composables/messages'
 import { driveSession, type Workspace } from '../composables/drive'
-import { driveViewKey, type DriveView, type Mode } from '../composables/driveView'
+import { openBreakdownKey, type OpenBreakdown, type Screen, type VideoWay } from '../composables/openBreakdown'
 import { AccessLost, MissingFile } from '../lib/driveErrors'
 import { openDocument } from '../lib/driveDocuments'
 import { finishDocument, newDocument, type Created } from '../lib/driveCreate'
@@ -17,7 +17,7 @@ import { leasedWorkspace, leasesSupported, trackWrites } from '../lib/editLease'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowLeft, faArrowUpRightFromSquare, faCloud, faCopy, faEye, faFloppyDisk,
-  faFolderOpen, faKey, faLock, faPen, faRotateRight, faShareNodes, faUserGroup,
+  faFilm, faFolderOpen, faKey, faLock, faPen, faRotateRight, faShareNodes, faUserGroup,
 } from '@fortawesome/free-solid-svg-icons'
 import SaveStatus from '../components/SaveStatus.vue'
 import SaveCopy from '../components/SaveCopy.vue'
@@ -45,6 +45,7 @@ const props = defineProps<{ fileId: string; screen?: string }>()
 const printing = computed(() => props.screen === 'print')
 const { workspace, lapsed, prepare, connect, switchAccount, connecting, cancel } = driveSession
 prepare()
+type Mode = Exclude<Screen, 'print'>
 const screens = { view: BreakdownWatchView, edit: BreakdownEditorView, cut: BreakdownCutView }
 const mode = ref<Mode>('view')
 const video = shallowRef<{ url: string; name: string; identity: PlayingVideo }>()
@@ -196,44 +197,77 @@ function edit(next: Mode, time?: number | null) {
   })
 }
 
-const view: DriveView = {
+const needsSave = computed(() => dirty.value || saving.value || !!absent.value)
+/** Why the Video can't be changed yet. Its button shows this, and says it when it is used anyway. */
+const videoWaits = computed(() => {
+  // A new one gets its Video with the first save.
+  if (!needsSave.value || (absent.value && !saving.value)) return ''
+  return saving.value ? 'Saving. Try again in a moment.' : 'Save your edits first.'
+})
+function chooseVideo(pause: () => void) {
+  if (videoWaits.value) return tell(videoWaits.value)
+  pause()
+  choosing.value = true
+}
+/** What the user can do about a Video that isn't playing. */
+function videoWays(): VideoWay[] {
+  const href = driveLink.value
+  const failed = mediaFailed.value
+  const retry = (persist?: boolean) => { if (!managing.value) void loadVideo(persist) }
+  return [
+    ...failed === 'access' ? [
+      { label: 'Request access', icon: faArrowUpRightFromSquare, primary: true, href },
+      { label: 'Authorize Video', icon: faKey, run: () => void authorize('video') },
+      { label: 'Browse Drive', icon: faFolderOpen, run: () => void authorize('video', true) },
+    ] : [{ label: 'Open Video in Drive', href }],
+    ...failed && failed !== 'size' ? [{ label: 'Retry Video', icon: faRotateRight, run: retry }] : [],
+    ...failed === 'playback' ? [{ label: 'Retry without caching', run: () => retry(false) }] : [],
+  ]
+}
+const address = (to: Screen) => ({
+  name: 'drive', params: { fileId: props.fileId, screen: to === 'print' ? to : undefined }, query: router.currentRoute.value.query,
+})
+const view: OpenBreakdown = {
   get accountSignal() { return accountSignal },
   get breakdown() { return breakdown.value! },
   get editable() { return editable.value },
   get canDelete() { return !!documentFile.value?.capabilities?.canTrash },
-  get needsSave() { return dirty.value || saving.value || !!absent.value },
-  get isNew() { return !!absent.value },
-  editingTitle(typing) { (typing ? sync.pause : sync.resume)() },
-  get saving() { return saving.value },
-  chooseVideo() { choosing.value = true },
-  print() {
-    const { query } = router.currentRoute.value
-    void router.push({ name: 'drive', params: { fileId: props.fileId, screen: 'print' }, query })
+  get unavailable() {
+    const reason = needsSave.value ? 'Save changes first' : undefined
+    return { duplicate: reason, delete: reason }
   },
+  // A version from another device is a new object with the same IDs.
+  segmentKey: segment => segment.id,
+  editingTitle(typing) { (typing ? sync.pause : sync.resume)() },
   duplicate() { startCopy() },
   startInTitle() {
     const start = titleRequested
     titleRequested = false
     return start
   },
-  deleteDocument() { void editing.claim(remove) },
-  get position() { return position },
-  video,
-  media: {
-    get status() { return mediaStatus.value },
-    get failed() { return mediaFailed.value },
-    get address() { return driveLink.value },
-    retry(persist) { if (!managing.value) void loadVideo(persist) },
-    authorize(browse) { void authorize('video', browse) },
-  },
-  navigate(next, time) {
+  remove() { void editing.claim(remove) },
+  startAt: () => position,
+  get back() { return mode.value },
+  address,
+  go(next, time) {
+    if (next === 'print') return void router.push(address(next))
     if (next !== 'view') return edit(next, time)
     position = time ?? 0
     choosing.value = false
     mode.value = next
   },
+  video: {
+    get source() { return video.value && { url: video.value.url, name: video.value.name, note: 'Playing from Drive' } },
+    get problem() { return mediaStatus.value ? { text: mediaStatus.value, ways: videoWays() } : undefined },
+    failed(url) {
+      if (url !== video.value?.url) return
+      release()
+      mediaStatus.value = 'Playback failed. Retry Video or try another format in Drive.'
+      mediaFailed.value = 'playback'
+    },
+  },
 }
-provide(driveViewKey, view)
+provide(openBreakdownKey, view)
 function startCopy() {
   sync.invalidateRead()
   copying.value = true
@@ -255,7 +289,7 @@ async function startEditing() {
   }
   editRequested = false
   await dropQuery('edit', 'new')
-  if (documentFile.value) view.navigate('edit')
+  if (documentFile.value) view.go('edit')
 }
 
 let playback: AbortController | undefined
@@ -368,14 +402,6 @@ function videoFailure(cause: unknown) {
   mediaFailed.value = cause instanceof AccessLost ? 'access' : 'playback'
 }
 
-function playbackError(event: Event) {
-  const player = event.target
-  if (!(player instanceof HTMLVideoElement) || player.currentSrc !== video.value?.url) return
-  release()
-  mediaStatus.value = 'Playback failed. Retry Video or try another format in Drive.'
-  mediaFailed.value = 'playback'
-}
-
 // A reconnect or retry reads the Breakdown again, but the user opened it once.
 const viewedBy = new Set<string>()
 /** Accounts that had this Breakdown in their library before Drive stopped finding it. */
@@ -408,7 +434,7 @@ async function openNew(target: NonNullable<typeof workspace.value>, { doc, file,
     titleRequested = editRequested && !dirty.value
     editRequested = false
     await dropQuery('edit')
-    view.navigate('edit')
+    view.go('edit')
     void loadVideo()
   } catch (cause) {
     if (!signal.aborted) fail(explain(cause) ?? 'Could not open this Breakdown. Retry.')
@@ -786,9 +812,19 @@ async function change(action: Management) {
     :document="documentFile" :video-keys="videoKeys" :persist="persisted" @close="copying = false; refresh()" />
   <DriveVideoDialog v-if="choosing && workspace && editable && (!dirty || absent) && !wrongAccount"
     :workspace="workspace" :replacing="!!breakdown?.video" @cancel="choosing = false" @choose="manage" />
-  <div :inert="managing || keeping || frozen" style="display: contents" @error.capture="playbackError">
+  <div :inert="managing || keeping || frozen" style="display: contents">
     <component :is="printing ? BreakdownPrintView : screens[mode]" :key="videoRevision"
-      v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty && !printing)) && breakdown" :id="fileId" />
+      v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty && !printing)) && breakdown">
+      <template #actions="{ pause }">
+        <!-- Not `disabled`: it stays focused through an autosave, and a tap on it explains the wait. -->
+        <button class="drive-video" :aria-disabled="!!videoWaits" :aria-describedby="videoWaits ? 'video-waits' : undefined"
+          :title="videoWaits || undefined" @click="chooseVideo(pause)">
+          <FontAwesomeIcon fixed-width :icon="!videoWaits ? faFilm : saving ? faRotateRight : faFloppyDisk" :spin="saving" />
+          {{ breakdown.video ? 'Change Video' : 'Add Video' }}
+        </button>
+        <span v-if="videoWaits" id="video-waits" hidden>{{ videoWaits }}</span>
+      </template>
+    </component>
   </div>
 </template>
 
@@ -811,6 +847,8 @@ async function change(action: Management) {
 .direct { display: inline-flex; justify-content: center; align-items: center; gap: 5px; }
 .direct svg { font-size: 11px; }
 .drive-bar span:empty { display: none; }
+.drive-video[aria-disabled='true'] { color: var(--muted); border-style: dashed; cursor: default; }
+.drive-video[aria-disabled='true']:hover { border-color: var(--line); }
 @media print {
   .drive-bar { display: none; }
 }

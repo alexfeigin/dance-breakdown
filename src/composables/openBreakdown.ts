@@ -1,0 +1,59 @@
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
+import { inject, type InjectionKey } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
+import type { Breakdown, Segment } from '../lib/types'
+
+/*
+ * The Breakdown on screen, wherever it is kept. `LocalView` and `DriveView` each provide it for their place, and
+ * View mode, the editor, Cut mode and the handout use only this. What differs between the places is in those two.
+ */
+
+export type Screen = 'view' | 'edit' | 'cut' | 'print'
+
+/** Something the user can do about a Video that isn't playing: open an address, choose a file or run something. */
+export interface VideoWay {
+  label: string
+  icon?: IconDefinition
+  primary?: boolean
+  href?: string
+  file?: (file: File) => void
+  run?: () => void
+}
+
+export interface OpenBreakdown {
+  readonly breakdown: Breakdown
+  /** For messages that name this Breakdown. Take it before waiting for anything: afterwards another account can be here. */
+  readonly accountSignal?: AbortSignal
+  readonly editable: boolean
+  readonly canDelete: boolean
+  /** Why something can't be done right now. */
+  readonly unavailable: { duplicate?: string; delete?: string }
+  /** What stays the same while this Segment is on screen, also when another tab or device changes the Breakdown. */
+  segmentKey(segment: Segment): string | number
+  address(screen: Screen): RouteLocationRaw
+  /** Show another screen, with the Video at the same point. */
+  go(screen: Screen, time?: number | null): void
+  /** Where the Video starts on the screen that just opened. */
+  startAt(): number
+  /** The screen under the handout. */
+  readonly back: Exclude<Screen, 'print'>
+  /** True once, for a Breakdown that was just begun. The editor then starts in its title. */
+  startInTitle(): boolean
+  /** The title is being typed, or it was left. Only then does it name the file or the address. */
+  editingTitle(typing: boolean): void
+  duplicate(): void
+  remove(): void
+  readonly video: {
+    /** The Video, once it can be played. */
+    readonly source?: { url: string; name: string; note: string }
+    /** Why it can't be played yet, or at all, and what the user can do about it. */
+    readonly problem?: { text: string; ways: VideoWay[] }
+    /** The player couldn't play this source. */
+    failed(url: string): void
+    /** Take it out of the Breakdown, where that needs no question. */
+    remove?(): void
+  }
+}
+
+export const openBreakdownKey: InjectionKey<OpenBreakdown> = Symbol('openBreakdown')
+export const useOpenBreakdown = () => inject(openBreakdownKey)!
