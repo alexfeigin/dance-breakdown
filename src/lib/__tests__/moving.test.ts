@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { confirmation } from '../../composables/confirmation'
 import { createDriveSession } from '../../composables/drive'
 import { moveInDrive } from '../../composables/moving'
-import { messages, missed, undoLast } from '../../composables/messages'
+import { messages, missed, tell, undoLast } from '../../composables/messages'
 import type { DriveFile } from '../drive'
 import { folderHover, openDelay } from '../folderHover'
 import { exportBreakdown } from '../transfer'
@@ -97,6 +97,12 @@ it('says whose access Undo could not take back, and to nobody after Disconnect',
   // The message names a file of this account.
   await move([breakdowns, course], [breakdowns])
   expect(messages.at(-1)?.text).toContain('Turn')
+  // After an expiry it is still the same account, but Undo needs the connection.
+  tell('“Turn” was not shared', { tone: 'error', signal: workspace.accountSignal })
+  await vi.advanceTimersByTimeAsync(3_600_000)
+  await session.connect()
+  expect(messages).toEqual([])
+  expect(missed.map(message => message.text)).toContain('“Turn” was not shared')
   await session.disconnect()
   expect([...messages, ...missed]).toEqual([])
 })

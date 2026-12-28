@@ -56,7 +56,7 @@ tellWhile(() => driveSession.error.value && driveSession.error.value + ' You can
 tellWhile(() => driveSession.info.value, () => ({}))
 tellWhile(() => saveStatus.value === 'error' && !readFailed.value
   ? 'Your latest changes are not saved on this browser yet. They are in this tab, and the app saves them again with your next change. Export a backup if you need to close it.' : '',
-() => ({ tone: 'error' }), () => saveStatus.value === 'saving')
+() => ({ tone: 'error' }), { lasts: () => saveStatus.value === 'saving' })
 
 watch(() => route.params.id, key => showBreakdown(typeof key === 'string' ? key : undefined), { immediate: true, flush: 'sync' })
 
@@ -136,6 +136,8 @@ watchEffect(() => {
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
 }
+/* Above an open menu of the page, and with its own menus above the messages. */
+:global(body:has(.menu[open]) .app-bar) { z-index: 62; }
 .app-bar-inner {
   max-width: 1260px;
   margin: auto;

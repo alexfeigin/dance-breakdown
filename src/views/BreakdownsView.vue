@@ -146,7 +146,7 @@ async function importFile(event: Event) {
     if (result.library) parts.push(`${count(result.library, 'move')} for the Move Library`)
     tell('Imported ' + parts.join(' and '))
   } catch (error) {
-    tell('Nothing was imported. ' + (error instanceof SyntaxError ? 'That file isn’t valid JSON.' : explain(error) ?? 'The file couldn’t be read.'), { tone: 'error' })
+    tell('Nothing was imported from “' + file.name + '”. ' + (error instanceof SyntaxError ? 'That file isn’t valid JSON.' : explain(error) ?? 'The file couldn’t be read.'), { tone: 'error' })
   }
 }
 

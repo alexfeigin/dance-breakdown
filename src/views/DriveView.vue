@@ -14,7 +14,7 @@ import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '
 import { useDriveEditing } from '../composables/driveEditing'
 import { useDriveSync } from '../composables/driveSync'
 import { hasDraft, peekDraft } from '../lib/driveDraft'
-import { leasedWorkspace, leasesSupported } from '../lib/editLease'
+import { leasedWorkspace, leasesSupported, trackWrites } from '../lib/editLease'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowLeft, faArrowUpRightFromSquare, faCloud, faCopy, faEye, faFloppyDisk,
@@ -26,9 +26,10 @@ import DriveShare from '../components/DriveShare.vue'
 import { driveUrl, linkedFiles } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
 import { changeVideo, checkPath, chosenVideo, videoReference, type NewVideo, type VideoKeys } from '../lib/driveLibrary'
-import { deleteInDrive, offerUnusedVideo } from '../composables/deleting'
+import { deleteInDrive, itemName, offerUnusedVideo } from '../composables/deleting'
 import type { Breakdown, DriveReference } from '../lib/types'
 import { VideoTooLarge } from '../lib/videoSize'
+import { about } from '../lib/wording'
 import { explain, UserFacingError } from '../lib/userFacingError'
 import BreakdownWatchView from './BreakdownWatchView.vue'
 import BreakdownEditorView from './BreakdownEditorView.vue'
@@ -50,9 +51,11 @@ const mediaFailed = ref<'access' | 'playback' | 'size'>()
 const status = ref('')
 /** For messages about this account's files. They go when another account takes over. */
 const accountSignal = () => (workspace.value ?? lapsed.value?.view)?.accountSignal
+/** What messages call this Breakdown. */
+const fileName = () => itemName(documentFile.value!)
 /** Something here didn't work. Without a Breakdown on screen, the page itself says it. */
 function fail(message: string) {
-  if (documentFile.value) tell(message, { tone: 'error', signal: accountSignal() })
+  if (documentFile.value) tell(about(fileName(), message), { tone: 'error', signal: accountSignal() })
   else status.value = message
 }
 /** What **Keep both** said after the user cancelled it. That isn't an error. */
@@ -145,12 +148,13 @@ const disconnected = computed(() => {
   return lapsed.value ? 'Reconnect to open this Breakdown.' : 'Connect to open this Drive Breakdown.'
 })
 /* What syncing has to say. The page keeps showing the state, such as **Unsaved edits**. */
-const about = (tone: 'warning' | 'error') => () => ({ tone, signal: accountSignal() })
+const lastingly = (kind: string) => ({ key: props.fileId + ' ' + kind })
+const told = (tone: 'info' | 'warning' | 'error') => () => ({ tone, signal: accountSignal(), about: documentFile.value && accountSignal() && fileName() })
 const keptWhere = () => !dirty.value || conflict.value ? '' : durable.value ? ' Your edits are kept in this browser.' : ' Your edits are only in this tab, so keep it open.'
 const saveProblem = tellWhile(() => documentFile.value && failure.value ? failure.value + keptWhere() : '',
-  () => about(failure.value === stopped.value ? 'warning' : 'error')(), () => saving.value)
-tellWhile(() => documentFile.value ? refreshError.value : '', about('warning'))
-tellWhile(() => warning.value, about('warning'))
+  () => told(failure.value === stopped.value ? 'warning' : 'error')(), { ...lastingly('save'), lasts: () => saving.value })
+tellWhile(() => documentFile.value ? refreshError.value : '', told('warning'), lastingly('refresh'))
+tellWhile(() => warning.value, told('warning'), lastingly('draft'))
 /** Why the Breakdown isn't on screen, or that it is on its way. */
 const news = computed(() => failure.value || refreshError.value || status.value)
 const lifetime = new AbortController()
@@ -169,8 +173,8 @@ const editing = useDriveEditing(sync, {
   },
 })
 const { lease, moved, frozen, notice } = editing
-tellWhile(() => notice.value, about('warning'))
-tellWhile(() => moved.value && documentFile.value ? 'Editing moved to another tab.' : '', () => ({ signal: accountSignal() }))
+tellWhile(() => notice.value, told('warning'), lastingly('notice'))
+tellWhile(() => moved.value && documentFile.value ? 'Editing moved to another tab.' : '', told('info'), lastingly('moved'))
 /** The user asks for a save, so a failure is news again, also if it is the same one. */
 function saveNow() {
   saveProblem.again()
@@ -190,6 +194,7 @@ function edit(next: Mode, time?: number | null) {
 }
 
 const view: DriveView = {
+  get accountSignal() { return accountSignal() },
   get breakdown() { return breakdown.value! },
   get editable() { return editable.value },
   get canDelete() { return !!documentFile.value?.capabilities?.canTrash },
@@ -538,7 +543,7 @@ async function saveBoth() {
   else target.selected(result.file)
   const { id } = result.file
   tell('Both versions are saved. This is the one from Drive.', { signal: target.accountSignal, actions: [
-    { label: 'Open “' + result.breakdown.title + '”', run: () => router.push({ name: 'drive', params: { fileId: id } }) },
+    { label: 'Open “' + result.breakdown.title + '”', run: async () => !await router.push({ name: 'drive', params: { fileId: id } }) },
   ] })
 }
 
@@ -608,15 +613,17 @@ async function remove() {
   sync.invalidateRead()
   managing.value = true
   choosing.value = false
+  const { workspace: through, sent } = trackWrites(target)
   try {
-    await deleteInDrive(target, file, signal, lease.value)
+    await deleteInDrive(through, file, signal, lease.value)
     documentFile.value = undefined
     breakdown.value = undefined
     release()
     if (!signal.aborted) await router.replace('/')
   } catch (cause) {
-    // Also if this page was left meanwhile, because Drive may have deleted it.
-    tell((!signal.aborted && explain(cause)) || 'Deleting “' + file.name + '” is not confirmed. Check Drive before retrying.',
+    // The page was left before anything was sent.
+    if (signal.aborted && !sent()) return
+    tell(about(itemName(file), (!signal.aborted && explain(cause)) || 'The deletion is not confirmed. Check Drive before retrying.'),
       { tone: 'error', signal: target.accountSignal })
   } finally {
     managing.value = false
@@ -634,17 +641,16 @@ async function change(action: Management) {
   const old = original.video
   managing.value = true
   choosing.value = false
-  /** Drive may have it, and hasn't said so yet. */
-  let sent = false
+  const { workspace: through, sent } = trackWrites(target)
+  let saved = false
   try {
     const choice = action === 'picker' ? (await target.pick(signal))[0] : action
     if (action === 'picker' && !choice) return
     const label = choice ? 'Save Video' : 'Detach Video'
     const description = 'Save this change to “' + file.name + '”? Cuts and notes stay in place. Video access is unchanged.'
     if (!await ask({ title: label + '?', message: description, action: label }, signal)) return
-    sent = true
-    const result = await during('Updating Breakdown…', report => changeVideo(target, file, original, choice, signal, report), { signal: target.accountSignal })
-    sent = false
+    const result = await during('Updating Breakdown…', report => changeVideo(through, file, original, choice, signal, report), { signal: target.accountSignal })
+    saved = true
     signal.throwIfAborted()
     target.documents.remember(result.file, result.breakdown)
     release()
@@ -654,12 +660,12 @@ async function change(action: Management) {
     void loadVideo()
     const problem = old?.kind === 'drive' && linked.value?.id !== old.id
       ? await during('Checking what else uses the previous Video…', () => offerUnusedVideo(target, old, signal), { signal: target.accountSignal }) : undefined
-    tell('Video change saved.' + (problem ? ' ' + problem : ''), { tone: problem ? 'warning' : 'info', signal: target.accountSignal })
+    tell(about(itemName(file), 'Video change saved.' + (problem ? ' ' + problem : '')), { tone: problem ? 'warning' : 'info', signal: target.accountSignal })
     if (linked.value && (old?.kind !== 'drive' || old.id !== linked.value.id)
       && documentFile.value?.shared && !signal.aborted) sharing.value = 'replacement'
   } catch (cause) {
-    if (signal.aborted && !sent) return
-    tell((!signal.aborted && explain(cause)) || 'The Video change in “' + file.name + '” is not confirmed. Check Drive before retrying.',
+    if (signal.aborted && (saved || !sent())) return
+    tell(about(itemName(file), (!signal.aborted && explain(cause)) || 'The Video change is not confirmed. Check Drive before retrying.'),
       { tone: 'error', signal: target.accountSignal })
   } finally {
     managing.value = false
@@ -714,7 +720,7 @@ async function change(action: Management) {
       <template v-if="documentFile">
         <span v-if="!editable" class="muted"><FontAwesomeIcon :icon="faEye" /> View only</span>
         <SaveStatus v-if="saving" state="saving">Saving…</SaveStatus>
-        <SaveStatus v-else-if="absent" state="unsaved">{{ unconfirmed() ? 'Not confirmed in Drive' : 'Not in Drive yet' }}</SaveStatus>
+        <SaveStatus v-else-if="absent" state="unsaved">{{ unconfirmed() ? 'Not confirmed in Drive' : 'Not in Drive yet' }}{{ dirty && !durable ? ', in this tab only' : '' }}</SaveStatus>
         <span v-else-if="refreshError && !dirty" class="muted">Not up to date</span>
         <SaveStatus v-else-if="editable && !dirty && !managing" state="saved">Synced</SaveStatus>
         <div class="doc-actions">

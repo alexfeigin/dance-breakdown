@@ -15,7 +15,7 @@ import { matchesSearch } from '../lib/breakdownSearch'
 import { downloadText } from '../lib/browser'
 import { DamagedDocument } from '../lib/driveDocuments'
 import { hasDraft, newDrafts, takeDraft } from '../lib/driveDraft'
-import { leaseName, leasesSupported, tryLease } from '../lib/editLease'
+import { leaseName, leasesSupported, trackWrites, tryLease } from '../lib/editLease'
 import { beginDocument, finishDocument } from '../lib/driveCreate'
 import { fileSlug } from '../lib/markdown'
 import { exportBreakdown } from '../lib/transfer'
@@ -39,7 +39,7 @@ import DriveShare from './DriveShare.vue'
 import SaveCopy from './SaveCopy.vue'
 import BreakdownMenu from './BreakdownMenu.vue'
 import BreakdownCard from './BreakdownCard.vue'
-import { breakdownTitle } from '../lib/wording'
+import { about, breakdownTitle } from '../lib/wording'
 
 const props = defineProps<{
   workspace: Workspace; selecting?: boolean; search?: string
@@ -90,25 +90,31 @@ function run(action: () => Promise<void>, failure?: Failure): Promise<void> {
   return running = perform(action, failure)
 }
 /**
- * What to say if the reason is unknown. `sent`: it can have changed something in Drive, so that is
+ * What to say if the reason is unknown, and what it is about. `sent`: whether a change went to Drive. That is
  * news even if this page was left meanwhile. A read that nobody waits for any more isn't.
  */
-interface Failure { otherwise: string; sent?: boolean }
+interface Failure { otherwise: string; about?: string; sent?: () => boolean }
 const failed: Failure = { otherwise: 'Drive request failed. Try again.' }
-const unconfirmed = (item: DriveFile): Failure =>
-  ({ otherwise: 'The change to “' + itemName(item) + '” is not confirmed. Check Drive before retrying.', sent: true })
+/** Change an item in Drive through the workspace that `action` gets. */
+function change(item: DriveFile, action: (through: Workspace) => Promise<void>, start = run) {
+  const { workspace, sent } = trackWrites(target)
+  return start(() => action(workspace), {
+    otherwise: 'The change to “' + itemName(item) + '” is not confirmed. Check Drive before retrying.', about: itemName(item), sent,
+  })
+}
 /** For what the user did while Drive was still answering, such as a drop. */
 async function runNext(action: () => Promise<void>, failure?: Failure) {
   while (busy.value) await running
   return run(action, failure)
 }
-async function perform(action: () => Promise<void>, { otherwise, sent } = failed) {
+async function perform(action: () => Promise<void>, { otherwise, about: name, sent } = failed) {
   busy.value = true
   try {
     await action()
   } catch (cause) {
-    if (sent || !signal.aborted) {
-      tell((!signal.aborted && explain(cause)) || otherwise, { tone: 'error', signal: target.accountSignal })
+    if (sent?.() || !signal.aborted) {
+      const text = (!signal.aborted && explain(cause)) || otherwise
+      tell(name ? about(name, text) : text, { tone: 'error', signal: target.accountSignal })
     }
   } finally {
     busy.value = false
@@ -127,8 +133,10 @@ async function browse(next: DriveFile[]) {
     if (request !== latest || signal.aborted) return
     const reason = explain(cause) ?? 'Check your connection.'
     if (!listed) unread.value = reason
-    else {
-      outdated = tell('Google Drive didn’t answer for “' + next.at(-1)!.name + '”, so what you see may be out of date. ' + reason,
+    else if (next.at(-1)!.id !== folder.value.id) {
+      tell('“' + next.at(-1)!.name + '” didn’t open. ' + reason, { tone: 'error', signal: target.accountSignal })
+    } else {
+      outdated = tell('“' + folder.value.name + '” in Google Drive was not refreshed, so what you see may be out of date. ' + reason,
         { tone: 'warning', signal: target.accountSignal })
     }
   }
@@ -280,15 +288,17 @@ async function discard({ title, doc }: (typeof drafts.value)[number]) {
 }
 defineExpose({ start, canStart, starting, locked })
 
-async function move() {
+function move() {
   const { item, from } = moving.value!
-  if (await moveTo(item, from, path.value)) moving.value = undefined
+  void change(item, async through => {
+    if (await moveTo(through, item, from, path.value)) moving.value = undefined
+  })
 }
 /** Returns whether it moved. The folder on screen stays, whatever the destination is. */
-async function moveTo(item: DriveFile, from: DriveFile[], to: DriveFile[]) {
-  const moved = await moveInDrive(target, item, from, to)
+async function moveTo(through: Workspace, item: DriveFile, from: DriveFile[], to: DriveFile[]) {
+  const moved = await moveInDrive(through, item, from, to)
   if (!moved) return false
-  if (moved.problem) tell(moved.problem, { tone: 'warning', signal: target.accountSignal })
+  if (moved.problem) tell(about(itemName(item), moved.problem), { tone: 'warning', signal: target.accountSignal })
   if (signal.aborted) return true
   // A listing requested before the move was corrected by the Workspace, or will be when it arrives.
   files.value = target.remembered(path.value) ?? files.value
@@ -334,19 +344,19 @@ const { dragged, point, bin, overBin, cancel: cancelDrag } = useTileDrag<Held, D
       wanted = undefined
     }
     if (into.at(-1)!.id === from.at(-1)!.id) return
-    void runNext(async () => {
-      if (!await moveTo(item, from, into)) returnTo(from)
-    }, unconfirmed(item)).then(settled)
+    void change(item, async through => {
+      if (!await moveTo(through, item, from, into)) returnTo(from)
+    }, runNext).then(settled)
   },
   deletable: ({ item }) => isDocument(item) ? !hiddenActions(item, true).includes('delete')
     : !!item.capabilities?.canTrash && !(item.mimeType === folderType && props.saving),
   remove({ item, from, seen }) {
     // A folder that is still loading doesn't open any more.
     returnTo(from)
-    void runNext(async () => {
+    void change(item, async through => {
       if (item.mimeType === folderType && props.saving) throw new UserFacingError(staysDuringSave)
-      await (isDocument(item) ? removeDocument(item, seen) : remove(item))
-    }, unconfirmed(item)).then(settled)
+      await (isDocument(item) ? removeDocument(through, item, seen) : remove(through, item))
+    }, runNext).then(settled)
   },
   cancel: ({ from }) => returnTo(from),
 })
@@ -370,7 +380,7 @@ async function pick() {
 // The tiles on screen come from this browser until Drive answers. A failed answer leaves them alone.
 /** Told, if there is an older list to look at. Without one, its place on the page says it. */
 const sharedMessage = ref('')
-tellWhile(() => sharedMessage.value && sharedFiles.value.length ? sharedMessage.value : '', () => ({ tone: 'warning', signal: target.accountSignal }))
+tellWhile(() => sharedMessage.value && sharedFiles.value.length ? sharedMessage.value : '', () => ({ tone: 'warning', signal: target.accountSignal }), { key: 'shared' })
 let sharedRequest: AbortController | undefined
 async function refreshShared() {
   if (props.lapsed) return
@@ -385,7 +395,7 @@ async function refreshShared() {
 }
 
 const recentMessage = ref('')
-tellWhile(() => showRecent.value && recent.value.length ? recentMessage.value : '', () => ({ tone: 'warning', signal: target.accountSignal }))
+tellWhile(() => showRecent.value && recent.value.length ? recentMessage.value : '', () => ({ tone: 'warning', signal: target.accountSignal }), { key: 'recent' })
 let recentRequest: AbortController | undefined
 async function refreshRecent() {
   if (props.lapsed) return
@@ -473,7 +483,7 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
   if (action === 'move') return startMove(listed)
   if (action === 'delete') {
     const seen = shownVersion(file)
-    await run(() => removeDocument(listed, seen), unconfirmed(listed))
+    await change(listed, through => removeDocument(through, listed, seen))
     return settled()
   }
   await run(async () => {
@@ -487,13 +497,13 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
     if (action === 'export') {
       downloadText(fileSlug(current.breakdown.title) + '.json', JSON.stringify(exportBreakdown(current.breakdown), null, 2), 'application/json')
     } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.breakdown, videoKeys) }
-  })
+  }, { ...failed, about: itemName(file) })
   await settled()
 }
 /** What the tile shows. A fresh read replaces it. */
 const shownVersion = (file: DriveFile) => target.documents.revision(file.id) ?? file.sha256Checksum
 /** Delete a Breakdown if Drive still has the version that the user saw. */
-async function removeDocument(listed: DriveFile, seen: string | undefined) {
+async function removeDocument(through: Workspace, listed: DriveFile, seen: string | undefined) {
   const file = withKey(listed, target.known.get(listed.id))
   checkDraft(target, file)
   const current = await target.documents.read(file, true).catch(cause => {
@@ -507,7 +517,7 @@ async function removeDocument(listed: DriveFile, seen: string | undefined) {
       + (found(listed) ? 'Its tile is up to date now. Check it, then delete it again.'
         : 'It no longer matches your search. Clear the search to check it.'))
   }
-  await remove(current?.file ?? { ...file, sha256Checksum: seen })
+  await remove(through, current?.file ?? { ...file, sha256Checksum: seen })
 }
 const staysDuringSave = 'It can’t be deleted while a Breakdown is being saved to Google Drive.'
 /** If the focus was on a tile that is gone, keep it in the library. */
@@ -516,8 +526,8 @@ async function settled() {
   if (document.activeElement === document.body) root.value?.focus({ preventScroll: true })
 }
 
-async function remove(file: DriveFile) {
-  await deleteInDrive(target, file, signal)
+async function remove(through: Workspace, file: DriveFile) {
+  await deleteInDrive(through, file, signal)
   // A listing requested before the deletion must not bring the tile back.
   latest++
   refreshing.value = false
@@ -525,7 +535,7 @@ async function remove(file: DriveFile) {
 }
 /** A folder or a file that isn't a Breakdown. */
 async function removeListed(file: DriveFile) {
-  await run(() => remove(file), unconfirmed(file))
+  await change(file, through => remove(through, file))
   await settled()
 }
 
@@ -566,7 +576,7 @@ function openLibrary(root: DriveFile) {
     </template>
     <template v-else>
       <MoveBar v-if="moving" :name="moving.item.name" :busy="busy" :allowed="!!canCreate && moving.from.at(-1)?.id !== folder.id"
-        :notice="moveNotice || undefined" @move="run(move, unconfirmed(moving.item))" @cancel="moving = undefined" />
+        :notice="moveNotice || undefined" @move="move" @cancel="moving = undefined" />
       <div class="tools">
         <button v-if="!selecting && !moving && documents" :disabled="locked" class="quiet open" @click="run(pick)">
           <FontAwesomeIcon :icon="faFolderOpen" /> Open another Breakdown

@@ -18,7 +18,7 @@ export function setLocalVideo(breakdownId: string, file: File, release?: () => P
     checkVideoSize(file.size)
   } catch (error) {
     if (!(error instanceof VideoTooLarge)) throw error
-    tell('The Video wasn’t added. ' + error.message, { tone: 'error' })
+    tell('“' + file.name + '” wasn’t added. ' + error.message, { tone: 'error' })
     return false
   }
   releaseLocalVideo(breakdownId)

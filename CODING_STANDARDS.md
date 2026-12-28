@@ -68,7 +68,9 @@ What the user sees is in the [contract](docs/contracts/messages.md). Lint stops 
 - **It names a Drive file:** pass the Workspace's `accountSignal`, or its `signal` if a button needs the connection.
 - **A problem that lasts**, such as a failed save: `tellWhile`, as in [`App.vue`](src/App.vue). It goes when the problem does.
 - **Long work:** `during`, as in [`saveToDrive.ts`](src/composables/saveToDrive.ts).
-- **A change the user asked for** is told even if they left the page. A read that nobody waits for any more isn't.
+- **It outlives its page**, so name what it is about: `about` in [`wording.ts`](src/lib/wording.ts).
+- **A change that was sent to Drive** is told even if the user left the page: `trackWrites` in [`editLease.ts`](src/lib/editLease.ts).
+  A read that nobody waits for any more isn't.
 - **Stopped by the user:** never an `error`. Say what may be left behind.
 - **Saved or not:** [`SaveStatus`](src/components/SaveStatus.vue), beside what it is about.
 - **One wrong field:** [`FieldProblem`](src/components/FieldProblem.vue), as in [`FolderForm`](src/components/FolderForm.vue).

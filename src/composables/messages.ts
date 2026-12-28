@@ -1,5 +1,6 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import { shallowReactive, watch } from 'vue'
+import { about } from '../lib/wording'
 
 /*
  * The one way to tell the user that something happened. Messages float over every page and leave by themselves.
@@ -12,7 +13,7 @@ export type Tone = 'error' | 'warning' | 'info'
 export interface Action {
   label: string
   icon?: IconDefinition
-  /** The message stays until this is done. It reports its own failure, because only it knows why. */
+  /** The message stays until this is done, and also afterwards if the result is `false`. It reports its own failure, because only it knows why. */
   run: () => unknown
 }
 interface Options {
@@ -161,19 +162,27 @@ export function tell(text: string, options: Options = {}) {
   }
 }
 
+const lasting = new Map<string, { text: string; withdraw: () => void }>()
 /**
  * Tell about a state for as long as it lasts, such as a save that keeps failing: once for each `text`, and
  * nothing more, also in the drawer, when it is over. Empty means that there is nothing to tell right now.
  * `lasts`: whether it goes on while there is no text, such as during the next try.
+ * `key`: what it is about, if a page tells it. When that page opens again, it takes over what it told before.
  */
-export function tellWhile(text: () => string, options: () => Options, lasts = () => false) {
-  let told: { text: string; withdraw: () => void } | undefined
+export function tellWhile(text: () => string, options: () => Options & { about?: string }, { lasts = () => false, key }: { lasts?: () => boolean; key?: string } = {}) {
+  let told = key ? lasting.get(key) : undefined
   let repeat = false
   watch(() => [text(), !!text() || lasts()] as const, ([now, going]) => {
     if ((now === told?.text && !repeat) || (!now && going)) return
     repeat = false
     told?.withdraw()
-    told = now ? { text: now, ...tell(now, options()) } : undefined
+    told = undefined
+    if (now) {
+      const { about: name, ...rest } = options()
+      told = { text: now, ...tell(name ? about(name, now) : now, rest) }
+    }
+    if (key && told) lasting.set(key, told)
+    else if (key) lasting.delete(key)
   }, { immediate: true })
   /** The user asked for another try, so the same answer is news again. */
   return { again: () => { repeat = true } }
@@ -226,12 +235,14 @@ export async function act(message: Message, action: Action) {
   notice(message)
   message.acting = true
   pause(message as Shown)
+  let stays = false
   try {
-    await action.run()
+    stays = await action.run() === false
   } finally {
     message.acting = false
     // Cancelling long work isn't the end of it. That comes from the work itself.
-    if (!message.progress) withdraw(message as Shown)
+    if (!message.progress && !stays) withdraw(message as Shown)
+    else if (messages.includes(message)) count(message as Shown)
   }
 }
 /** Undo what was done last, if its message still offers that. Returns whether there was anything to undo. */
