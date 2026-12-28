@@ -1,26 +1,22 @@
 <script setup lang="ts">
-import { useDriveView } from '../composables/driveView'
+import { useOpenBreakdown } from '../composables/openBreakdown'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCheck, faPause, faPlay, faRotateLeft, faScissors } from '@fortawesome/free-solid-svg-icons'
-import { cutsReplaced, findBreakdown, routeKey } from '../composables/store'
 import { tell } from '../composables/messages'
 import { formatTime } from '../lib/time'
 import { addedCount, cut, cutKeyAction, skip, startSession, undo, type CutSession } from '../lib/cutting'
 import VideoPanel from '../components/VideoPanel.vue'
-import { breakdownTitle, count, segmentTitle } from '../lib/wording'
+import { count, segmentTitle } from '../lib/wording'
 
 /*
  * The cut screen: the Video and one big area to cut in, filling the window with nothing to scroll,
  * so the place to tap never moves. Almost any key cuts, and so does a tap or click anywhere outside
  * the Video and the buttons: you can keep your eyes on the dancing.
  */
-const props = defineProps<{ id: string }>()
-const router = useRouter()
-const drive = useDriveView()
-const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
-const segments = computed(() => breakdown.value?.patterns ?? [])
+const open = useOpenBreakdown()
+const breakdown = computed(() => open.breakdown)
+const segments = computed(() => breakdown.value.patterns)
 
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
 const ready = computed(() => Boolean(videoPanel.value?.ready))
@@ -31,7 +27,7 @@ const session = ref<CutSession | null>(null)
 watch(
   ready,
   isReady => {
-    if (!isReady || session.value || !breakdown.value) return
+    if (!isReady || session.value) return
     const started = startSession(breakdown.value.patterns)
     session.value = started.session
     videoPanel.value?.seek(started.seekTo)
@@ -59,7 +55,7 @@ const lastCut = ref<{ label: string; time: number } | null>(null)
 function doCut() {
   const s = session.value
   const t = videoPanel.value?.getCurrentTime()
-  if (!s || !breakdown.value || t == null) return
+  if (!s || t == null) return
   const cutLabel = label(s.index)
   const more = cut(s, breakdown.value.patterns, t)
   lastCut.value = { label: cutLabel, time: t }
@@ -69,11 +65,11 @@ function doCut() {
 }
 function doSkip() {
   const s = session.value
-  if (s && breakdown.value && !skip(s, breakdown.value.patterns)) finish('All Segment times set')
+  if (s && !skip(s, breakdown.value.patterns)) finish('All Segment times set')
 }
 function doUndo() {
   const s = session.value
-  if (!s || !breakdown.value) return
+  if (!s) return
   const rewindTo = undo(s, breakdown.value.patterns)
   if (rewindTo == null) return
   lastCut.value = null
@@ -87,17 +83,8 @@ function finish(message?: string) {
   else if (n) tell(`${count(n, 'Segment')} added. Name them when you're ready`)
   const t = videoPanel.value?.getCurrentTime()
   session.value = null
-  if (drive) return drive.navigate('edit', t)
-  void router.push({ name: 'breakdown', params: { id: breakdown.value ? routeKey(breakdown.value) : props.id }, query: t ? { t: t.toFixed(2) } : {} })
+  open.go('edit', t)
 }
-
-// Another tab changed the Segments or Cuts. Undo here refers to the earlier ones.
-watch(cutsReplaced, changed => {
-  if (drive || !breakdown.value || !changed.has(breakdown.value.id)) return
-  tell('Another tab changed the Cuts of “' + breakdownTitle(breakdown.value?.title) + '”, so cutting stopped. Every Cut you made was kept unless the other tab changed it.',
-    { tone: 'warning' })
-  back()
-})
 
 /* ---------- input ---------- */
 const CONTROLS = '.video-panel, button, a, select, input, label, textarea'
@@ -140,11 +127,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
 })
-
-function back() {
-  if (drive) return drive.navigate('edit')
-  void router.push({ name: 'breakdown', params: { id: breakdown.value ? routeKey(breakdown.value) : props.id } })
-}
 </script>
 
 <template>
@@ -152,10 +134,10 @@ function back() {
     <header class="cut-bar">
       <span class="title"><FontAwesomeIcon :icon="faScissors" /> <span class="wide-only">Cutting times</span><span v-if="progress" class="muted"><span class="wide-only"> · </span>{{ progress }}</span></span>
       <span class="bar-tools">
-        <button v-if="breakdown?.video" type="button" class="small" :disabled="!ready" :aria-label="playing ? 'Pause' : 'Play'" @click="videoPanel?.togglePlay()">
+        <button v-if="breakdown.video" type="button" class="small" :disabled="!ready" :aria-label="playing ? 'Pause' : 'Play'" @click="videoPanel?.togglePlay()">
           <FontAwesomeIcon :icon="playing ? faPause : faPlay" /> <span class="wide-only">{{ playing ? 'Pause' : 'Play' }}</span>
         </button>
-        <button v-if="breakdown?.video" type="button" class="small" :disabled="!session?.undo.length" title="Undo the last Cut (Backspace)" aria-label="Undo the last Cut" @click="doUndo">
+        <button v-if="breakdown.video" type="button" class="small" :disabled="!session?.undo.length" title="Undo the last Cut (Backspace)" aria-label="Undo the last Cut" @click="doUndo">
           <FontAwesomeIcon :icon="faRotateLeft" /> <span class="wide-only">Undo</span>
         </button>
         <button v-if="session && !session.adding" type="button" class="small" title="Keep this Segment's time and move on" @click="doSkip">Skip</button>
@@ -163,17 +145,14 @@ function back() {
       </span>
     </header>
 
-    <div v-if="!breakdown" class="missing"><div class="empty-state">
-      This Breakdown doesn’t exist (it may have been deleted). <RouterLink to="/">Back to your Breakdowns</RouterLink>
-    </div></div>
-    <div v-else-if="!breakdown.video" class="missing"><div class="empty-state">
+    <div v-if="!breakdown.video" class="missing"><div class="empty-state">
       <p>This Breakdown has no Video to cut.</p>
-      <button type="button" class="small" @click="back">Back to the editor</button>
+      <button type="button" class="small" @click="open.go('edit')">Back to the editor</button>
     </div></div>
 
     <div v-else class="cut-body">
       <div class="video-wrap">
-        <VideoPanel ref="videoPanel" :breakdown="breakdown" read-only class="cut-video" />
+        <VideoPanel ref="videoPanel" read-only class="cut-video" />
         <div v-if="pulse" :key="pulse" class="flash" aria-hidden="true" />
         <div v-if="lastCut" :key="`badge-${pulse}`" class="badge" aria-hidden="true">
           <FontAwesomeIcon :icon="faScissors" /> {{ lastCut.label }} · {{ formatTime(lastCut.time) }}

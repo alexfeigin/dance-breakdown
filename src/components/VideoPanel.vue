@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useDriveView } from '../composables/driveView'
-import type { Breakdown } from '../lib/types'
+import { useOpenBreakdown } from '../composables/openBreakdown'
 import { formatTime } from '../lib/time'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faArrowUpRightFromSquare, faBackward, faFilm, faFolderOpen, faForward, faKey, faPlay, faRepeat, faRightLeft, faRotateRight } from '@fortawesome/free-solid-svg-icons'
-import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
+import { faBackward, faFilm, faForward, faPlay, faRepeat, faRightLeft } from '@fortawesome/free-solid-svg-icons'
 
-const props = defineProps<{
-  breakdown: Breakdown
+defineProps<{
   /** Hide controls that change the breakdown (Remove Video), for the view mode. */
   readOnly?: boolean
 }>()
@@ -17,24 +14,21 @@ const emit = defineEmits<{ loopCleared: [] }>()
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5]
 const speed = ref(1)
 const mirrored = ref(false)
-/** This browser can't play the local file. */
-const unplayable = ref(false)
 
-const drive = useDriveView()
-const local = computed(() => drive ? drive.video.value : (props.breakdown.video?.kind === 'local' ? getLocalVideo(props.breakdown.id) : null))
+const open = useOpenBreakdown()
+const { video } = open
+const source = computed(() => video.source)
+const problem = computed(() => video.problem)
 /** Whether there is a player. Without one its controls can do nothing, so they aren't shown. */
-const ready = computed(() => Boolean(local.value) && !unplayable.value)
-watch(local, () => { unplayable.value = false })
+const ready = computed(() => Boolean(source.value))
 /** Whether the Video is playing (buffering counts as playing, so it doesn't flicker). */
 const playing = ref(false)
 
 const videoEl = ref<HTMLVideoElement>()
 
-function reopen(event: Event) {
+function chosen(event: Event, use: (file: File) => void) {
   const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  if (!setLocalVideo(props.breakdown.id, file)) return
-  props.breakdown.video = { kind: 'local', fileName: file.name }
+  if (file) use(file)
 }
 
 /* ---------- controls ---------- */
@@ -122,16 +116,10 @@ function clearLoop() {
 
 function removeVideo() {
   clearLoop()
-  releaseLocalVideo(props.breakdown.id)
-  props.breakdown.video = null
+  video.remove?.()
 }
-
-watch(
-  () => props.breakdown.video,
-  () => {
-    if (!props.breakdown.video) clearLoop()
-  },
-)
+// Another tab can remove it too.
+watch(() => open.breakdown.video, now => { if (!now) clearLoop() })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onSpace)
   clearInterval(loopTimer)
@@ -144,49 +132,37 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
   <aside class="video-panel panel" aria-label="Video player">
     <div class="stage" :class="{ mirrored }">
       <video
-        v-if="local && ready"
+        v-if="source"
         ref="videoEl"
-        :src="local.url"
+        :src="source.url"
         controls
         playsinline
         preload="metadata"
         @loadedmetadata="videoEl && (videoEl.playbackRate = speed)"
-        @error="unplayable = !drive"
+        @error="videoEl && video.failed(videoEl.currentSrc)"
         @play="playing = true"
         @pause="playing = false"
         @ended="playing = false"
         @emptied="playing = false"
       />
-      <div v-else-if="breakdown.video?.kind === 'local'" class="unavailable">
-        <p v-if="unplayable">This browser can’t play <strong>{{ breakdown.video.fileName }}</strong>. Open a file in another video format, such as MP4.</p>
-        <p v-else>
-          This Breakdown uses <strong>{{ breakdown.video.fileName }}</strong>. Local Videos stay on your device, so it needs to
-          be re-opened after a reload.
-        </p>
-        <label class="btn primary">
-          Re-open Video
-          <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="reopen" />
-        </label>
-      </div>
-      <!-- A Drive recording that is loading or unavailable. -->
       <div v-else class="unavailable">
         <FontAwesomeIcon :icon="faFilm" class="film" />
-        <template v-if="drive?.media.status">
-          <p role="status">{{ drive.media.status }}</p>
+        <template v-if="problem">
+          <p role="status">{{ problem.text }}</p>
           <div class="ways">
-            <template v-if="drive.media.failed === 'access'">
-              <a class="btn primary" :href="drive.media.address" target="_blank" rel="noopener">Request access <FontAwesomeIcon :icon="faArrowUpRightFromSquare" /></a>
-              <button type="button" @click="drive.media.authorize()"><FontAwesomeIcon :icon="faKey" /> Authorize Video</button>
-              <button type="button" @click="drive.media.authorize(true)"><FontAwesomeIcon :icon="faFolderOpen" /> Browse Drive</button>
+            <template v-for="way in problem.ways" :key="way.label">
+              <a v-if="way.href" class="btn" :class="{ primary: way.primary }" :href="way.href" target="_blank" rel="noopener"><FontAwesomeIcon v-if="way.icon" :icon="way.icon" /> {{ way.label }}</a>
+              <label v-else-if="way.file" class="btn" :class="{ primary: way.primary }">
+                {{ way.label }}
+                <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="chosen($event, way.file)" />
+              </label>
+              <button v-else type="button" @click="way.run?.()"><FontAwesomeIcon v-if="way.icon" :icon="way.icon" /> {{ way.label }}</button>
             </template>
-            <a v-else class="btn" :href="drive.media.address" target="_blank" rel="noopener">Open Video in Drive</a>
-            <button v-if="drive.media.failed && drive.media.failed !== 'size'" type="button" @click="drive.media.retry()"><FontAwesomeIcon :icon="faRotateRight" /> Retry Video</button>
-            <button v-if="drive.media.failed === 'playback'" type="button" @click="drive.media.retry(false)">Retry without caching</button>
           </div>
         </template>
       </div>
     </div>
-    <div v-if="ready || !readOnly || $slots.tools" class="tools">
+    <div v-if="ready || (!readOnly && video.remove) || $slots.tools" class="tools">
       <template v-if="ready">
         <button type="button" class="small" aria-label="Back 5 seconds" @click="nudge(-5)"><FontAwesomeIcon :icon="faBackward" /> 5s</button>
         <button type="button" class="small" aria-label="Forward 5 seconds" @click="nudge(5)">5s <FontAwesomeIcon :icon="faForward" /></button>
@@ -201,7 +177,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
           <FontAwesomeIcon :icon="faRightLeft" /> Mirror
         </button>
       </template>
-      <button v-if="!readOnly" type="button" class="small" @click="removeVideo">Remove Video</button>
+      <button v-if="!readOnly && video.remove" type="button" class="small" @click="removeVideo">Remove Video</button>
       <slot name="tools" />
     </div>
     <slot />
@@ -213,7 +189,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
       </span>
       <button type="button" class="small" @click="clearLoop">{{ loop.once ? 'Keep playing' : 'Stop loop' }}</button>
     </div>
-    <div v-if="local && ready" class="caption">{{ local.name }} · {{ drive ? 'Playing from Drive' : 'local playback' }}</div>
+    <div v-if="source" class="caption">{{ source.name }} · {{ source.note }}</div>
   </aside>
 </template>
 

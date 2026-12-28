@@ -41,7 +41,7 @@ const router = useRouter()
 /** The same page, although its address can change, such as when the Breakdown gets a URL from its name. */
 function samePage(to: RouteLocationNormalized, from: RouteLocationNormalized) {
   if (to.path === from.path) return true
-  if (to.name !== from.name || typeof to.params.id !== 'string' || typeof from.params.id !== 'string') return false
+  if (to.name !== from.name || to.params.screen !== from.params.screen || typeof to.params.id !== 'string' || typeof from.params.id !== 'string') return false
   const breakdown = findBreakdown(from.params.id)
   return !!breakdown && findBreakdown(to.params.id) === breakdown
 }
@@ -83,7 +83,7 @@ watchEffect(() => {
 })
 const viewKey = computed(() => {
   if (route.params.fileId) return `drive:${route.params.fileId}`
-  if (routeBreakdown.value) return `${String(route.name)}:${objectKey(routeBreakdown.value)}`
+  if (routeBreakdown.value) return `local:${objectKey(routeBreakdown.value)}`
   return String(route.params.id ?? route.name)
 })
 

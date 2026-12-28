@@ -102,11 +102,11 @@ function unavailable(breakdown: Breakdown) {
 }
 
 function act(action: BreakdownAction, breakdown: Breakdown) {
-  const params = { id: routeKey(breakdown) }
+  const visit = (screen?: 'view' | 'print') => router.push({ name: 'breakdown', params: { id: routeKey(breakdown), screen } })
   switch (action) {
-    case 'open': return router.push({ name: 'breakdown', params })
-    case 'view': return router.push({ name: 'view', params })
-    case 'print': return router.push({ name: 'print', params })
+    case 'open': return visit()
+    case 'view': return visit('view')
+    case 'print': return visit('print')
     case 'duplicate': return duplicate(breakdown)
     case 'export': return exportOne(breakdown)
     case 'save': return save(breakdown)
