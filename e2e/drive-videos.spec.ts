@@ -74,7 +74,7 @@ test('an uploaded Video replaces the old one and starts a Breakdown of its own',
   await expect(dialog(page, 'Keep the previous Video?')).toContainText('“class.webm”')
   ana.drive.writable = false
   await dialog(page, 'Keep the previous Video?').getByRole('button', { name: 'Move to trash' }).click()
-  await expect(page.getByText(/Video change saved. Could not confirm moving the video/)).toBeVisible()
+  await expect(page.getByText(/Video change saved. Could not confirm moving the Video/)).toBeVisible()
   ana.drive.writable = true
   const second = ana.drive.files.find(file => file.name === 'second.webm')!
   expect(second.parents).toEqual([ana.videos.id])
@@ -165,7 +165,7 @@ test('a Video that is missing, too large or interrupted leaves the notes usable'
   await page.evaluate(() => Object.defineProperty(File.prototype, 'size', { get: () => 250_000_001 }))
   await page.getByLabel('Upload Video').setInputFiles({ ...practiceVideo, name: 'long.webm' })
   await dialog(page, 'Save Video?').getByRole('button', { name: 'Save Video' }).click()
-  await expect(page.getByText(/Choose a smaller video/)).toBeVisible()
+  await expect(page.getByText(/Choose a smaller Video/)).toBeVisible()
   expect(ana.drive.files.some(file => file.name === 'long.webm')).toBe(false)
 })
 
