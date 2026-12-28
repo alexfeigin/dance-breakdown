@@ -76,18 +76,13 @@ commits, comments and screenshots. Without the file, ask for what you need.
 
 ## Impl agent
 
-- **You own the [test suite design](../../../docs/testing.md#test-design) for the ticket.**
-  Before changing behaviour, check the ticket's design against the existing suite
-  and fill any gaps. If implementation or review reveals a new outcome, update
-  the design before changing the committed tests.
 - Start from the up-to-date base branch, assign yourself the ticket, and work on
-  `feature/<issue>-<short-description>`. What a PR needs:
+  `feature/<issue>-<short-description>`. What a PR needs, and the test design that you own:
   the `dance-breakdown-ticket-to-pr` skill.
 - End the PR title with `(#<issue>)`. The review agent finds the PR by it.
 - Check each finding before acting on it. Fix what is right, answer what is
   wrong with evidence, and account for every finding in your reply.
-- **Merge when the review agent clears the head commit.** Owner decision,
-  24 December 2026: this needs no further approval. The clearance is for that
+- **Merge when the review agent clears the head commit.** This needs no further approval (owner decision). The clearance is for that
   commit only, so any later commit, including a merge of the base branch, goes
   back for another look.
 - **Just before merging, read the PR's conversation, reviews and line comments
@@ -107,10 +102,8 @@ commits, comments and screenshots. Without the file, ask for what you need.
 
 ## Review agent
 
-- **You review the [test suite design](../../../docs/testing.md#test-design) before clearing the PR.**
-  Check that the design covers the promised outcomes, that each has one test
-  at the right level, and that the suite follows the design. Revisit it when
-  review findings change the tests.
+- **You review the [test design](../../../docs/testing.md#test-design) before clearing the PR**, and again when
+  findings change the tests.
 - If there is no PR yet, watch for it with the loop in
   [`shortcuts.md`](../../../docs/agents/shortcuts.md). Start when it is open and
   not a draft.
