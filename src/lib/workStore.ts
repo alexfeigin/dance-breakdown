@@ -26,6 +26,8 @@ interface Common {
   at: number
   /** Drive didn't answer. How often in a row, and when any tab may try again. */
   later?: { tries: number; at: number }
+  /** Where its video file is kept. New for each file that the user chose, so that an earlier one is never taken for it. */
+  kept?: string
 }
 /** A Local Breakdown on its way to Drive. */
 export interface SaveWork extends Common {
@@ -149,7 +151,7 @@ export async function unfinishedWork(account: string): Promise<Work[]> {
   // Before the records, because a file is stored after its record.
   const files = await storedFiles()
   const works = [...await readAll()].filter(([key]) => key.startsWith(workPrefix)).map(([, value]) => value as Work).filter(({ going }) => going)
-  const needed = new Set(works.map(workKey))
+  const needed = new Set(works.map(({ kept }) => kept))
   for (const key of files) if (!needed.has(key)) void del(key, store()).catch(() => {})
   return works.filter(work => work.account === account)
 }
@@ -163,18 +165,25 @@ async function storedFiles() {
   try { return await keys<string>(store()) } catch { return [] }
 }
 /** Resolves when the file is stored, or can't be. Without it, a closed tab ends the upload. */
-export const keepFile = async (work: Work, file: File) => {
+export const keepFile = async ({ kept }: Work, file: File) => {
+  if (!kept) return
   try {
     // The records come first. They are what keeps anything from being made twice.
     const { quota, usage = 0 } = await navigator.storage?.estimate?.() ?? {}
     if (quota && quota - usage < 2 * file.size) return
-    await set(workKey(work), file, store())
+    await set(kept, file, store())
   } catch { /* no room */ }
 }
 /** Rejects if that can't be read right now, which doesn't mean that there is none. */
-export const fileOf = async (work: Work): Promise<File | undefined> => get(workKey(work), store())
-export async function dropFile(work: Work) {
-  try { await del(workKey(work), store()) } catch { /* nothing stored */ }
+export async function fileOf({ kept }: Work): Promise<File | undefined> {
+  try {
+    return kept ? await get(kept, store()) : undefined
+  } catch (cause) {
+    throw new RecordUnavailable(cause)
+  }
+}
+export async function dropFile({ kept }: Work) {
+  try { if (kept) await del(kept, store()) } catch { /* nothing stored */ }
 }
 
 /* ---------- Videos sent to Drive, by content: whatever needs the same Video goes on with the same upload ---------- */
