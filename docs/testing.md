@@ -36,6 +36,9 @@ one with the first, in the ticket, before the code. It answers:
 A bug fix needs a design only if it reached the user: which outcome was missing or badly checked, and which test catches it now.
 A refactoring needs none, because the outcomes stay the same.
 
+**New outcomes that turn up later go through the same design**, whether you or a review found them: change the ticket's design first, then the
+tests. Often an outcome there only needs better wording, and its test one more step. A test for each finding is how a suite balloons.
+
 **An existing test that fails is news.** If the design names its outcome as changed, change the test. Otherwise the code
 broke something, so fix the code.
 
@@ -191,7 +194,7 @@ Level 1 · target 90%
 | 1 | A create without an answer ends in one file with the latest edits | Unit: a new Breakdown whose answer was lost becomes one file with the latest edits |
 | 1 | A new Breakdown changed elsewhere before its answer came is a conflict | Unit: a new Breakdown that landed and was then changed elsewhere is a conflict, not overwritten |
 | 1 | Nothing is created without a yes where others can see it, also through a folder around it or since the start | Unit: creates nothing without a yes when the folder was shared since the start |
-| 1 | A private save refuses a shared folder, reports a file that became shared, and belongs to one account | Unit: isolates retries by account, rejects unavailable files and refuses shared destinations |
+| 1 | A private save refuses a shared folder and belongs to one account | Unit: isolates retries by account, rejects unavailable files and refuses shared destinations |
 | 1 | Damaged documents are refused before editing | Unit: opens every kind of Video reference and refuses damaged documents |
 | 1 | The app’s folders are found again, never guessed, made twice or taken from someone else | Unit: finds or creates the workspace folders once, and nothing from uncertain answers |
 | 1 | A workspace folder that went missing is replaced only after a yes | Unit: replaces a missing workspace folder only after a yes |
@@ -260,8 +263,7 @@ Level 2 · target 85%
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 2 | Folders on this browser: make, move, undo a move, open, and all of it after a reload | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
-| 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
-| 2 | A move that was cut off before access was settled is told | Browser: a move that was cut off before access was settled is told |
+| 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access. A move that was cut off before access was settled is told | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
 | 1 | On this browser, a tile is dragged through folders and out again, a cancelled drag changes nothing, Undo works, and pressing a tile still opens it. Dropping on the bin deletes that item only, never by letting go where the bin appeared, and Undo puts it back in its folder | Browser: tiles on this browser are dragged through folders and stay there after a reload |
 | 1 | In Drive, a drag that changes who has access moves only after a yes, by the sharing at that moment. A drop in an opened folder goes there, and an expiry ends the drag. Dropping on the bin deletes that item only, in the version the user saw, and Undo puts it back in its folder | Browser: a tile dragged into a shared Drive folder moves only after a yes |
 | 1 | A move asks again if the sharing changes while it asks, and not if the same people have access | Unit: a move asks only about other people, by the sharing at that moment |
@@ -308,10 +310,7 @@ Level 2 · target 85%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | An interrupted upload goes on with the file chosen last, or asks for it | Browser: an interrupted upload never goes on with a file that was chosen before |
-| 1 | The file chosen last counts, also in a tab that was about to go on with an earlier one | Browser: a tab that was about to go on with an upload uses the file chosen since in another tab |
-| 1 | While storage can’t be read, work waits between tries, and its message never reaches another account | Browser: work whose file can’t be read waits before the next try, says why, and is told to its own account only |
-| 1 | An upload and a copy with a Video go on on another page and after a closed tab | Browser: a Video upload and a copy go on after leaving the page and after a closed tab |
+| 1 | A Video upload goes on on another page and after a closed tab, with the file chosen last. If that couldn’t be kept, the app asks for it | Browser: an interrupted Video upload goes on with the file chosen last, or asks for it |
 | 1 | A Video is attached, replaced and detached with all Cuts and notes kept, and only a yes detaches or trashes anything | Browser: a Drive Video is attached, detached and trashed only after a yes |
 | 2 | An uploaded Video replaces another, and a failed clean-up is told apart from the change | Browser: an uploaded Video replaces the old one and starts a Breakdown of its own |
 | 2 | A Video is downloaded once and plays again after a reload | Browser: a Video is downloaded once, plays again after a reload and stops when access ends |
@@ -334,14 +333,12 @@ Level 2 · target 85%
 | 1 | A reset happens only after a yes and keeps unsent edits of Drive Breakdowns, and a backup adds everything else again | Browser: a backup restores everything after a reset |
 | 1 | Saving to Drive needs a yes, takes the folder and Video along, and removes the local copy only when Drive has it. It goes on while the user is on another page | Browser: a Breakdown moves to Drive with its folder and Video, and stays here if that fails |
 | 1 | After a closed tab, a save to Drive ends with everything there once and the Video linked, also in a tab that was open before | Browser: a save to Drive that was interrupted loses nothing and makes nothing twice |
-| 1 | Only the same account, and only one tab, goes on with a save, and never after Cancel | Browser: only the same account goes on with an interrupted save, in one tab, and not after Cancel |
-| 1 | A save whose answers were lost makes no second file or folder, also after a reload and an edit | Unit: a save whose answers were lost makes one of each file, also after a reload and an edit |
-| 2 | A new folder whose answer was lost isn’t made twice | Unit: a new folder whose answer was lost isn’t made twice, also after a reload |
-| 1 | Newer private edits never go into a document that others can see by now | Unit: newer private edits never follow a document that was shared meanwhile |
-| 1 | Nothing is sent while what was sent before can’t be read or stored | Unit: nothing is sent while the browser can’t read or store what was sent before |
-| 1 | What the user stopped stays stopped, also if the database refuses to store that | Unit: a stopped save stays stopped after a reload, also if the database refuses that, until it is asked for again |
+| 1 | Only the same account goes on with a save, in one tab, and never after Cancel. No message about it reaches another account, also while storage can’t be read | Browser: only the same account goes on with an interrupted save, in one tab, and not after Cancel |
+| 2 | Work that can’t go on says whether Drive or storage is the reason, is tried again after a pause by one tab, and is finished once it can be | Browser: a save that can’t go on says why and is tried again until it is done |
+| 1 | Lost answers make no second file or folder, also after a reload and an edit | Unit: lost answers make nothing twice, also after a reload and an edit |
+| 1 | While what was done can’t be read or stored, nothing is sent, and what the user stopped stays stopped | Unit: while the browser can’t read or store what was done, nothing is sent and nothing stopped comes back |
 | 1 | A save goes on only with the Video that the user agreed to | Unit: a save doesn’t go on with another Video than the user agreed to |
-| 1 | What the user did in Drive with a file from an earlier try stays | Unit: what the user did in Drive with an earlier try is left alone |
+| 1 | What an earlier try left in Drive counts only while it is unchanged, private and not deleted. Otherwise it stays as it is, and the next save makes a new one | Unit: an earlier try that was changed, shared or deleted in Drive is left alone |
 | 1 | With the browser’s database broken, the latest edits can be downloaded, and importing them elsewhere adds to what is there | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |
 | 1 | Import and export keep every field, with new identities | Unit: round-trips a backup and a single Breakdown with fresh IDs |
 | 2 | Old and incomplete files open, and other files are refused | Unit: opens old and incomplete files and rejects junk |
@@ -377,13 +374,11 @@ Level 3 · target 80%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | A reader’s copy is their own, with the Video chosen for it | Browser: a reader makes a copy of their own, with the original Video, a copy of it or none |
+| 1 | A reader’s copy is their own, with the Video chosen for it. After a closed tab it goes on, and is made once | Browser: a reader makes a copy of their own, with the original Video, a copy of it or none |
 | 2 | A copy on this browser plays after Disconnect | Browser: a copy saved on this browser plays after Disconnect |
-| 1 | A copy whose answers were lost isn’t made twice, also after a reload | Unit: a copy whose answers were lost makes one Breakdown and one Video, also after a reload |
-| 1 | The app doesn’t go on with a copy whose source changed since the user agreed | Unit: a copy that goes on after a reload stops if its source changed since |
 | 1 | A retry finishes the same copy, for its own account, and never one that others see | Unit: continues the same copy after a lost answer, never in another account |
 | 2 | Rights decide which choices are offered | Unit: reads the two sets of rights separately and never picks another choice |
-| 1 | A source that changed since the choice is asked about again | Unit: asks again when either file changed since the choice, but ignores a Video being left out |
+| 1 | A source that changed since the choice is asked about again, and an interrupted copy of it doesn’t go on | Unit: asks again when either file changed since the choice, but ignores a Video being left out |
 | 1 | A copy that couldn’t be stored, was cancelled or whose Video changed leaves nothing behind | Unit: a local copy that fails or is cancelled leaves nothing behind |
 
 ### Handout and Markdown

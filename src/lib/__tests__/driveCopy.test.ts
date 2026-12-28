@@ -5,7 +5,7 @@ import { DriveError, MissingFile } from '../driveErrors'
 import { makeBreakdown, makeSegment } from '../seed'
 import { exportBreakdown } from '../transfer'
 import { FakeDrive } from './fakeDrive'
-import { copy } from './work'
+import { copy, resumeCopy } from './work'
 
 /** A student's own workspace that can also read the teacher's files. */
 async function setup(breakdown = makeBreakdown({
@@ -69,6 +69,14 @@ it('asks again when either file changed since the choice, but ignores a Video be
   expect(documents()).toEqual([])
   await copy(workspace, source, 'none', signal)
   expect(documents()).toHaveLength(1)
+
+  // Also when the app goes on with an interrupted copy by itself.
+  const later = await setup()
+  vi.spyOn(later.drive, 'upload').mockRejectedValueOnce(new Error('Lost'))
+  await expect(copy(later.workspace, await later.read(), 'copy', later.signal)).rejects.toThrow('Lost')
+  later.clip.size = '900'
+  await expect(resumeCopy(later.workspace, 'doc')).rejects.toThrow('changed in Drive')
+  expect(later.documents()).toEqual([])
 })
 
 it('continues the same copy after a lost answer, never in another account', async () => {
