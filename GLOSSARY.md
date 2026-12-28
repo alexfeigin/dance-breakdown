@@ -1,6 +1,6 @@
 # Dance Breakdown
 
-Dancers and teachers use Breakdowns to plan classes, give feedback and track what they want to improve.
+People use Breakdowns to study a Video, plan a lesson, give feedback and track what they want to improve.
 
 ## Language
 
@@ -33,16 +33,16 @@ Problems that the app told and that left the screen before the user did anything
 The “Dance Breakdown” folder in a connected Google account and its “Breakdowns” and “Videos” folders.
 
 **Pending Save**:
-A temporary browser copy of Local Breakdowns and the Move Library that one tab makes while its edits are still being saved. It can contain newer edits than the last completed save.
+A temporary browser copy of **Local Breakdowns**, **Local Folders** and the **Move Library** that one tab makes while its edits are still being saved. It can contain newer edits than the last completed save.
 
 **Two versions**:
-What a **Breakdown** has after it was changed in two places. Both are safe until the user chooses the one to keep. The other then goes. Earlier versions of the app made a second **Breakdown** titled “(conflicting copy)” instead.
+What a **Breakdown** has after it was changed in two places. Both are safe until the user chooses the one to keep. The other then goes.
 
 **Drive Breakdown**:
 A **Breakdown** saved in Google Drive. It may reference one **Video** and can be private or shared independently of that **Video**.
 
 **Video**:
-A dance recording, always a file, that can be used by any number of **Breakdowns**. Each **Breakdown** has its own **Segments**, **Cuts** and notes.
+A recording, always a file, that can be used by any number of **Breakdowns**. Each **Breakdown** has its own **Segments**, **Cuts** and notes.
 
 **Video Library**:
 A collection of **Videos** available for use in **Breakdowns**, including recordings that have yet to be annotated.

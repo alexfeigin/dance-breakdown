@@ -5,17 +5,15 @@ description: Where this app's bugs come from and how they hide from tests. Use b
 
 # Failure modes
 
-#10 passed its tests and build at every revision, yet each review still found
-real bugs. They lived in **combinations**, such as recovery during a storage
-failure, or a failed account switch followed by an expiry. They also lived in
+Bugs that survive tests and a first review live in **combinations**, such as recovery during a storage
+failure, or a failed account switch followed by an expiry. They also live in
 what should have **disappeared or never been written**: a write after a failed
-read, or a stale message. An assertion that a message *contained* "expired"
-passed while a second, stale error was shown beside it.
+read, or a stale message. A check that a message *contains* "expired"
+passes while a second, stale error is shown beside it.
 
-## Risk areas from #3/#10
+## Risk areas
 
-#10's first pass covered most of these one at a time. The bugs that its later
-passes found were pairs of them.
+Try them in pairs.
 
 - Storage that is fresh, deliberately empty, populated or unreadable.
 - A newer Pending Save while IndexedDB is unavailable. Malformed pending data.

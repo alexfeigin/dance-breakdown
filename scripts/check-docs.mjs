@@ -11,8 +11,8 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { readFlows } from './flows.mjs'
 
-// Historical or fixture material that may quote avoided terms.
-const glossaryExempt = [/^GLOSSARY\.md$/, /^docs\/mockup\.html$/, /(^|\/)__tests__\//]
+// Where avoided terms may be quoted.
+const glossaryExempt = [/^GLOSSARY\.md$/, /(^|\/)__tests__\//]
 
 export function avoidedTerms(glossary) {
   return [...glossary.matchAll(/^_Avoid_:\s*(.+)$/gm)]
@@ -41,8 +41,8 @@ export function findAvoidedTerms(files, terms) {
 }
 
 const oldWords = /[Pp]atterns?|PATTERNS?|(?<![Ee]x)[Pp]lans?(?![a-z])/g
-// The mockup is what the app grew out of, and these two files are about the words themselves.
-const oldWordsExempt = /^docs\/mockup\.html$|^GLOSSARY\.md$|^scripts\/check-docs(\.test)?\.mjs$/
+// These two files are about the words themselves.
+const oldWordsExempt = /^GLOSSARY\.md$|^scripts\/check-docs(\.test)?\.mjs$/
 const oldWordsAllowed = [
   // Keys and values in stored data and exported files. Taking them apart needs a current name: `{ patterns: segments }`.
   /\.(patterns|plans)\b/g, /(?<![\w$])(patterns|plans)\??:|\"(patterns|plans)\":/g, /`(patterns|plans?)`/g,

@@ -16,7 +16,7 @@ const findingElements = ['querySelector', 'querySelectorAll', 'getElementById'].
 
 // Mostly correctness, and one way to do a thing. Formatting stays with the author and review.
 export default tseslint.config(
-  { ignores: ['.*/', 'dist/', 'coverage/', '.e2e-dist/', 'playwright-report/', 'test-results/', 'docs/mockup.html'] },
+  { ignores: ['.*/', 'dist/', 'coverage/', '.e2e-dist/', 'playwright-report/', 'test-results/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...vue.configs['flat/essential'],
