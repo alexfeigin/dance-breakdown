@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
-import { readDocument } from '../src/lib/driveDocuments'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
+import { readDocument } from '../src/lib/drive/driveDocuments'
 import { connect, expectSynced, loseConnection, person, refuseSaves, useDrive } from './fakeGoogle'
 import { anotherTab, expect, expectSegments, expectSaved, keep, openMenu, openWith, segment, practiceVideo, test, tile, version } from './fixtures'
 

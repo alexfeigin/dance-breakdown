@@ -4,7 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faCloudArrowUp, faCopy, faDownload, faEllipsis, faEye, faFolderTree, faPen, faPrint, faShareNodes, faTrashCan,
 } from '@fortawesome/free-solid-svg-icons'
-import { breakdownActions, type BreakdownAction, type Place } from '../lib/breakdownActions'
+import { breakdownActions, type BreakdownAction, type Place } from '../lib/breakdown/breakdownActions'
 import DropMenu from './DropMenu.vue'
 
 const props = defineProps<{

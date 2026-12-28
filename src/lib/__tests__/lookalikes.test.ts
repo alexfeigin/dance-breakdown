@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { tellApart, type Tile } from '../lookalikes'
-import { makeBreakdown, makeSegment } from '../seed'
-import type { Breakdown, Segment } from '../types'
+import { tellApart, type Tile } from '../breakdown/lookalikes'
+import { makeBreakdown, makeSegment } from '../breakdown/seed'
+import type { Breakdown, Segment } from '../breakdown/types'
 
 const segments = (...changes: Array<Partial<Segment>>) => ['Sugar push', 'Whip'].map((title, i) => makeSegment({ title, ...changes[i] }))
 const tile = (id: string, fields: Partial<Breakdown> = {}, fileName = 'Lesson.breakdown'): Tile =>

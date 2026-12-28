@@ -1,26 +1,29 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, watch, watchEffect } from 'vue'
+import { computed, watch, watchEffect } from 'vue'
 import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import ConfirmationDialog from './components/ConfirmationDialog.vue'
 import AppMessages from './components/AppMessages.vue'
 import MissedMessages from './components/MissedMessages.vue'
 import { ask, confirmation } from './composables/confirmation'
-import { driveSession } from './composables/drive'
+import { driveSession } from './composables/driveSession'
 import { tell, tellWhile } from './composables/messages'
 import { downloadText } from './lib/browser'
-import { exportBackup } from './lib/transfer'
-import { discardDamagedPendingSave, pendingSaveRecovery, findBreakdown, keptAside, readFailed, routeKey, saveStatus, showBreakdown, state } from './composables/store'
+import { exportBackup } from './lib/breakdown/transfer'
+import { discardDamagedPendingSave, pendingSaveRecovery, keptAside, readFailed, saveStatus } from './composables/store'
+import { findBreakdown, routeKey, showBreakdown } from './composables/localUrls'
+import { state } from './composables/localState'
 import { movedToDrive } from './composables/saveToDrive'
 import { waitForDrive } from './composables/driveEdits'
 import { useUnfinishedWork } from './composables/unfinishedWork'
 import { objectKey } from './lib/objectKey'
+import { downloadBackup } from './lib/breakdown/downloads'
+import { useEventListener } from '@vueuse/core'
 
 const reload = () => location.reload()
 function downloadPendingBackup() {
   const data = pendingSaveRecovery.value?.data
   if (!data) return
-  const backup = exportBackup(data.breakdowns, data.library, data.folders)
-  downloadText('pending-backup.json', JSON.stringify(backup, null, 2), 'application/json')
+  downloadBackup('pending-backup', exportBackup(data.breakdowns, data.library, data.folders))
 }
 
 async function confirmDiscardPendingSave() {
@@ -71,8 +74,7 @@ const unfinished = useUnfinishedWork()
  * take the keys.
  */
 const renew = () => { if (route.params.fileId || waitForDrive() || unfinished.waits()) driveSession.renew() }
-window.addEventListener('click', renew)
-onScopeDispose(() => window.removeEventListener('click', renew))
+useEventListener(window, 'click', renew)
 watch(movedToDrive, file => file && router.replace({ name: 'drive', params: { fileId: file.id } }), { flush: 'sync' })
 
 /** The Breakdown in the URL, if any. */

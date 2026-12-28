@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { discoverWorkspace, type DriveFile } from '../drive'
-import { DriveError } from '../driveErrors'
-import { beginDocument, createDocument, newDocument, type ConfirmShared } from '../driveCreate'
+import { discoverWorkspace, type DriveFile } from '../drive/drive'
+import { DriveError } from '../drive/driveErrors'
+import { beginDocument, createDocument, newDocument, type ConfirmShared } from '../drive/driveCreate'
 import { FakeDrive } from './fakeDrive'
 import { fakeStorage } from './fakeKv'
 

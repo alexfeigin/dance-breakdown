@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { connect, hold, person, useDrive } from './fakeGoogle'
-import { expect, place, seedStorage, test, tile } from './fixtures'
+import { expect, expectSegments, place, seedStorage, segment, test, tile } from './fixtures'
 
 const lesson = (title: string) => makeBreakdown({ title, patterns: [makeSegment({ title: 'Whip' })] })
 
@@ -61,4 +61,53 @@ test('every main screen fits a small phone, a phone and a desktop', async ({ pag
       expect(await overflow(page), (address || 'the library') + ' at ' + width).toBe(0)
     }
   }
+})
+
+test('a menu is used with the arrow keys', async ({ page }) => {
+  await seedStorage(page, {
+    plans: [makeBreakdown({ title: 'Routine', patterns: ['Whip', 'Tuck turn'].map(title => makeSegment({ title })) })], library: [{ id: 'pivot', name: 'Pivot' }],
+  })
+  await page.goto('#/breakdown/Routine')
+  const press = async (...keys: string[]) => { for (const key of keys) await page.keyboard.press(key) }
+  const item = (name: string) => page.getByRole('button', { name })
+
+  // The first Segment can't move up, so that is passed over.
+  await (await segment(page, 'Whip')).getByLabel('Segment actions').focus()
+  for (const [key, choice] of [
+    ['ArrowDown', 'Move down'], ['ArrowDown', 'Insert blank below'], ['ArrowUp', 'Move down'], ['ArrowUp', 'Delete Segment'],
+    ['ArrowDown', 'Move down'], ['End', 'Delete Segment'], ['Home', 'Move down'],
+  ]) {
+    await press(key)
+    await expect(item(choice), key).toBeFocused()
+  }
+  // Closed and opened again without a pause.
+  await press('Escape', 'ArrowDown')
+  await expect(item('Move down')).toBeFocused()
+  await press('Enter')
+  await expectSegments(page, ['Tuck turn', 'Whip'])
+
+  // A field in a menu gets the focus, and keeps the keys that move in its text.
+  await page.getByText('+ Add Segment', { exact: true }).focus()
+  await press('ArrowDown')
+  const search = page.getByLabel('Search Move Library')
+  await expect(search).toBeFocused()
+  await search.fill('iv')
+  await press('Home', 'P')
+  await expect(search).toHaveValue('Piv')
+  // An automated End doesn't always move the caret, also without a menu. So this asks whether the menu leaves the key alone.
+  expect(await search.evaluate(field => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })))).toBe(true)
+  await expect(search).toBeFocused()
+  // A link is a choice too.
+  await press('ArrowUp', 'ArrowUp')
+  await expect(page.getByRole('link', { name: 'Manage Move Library' })).toBeFocused()
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter')
+  await expectSegments(page, ['Tuck turn', 'Whip', 'Pivot'])
+
+  // So is a file to choose. Up opens a menu at its end.
+  await page.goto('')
+  await page.getByText('Backup', { exact: true }).focus()
+  await press('ArrowUp')
+  await expect(item('Reset local data')).toBeFocused()
+  await press('Home')
+  await expect(page.getByLabel('Import a Breakdown or backup')).toBeFocused()
 })

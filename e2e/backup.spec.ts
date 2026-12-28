@@ -1,4 +1,4 @@
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import type { Page, Route } from '@playwright/test'
 import { answerSignIn, connect, expectSynced, hold, interrupt, refuseSaves, person, useDrive, type Person } from './fakeGoogle'
 import {

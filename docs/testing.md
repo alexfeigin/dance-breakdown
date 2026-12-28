@@ -131,12 +131,12 @@ A file belongs to the highest-level flow that relies on it.
 
 Level 1 · target 90%
 
-**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/localMarker.ts` `lib/localChoices.ts` `lib/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
+**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts` `lib/clone.ts` `components/AddSegmentMenu.vue` `composables/segmentList.ts` `composables/localState.ts` `composables/localBreakdowns.ts` `composables/localUrls.ts` `composables/moveLibrary.ts` `lib/local/pendingSaves.ts` `lib/local/localCollection.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A first Breakdown is written without a connection and is there after a reload | Browser: a first Breakdown is written offline and is there after a reload |
-| 1 | Segments are added, named, reordered, deleted and brought back | Browser: Segments are added, reordered, deleted and brought back |
+| 1 | Segments are added, named, reordered, deleted and brought back with their notes and Cut | Browser: Segments are added, reordered, deleted and brought back |
 | 1 | What was typed right before the tab closes is there next time | Browser: an edit made right before the tab closes is there next time |
 | 1 | Data and links from older versions open, also edits that never reached Drive | Browser: data and links saved by an older version still open |
 | 1 | Damaged unsaved edits can be downloaded, are discarded only after a yes, and what was saved is back then | Browser: damaged unsaved edits can be downloaded, then discarded to reach the saved ones |
@@ -157,7 +157,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/cutting.ts` `lib/time.ts` `lib/playhead.ts` `composables/localVideos.ts` `lib/browser.ts`
+**Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/video/cutting.ts` `lib/video/time.ts` `lib/video/playhead.ts` `composables/localVideos.ts` `lib/browser.ts` `components/VideoFileInput.vue` `composables/segmentPlayback.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -177,7 +177,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `views/DriveView.vue` `lib/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/driveDraft.ts` `lib/driveDocuments.ts` `lib/driveCreate.ts` `composables/createInDrive.ts` `lib/driveClient.ts` `lib/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
+**Files**: `views/DriveView.vue` `lib/drive/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/drive/driveDraft.ts` `lib/drive/driveDocuments.ts` `lib/drive/driveCreate.ts` `composables/createInDrive.ts` `lib/drive/driveClient.ts` `lib/drive/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts` `composables/driveWorkspace.ts` `components/DriveBar.vue` `composables/driveScreens.ts` `components/DriveDrafts.vue` `composables/driveDrafts.ts` `lib/signals.ts` `composables/lifetime.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -208,7 +208,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `lib/googleAuth.ts` `lib/rememberedGrant.ts`
+**Files**: `lib/drive/googleAuth.ts` `lib/drive/rememberedGrant.ts` `components/AccountMenu.vue` `composables/driveSession.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -242,7 +242,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `components/DriveShare.vue` `lib/driveSharing.ts` `lib/googlePicker.ts`
+**Files**: `components/DriveShare.vue` `lib/drive/driveSharing.ts` `lib/drive/googlePicker.ts` `composables/driveShared.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -264,7 +264,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `lib/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue`
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/openFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue` `composables/focus.ts` `lib/drive/driveMove.ts` `composables/driveRecent.ts` `lib/drive/driveListings.ts` `composables/driveFolder.ts` `composables/driveRequests.ts` `composables/driveListRefresh.ts` `composables/driveMoving.ts` `composables/localFolders.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -293,7 +293,7 @@ which is part of the MVP phone pass.
 
 Level 1 · target 90%
 
-**Files**: `composables/deleting.ts` `composables/undo.ts` `lib/localTrash.ts` `views/TrashView.vue`
+**Files**: `composables/deleting.ts` `composables/undo.ts` `lib/local/localTrash.ts` `views/TrashView.vue` `lib/drive/driveTrash.ts` `composables/driveTileActions.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -312,7 +312,7 @@ real Drive restores into a missing folder. That is in the [live checks](drive-pr
 
 Level 2 · target 85%
 
-**Files**: `composables/uploadVideo.ts` `lib/driveVideo.ts` `lib/videoCache.ts` `components/VideoDialog.vue` `components/DriveVideoDialog.vue` `lib/videoSize.ts` `lib/videoChecksum.ts` `lib/videoChecksum.worker.ts`
+**Files**: `composables/uploadVideo.ts` `lib/drive/driveVideo.ts` `lib/video/videoCache.ts` `components/VideoDialog.vue` `components/DriveVideoDialog.vue` `lib/video/videoSize.ts` `lib/video/videoChecksum.ts` `lib/video/videoChecksum.worker.ts` `lib/drive/driveVideoChoice.ts` `lib/drive/driveVideoUses.ts` `composables/drivePlayback.ts` `composables/driveVideoChange.ts` `components/DriveVideoTile.vue` `components/DriveVideoFolder.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -332,7 +332,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `lib/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/driveSave.ts` `lib/driveOnce.ts` `lib/driveFolderOnce.ts` `lib/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts`
+**Files**: `lib/breakdown/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/drive/driveSave.ts` `lib/drive/driveOnce.ts` `lib/drive/driveFolderOnce.ts` `lib/drive/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts` `lib/breakdown/downloads.ts` `components/BackupMenu.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -355,7 +355,7 @@ Level 2 · target 85%
 
 Level 3 · target 80%
 
-**Files**: `composables/driveEditing.ts` `lib/editLease.ts` `components/TwoVersions.vue` `lib/versions.ts`
+**Files**: `composables/driveEditing.ts` `lib/drive/editLease.ts` `components/TwoVersions.vue` `lib/breakdown/versions.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -375,7 +375,7 @@ Level 3 · target 80%
 
 Level 3 · target 80%
 
-**Files**: `components/SaveCopy.vue` `composables/copyToDrive.ts` `lib/driveCopy.ts` `composables/localCopy.ts`
+**Files**: `components/SaveCopy.vue` `composables/copyToDrive.ts` `lib/drive/driveCopy.ts` `composables/localCopy.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -390,7 +390,7 @@ Level 3 · target 80%
 
 Level 3 · target 80%
 
-**Files**: `views/BreakdownPrintView.vue` `components/HandoutSheet.vue` `lib/markdown.ts` `lib/splitParts.ts` `components/CopyDialog.vue`
+**Files**: `views/BreakdownPrintView.vue` `components/HandoutSheet.vue` `lib/breakdown/markdown.ts` `lib/breakdown/splitParts.ts` `components/CopyDialog.vue` `components/HandoutParts.vue` `components/HandoutStage.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -427,7 +427,7 @@ Level 3 · target 80%
 
 Level 4 · target 75%
 
-**Files**: `components/DriveRecent.vue` `lib/driveViewCache.ts` `components/DriveThumbnail.vue` `lib/lookalikes.ts` `lib/autocap.ts` `components/SlugDialog.vue` `lib/slug.ts` `composables/settings.ts` `lib/objectKey.ts`
+**Files**: `components/DriveRecent.vue` `lib/drive/driveViewCache.ts` `components/DriveThumbnail.vue` `lib/breakdown/lookalikes.ts` `lib/breakdown/autocap.ts` `components/SlugDialog.vue` `lib/breakdown/slug.ts` `composables/settings.ts` `lib/objectKey.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -435,6 +435,7 @@ Level 4 · target 75%
 | 4 | Every main screen fits a small phone, a phone and a desktop | Browser: every main screen fits a small phone, a phone and a desktop |
 | 4 | Text is tidied without changing what was meant | Unit: tidies text without changing names and abbreviations |
 | 4 | Tiles that look the same are told apart | Unit: names what differs between tiles that look the same, or numbers them |
+| 4 | Every menu can be used with the arrow keys: Down and Up open it and go through its choices, past what is disabled, Home and End go to its ends, and a field in a menu keeps the keys that move in its text | Browser: a menu is used with the arrow keys |
 | 4 | Recent keeps what can’t be checked and drops what is gone | Unit: Recent drops what Drive no longer finds and keeps what could not be checked |
 
 ### Publishing and docs scripts

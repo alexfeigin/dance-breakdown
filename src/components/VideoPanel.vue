@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useOpenBreakdown } from '../composables/openBreakdown'
-import { formatTime } from '../lib/time'
+import { formatTime } from '../lib/video/time'
+import VideoFileInput from './VideoFileInput.vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faBackward, faFilm, faForward, faPlay, faRepeat, faRightLeft } from '@fortawesome/free-solid-svg-icons'
+import { useEventListener } from '@vueuse/core'
 
 const emit = defineEmits<{ loopCleared: [] }>()
 
@@ -20,12 +22,7 @@ const ready = computed(() => Boolean(source.value))
 /** Whether the Video is playing (buffering counts as playing, so it doesn't flicker). */
 const playing = ref(false)
 
-const videoEl = ref<HTMLVideoElement>()
-
-function chosen(event: Event, use: (file: File) => void) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (file) use(file)
-}
+const videoEl = useTemplateRef('videoEl')
 
 /* ---------- controls ---------- */
 function getCurrentTime(): number | null {
@@ -59,7 +56,7 @@ function onSpace(event: KeyboardEvent) {
   event.preventDefault()
   if (!event.repeat) togglePlay()
 }
-window.addEventListener('keydown', onSpace)
+useEventListener(window, 'keydown', onSpace)
 function nudge(delta: number) {
   const now = getCurrentTime()
   if (now == null) return
@@ -111,10 +108,7 @@ function clearLoop() {
 }
 
 watch(() => open.breakdown.video, now => { if (!now) clearLoop() })
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onSpace)
-  clearInterval(loopTimer)
-})
+onBeforeUnmount(() => clearInterval(loopTimer))
 
 defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoop, ready, playing, loop })
 </script>
@@ -145,7 +139,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
               <a v-if="way.href" class="btn" :class="{ primary: way.primary }" :href="way.href" target="_blank" rel="noopener"><FontAwesomeIcon v-if="way.icon" :icon="way.icon" /> {{ way.label }}</a>
               <label v-else-if="way.file" class="btn" :class="{ primary: way.primary }">
                 {{ way.label }}
-                <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="chosen($event, way.file)" />
+                <VideoFileInput @choose="way.file" />
               </label>
               <button v-else type="button" @click="way.run?.()"><FontAwesomeIcon v-if="way.icon" :icon="way.icon" /> {{ way.label }}</button>
             </template>

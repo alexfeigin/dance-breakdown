@@ -1,21 +1,24 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowLeft, faCloud, faFile, faFilm, faFolder, faLaptop, faListOl, faTrashCan, faTrashCanArrowUp } from '@fortawesome/free-solid-svg-icons'
 import LocalSaveStatus from '../components/LocalSaveStatus.vue'
-import { confirmForever, deleteForeverInDrive, itemName, restoredMessage, restoreInDrive } from '../composables/deleting'
-import { driveSession, type Workspace } from '../composables/drive'
+import { confirmForever, deleteForeverInDrive, restoredMessage, restoreInDrive } from '../composables/deleting'
+import { driveSession } from '../composables/driveSession'
+import type { Workspace } from '../composables/driveWorkspace'
 import { tell } from '../composables/messages'
 import { deleteLocalForever, localTrash, restoreLocal } from '../composables/store'
-import { folderType, type DriveFile } from '../lib/drive'
-import { isDocument } from '../lib/driveLibrary'
-import { keptFor } from '../lib/localTrash'
+import { folderType, type DriveFile } from '../lib/drive/drive'
+import { isDocument, itemName } from '../lib/drive/driveLibrary'
+import { keptFor } from '../lib/local/localTrash'
 import { explain } from '../lib/userFacingError'
+import { catchFocus } from '../composables/focus'
+import { useLifetime } from '../composables/lifetime'
+import { untilAny } from '../lib/signals'
 
 const { workspace, lapsed, connecting, connect, cancel } = driveSession
-const lifetime = new AbortController()
+const lifetime = useLifetime()
 onMounted(driveSession.prepare)
-onBeforeUnmount(() => lifetime.abort())
 
 interface Item {
   id: string
@@ -65,7 +68,7 @@ async function load() {
   loading.value = !!target
   if (!target) return void (listed.value = undefined)
   try {
-    const files = await target.trash(lifetime.signal)
+    const files = await target.trash(lifetime)
     // A later request, or another account, has its own answer.
     if (request === latest) listed.value = { target, files }
   } catch (cause) {
@@ -96,14 +99,12 @@ async function run(place: Place, item: Item, action: () => Promise<string>, fail
     busy.value = ''
   }
   if (place === 'drive') await load()
-  await nextTick()
-  // The row had the focus and is gone.
-  if (document.activeElement === document.body) headings[place]?.focus({ preventScroll: true })
+  await catchFocus(() => headings[place])
 }
 const restore = (place: Place, item: Item) =>
   run(place, item, async () => restoredMessage(item.name, await item.restore!()), '“' + item.name + '” was not restored.')
 async function deleteForever(place: Place, item: Item) {
-  const signal = AbortSignal.any([lifetime.signal, ...place === 'drive' && listed.value ? [listed.value.target.signal] : []])
+  const signal = untilAny(lifetime, place === 'drive' ? listed.value?.target.signal : undefined)
   if (busy.value || !await confirmForever(item.name, item.forever!.note, signal) || signal.aborted) return
   await run(place, item, async () => {
     await item.forever!.run()

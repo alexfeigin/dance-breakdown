@@ -18,20 +18,20 @@ glossary drift took two passes.
 
 Each kind of write has one owner:
 - Local Breakdowns, Local Folders, the Move Library, this browser's Trash and the Pending Save: `localStore`, by the
-  rules in `localRecords`, `localChoices` and `localTrash`
+  rules in `localRecords`, `localChoices` and `localTrash`. The app changes `localState`, and `store` has it saved
 - drafts of Drive Breakdowns: `driveDraft`, called by `driveSync` while its tab holds
   the lease from `driveEditing`. `driveEdits` keeps both going when the page is left
 - preferences: `settings`
 - Drive Workspace folders and their cached IDs: `discoverWorkspace`
 - new Drive Breakdowns from **Create** and **Duplicate**: `driveCreate`, called by `driveSync` for the first save and by `createInDrive` for a duplicate,
   which also stores the duplicate's draft
-- folders created or moved inside a library: `driveLibrary`, and those a private save needs: `driveFolders`
+- folders created inside a library: `driveLibrary`, and those a private save needs: `driveFolders`
 - what this browser remembers of unfinished work with Drive: `workStore`, written by `driveWork`
-- moves within a library, and their Undo: `moving`, through `store` or `driveLibrary`
-- what goes to a trash: `deleting`, and what leaves it: `TrashView` and Undo, both through `store` or `driveLibrary`
+- moves within a library, and their Undo: `moving`, through `localFolders` or `driveMove`
+- what goes to a trash: `deleting`, and what leaves it: `TrashView` and Undo, both through `store` or `driveTrash`
 - the Google grant: the Drive session
 - the grant's library state (shared Breakdowns, known documents, Recent
-  and its view times in Drive, last path and root listing): the `Workspace` methods in `composables/drive.ts`
+  and its view times in Drive, last path and root listing): the `Workspace` methods in `composables/driveWorkspace.ts`, `driveRecent.ts` and `driveShared.ts`
 - the remembered Drive connection: `rememberedGrant`
 - remembered Drive listings and previews: `driveViewCache`, written only
   through the document cache and the `Workspace` methods
@@ -47,6 +47,39 @@ can mean lost access, so it is not proof that a file is gone. Only
 `UserFacingError` messages reach the screen: `explain(cause) ?? 'what to say otherwise'`. A failed read never leads to a
 write.
 
+## Where code goes
+
+A file has one job, and its name says which. Length isn't the measure: [`driveSync.ts`](src/composables/driveSync.ts) is long, but
+all of it is the one state of an open Drive document. A second job is something that could change, or be read, without the first.
+
+- **[`src/lib`](src/lib)** works without the app's state or screens, and lint keeps it so. `breakdown` is what a Breakdown is, `local` and
+  `drive` are the two places it is kept, and `video` is about playing and cutting. What serves all of them is at the top.
+- **`src/composables`** has state that the app shares, such as [`localState.ts`](src/composables/localState.ts), and what a component does. A page or
+  component with several jobs gets a composable for each, as in [`DriveLibrary`](src/components/DriveLibrary.vue). Pass it what it needs from
+  the page as an object of named members, like [`driveMoving.ts`](src/composables/driveMoving.ts).
+- **A component with a mode that switches half of it off** is two components, like the library and
+  [`DriveVideoFolder`](src/components/DriveVideoFolder.vue).
+
+## Vue
+
+Lint asks for `<script setup>`, typed props and events, `useTemplateRef` and more, and says what to do instead.
+
+- **Data goes down, events go up.** A component never changes its props, also not inside an object. It says what should change, as
+  [`SegmentCard`](src/components/SegmentCard.vue) does with `edit`, and the owner does it.
+- **An element belongs to its component.** Others ask through `defineExpose` for something to happen, such as `show` in the same card.
+- **Listeners:** `@event` in the template, otherwise VueUse's `useEventListener`, as in [`AppMessages`](src/components/AppMessages.vue).
+  One gesture with several listeners ends them all with one `signal`, as in [`tileDrag.ts`](src/composables/tileDrag.ts).
+- **VueUse** is there for what the browser makes tedious. Look there before writing such a composable, and import single functions.
+
+## One home for a decision
+
+What is easy to write again has one place. Lint finds some of the copies.
+
+- **A copy of data:** `clone` in [`clone.ts`](src/lib/clone.ts).
+- **A file for the user:** [`downloads.ts`](src/lib/breakdown/downloads.ts).
+- **How something is called:** `accountName` in [`drive.ts`](src/lib/drive/drive.ts), `itemName` in [`driveLibrary.ts`](src/lib/drive/driveLibrary.ts).
+- **Keeping the keyboard's place** when the focused thing goes: `catchFocus` in [`focus.ts`](src/composables/focus.ts).
+
 ## One style for controls
 
 Shared styles live in [`styles.css`](src/styles.css). A component adds layout, not
@@ -57,7 +90,7 @@ another kind of button, tile or dialog.
   `aria-label`, and `link` looks like one.
 - **Nothing to show:** `empty-state`, with the next step if there is one.
 - **No title, or a number of things:** [`wording.ts`](src/lib/wording.ts).
-- **Menus:** every action has an icon. Lists of the user's own names have none.
+- **Menus:** [`DropMenu`](src/components/DropMenu.vue), which also handles the keyboard ([contract](docs/contracts/menus.md)). Every action has an icon. Lists of the user's own names have none.
 
 ## Telling the user something
 
@@ -72,7 +105,7 @@ What the user sees is in the [contract](docs/contracts/messages.md). Lint stops 
 - **A problem that lasts**, such as a failed save: `tellWhile`, as in [`App.vue`](src/App.vue). It goes when the problem does.
 - **Long work:** `during`, as in [`saveToDrive.ts`](src/composables/saveToDrive.ts).
 - **It outlives its page**, so name what it is about: `about` in [`wording.ts`](src/lib/wording.ts).
-- **A change that was sent to Drive** is told even if the user left the page: `trackWrites` in [`editLease.ts`](src/lib/editLease.ts).
+- **A change that was sent to Drive** is told even if the user left the page: `trackWrites` in [`editLease.ts`](src/lib/drive/editLease.ts).
   A read that nobody waits for any more isn't.
 - **Stopped by the user:** never an `error`. Say what may be left behind.
 - **Saved or not:** [`SaveStatus`](src/components/SaveStatus.vue), beside what it is about.
@@ -95,13 +128,18 @@ A Breakdown works the same on this browser and in Drive. Where it is kept is the
 
 Each asynchronous result belongs to the lifetime that started it: an attempt,
 a grant or a load. It is applied only if that lifetime is still current.
+
+- **As long as the component:** `useLifetime` in [`lifetime.ts`](src/composables/lifetime.ts).
+- **Whichever ends first:** `untilAny` in [`signals.ts`](src/lib/signals.ts), as in [`DriveLibrary`](src/components/DriveLibrary.vue).
+- **Only the newest try counts:** `newestOnly` there, as in [`driveListRefresh.ts`](src/composables/driveListRefresh.ts).
+
 Changing who owns a lifetime, or how long it lasts, is a contract change
 (see [the bar](docs/agents/bar.md)), including when a reviewer suggests it.
 
 ## Something with states
 
 What can be in one of several states, such as an edit, is a union of named states and one function that says what leads from each to the next:
-[`editState.ts`](src/lib/editState.ts). Its comment has the diagram.
+[`editState.ts`](src/lib/breakdown/editState.ts). Its comment has the diagram.
 
 - **What the screen needs is computed from the state**, as `dirty` and `failure` in [`driveSync.ts`](src/composables/driveSync.ts). Several flags can contradict each other.
 - **The function has no effects.** Timers, storage and requests stay with the owner, which reports what happened.
@@ -111,26 +149,26 @@ What can be in one of several states, such as an edit, is a union of named state
 
 What the user can count on is in the [contract](docs/contracts/drive-documents.md#when-something-interrupts-drive-work).
 
-- **One client:** [`driveClient.ts`](src/lib/driveClient.ts). Lint stops requests from anywhere else. Its errors, in
-  [`driveErrors.ts`](src/lib/driveErrors.ts), say what an answer means. `isPassing` tells whether waiting helps.
-- **Creating a private file:** `createOnce` in [`driveOnce.ts`](src/lib/driveOnce.ts), as in [`driveSave.ts`](src/lib/driveSave.ts). Its
+- **One client:** [`driveClient.ts`](src/lib/drive/driveClient.ts). Lint stops requests from anywhere else. Its errors, in
+  [`driveErrors.ts`](src/lib/drive/driveErrors.ts), say what an answer means. `isPassing` tells whether waiting helps.
+- **Creating a private file:** `createOnce` in [`driveOnce.ts`](src/lib/drive/driveOnce.ts), as in [`driveSave.ts`](src/lib/drive/driveSave.ts). Its
   `keep` stores the claim where the next try finds it, also after a reload. If other rules apply to an earlier
-  result, use its parts, `outcomeOf` and `createClaimed`, and say why, as in [`driveCreate.ts`](src/lib/driveCreate.ts).
-- **Creating a folder:** `createFolderOnce` in [`driveFolderOnce.ts`](src/lib/driveFolderOnce.ts).
+  result, use its parts, `outcomeOf` and `createClaimed`, and say why, as in [`driveCreate.ts`](src/lib/drive/driveCreate.ts).
+- **Creating a folder:** `createFolderOnce` in [`driveFolderOnce.ts`](src/lib/drive/driveFolderOnce.ts).
 - **Work that takes long or several steps:** `carryOut` in [`driveWork.ts`](src/composables/driveWork.ts), as in
-  [`copyToDrive.ts`](src/composables/copyToDrive.ts). A new kind is a type in [`workStore.ts`](src/lib/workStore.ts) and an entry in
+  [`copyToDrive.ts`](src/composables/copyToDrive.ts). A new kind is a type in [`workStore.ts`](src/lib/drive/workStore.ts) and an entry in
   [`unfinishedWork.ts`](src/composables/unfinishedWork.ts), which says how it goes on. Every step has to be safe to repeat.
 - **Better not repeated:** `watchOver`, as in [`moving.ts`](src/composables/moving.ts), so that the user at least hears of it.
 - **No lasting state in a module's variables.** They end with the page, and nobody looks for them there.
 
 ## Kinds of a thing
 
-What comes in several kinds, such as a Video, is one union in [`types.ts`](src/lib/types.ts).
+What comes in several kinds, such as a Video, is one union in [`types.ts`](src/lib/breakdown/types.ts).
 
 - **Something for each kind** is a `Record` over the union, like the labels in
   [`BreakdownCard`](src/components/BreakdownCard.vue). Adding or removing a kind then fails the type check there.
-- **Unknown kinds in files from outside stop at the reader:** [`readDocument`](src/lib/driveDocuments.ts) refuses such a
-  Drive document, and [`parseImport`](src/lib/transfer.ts) drops such a Video. The code behind them trusts the type.
+- **Unknown kinds in files from outside stop at the reader:** [`readDocument`](src/lib/drive/driveDocuments.ts) refuses such a
+  Drive document, and [`parseImport`](src/lib/breakdown/transfer.ts) drops such a Video. The code behind them trusts the type.
 
 ## Compatibility
 
@@ -138,7 +176,7 @@ Saved data, backups and links outlive the code. The storage names, the backup
 envelope and old routes (`#/plan/…`, ID links) stay readable. Where a stored name is older than the
 glossary's, only the key keeps it. The code around it says the current word:
 `const { patterns: segments } = breakdown`, or a separate type for the stored shape, as in
-[`driveViewCache`](src/lib/driveViewCache.ts). `npm run verify` finds old words anywhere else. Changing them is
+[`driveViewCache`](src/lib/drive/driveViewCache.ts). `npm run verify` finds old words anywhere else. Changing them is
 a migration, tested with data in the old shape. A decision that is hard to
 reverse gets an ADR.
 

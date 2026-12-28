@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faLink } from '@fortawesome/free-solid-svg-icons'
@@ -8,12 +8,14 @@ import TwoVersions from '../components/TwoVersions.vue'
 import SlugDialog from '../components/SlugDialog.vue'
 import VideoDialog from '../components/VideoDialog.vue'
 import { deleteLocal } from '../composables/deleting'
-import { driveSession } from '../composables/drive'
+import { driveSession } from '../composables/driveSession'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 import { tell } from '../composables/messages'
 import { openBreakdownKey, type OpenBreakdown, type Screen } from '../composables/openBreakdown'
 import { useSaveToDrive } from '../composables/saveToDrive'
-import { begunHere, chooseVersion, cutsReplaced, dropEmpty, duplicateBreakdown, findBreakdown, isEmpty, isStored, nameSlug, routeKey, saveStatus, waitingVersion } from '../composables/store'
+import { begunHere, dropEmpty, duplicateBreakdown, isEmpty } from '../composables/localBreakdowns'
+import { chooseVersion, cutsReplaced, isStored, saveStatus, waitingVersion } from '../composables/store'
+import { findBreakdown, nameSlug, routeKey } from '../composables/localUrls'
 import { objectKey } from '../lib/objectKey'
 import { explain } from '../lib/userFacingError'
 import { about, breakdownTitle } from '../lib/wording'
@@ -128,7 +130,7 @@ const { connecting, prepare } = driveSession
 onMounted(prepare)
 
 /* ---------- URL: made from the title the first time it is named, then kept ---------- */
-const slugDialog = ref<InstanceType<typeof SlugDialog>>()
+const slugDialog = useTemplateRef('slugDialog')
 
 provide(openBreakdownKey, {
   get breakdown() { return breakdown.value! },

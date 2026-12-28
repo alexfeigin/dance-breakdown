@@ -1,26 +1,25 @@
-import { deleteItemForever, filesInside, isDocument, offerVideoTrash, restoreItem, trashItem, VideoCleanupError, videoUses } from '../lib/driveLibrary'
-import { folderType, type DriveFile } from '../lib/drive'
-import { hasDraft, newDrafts } from '../lib/driveDraft'
-import { leasedWorkspace, leaseName, LeaseRefused, leasesSupported, requestLease, type EditLease } from '../lib/editLease'
-import type { FolderPath } from '../lib/folders'
-import type { Breakdown, DriveReference } from '../lib/types'
+import { deleteItemForever, restoreItem, trashItem } from '../lib/drive/driveTrash'
+import { filesInside, isDocument, itemName } from '../lib/drive/driveLibrary'
+import { offerVideoTrash, VideoCleanupError, videoUses } from '../lib/drive/driveVideoUses'
+import { folderType, type DriveFile } from '../lib/drive/drive'
+import { hasDraft, newDrafts } from '../lib/drive/driveDraft'
+import { leasedWorkspace, leaseName, LeaseRefused, leasesSupported, requestLease, type EditLease } from '../lib/drive/editLease'
+import type { FolderPath } from '../lib/breakdown/folders'
+import type { Breakdown, DriveReference } from '../lib/breakdown/types'
 import { explain, UserFacingError } from '../lib/userFacingError'
-import { fileSize } from '../lib/videoSize'
+import { fileSize } from '../lib/video/videoSize'
 import { ask } from './confirmation'
-import type { Workspace } from './drive'
+import type { Workspace } from './driveWorkspace'
 import { tell } from './messages'
 import { restoreLocal, trashLocal } from './store'
 import { offerUndo } from './undo'
-import { breakdownTitle } from '../lib/wording'
+import { breakdownTitle, quoted } from '../lib/wording'
 
 /*
  * The one Delete of the app, for the editor and every tile. It never asks: the item goes to the trash of
  * the place it is in, and a message offers to undo that. Deleting forever is only possible from the trash.
  */
 
-const quoted = (name: string) => '“' + name + '”'
-/** How an item in Drive is called in messages. */
-export const itemName = (file: DriveFile) => isDocument(file) ? file.name.replace(/\.breakdown$/, '') : file.name
 export const restoredMessage = (name: string, moved: boolean) =>
   quoted(name) + ' restored' + (moved ? ' to the top level, because its folder is gone.' : '.')
 

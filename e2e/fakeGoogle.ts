@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { expect, type BrowserContext, type Page, type Route } from '@playwright/test'
-import type { DriveFile } from '../src/lib/drive'
-import { AlreadyCreated, DriveError, FileUnavailable } from '../src/lib/driveErrors'
-import { readDocument } from '../src/lib/driveDocuments'
-import { exportBreakdown } from '../src/lib/transfer'
-import type { Breakdown } from '../src/lib/types'
+import type { DriveFile } from '../src/lib/drive/drive'
+import { AlreadyCreated, DriveError, FileUnavailable } from '../src/lib/drive/driveErrors'
+import { readDocument } from '../src/lib/drive/driveDocuments'
+import { exportBreakdown } from '../src/lib/breakdown/transfer'
+import type { Breakdown } from '../src/lib/breakdown/types'
 import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 
 interface Account {

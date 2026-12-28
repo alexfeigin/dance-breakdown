@@ -1,4 +1,4 @@
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { choose, expect, expectSegments, expectSaved, openMenu, segment, seedStorage, test } from './fixtures'
 
 test('names in the Move Library are added, changed, deleted and offered while writing', async ({ page }) => {

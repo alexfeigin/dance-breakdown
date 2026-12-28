@@ -1,34 +1,36 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import AppDialog from './AppDialog.vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCopy, faDownload, faRotateRight, faXmark } from '@fortawesome/free-solid-svg-icons'
-import type { Workspace } from '../composables/drive'
+import type { Workspace } from '../composables/driveWorkspace'
 import { carryOutCopy } from '../composables/copyToDrive'
-import { itemName } from '../composables/deleting'
 import { during, tell } from '../composables/messages'
 import { about } from '../lib/wording'
 import { saveLocally } from '../composables/localCopy'
 import { getLocalVideo } from '../composables/localVideos'
-import { routeKey } from '../composables/store'
+import { routeKey } from '../composables/localUrls'
 import { downloadUrl } from '../lib/browser'
-import type { DriveFile } from '../lib/drive'
-import { copyWork, CopySourceChanged, readCopySource, restriction, type CopySource, type VideoChoice } from '../lib/driveCopy'
-import type { VideoKeys } from '../lib/driveLibrary'
+import { accountName, type DriveFile } from '../lib/drive/drive'
+import { copyWork, CopySourceChanged, readCopySource, restriction, type CopySource, type VideoChoice } from '../lib/drive/driveCopy'
+import { itemName, type VideoKeys } from '../lib/drive/driveLibrary'
 import { explain } from '../lib/userFacingError'
-import { BrowserStorageFull } from '../lib/videoCache'
-import { fileSize } from '../lib/videoSize'
+import { BrowserStorageFull } from '../lib/video/videoCache'
+import { fileSize } from '../lib/video/videoSize'
+import { useLifetime } from '../composables/lifetime'
+import { untilAny } from '../lib/signals'
 
 const props = defineProps<{ workspace: Workspace; document: DriveFile; videoKeys: VideoKeys; persist: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
 // The dialog closes when the grant ends. Keep the workspace it started with.
 const target = props.workspace
-const account = target.account.emailAddress || target.account.displayName || 'the connected account'
-const lifetime = new AbortController()
+const account = accountName(target.account)
+// A running copy goes on without the dialog, such as after the Back button.
+const lifetime = useLifetime()
+/** The copy that is being made. */
 let attempt: AbortController | undefined
-
 
 const source = shallowRef<CopySource>()
 const destination = ref<'drive' | 'local'>('drive')
@@ -81,7 +83,7 @@ function review(next: CopySource) {
 async function load() {
   busy.value = true
   unread.value = ''
-  const signal = AbortSignal.any([target.signal, lifetime.signal])
+  const signal = untilAny(target.signal, lifetime)
   try {
     review(await readCopySource(target.drive, props.document, signal, source.value, props.videoKeys))
     failed.value = false
@@ -158,8 +160,6 @@ function dismiss() {
 }
 
 onMounted(load)
-// A running copy goes on without the dialog, such as after the Back button.
-onBeforeUnmount(() => lifetime.abort())
 </script>
 
 <template>

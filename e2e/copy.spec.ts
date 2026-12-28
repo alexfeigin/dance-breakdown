@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makeSegment } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { connect, expectSynced, interrupt, person, reader, useDrive } from './fakeGoogle'
 import { anotherTab, choose, downloadFrom, expect, practiceVideo, test, tile, dismiss, message } from './fixtures'
 import { readFile } from 'node:fs/promises'

@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolderPlus, faLaptop } from '@fortawesome/free-solid-svg-icons'
 import { deleteLocal } from '../composables/deleting'
-import { openFolder, showFolder } from '../composables/localFolder'
+import { openFolder, showFolder } from '../composables/openFolder'
 import { moveLocal } from '../composables/moving'
-import { createFolder, existingFolder, foldersIn, routeKey, state, waitingVersion } from '../composables/store'
+import { createFolder, existingFolder, foldersIn } from '../composables/localFolders'
+import { routeKey } from '../composables/localUrls'
+import { state } from '../composables/localState'
+import { waitingVersion } from '../composables/store'
 import { useTileDrag } from '../composables/tileDrag'
-import type { BreakdownAction } from '../lib/breakdownActions'
-import { matchesSearch } from '../lib/breakdownSearch'
-import { isInside, pathLabel, samePath, type FolderPath } from '../lib/folders'
-import type { Breakdown } from '../lib/types'
+import type { BreakdownAction } from '../lib/breakdown/breakdownActions'
+import { matchesSearch } from '../lib/breakdown/breakdownSearch'
+import { isInside, pathLabel, samePath, type FolderPath } from '../lib/breakdown/folders'
+import type { Breakdown } from '../lib/breakdown/types'
 import { explain } from '../lib/userFacingError'
 import { tell } from '../composables/messages'
 import LocalSaveStatus from './LocalSaveStatus.vue'
@@ -24,6 +27,7 @@ import FolderTile from './FolderTile.vue'
 import FolderTrail from './FolderTrail.vue'
 import MoveBar from './MoveBar.vue'
 import { breakdownTitle } from '../lib/wording'
+import { catchFocus } from '../composables/focus'
 
 const props = defineProps<{
   search: string
@@ -90,12 +94,9 @@ function act(action: BreakdownAction, breakdown: Breakdown) {
   else if (action === 'delete') void remove(breakdown)
   else emit('choose', action, breakdown)
 }
-const heading = ref<HTMLElement>()
+const heading = useTemplateRef('heading')
 async function remove(item: Breakdown | FolderPath) {
-  if (!await deleteLocal(item)) return
-  await nextTick()
-  // The focus was on the tile that is gone.
-  if (document.activeElement === document.body) heading.value?.focus({ preventScroll: true })
+  if (await deleteLocal(item)) await catchFocus(() => heading.value)
 }
 /** Moving or deleting the folder would take a Breakdown along that is being saved. */
 const saving = (path: FolderPath) => state.breakdowns.some(item => item.folder && isInside(item.folder, path) && props.unavailable(item)?.move)
@@ -103,8 +104,9 @@ const saving = (path: FolderPath) => state.breakdowns.some(item => item.folder &
 const exists = (item: Breakdown | FolderPath) => isFolder(item) ? samePath(existingFolder(item), item) : state.breakdowns.includes(item)
 watch(() => moving.value && !exists(moving.value.item), now => { if (now) moving.value = undefined })
 
-const root = ref<HTMLElement>()
-const { dragged, point, bin, overBin, cancel } = useTileDrag<Moving, FolderPath>(root, {
+const root = useTemplateRef('root')
+const dragPreview = useTemplateRef<InstanceType<typeof DragPreview>>('dragPreview')
+const { dragged, point, bin, overBin, cancel } = useTileDrag<Moving, FolderPath>(root, dragPreview, {
   item(id) {
     if (moving.value || searching.value) return
     const folder = folders.value.find(path => place(path) === id)
@@ -158,7 +160,7 @@ watch(() => {
     <p v-if="moving && !folders.length && samePath(moving.from, openFolder)" class="muted">
       {{ openFolder.length ? 'Go up a level or create a new folder.' : 'Create a new folder to move this item into.' }}
     </p>
-    <ul v-if="!searching && (folders.length || parent)" class="folders">
+    <ul v-if="!searching && (folders.length || parent)" class="folder-tiles">
       <FolderTile v-if="parent" key="up" up :name="parent.at(-1) ?? 'On this browser'" :data-place="place(parent)" @open="open(parent)" />
       <FolderTile v-for="path in folders" :key="place(path)" :name="path.at(-1)!" :data-drag="place(path)" :data-place="place(path)"
         :class="{ 'being-dragged': isDragged(path) }" :disabled="!!moving && isFolder(moving.item) && samePath(moving.item, path)" @open="open(path)">
@@ -172,7 +174,7 @@ watch(() => {
         No Local Breakdowns yet. Create one or import a JSON file from Backup.
       </div>
       <div v-else-if="!shown.length && !folders.length" class="empty-state">Nothing in “{{ openFolder.at(-1) }}” yet.</div>
-      <ul class="grid">
+      <ul class="tiles">
         <BreakdownCard v-for="breakdown in shown" :key="breakdown.id" :breakdown="breakdown" :data-drag="breakdown.id" :class="{ 'being-dragged': isDragged(breakdown) }"
           :folder="searching && breakdown.folder ? pathLabel(breakdown.folder) : undefined"
           :waiting="waitingVersion(breakdown) && 'Two versions. Open it to choose one.'"
@@ -182,7 +184,7 @@ watch(() => {
         </BreakdownCard>
       </ul>
     </template>
-    <DragPreview :name="dragged?.name" :point="point" :bin="bin" :over-bin="overBin" />
+    <DragPreview ref="dragPreview" :name="dragged?.name" :point="point" :bin="bin" :over-bin="overBin" />
   </section>
 </template>
 
@@ -194,7 +196,5 @@ watch(() => {
 h2 { font-size: 18px; outline: none; }
 h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .new-folder { margin-left: auto; }
-.grid, .folders { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
-.folders { margin-bottom: 14px; gap: 8px; }
 .empty-state { margin-bottom: 16px; }
 </style>

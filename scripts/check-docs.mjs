@@ -55,12 +55,12 @@ const oldWordsAllowed = [
 ]
 /** Stored keys and values in a form that would hide an old name elsewhere, such as in `'Segment' : 'patterns'`. */
 const oldWordsAllowedIn = {
-  'src/lib/localStore.ts': /'patterns'/g,
-  'src/lib/localMarker.ts': /'plans'/g,
+  'src/lib/local/localCollection.ts': /'patterns'/g,
+  'src/lib/local/localMarker.ts': /'plans'/g,
   'src/lib/__tests__/localStore.test.ts': /'plans'/g,
-  'src/lib/transfer.ts': /'plan'/g,
-  'src/lib/driveDocuments.ts': /'plan'/g,
-  'src/lib/driveViewCache.ts': /\bplan:|`plan`/g,
+  'src/lib/breakdown/transfer.ts': /'plan'/g,
+  'src/lib/drive/driveDocuments.ts': /'plan'/g,
+  'src/lib/drive/driveViewCache.ts': /\bplan:|`plan`/g,
   'e2e/fixtures.ts': /\bplans\b/g,
   'docs/contracts/local-persistence.md': /\{ plans,/g,
   'docs/contracts/drive-workspace.md': /\{ file, plan \}/g,

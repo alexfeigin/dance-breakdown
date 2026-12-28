@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { matchesSearch } from '../breakdownSearch'
-import { makeBreakdown, makeSegment } from '../seed'
+import { matchesSearch } from '../breakdown/breakdownSearch'
+import { makeBreakdown, makeSegment } from '../breakdown/seed'
 
 it('finds a word in any part of a Breakdown, or in the name of one that is not loaded', () => {
   const breakdown = makeBreakdown({ title: 'Lesson', description: 'For Monday', song: 'Blue', patterns: [makeSegment({ title: 'Sugar push' })] })

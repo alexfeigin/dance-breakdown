@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { formatTime, parseTime } from '../time'
+import { formatTime, parseTime } from '../video/time'
 
 it('reads and writes times in every form people type', () => {
   const typed: Array<[string, number | null]> = [

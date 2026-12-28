@@ -1,6 +1,6 @@
-import { folderType, type Drive, type DriveFile, type FileChange, type Permission, type PermissionChange, type Upload, type Progress } from '../drive'
-import { AlreadyCreated, DriveError, FileUnavailable, MissingFile, TrashedFile } from '../driveErrors'
-import type { DriveReference } from '../types'
+import { folderType, type Drive, type DriveFile, type FileChange, type Permission, type PermissionChange, type Upload, type Progress } from '../drive/drive'
+import { AlreadyCreated, DriveError, FileUnavailable, MissingFile, TrashedFile } from '../drive/driveErrors'
+import type { DriveReference } from '../breakdown/types'
 
 export class FakeDrive implements Drive {
   files: DriveFile[] = []
