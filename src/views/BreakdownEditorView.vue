@@ -57,8 +57,7 @@ const removed = ref<{ segment: Segment; index: number; prevId?: string; nextId?:
 
 async function focusSegment(segment: Segment, select = false) {
   await nextTick()
-  document.querySelector(`[data-segment-id="${segment.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  cardRefs.get(segment.id)?.focusTitle(select)
+  cardRefs.get(segment.id)?.show(select)
 }
 
 function addSegment(segment: Segment = makeSegment(), index?: number) {
@@ -358,6 +357,7 @@ if (open.startInTitle()) {
             :total="breakdown.patterns.length"
             :has-video="hasVideo"
             :looping="loopingId === segment.id"
+            @edit="Object.assign(segment, $event)"
             @move="moveSegment(segment, $event)"
             @insert-below="addSegment(makeSegment(), index + 1)"
             @duplicate="addSegment(copySegment(segment), index + 1)"

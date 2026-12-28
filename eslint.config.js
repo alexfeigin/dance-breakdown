@@ -21,8 +21,6 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       // Route views are named after their route, not as multi-word components.
       'vue/multi-word-component-names': 'off',
-      // Views and cards edit the store's reactive Breakdowns in place by design.
-      'vue/no-mutating-props': 'off',
       'no-useless-escape': 'off',
     },
   },
