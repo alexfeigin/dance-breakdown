@@ -12,9 +12,9 @@ const routine = makeBreakdown({
   ],
 })
 
-test('View mode follows the video, and stepping through the Segments moves it', async ({ page }) => {
+test('View mode follows the Video, and stepping through the Segments moves it', async ({ page }) => {
   await openWith(page, [routine], '#/breakdown/Routine')
-  await page.getByLabel('Re-open video').setInputFiles(practiceVideo)
+  await page.getByLabel('Re-open Video').setInputFiles(practiceVideo)
   await page.getByRole('button', { name: 'Forward 5 seconds' }).click()
   await page.getByRole('button', { name: 'View', exact: true }).click()
 
@@ -33,7 +33,7 @@ test('View mode follows the video, and stepping through the Segments moves it', 
   await expect(state('Paused', 2)).toBeVisible()
   await page.getByRole('navigation', { name: 'All Segments' }).getByRole('button', { name: '1' }).click()
   await expect(shown.getByRole('listitem')).toHaveText(['Crawl', 'Collect'])
-  await page.getByRole('button', { name: 'Back to video' }).click()
+  await page.getByRole('button', { name: 'Back to Video' }).click()
   await expect(shown).toContainText('Whip')
   await page.keyboard.press('ArrowLeft')
   await page.getByRole('button', { name: 'Play from here' }).click()

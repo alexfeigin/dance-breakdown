@@ -38,10 +38,10 @@ it('reads the two sets of rights separately and never picks another choice', asy
   expect(await allowed()).toEqual(['drive', 'reuse', 'copy', 'download', 'none'])
   clip.capabilities = { canDownload: true }
   expect(await allowed()).toEqual(['drive', 'reuse', 'download', 'none'])
-  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('copy this video')
+  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('copy this Video')
   clip.capabilities = {}
   expect(await allowed()).toEqual(['drive', 'none'])
-  await expect(copyToDrive(workspace, await read(), 'reuse', signal, report)).rejects.toThrow('download this video')
+  await expect(copyToDrive(workspace, await read(), 'reuse', signal, report)).rejects.toThrow('download this Video')
   clip.capabilities = { canCopy: true, canDownload: true }
   doc.capabilities = { canDownload: true }
   expect(await allowed()).toEqual(['reuse', 'copy', 'download', 'none'])
@@ -56,7 +56,7 @@ it('reads the two sets of rights separately and never picks another choice', asy
   expect(documents()).toEqual([])
 })
 
-it('asks again when either file changed since the choice, but ignores a video being left out', async () => {
+it('asks again when either file changed since the choice, but ignores a Video being left out', async () => {
   const { drive, workspace, signal, read, clip, documents } = await setup()
   let source = await read()
   await drive.upload({ id: 'clip', resourceKey: 'video-key', data: new Blob(['a much longer recording']) }, signal).catch(() => {})
@@ -87,7 +87,7 @@ it('continues the same copy after a lost answer, never in another account', asyn
   expect(first.documents()).toHaveLength(1)
   expect(second.documents()).toHaveLength(1)
 
-  // A video that was copied before the user cancelled is used too, also after reconnecting.
+  // A Video that was copied before the user cancelled is used too, also after reconnecting.
   const { drive, workspace, signal, read, videos, documents } = await setup()
   const cancel = new AbortController()
   const copy = drive.copy.bind(drive)
@@ -96,7 +96,7 @@ it('continues the same copy after a lost answer, never in another account', asyn
     cancel.abort()
     return file
   })
-  await expect(copyToDrive(workspace, await read(), 'copy', cancel.signal, report)).rejects.toThrow('video copy finished')
+  await expect(copyToDrive(workspace, await read(), 'copy', cancel.signal, report)).rejects.toThrow('Video copy finished')
   expect(documents()).toEqual([])
   const grant = new AbortController()
   const finished = await copyToDrive({ ...workspace, signal: grant.signal }, await read(), 'copy', signal, report)
@@ -113,7 +113,7 @@ it('continues the same copy after a lost answer, never in another account', asyn
     return file
   })
   const save = async () => copyToDrive(shared.workspace, await shared.read(), 'copy', shared.signal, report)
-  await expect(save()).rejects.toThrow('video copy finished')
+  await expect(save()).rejects.toThrow('Video copy finished')
   shared.videos()[0].shared = true
   const failure = await save().catch(error => error)
   expect(failure.message).toMatch('shared')

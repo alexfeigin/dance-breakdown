@@ -52,7 +52,7 @@ it('isolates retries by account, rejects unavailable files and refuses shared de
   expect((await save()).file.shared).toBe(false)
 })
 
-it('opens every kind of video reference and refuses damaged documents', () => {
+it('opens every kind of Video reference and refuses damaged documents', () => {
   const breakdown = sample()
   const encode = (video: unknown) => JSON.stringify(exportBreakdown({ ...breakdown, video: video as typeof breakdown.video }))
   expect(readDocument(encode(null)).video).toBeNull()

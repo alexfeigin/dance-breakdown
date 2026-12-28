@@ -48,17 +48,17 @@ reads the document, keeping the original list order. A failure with no earlier
 preview leaves a clickable filename. Folder tiles open by ID. The first tile inside every folder, `..`, goes up one level. To move an item,
 [drag its tile](#dragging-tiles), or choose **Move to folder** in its three-dot menu, browse to the destination and choose **Move here**.
 [Tile actions](#tile-actions) are the same for local and Drive Breakdowns.
-No preview loads the referenced video or writes to Drive. Confirmed previews
+No preview loads the referenced Video or writes to Drive. Confirmed previews
 are remembered in this browser (see below).
 
 **Tiles that look the same** apart from their date get a line that tells them apart
-([#53](https://github.com/alexfeigin/dance-breakdown/issues/53)): how many Cuts, or how many patterns with notes, if that
+([#53](https://github.com/alexfeigin/dance-breakdown/issues/53)): how many Cuts, or how many Segments with notes, if that
 differs. Those still alike are numbered by creation time, such as "1 of 2 alike". It uses only loaded previews and compares the tiles of
 one grid. Two Breakdowns that differ only in their recording, the text of their notes, or a part of the song or description that a
 narrow tile can cut off are numbered. Deleting one
 renumbers the rest. Code: [`lookalikes.ts`](../../src/lib/lookalikes.ts).
 
-**Footers in one row line up**, for local, Drive and video tiles, also when the details of one wrap. Browsers without CSS
+**Footers in one row line up**, for local, Drive and Video tiles, also when the details of one wrap. Browsers without CSS
 subgrid align only the bottom edges.
 
 [Owner feedback on #14](https://github.com/alexfeigin/dance-breakdown/pull/14#issuecomment-7912437025)
@@ -66,7 +66,7 @@ extended the preview lifetime to the connected grant. The
 [document cache](../../src/composables/documentCache.ts) keeps validated JSON
 in memory across navigation. Every five minutes it refreshes documents in the last selected Breakdowns
 folder in parallel, skipping overlapping sweeps. Browsing Videos or choosing a
-video leaves the sweep on that Breakdowns folder. A save, move or trash that
+Video leaves the sweep on that Breakdowns folder. A save, move or trash that
 changes the root listing keeps it in the sweep when the root was being swept. Each sweep checks
 current permissions and SHA-256. Only changed or unverifiable documents
 need another JSON download. A click shares an
@@ -89,7 +89,8 @@ The owner expects a refresh to change nothing on screen
 ([#21](https://github.com/alexfeigin/dance-breakdown/issues/21)). The last root
 listing and every confirmed preview are kept per account in the
 `dance-breakdown-drive` IndexedDB database, which
-[`driveViewCache.ts`](../../src/lib/driveViewCache.ts) owns. Local backup
+[`driveViewCache.ts`](../../src/lib/driveViewCache.ts) owns. A stored preview is
+`{ file, plan }`: `plan` is the Breakdown, under its old name. Local backup
 and import never touch it. [Reset](local-persistence.md#desired-behaviour) wipes it, because it disconnects.
 
 - **A page loads with a remembered token** ([session contract](drive-session.md#remembered-connection)):
@@ -120,12 +121,12 @@ and import never touch it. [Reset](local-persistence.md#desired-behaviour) wipes
 - **Disconnect** wipes every account's remembered view. Switching accounts keeps
   each account's data but shows only the connected account's. Expiry keeps it.
 - Storage that is unavailable means nothing is remembered. Video cleanup then
-  [keeps the video](drive-sharing.md#shared-library-and-moves), because it can't tell what other tabs opened.
+  [keeps the Video](drive-sharing.md#shared-library-and-moves), because it can't tell what other tabs opened.
 
 [Opening a card](drive-documents.md) shows its snapshot immediately while
 checking the latest access and revision. A confirmed save updates the
 snapshot and supersedes older background reads. The cache never holds
-unsaved edits, video bytes or credentials.
+unsaved edits, Video bytes or credentials.
 
 ## Create
 
@@ -134,7 +135,7 @@ unsaved edits, video bytes or credentials.
 readers hear "Create on this browser" or "Create in Google Drive". There is no global button.
 
 - **Google Drive**: only with a folder of Breakdowns open that accepts new files, including an empty one. It is not there in
-  Videos, in Recent or while moving something. In Videos, each video that can be downloaded and is within the size limit has its own
+  Videos, in Recent or while moving something. In Videos, each Video that can be downloaded and is within the size limit has its own
   **Create Breakdown** button. A larger one shows the limit instead. [What they do](drive-documents.md#create-in-drive).
 - **On this browser**: in the open [Local Folder](local-persistence.md#folders). It is not there while moving something, or
   while a search is shown from inside a folder, because results come from every folder.
@@ -148,7 +149,7 @@ Local and Drive Breakdowns offer the same actions, names and order
 ([#35](https://github.com/alexfeigin/dance-breakdown/issues/35)), from one definition in
 [`breakdownActions.ts`](../../src/lib/breakdownActions.ts): **Open**, **View mode**,
 **Printable handout**, **Duplicate**, **Export**, **Move to folder** and **Delete**. Drive adds **Share**.
-This browser adds **Save to Google Drive**. Folders, **New folder**, moving and [deleting](trash.md) use the same controls on both sides. In Drive, videos and other files can be deleted too.
+This browser adds **Save to Google Drive**. Folders, **New folder**, moving and [deleting](trash.md) use the same controls on both sides. In Drive, Videos and other files can be deleted too.
 
 - **Clicking a tile** opens the editor on both sides, like **Open** in its menu, also in
   Shared with you and Recent (owner decision, 24 December 2026,
@@ -174,13 +175,13 @@ This browser adds **Save to Google Drive**. Folders, **New folder**, moving and 
   updates the tile and asks the user to check it first. It moves the file to Drive's [Trash](trash.md) under the
   same checks as the editor. One that is damaged can be deleted too, if Drive still has the listed checksum.
 - **Save to Google Drive** follows the [private save](drive-documents.md#saving). It shows its
-  progress above the local tiles. A local video that must be re-opened is re-opened in the editor.
+  progress above the local tiles. A local Video that must be re-opened is re-opened in the editor.
   Deleting the Breakdown, here or in another tab, ends a save that hasn't started uploading. Its
   tile can't delete or move it during the save, and its folder can't be moved or deleted. Neither can any folder in Drive. The document and every folder on its way appear in the Drive tiles at once, also a folder just chosen in Picker.
 
 ### Dragging tiles
 
-Breakdowns, folders and videos can be dragged into a folder, on this browser and in Drive ([#84](https://github.com/alexfeigin/dance-breakdown/issues/84)). Code:
+Breakdowns, folders and Videos can be dragged into a folder, on this browser and in Drive ([#84](https://github.com/alexfeigin/dance-breakdown/issues/84)). Code:
 [`tileDrag.ts`](../../src/composables/tileDrag.ts) (mouse and touch), [`folderHover.ts`](../../src/lib/folderHover.ts) (which folder opens, and where a drop goes) and
 [`moving.ts`](../../src/composables/moving.ts) (the one move, also used by the menu).
 
@@ -225,7 +226,7 @@ document IDs. Disconnect and replacement discard that state. After expiry it is 
 remembers of it is described above and [below](#recent). The account menu opens from the
 account name. Google Picker opens accessible
 files in place. Its selection supplies an ID and optional resource key.
-Drive checks permission separately for the document and video. The
+Drive checks permission separately for the document and Video. The
 [shared library](drive-sharing.md#shared-library-and-moves) comes from Drive's own list,
 independently of Recent.
 
@@ -263,7 +264,7 @@ The Workspace's `viewed` and `refreshRecent` are the only writers of the list.
 
 Known limits: the time comes from this device's clock, so a wrong clock can misplace an
 item. A view that Drive refused shows only in the browser that opened it. Listed files outside
-the workspace folders aren't counted by video cleanup ([#47](https://github.com/alexfeigin/dance-breakdown/issues/47)).
+the workspace folders aren't counted by Video cleanup ([#47](https://github.com/alexfeigin/dance-breakdown/issues/47)).
 
 Browse and Refresh check the breadcrumb IDs and read every page. A visited
 folder shows its [remembered listing](#remembered-across-reloads) while that check runs. If a folder
@@ -295,12 +296,12 @@ records recursive prefetch as an optional optimization for that view.
 
 ## Video thumbnails
 
-The Videos tab and video chooser use the optional
+The Videos tab and Video chooser use the optional
 [Drive thumbnailLink](https://developers.google.com/workspace/drive/api/reference/rest/v3/files)
 from the current folder listing for downloadable video files. The browser
 loads images lazily from Google image hosts without an app bearer token or
 referrer. Private previews may depend on browser sign-in and cookie settings.
-No app thumbnail cache, proxy or video download is involved. Missing, expired
+No app thumbnail cache, proxy or Video download is involved. Missing, expired
 or blocked previews show a film icon. Refresh requests a new listing and
 rechecks capabilities. As with existing cards, a preview already on screen
 can remain until refresh, navigation or grant loss.

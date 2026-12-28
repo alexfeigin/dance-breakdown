@@ -23,7 +23,7 @@ export async function saveLocally(
   const folder = await folderPathOf(target, document, signal)
   if (breakdown.video?.kind !== 'drive') return addLocalCopy(copyContent(breakdown, { folder }), signal)
   if (choice === 'none') return addLocalCopy(copyContent(breakdown, { video: null, folder }), signal)
-  if (choice !== 'download') throw new DriveError('Choose what to do with the video.')
+  if (choice !== 'download') throw new DriveError('Choose what to do with the Video.')
 
   const transfer = new AbortController()
   let release: (() => Promise<void>) | undefined

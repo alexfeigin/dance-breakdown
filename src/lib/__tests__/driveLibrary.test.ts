@@ -21,7 +21,7 @@ async function setup() {
   return { target, drive, signal, file, breakdown, video }
 }
 
-it('refuses to move, trash or give a new video to an item that changed', async () => {
+it('refuses to move, trash or give a new Video to an item that changed', async () => {
   const { target, drive, signal, file, video } = await setup()
   const folder = drive.seedFolder(target.videos.id, 'Private', true)
   const move = (path = [target.videos, folder]) => moveItem(drive, [target.videos], video, path, signal, async () => true)
@@ -53,7 +53,7 @@ it('refuses to move, trash or give a new video to an item that changed', async (
   await expect(trashItem(drive, listed, signal)).rejects.toThrow('not deleted')
   expect(video.trashed).toBeFalsy()
 
-  // A new video doesn't overwrite a Breakdown that was edited during the upload.
+  // A new Video doesn't overwrite a Breakdown that was edited during the upload.
   const edited = await setup()
   const seen = structuredClone(edited.file)
   const upload = edited.drive.upload.bind(edited.drive)
@@ -66,7 +66,7 @@ it('refuses to move, trash or give a new video to an item that changed', async (
   expect(writes.mock.calls.map(([{ data }]) => data.type)).toEqual(['video/mp4'])
 })
 
-it('checks nested, shared and newly added uses before a video is trashed', async () => {
+it('checks nested, shared and newly added uses before a Video is trashed', async () => {
   const { target, drive, signal, file, breakdown, video } = await setup()
   const { file: other } = await saveLocal(target, { ...breakdown, title: 'Second' }, undefined, signal, vi.fn())
   const folder = drive.seedFolder(target.breakdowns.id, 'Workshop', true)
@@ -89,14 +89,14 @@ it('checks nested, shared and newly added uses before a video is trashed', async
   await check()
   expect(video.trashed).toBeFalsy()
   drive.writable = false
-  await expect(check()).rejects.toThrow('moving the video')
+  await expect(check()).rejects.toThrow('moving the Video')
   expect(video.trashed).toBeFalsy()
   drive.writable = true
   await check()
   expect(video.trashed).toBe(true)
 })
 
-it('counts the uses of a deleted video only when all of them can be read', async () => {
+it('counts the uses of a deleted Video only when all of them can be read', async () => {
   const { target, drive, signal, video, breakdown } = await setup()
   await saveLocal(target, { ...breakdown, title: 'Second' }, undefined, signal, vi.fn())
   await saveLocal(target, { ...breakdown, title: 'Without', video: null }, undefined, signal, vi.fn())
@@ -139,8 +139,8 @@ it('an item whose folder is in the trash too comes back to the top of its librar
   expect(await restoreItem(target, video.id, signal)).toMatchObject({ moved: true, file: { parents: [target.videos.id] } })
 })
 
-it('keeps the video without asking when its uses or rights are uncertain', async () => {
-  for (const fault of ['unowned', 'denied', 'incomplete', 'missing folder', 'damaged', 'not video', 'shared', 'shared, but unlisted']) {
+it('keeps the Video without asking when its uses or rights are uncertain', async () => {
+  for (const fault of ['unowned', 'denied', 'incomplete', 'missing folder', 'damaged', 'not Video', 'shared', 'shared, but unlisted']) {
     const { target, drive, signal, file, breakdown, video } = await setup()
     await deleteDocument(drive, file, signal)
     if (fault === 'unowned') video.ownedByMe = false
@@ -148,7 +148,7 @@ it('keeps the video without asking when its uses or rights are uncertain', async
     if (fault === 'incomplete') drive.incompleteSearch = true
     if (fault === 'missing folder') drive.getErrors.set(target.breakdowns.id, new DriveError('Missing'))
     if (fault === 'damaged') drive.files.push({ id: 'bad', parents: [target.breakdowns.id], name: 'bad.breakdown', mimeType: 'application/json' })
-    if (fault === 'not video') video.mimeType = 'application/pdf'
+    if (fault === 'not Video') video.mimeType = 'application/pdf'
     if (fault.startsWith('shared')) {
       const { file: other } = await saveLocal(target, { ...breakdown, title: 'Teacher' }, undefined, signal, vi.fn())
       Object.assign(other, { ownedByMe: false, parents: undefined })

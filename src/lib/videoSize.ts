@@ -8,10 +8,10 @@ export function exceedsVideoLimit(bytes: number) {
 }
 
 export class VideoTooLarge extends UserFacingError {
-  readonly playbackMessage = `This video exceeds the ${videoLimitLabel} limit. Open it in Drive instead.`
+  readonly playbackMessage = `This Video exceeds the ${videoLimitLabel} limit. Open it in Drive instead.`
 
   constructor() {
-    super(`This video exceeds the ${videoLimitLabel} limit. Choose a smaller video.`)
+    super(`This Video exceeds the ${videoLimitLabel} limit. Choose a smaller Video.`)
   }
 }
 

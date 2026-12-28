@@ -37,7 +37,7 @@ const storage = browserLocalStore({
 })
 /** What was deleted on this browser and can be restored, newest first. */
 export const localTrash = shallowRef<TrashedItem[]>([])
-/** Deleted here a moment ago. Their local videos stay open for **Undo**. */
+/** Deleted here a moment ago. Their local Videos stay open for **Undo**. */
 const undoable = new Set<string>()
 export const readFailed = ref(false)
 export const pendingSaveRecovery = ref<PendingSaveRecovery>()

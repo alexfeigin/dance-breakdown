@@ -12,7 +12,7 @@ import VideoPanel from '../components/VideoPanel.vue'
 import { breakdownTitle, segmentTitle } from '../lib/wording'
 
 /*
- * View mode: the video with the current Segment's card under it. While the video plays the card
+ * View mode: the Video with the current Segment's card under it. While the Video plays the card
  * follows the playhead; once it is paused, the viewer can step through every Segment's notes.
  */
 const props = defineProps<{ id: string }>()
@@ -37,9 +37,9 @@ watch(ready, isReady => {
   if (isReady && startAt > 0) videoPanel.value?.seek(startAt, false)
 }, { once: true })
 
-/** The Segment the video is in, following the playhead. */
+/** The Segment the Video is in, following the playhead. */
 const active = computed(() => (now.value == null ? null : segmentAt(segments.value, now.value)))
-/** A Segment picked while paused; null means follow the video. */
+/** A Segment picked while paused; null means follow the Video. */
 const browsed = ref<number | null>(null)
 const canBrowse = computed(() => !playing.value || !ready.value)
 watch(playing, isPlaying => isPlaying && (browsed.value = null))
@@ -123,7 +123,7 @@ function edit() {
 
     <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" read-only class="watch-video" />
     <div v-else class="empty-state no-video">
-      This Breakdown has no video. {{ !drive || drive.editable ? 'Add one in the editor and the notes follow along.' : '' }}
+      This Breakdown has no Video. {{ !drive || drive.editable ? 'Add one in the editor and the notes follow along.' : '' }}
       {{ !segments.length ? '' : !drive || drive.editable ? 'Until then, step through the Segments below.' : 'Step through the Segments below.' }}
     </div>
 
@@ -137,7 +137,7 @@ function edit() {
             type="button"
             class="small icon-btn"
             :disabled="!canBrowse || shownIndex === 0"
-            :title="canBrowse ? 'Previous Segment (←)' : 'Pause the video to browse'"
+            :title="canBrowse ? 'Previous Segment (←)' : 'Pause the Video to browse'"
             aria-label="Previous Segment"
             @click="browse(-1)"
           >
@@ -147,7 +147,7 @@ function edit() {
             type="button"
             class="small icon-btn"
             :disabled="!canBrowse || shownIndex === segments.length - 1"
-            :title="canBrowse ? 'Next Segment (→)' : 'Pause the video to browse'"
+            :title="canBrowse ? 'Next Segment (→)' : 'Pause the Video to browse'"
             aria-label="Next Segment"
             @click="browse(1)"
           >
@@ -171,12 +171,12 @@ function edit() {
             v-if="shown.timestamp != null"
             type="button"
             class="small"
-            title="Play the video from this Segment"
+            title="Play the Video from this Segment"
             @click="playShown"
           >
             <FontAwesomeIcon :icon="faPlay" /> Play from here
           </button>
-          <button type="button" class="small" @click="browsed = null">Back to video</button>
+          <button type="button" class="small" @click="browsed = null">Back to Video</button>
         </span>
       </div>
 
@@ -211,7 +211,7 @@ function edit() {
       <p v-if="ready && playing && nextSegment" class="muted up-next">
         Next: {{ nextSegment.index + 1 }}. {{ title(nextSegment.index) }} at {{ formatTime(nextSegment.segment.timestamp!, false) }}
       </p>
-      <p v-else-if="ready && playing" class="muted up-next">Pause the video to look through every Segment.</p>
+      <p v-else-if="ready && playing" class="muted up-next">Pause the Video to look through every Segment.</p>
 
       <nav class="strip" aria-label="All Segments">
         <button
@@ -241,7 +241,7 @@ function edit() {
 .about p + p { margin-top: 4px; }
 .about .muted { font-size: 15px; }
 .song { font-size: 14px; font-weight: 600; }
-/* Keep the card in view under the video. */
+/* Keep the card in view under the Video. */
 .watch-video :deep(video) { max-height: 44vh; }
 .no-video { padding: 18px 20px; }
 

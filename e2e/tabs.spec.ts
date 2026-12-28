@@ -26,8 +26,8 @@ async function openRoutine(page: Page) {
 
 test('two tabs follow each other, and competing edits leave both versions', async ({ page }) => {
   await openWith(page, [breakdown], '#/breakdown/Routine')
-  await openMenu(page, 'Add video')
-  await page.getByLabel('Open a video from this device…').setInputFiles(practiceVideo)
+  await openMenu(page, 'Add Video')
+  await page.getByLabel('Open a Video from this device…').setInputFiles(practiceVideo)
   await expectSaved(page)
   const other = await anotherTab(page, '#/breakdown/Routine')
   await rename(other, 'Renamed')

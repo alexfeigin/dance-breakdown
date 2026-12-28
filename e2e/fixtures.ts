@@ -52,9 +52,9 @@ export async function anotherTab(page: Page, address = '') {
   return tab
 }
 
-/** A six-second test video that Chromium can play. */
+/** A six-second test Video that Chromium can play. */
 export const practiceVideo = { name: 'practice.webm', mimeType: 'video/webm', buffer: readFileSync('e2e/practice.webm') }
-/** The same recording with other bytes, because Drive's copy of a video is reused when the bytes are the same. */
+/** The same recording with other bytes, because Drive's copy of a Video is reused when the bytes are the same. */
 export const secondVideo = { ...practiceVideo, name: 'second.webm', buffer: Buffer.concat([practiceVideo.buffer, Buffer.alloc(1)]) }
 
 /** Opens the app with these Breakdowns saved on this browser. */

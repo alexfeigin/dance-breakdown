@@ -15,7 +15,7 @@ experimental probe that was retired in [#12](https://github.com/alexfeigin/dance
   or shared.
 - Isolated Chromium at 390 px started empty. With the loaded page offline,
   creation, editing and JSON backup passed. A legacy pending fixture superseded
-  IndexedDB. Old plan, ID and slug routes worked. Reselecting a placeholder
+  IndexedDB. Old `/plan/`, ID and slug routes worked. Reselecting a placeholder
   video preserved a free-form name, Cut, notes and both role remarks in the
   backup. Reset returned to an empty list and backup import restored the item.
   The review follow-up also checked download and cancellation for a
@@ -75,7 +75,7 @@ Desktop Chrome with two approved accounts. Results come from the probe, the app'
 | Check | Live result | Still open |
 | --- | --- | --- |
 | Workspace | Repeat lookup returned the same folders for the owner. The recipient received distinct folders. | A second browser on the same account |
-| Save and reopen | Samples with and without video passed. In [#14](https://github.com/alexfeigin/dance-breakdown/pull/14) the app saved and reopened a single-plan export linked to a synthetic MP4, with Cuts, role remarks and playback. | A second browser on the same account |
+| Save and reopen | Samples with and without video passed. In [#14](https://github.com/alexfeigin/dance-breakdown/pull/14) the app saved and reopened an export of one Breakdown linked to a synthetic MP4, with Cuts, role remarks and playback. | A second browser on the same account |
 | Reuse | In the [#15 live run](https://github.com/alexfeigin/dance-breakdown/pull/15#issuecomment-7929175189) a linked recording still played after its owner moved it into a shared folder. In [#29](https://github.com/alexfeigin/dance-breakdown/pull/29) one copy referenced the original recording and another had its own. After the original's grant was removed, the independent copy played and the reusing copy kept its notes. | Renaming or moving a recording that two Breakdowns reference |
 | Restricted access | The recipient and a signed-out window both received 404 before sharing. After document sharing, Picker restored the document alone. | None |
 | Separate authorization | The recipient had to select the video in Picker separately, in the probe and in the app. | None |

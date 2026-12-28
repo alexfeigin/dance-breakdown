@@ -19,7 +19,7 @@ defineProps<{
   opening?: boolean
 }>()
 
-const source: Record<VideoRef['kind'], string> = { drive: 'Drive video', local: 'Local video' }
+const source: Record<VideoRef['kind'], string> = { drive: 'Drive Video', local: 'Local Video' }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 function relative(ts: number): string {

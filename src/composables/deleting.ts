@@ -124,7 +124,7 @@ export async function deleteInDrive(target: Workspace, file: DriveFile, signal: 
 
 /** The Breakdowns keep their Cuts and notes, but can't play it until it is restored. */
 async function describeUses(target: Workspace, videos: ReadonlySet<string>, several: boolean) {
-  const what = several ? 'the videos in it' : 'it'
+  const what = several ? 'the Videos in it' : 'it'
   try {
     const count = await videoUses(target, target.references, ref => target.documents.read(ref), videos, target.signal)
     if (count) return count === 1 ? '1 Breakdown uses ' + what + '.' : count + ' Breakdowns use ' + what + '.'
@@ -158,16 +158,16 @@ export async function deleteForeverInDrive(target: Workspace, file: DriveFile) {
 export async function offerUnusedVideo(target: Workspace, video: DriveReference, signal: AbortSignal) {
   try {
     const trashed = await offerVideoTrash(target, target.references, video, signal, found => ask({
-      title: 'Keep the previous video?',
+      title: 'Keep the previous Video?',
       message: '“' + found.name + '” (' + fileSize(Number(found.size)) + '). No other use found in visible files. '
-        + 'Others may still rely on this video outside the visible workspace, including exported Breakdown files. '
+        + 'Others may still rely on this Video outside the visible workspace, including exported Breakdown files. '
         + 'Moving it to trash can break their playback.',
-      cancelLabel: 'Keep video', action: 'Move to trash', destructive: true,
+      cancelLabel: 'Keep Video', action: 'Move to trash', destructive: true,
     }, signal))
     if (trashed && !target.signal.aborted) target.removed(trashed.id)
   } catch (cause) {
     signal.throwIfAborted()
-    return cause instanceof VideoCleanupError ? cause.message : 'Could not check all video references. Video kept.'
+    return cause instanceof VideoCleanupError ? cause.message : 'Could not check all Video references. Video kept.'
   }
   signal.throwIfAborted()
 }

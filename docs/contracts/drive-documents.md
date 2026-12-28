@@ -7,26 +7,26 @@ save and a second browser opening the file through its own Drive session.
 
 The Drive file ID identifies the document. The filename is the title with `.breakdown`, and
 [follows the title](#the-title-and-the-filename). A `.breakdown` is a UTF-8
-JSON single-plan export (app `wcs-sequence-planner`, schemaVersion 1, kind
+JSON export of a single Breakdown (app `wcs-sequence-planner`, schemaVersion 1, kind
 `plan`, one item in `plans`). The revision timestamp supplies `exportedAt` so
 retrying unchanged content produces the same bytes. IDs, optional Cut times,
 ordered Segments and annotations round-trip without local import normalization.
-The video field is null or
+The Video field is null or
 `{ "kind": "drive", "id": "…", "resourceKey": "…" }` with the key omitted
-when absent. No video bytes, grants or recipients are added. Local import
+when absent. No Video bytes, grants or recipients are added. Local import
 remains separate and creates fresh IDs. It does not restore Drive links.
 
 ## Saving
 
 - **Save to Google Drive** identifies the account and asks for confirmation.
-  A missing video requires reselection. A video is never detached as
+  A missing Video requires reselection. A Video is never detached as
   a way to continue a failed save.
 - Before creating files, check that the target folder is owned and private.
   No permission, share, trash or source-file operations are issued.
-  Checksum matching can reuse a downloadable owned video in Videos.
+  Checksum matching can reuse a downloadable owned Video in Videos.
   Cancelling a save interrupts the current listing request and stops paging
   without disconnecting the account.
-  The video and document each have their own generated ID and upload session.
+  The Video and document each have their own generated ID and upload session.
 - Within the page, reservations are keyed by permission ID, folder ID and
   SHA-256. Retry checks the reserved ID, including after an interrupted PUT.
   A 404 allows a create with that same generated ID only. No overwrite. A file
@@ -48,12 +48,12 @@ Code: [`driveCreate.ts`](../../src/lib/driveCreate.ts). [Where the button shows]
 
 **Create Breakdown** on a tile in Videos does the same for that Video ([#53](https://github.com/alexfeigin/dance-breakdown/issues/53)).
 The new Breakdown goes to the top of the Breakdowns folder and references the Video from its first write. Before the editor
-opens, the Video is read again: it must still be a downloadable video within the size limit. The Video's access is unchanged.
+opens, the Video is read again: it must still be a downloadable Video within the size limit. The Video's access is unchanged.
 
 - **Create only reserves a file ID.** It gives the editor its address and the draft its key, and creates no file. Until
   Drive has the file, the page says **Not in Drive yet**, and Share and Save a copy wait.
-- **What counts as input**: a title other than blank or the one it starts with, a description, song, tempo or Pattern, or another
-  Video than the one it began with. Input other than the title is [autosaved](#autosave-and-recovery) as usual, so a Pattern added before the title
+- **What counts as input**: a title other than blank or the one it starts with, a description, song, tempo or Segment, or another
+  Video than the one it began with. Input other than the title is [autosaved](#autosave-and-recovery) as usual, so a Segment added before the title
   creates “New Breakdown.breakdown”, which is renamed when the title is left. A Video chosen in the editor is in the first write.
 - **Without input nothing is created or kept**, also after typing something and removing it again. A reload then goes to the library.
 - **The only new document allowed in a shared folder.** If the folder, or one around it up to Breakdowns, is shared or
@@ -124,7 +124,7 @@ A folder with exactly that name comes first, then one that differs only in capit
   Folders that the user made inside that one stay invisible until they are selected too. So when a folder
   would be created, the confirmation offers **Choose an existing folder**, which opens Picker there.
   The choice must be directly inside the folder found so far. Its name may differ.
-- **Looked up again after the confirmation**, before a video is sent and again before the document. If the
+- **Looked up again after the confirmation**, before a Video is sent and again before the document. If the
   confirmed folder was moved, trashed or shared, or the choice became ambiguous, the save stops.
 - **Folders are created last**, after checking the document and that the folder they go in is private, one save at a time per account, across tabs. Each save looks again once it is its
   turn, so a retry, a lost response or a second save finds the folder made before. A request to create a folder isn't
@@ -177,14 +177,14 @@ saves the two versions side by side.
   draft without a verifiable base pauses automatic saves. The message says that
   both versions are safe, and [**Keep both**](#keeping-both-versions) is the main
   action. Editors can also confirm **Replace Drive copy** to overwrite the entire document, including notes
-  and the video link. This does not merge edits. An external write between
+  and the Video link. This does not merge edits. An external write between
   the last metadata check and upload can still race (unfiled).
 - **Discard draft** asks before dropping unsaved edits, restores the last
   confirmed copy and refreshes it. Viewers can discard too. After a failed
   open, the matching account can discard without revealing the draft. That needs the lease,
   so a draft that another tab is editing can't be discarded from here. A storage error retains unsaved edits.
 - Visible documents check Drive every three seconds and on return to the tab.
-  Replace only clean models. Refreshes never count as edits. A changed video
+  Replace only clean models. Refreshes never count as edits. A changed Video
   restarts playback preparation. A changed recording, Segment order or Cut
   timeline ends an active Cut session because the undo history may be invalid.
 - Unreadable drafts block editing. A storage write failure warns to keep the
@@ -228,7 +228,7 @@ between tabs), [`driveEditing.ts`](../../src/composables/driveEditing.ts) (when 
 takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
 [`driveSync.ts`](../../src/composables/driveSync.ts).
 
-- **Taking it.** Edit, Cut, changing the video and deleting, also from
+- **Taking it.** Edit, Cut, changing the Video and deleting, also from
   [a tile and its menu](drive-workspace.md#tile-actions), take the lease, a Web
   Lock named by permission ID and file ID. Before input is enabled, the tab rereads
   Drive and the stored draft. If Drive can't be reached, it goes on from the last
@@ -242,7 +242,7 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/driveDraft.ts) and
   seconds to finish its save or try once. Then it returns to View, withdraws an open
   confirmation that would change the Breakdown, and offers **Edit here**. Edits that weren't saved are in the stored draft, with their base,
   and the next tab continues them.
-- **Refusing.** If the edits are neither saved nor stored, or a video change or
+- **Refusing.** If the edits are neither saved nor stored, or a Video change or
   deletion is running, the tab keeps editing and both tabs say so.
 - **No answer.** After 1.5 seconds of silence the lock is taken. A tab that answered
   is never overruled, however long it takes. Cancel or closing that tab ends the wait.
@@ -274,15 +274,15 @@ Tests: [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
 
 A Drive Breakdown opens in View mode at `#/drive/<fileId>`. A [tile](drive-workspace.md#tile-actions)
 asks for the editor, which replaces View mode once Drive has confirmed the right to edit. The document
-and video each require their own metadata and download access. A
+and Video each require their own metadata and download access. A
 [cached preview](drive-workspace.md#drive-cards) of the user's own document is immediately
 readable during the access check. The preview of a document someone else owns stays hidden
 until Drive confirms access. That depends on the owner in the preview itself, so it holds
 even if the shared list doesn't name the document. Save to Google Drive seeds this preview
-with the confirmed document, including the uploaded video’s Drive reference. This means a document trashed elsewhere can briefly
+with the confirmed document, including the uploaded Video’s Drive reference. This means a document trashed elsewhere can briefly
 remain visible until Drive replies. Failed checks hide the snapshot on this page. After a transient
 failure its [tile keeps the preview](drive-workspace.md#drive-cards). Editing
-and video download wait for confirmation. Matching SHA-256 skips the second
+and Video download wait for confirmation. Matching SHA-256 skips the second
 JSON download. Changed or unknown checksums require a fresh read. The editor
 uses a separate copy so refreshes never replace unsaved edits. Requests
 include the corresponding resource key when present. Invalid documents fail
@@ -318,7 +318,7 @@ Rejection preserves the previous Video and Cuts.
 
 Opening a Breakdown or returning to the tab checks the linked Video's size
 before playback. An oversized recording gets no media request or cache read.
-Annotations remain usable. Readers and editors see **Open video in Drive**
+Annotations remain usable. Readers and editors see **Open Video in Drive**
 without retry or authorization prompts for a size refusal.
 If the reported size is absent or stale, a transfer can start. The stream
 stops before passing more than 250 MB to disk or the temporary Blob.
@@ -350,7 +350,7 @@ restart. Interrupted, corrupt and evicted entries can be downloaded again.
 Web Locks serialize fills of the same revision and protect active files
 across tabs. Eviction targets 512 MiB, oldest writes first. Concurrent writes
 and active playback can temporarily exceed that target. **Drive account**
-→ **Clear video cache** and Disconnect attempt to clear unused recordings
+→ **Clear Video cache** and Disconnect attempt to clear unused recordings
 across accounts. Files in use, including by a Local Breakdown saved from Drive,
 or inaccessible can remain. Like other site
 data these bytes are available to code on this origin and users with access
@@ -358,7 +358,7 @@ to the browser profile. An account switch alone leaves the cache on disk.
 
 Without writable OPFS or Web Locks, the browser
 buffers a temporary Blob. **Retry without caching** also uses that path
-after a write failure. It can require substantial memory. **Open video in
+after a write failure. It can require substantial memory. **Open Video in
 Drive** offers external preview during a download or playback failure.
 Drive handles access and playback there. The external player has no app
 Cut, loop or mirror controls. See the [measurements and device checks](../drive-video-checks.md).
@@ -378,15 +378,15 @@ another decision. The source document, Video and permissions are never written.
 | Choice | Needs from Drive | Result |
 | --- | --- | --- |
 | **Save a copy to my Drive** | copy and download on the document | A private document in Breakdowns, titled “… (copy)”. |
-| · **Use the original video** | download on the Video | The same Video Reference. The dialog warns that access can be lost. |
-| · **Copy the video too** | copy and download on the Video, a checksum and at most 250 MB | Drive duplicates the file into Videos. The dialog states the size and account first. |
+| · **Use the original Video** | download on the Video | The same Video Reference. The dialog warns that access can be lost. |
+| · **Copy the Video too** | copy and download on the Video, a checksum and at most 250 MB | Drive duplicates the file into Videos. The dialog states the size and account first. |
 | **Save locally** | download on the document | A Local Breakdown ([details](local-persistence.md)), in the [same folder](local-persistence.md#folders) if the user owns the original. |
-| · **Download the video** | download on the Video, at most 250 MB | Plays in this session and goes to the browser's downloads. |
-| · **Save without the video** | nothing | Notes and Cuts only, for either destination. |
+| · **Download the Video** | download on the Video, at most 250 MB | Plays in this session and goes to the browser's downloads. |
+| · **Save without the Video** | nothing | Notes and Cuts only, for either destination. |
 
 - A copy has new Breakdown and Segment IDs. It carries no recipients. A Breakdown
   without a Video asks no Video question.
-- A restricted choice stays visible with its reason. **Save without the video** is
+- A restricted choice stays visible with its reason. **Save without the Video** is
   never preselected. A failure or a changed source never switches to another
   choice. One that is no longer allowed is cleared for the user to decide.
 - **Retries continue one copy.** The page keeps one unfinished copy per account
@@ -408,7 +408,7 @@ another decision. The source document, Video and permissions are never written.
 - **Private means checked.** A created file that turns out to be shared, on the
   first try or a retry, stops the save. Saving again makes a new private file.
   [Private saves](#saving) check their document the same way. They still reuse a
-  matching video already in Videos, whoever can see it.
+  matching Video already in Videos, whoever can see it.
 - **The same recording** means the same file ID, size and checksum, or the same
   Drive revision when there is no checksum. This is compared between the dialog
   and the confirmation, and for **Save locally** again after the download.
@@ -419,18 +419,18 @@ another decision. The source document, Video and permissions are never written.
 
 Tests: [Save a copy](../testing.md#save-a-copy).
 
-## Changing videos, deleting and retiming
+## Changing Videos, deleting and retiming
 
-Save any dirty edits first. Until then the video button shows that they are unsaved or being saved, and says so when it is
-used. It keeps its place, width and focus. In the Drive editor, **Add video** or **Change video**
-opens a dialog with **Upload video**, **Browse Drive** (Google Picker) and the Videos folder. **Detach video** leaves all Cuts
+Save any dirty edits first. Until then the Video button shows that they are unsaved or being saved, and says so when it is
+used. It keeps its place, width and focus. In the Drive editor, **Add Video** or **Change Video**
+opens a dialog with **Upload Video**, **Browse Drive** (Google Picker) and the Videos folder. **Detach Video** leaves all Cuts
 and annotations intact. Confirming saves this document immediately. Check edit
 rights and the current revision before uploading and again before the document
-write. Existing videos stay in place. Failed changes retain the previous
+write. Existing Videos stay in place. Failed changes retain the previous
 reference on screen. Check Drive after a lost acknowledgement or an upload
-followed by a failed document write. A private video may remain for reuse.
-An unavailable video retains its reference with retry, Picker authorization
-and **Request access** as the primary action. A video failure alone
+followed by a failed document write. A private Video may remain for reuse.
+An unavailable Video retains its reference with retry, Picker authorization
+and **Request access** as the primary action. A Video failure alone
 does not offer Reconnect.
 
 **More → Clear all Cuts** in either editor asks before clearing start times.
@@ -438,12 +438,12 @@ Cut mode retimes the existing Segments in order, including undo and skip.
 Drive autosaves the new times. Local persistence works as before.
 
 **More → Delete Breakdown**, or **Delete** in the tile's menu, moves only that document to the [Trash](trash.md), after
-a revision check and live edit and trash checks. Its video stays in Videos. After a confirmed
-replacement or detachment, check the old video's ownership, trash capability,
-video type, size and checksum. Read every visible workspace folder and known
+a revision check and live edit and trash checks. Its Video stays in Videos. After a confirmed
+replacement or detachment, check the old Video's ownership, trash capability,
+Video type, size and checksum. Read every visible workspace folder and known
 document, including external selections. Incomplete or failed reads stop cleanup.
-A remaining reference suppresses the prompt. **Keep video** is the default.
-**Move to trash** repeats the search and checks video identity, revision and
+A remaining reference suppresses the prompt. **Keep Video** is the default.
+**Move to trash** repeats the search and checks Video identity, revision and
 rights. Report failures separately from the completed edit. A confirmed trash
 retires its upload reservation.
 
@@ -464,7 +464,7 @@ Tests: [Videos in Drive](../testing.md#videos-in-drive).
 - Reservations end on reload. Check Drive after uncertain completion before
   restarting. Two simultaneous independent saves can race.
 - Automatic checksum reuse searches direct children of Videos. Select nested
-  videos explicitly. On a shared Breakdown, attaching a different Drive video
+  Videos explicitly. On a shared Breakdown, attaching a different Drive Video
   opens [sharing](drive-sharing.md) after saving. Only an explicit action
   grants access to the replacement.
   A concurrent external permission change after a folder check remains possible

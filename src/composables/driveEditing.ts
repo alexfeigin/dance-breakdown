@@ -11,7 +11,7 @@ type Sync = ReturnType<typeof useDriveSync>
 interface Page {
   fileId: string
   workspace: Ref<Workspace | undefined>
-  /** A change that can't be interrupted or repeated elsewhere, such as choosing a new video. */
+  /** A change that can't be interrupted or repeated elsewhere, such as choosing a new Video. */
   busy: () => boolean
   /** Nothing here needs the lease any more. */
   idle: () => boolean

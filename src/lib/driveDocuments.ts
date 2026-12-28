@@ -172,7 +172,7 @@ function createPrivate(
     await checkFolder(drive, folder, signal)
     signal.throwIfAborted()
     return drive.upload({ id, create: { name, parent: folder.id }, data }, signal,
-      report && progress('Uploading video · ', data.size, report))
+      report && progress('Uploading Video · ', data.size, report))
   })
 }
 
@@ -187,7 +187,7 @@ export async function documentFile(breakdown: Breakdown) {
   return { data, hash: await checksum(data), name: fileName(breakdown.title) }
 }
 
-/** Fail on unusable annotations or destination before creating or copying a video. */
+/** Fail on unusable annotations or destination before creating or copying a Video. */
 export async function checkDestination(workspace: ConnectedWorkspace, breakdown: Breakdown, signal: AbortSignal, folder = workspace.breakdowns) {
   documentData({ ...breakdown, video: null })
   await checkFolder(workspace.drive, folder, signal)
@@ -195,15 +195,15 @@ export async function checkDestination(workspace: ConnectedWorkspace, breakdown:
 
 export async function uploadVideo(workspace: ConnectedWorkspace, file: File, signal: AbortSignal, report: Report) {
   checkVideoSize(file.size)
-  if (!file.size) throw new DriveError('Empty video file. Re-open your video and retry.')
-  report('Checking video…')
+  if (!file.size) throw new DriveError('Empty video file. Re-open your Video and retry.')
+  report('Checking Video…')
   const hash = await checksum(file)
   signal.throwIfAborted()
   const { drive, videos } = workspace
   const existing = (await children(drive, videos.id, signal)).find(item =>
     item.ownedByMe && item.sha256Checksum === hash && item.capabilities?.canDownload)
   if (existing) return confirmed(await drive.metadata(existing, signal), existing.id, hash)
-  report('Uploading video · 0%')
+  report('Uploading Video · 0%')
   return createPrivate(workspace, videos, file.name, file, hash, signal, report)
 }
 
@@ -220,7 +220,7 @@ export async function saveLocal(
   signal.throwIfAborted()
   const breakdown = withoutFolder(snapshot)
   if (breakdown.video?.kind === 'local') {
-    if (!file || file.name !== breakdown.video.fileName) throw new DriveError('Re-open your video before saving, or cancel.')
+    if (!file || file.name !== breakdown.video.fileName) throw new DriveError('Re-open your Video before saving, or cancel.')
     // Check annotations and the document destination before uploading any bytes.
     const { found } = await confirmDestination(workspace, destination, signal)
     await checkDestination(workspace, breakdown, signal, found.at(-1))

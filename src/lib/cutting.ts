@@ -3,9 +3,9 @@ import { makeSegment } from './seed'
 import { roundTime } from './time'
 
 /*
- * Cutting times: play the video and cut as each Segment starts.
- * With Segments already in the Breakdown, each cut sets the next one's start and the session ends
- * after the last. On an empty breakdown ("adding"), each cut appends a blank Segment starting
+ * Cutting times: play the Video and cut as each Segment starts.
+ * With Segments already in the Breakdown, each Cut sets the next one's start and the session ends
+ * after the last. On an empty Breakdown ("adding"), each Cut appends a blank Segment starting
  * there, until the user is done.
  */
 
@@ -16,7 +16,7 @@ interface CutStep {
 }
 
 export interface CutSession {
-  /** The Segment whose start the next cut sets (in adding mode: the one the next cut adds). */
+  /** The Segment whose start the next Cut sets (in adding mode: the one the next Cut adds). */
   index: number
   adding: boolean
   undo: CutStep[]
@@ -54,7 +54,7 @@ export function skip(session: CutSession, list: Segment[]): boolean {
 }
 
 /**
- * Take back the last cut or skip. Returns where to rewind the video to catch it again (a few
+ * Take back the last Cut or skip. Returns where to rewind the Video to catch it again (a few
  * seconds before it, but not past the previous Segment's start), or null if there was nothing to undo.
  */
 export function undo(session: CutSession, list: Segment[]): number | null {
@@ -79,7 +79,7 @@ const IGNORED = new Set(['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock', '
 
 /**
  * What a key press does on the cut screen. Almost any key cuts, so there is nothing to aim for while
- * watching the video. Space is left to the player (play/pause); held keys and shortcuts with
+ * watching the Video. Space is left to the player (play/pause); held keys and shortcuts with
  * Ctrl, Cmd or Alt do nothing.
  */
 export function cutKeyAction(event: Pick<KeyboardEvent, 'key' | 'code' | 'repeat' | 'ctrlKey' | 'metaKey' | 'altKey'>): CutKeyAction | null {

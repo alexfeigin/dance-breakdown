@@ -20,7 +20,7 @@ function downloadPendingBackup() {
 
 async function confirmDiscardPendingSave() {
   if (!await ask({
-    title: 'Discard the unreadable pending save?',
+    title: 'Discard the unreadable Pending Save?',
     message: 'Any edits since the last successful save may be lost.',
     action: 'Discard and reload', destructive: true,
   })) return
@@ -28,7 +28,7 @@ async function confirmDiscardPendingSave() {
     discardDamagedPendingSave()
     reload()
   } catch {
-    void tell('Couldn’t discard the pending save', 'Browser storage is unavailable. Check storage access and retry.')
+    void tell('Couldn’t discard the Pending Save', 'Browser storage is unavailable. Check storage access and retry.')
   }
 }
 
@@ -48,7 +48,7 @@ const routeBreakdown = computed(() => {
 /*
  * Keep the address bar on the Breakdown's current URL: old uuid links, a Breakdown that was
  * just named, or one whose URL was edited. The page is keyed on the Breakdown itself, so this
- * doesn't reload it (the video keeps playing).
+ * doesn't reload it (the Video keeps playing).
  */
 watchEffect(() => {
   const breakdown = routeBreakdown.value
@@ -109,9 +109,9 @@ watchEffect(() => {
       </div>
     </template>
     <template v-else-if="pendingSaveRecovery">
-      <p>The pending save is damaged. Download the raw text for manual recovery. It can’t be imported as a backup.</p>
+      <p>The Pending Save is damaged. Download the raw text for manual recovery. It can’t be imported as a backup.</p>
       <div class="actions">
-        <button class="primary" @click="downloadText('pending-save.txt', pendingSaveRecovery.raw ?? '')">Download pending save</button>
+        <button class="primary" @click="downloadText('pending-save.txt', pendingSaveRecovery.raw ?? '')">Download Pending Save</button>
         <button @click="confirmDiscardPendingSave">Discard damaged save and reload</button>
         <button @click="reload">Reload</button>
       </div>

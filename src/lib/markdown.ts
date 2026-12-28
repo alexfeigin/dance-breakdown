@@ -11,7 +11,7 @@ function bulletLines(text: string): string {
     .join('\n')
 }
 
-/** Markdown rendition of a Breakdown; matches the original mockup's "Copy full plan" format. */
+/** Markdown rendition of a Breakdown; in the format of the original mockup. */
 export function formatBreakdown(breakdown: Breakdown): string {
   const head = ['# ' + breakdownTitle(breakdown.title).trim()]
   const song = songLine(breakdown)

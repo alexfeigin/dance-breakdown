@@ -129,7 +129,7 @@ function addFromSearch() {
 }
 const addMenu = ref<InstanceType<typeof DropMenu>>()
 
-/* ---------- video ---------- */
+/* ---------- Video ---------- */
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
 const hasVideo = computed(() => Boolean(videoPanel.value?.ready))
 const loopingId = ref<string | null>(null)
@@ -145,9 +145,9 @@ function openLocal(event: Event) {
   input.value = ''
   videoMenu.value?.close()
 }
-/** Why the video of a Drive Breakdown can't be changed yet. Its button shows this, and says it when it is used anyway. */
+/** Why the Video of a Drive Breakdown can't be changed yet. Its button shows this, and says it when it is used anyway. */
 const videoWaits = computed(() => {
-  // A new one gets its video with the first save.
+  // A new one gets its Video with the first save.
   if (!drive?.needsSave || (drive.isNew && !drive.saving)) return ''
   return drive.saving ? 'Saving. Try again in a moment.' : 'Save your edits first.'
 })
@@ -157,13 +157,13 @@ function chooseDriveVideo() {
   drive!.chooseVideo()
 }
 const videoLabel = computed(() => {
-  if (!breakdown.value?.video) return 'Add video'
+  if (!breakdown.value?.video) return 'Add Video'
   return getLocalVideo(breakdown.value.id) ? 'Video: local file' : 'Video: re-open file'
 })
 
 /** Seconds a Segment's playback runs past the start of the next Segment. */
 const LOOP_OVERLAP = 1.25
-/** Play a Segment's stretch of the video, once or on repeat. */
+/** Play a Segment's stretch of the Video, once or on repeat. */
 function playSegment(segment: Segment, repeat: boolean) {
   if (segment.timestamp == null || !breakdown.value) return
   const start = segment.timestamp
@@ -193,7 +193,7 @@ async function clearCuts() {
   const current = breakdown.value
   if (!current || !await ask({
     title: 'Clear all Cuts?', action: 'Clear all Cuts', destructive: true,
-    message: 'Remove every start time? Your Segments, notes and video will stay in place.',
+    message: 'Remove every start time? Your Segments, notes and Video will stay in place.',
   }, open.signal) || current !== breakdown.value) return
   videoPanel.value?.clearLoop()
   for (const segment of current.patterns) segment.timestamp = null
@@ -205,7 +205,7 @@ function openCutMode() {
   router.push({ name: 'cut', params: { id: routeKey(breakdown.value!) } })
 }
 
-/* ---------- view mode, keeping the video position both ways (?t=seconds) ---------- */
+/* ---------- view mode, keeping the Video position both ways (?t=seconds) ---------- */
 function openViewMode() {
   const t = videoPanel.value?.getCurrentTime()
   if (drive) return drive.navigate('view', t)
@@ -328,7 +328,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           <SaveToDrive v-if="!drive" ref="saver" :breakdown="breakdown" :saved="file => router.replace({ name: 'drive', params: { fileId: file.id } })" />
           <DropMenu v-if="!drive" ref="videoMenu" :label="videoLabel" align="right">
             <label class="btn">
-              <FontAwesomeIcon :icon="faUpload" fixed-width /> Open a video from this device…
+              <FontAwesomeIcon :icon="faUpload" fixed-width /> Open a Video from this device…
               <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="openLocal" />
             </label>
           </DropMenu>
@@ -337,7 +337,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           <button v-if="drive" class="drive-video" :aria-disabled="!!videoWaits" :aria-describedby="videoWaits ? 'video-waits' : undefined"
             :title="videoWaits || undefined" @click="chooseDriveVideo">
             <FontAwesomeIcon fixed-width :icon="!videoWaits ? faFilm : drive.saving ? faRotateRight : faFloppyDisk" :spin="drive.saving" />
-            {{ breakdown.video ? 'Change video' : 'Add video' }}
+            {{ breakdown.video ? 'Change Video' : 'Add Video' }}
           </button>
           <span v-if="videoWaits" id="video-waits" hidden>{{ videoWaits }}</span>
           <DropMenu ref="addMenu" label="+ Add Segment" align="right">
@@ -357,7 +357,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             <RouterLink class="menu-link" to="/library"><FontAwesomeIcon :icon="faGear" fixed-width /> Manage Move Library</RouterLink>
           </DropMenu>
 
-          <button type="button" class="view" title="Watch the video with each Segment's notes following along" @click="openViewMode">
+          <button type="button" class="view" title="Watch the Video with each Segment's notes following along" @click="openViewMode">
             <FontAwesomeIcon :icon="faEye" /> View
           </button>
 
@@ -399,8 +399,8 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             class="small"
             :disabled="!hasVideo"
             :title="breakdown.patterns.length
-              ? 'Play the video and tap at the start of each Segment'
-              : 'Play the video and tap as each Segment starts: each tap adds a Segment'"
+              ? 'Play the Video and tap at the start of each Segment'
+              : 'Play the Video and tap as each Segment starts: each tap adds a Segment'"
             @click="openCutMode"
           >
             <FontAwesomeIcon :icon="faScissors" /> Cut times

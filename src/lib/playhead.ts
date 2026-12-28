@@ -1,7 +1,7 @@
 import type { Segment } from './types'
 
 /**
- * Which Segment the video is in at `seconds`: the one with the latest start at or before it.
+ * Which Segment the Video is in at `seconds`: the one with the latest start at or before it.
  * Segments without a time are skipped (timestamps need not follow list order).
  * Before the first start, returns the earliest-starting Segment with `upcoming` set.
  * Returns null when no Segment has a time.

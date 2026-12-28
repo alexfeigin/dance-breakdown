@@ -186,7 +186,7 @@ it('a move asks only about other people, by the sharing at that moment', async (
   expect(video.parents).toEqual([second.id])
 })
 
-it('reads back an uncertain first grant and preserves stronger video access under a Gmail alias', async () => {
+it('reads back an uncertain first grant and preserves stronger Video access under a Gmail alias', async () => {
   const { drive, doc, video, signal, write } = setup()
   const address = 'test.person+class@gmail.com'
   drive.grants.set(video.id, [{ ...viewer, emailAddress: 'testperson@gmail.com', role: 'writer' }])
@@ -200,7 +200,7 @@ it('reads back an uncertain first grant and preserves stronger video access unde
   expect(write).toHaveBeenCalledOnce()
 })
 
-it('never attempts the video when a new document grant stays absent', async () => {
+it('never attempts the Video when a new document grant stays absent', async () => {
   const { drive, doc, video, signal, write } = setup()
   vi.spyOn(drive, 'permissions').mockResolvedValue([])
   expect((await share(drive, doc, video, email, 'reader', signal)).text).toContain('Video: No change attempted')

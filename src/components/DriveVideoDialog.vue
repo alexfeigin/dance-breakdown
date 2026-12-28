@@ -21,14 +21,14 @@ function upload(event: Event) {
 <template>
   <dialog ref="dialog" aria-labelledby="video-title" @cancel.prevent="emit('cancel')" @keydown.stop>
     <header>
-      <h2 id="video-title">{{ replacing ? 'Change video' : 'Add video' }}</h2>
+      <h2 id="video-title">{{ replacing ? 'Change Video' : 'Add Video' }}</h2>
       <button class="quiet icon-only" aria-label="Close" @click="emit('cancel')"><FontAwesomeIcon :icon="faXmark" /></button>
     </header>
-    <p>Choose a video for this Breakdown. Your Cuts and notes will stay in place.</p>
+    <p>Choose a Video for this Breakdown. Your Cuts and notes will stay in place.</p>
     <div class="sources">
       <label class="btn">
         <FontAwesomeIcon :icon="faUpload" />
-        <span>Upload video<small>From this device</small></span>
+        <span>Upload Video<small>From this device</small></span>
         <input class="visually-hidden" type="file" accept="video/*" @change="upload" />
       </label>
       <button @click="emit('choose', 'picker')">
@@ -38,7 +38,7 @@ function upload(event: Event) {
     </div>
     <DriveLibrary :workspace="workspace" selecting @select="emit('choose', $event)" />
     <button v-if="replacing" class="quiet danger-text detach" @click="emit('choose', null)">
-      <FontAwesomeIcon :icon="faLinkSlash" /> Detach video
+      <FontAwesomeIcon :icon="faLinkSlash" /> Detach Video
     </button>
   </dialog>
 </template>

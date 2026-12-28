@@ -10,7 +10,7 @@ export interface Segment {
   notes: string
   leaders: string
   followers: string
-  /** Seconds into the Breakdown's video where this Segment starts. */
+  /** Seconds into the Breakdown's Video where this Segment starts. */
   timestamp: number | null
 }
 

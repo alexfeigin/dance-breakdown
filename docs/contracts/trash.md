@@ -8,8 +8,8 @@ Deleting works the same for every item, here and in Drive ([#85](https://github.
 
 - **Delete never asks.** The item goes to the trash of the place it is in, a message names it and offers
   **Undo**. Only **Delete forever**, in the Trash view, asks.
-- **What can be deleted:** a Breakdown, a folder with everything in it as one item, and in Drive also a video or
-  another file in the library. Deleting a Breakdown leaves its video in Videos.
+- **What can be deleted:** a Breakdown, a folder with everything in it as one item, and in Drive also a Video or
+  another file in the library. Deleting a Breakdown leaves its Video in Videos.
 - **What stops it:** unsaved edits of a Drive Breakdown in this browser, also of one inside the folder, and a
   Breakdown that is being saved to Drive. A version that isn't the one on screen isn't deleted either.
 - **After 30 days** the item is gone. Drive does that itself. This browser does it whenever the app loads or saves.
@@ -17,7 +17,7 @@ Deleting works the same for every item, here and in Drive ([#85](https://github.
 ## Undo
 
 - The message stays for 10 seconds, one constant in `undo.ts`. The countdown waits while the pointer or the focus is on it,
-  and while the app counts the Breakdowns that use a deleted video.
+  and while the app counts the Breakdowns that use a deleted Video.
   A new message replaces the last one. Screen readers hear it, and it never takes the focus.
 - Ctrl+Z or ⌘Z does the same, except in a text field or a dialog.
 - Any action can offer it: `offerUndo` takes what to say and how to undo it. [Moving](drive-workspace.md#dragging-tiles) does too.
@@ -44,8 +44,8 @@ Deleting works the same for every item, here and in Drive ([#85](https://github.
   removes it on restoring. A file that was deleted in Drive is listed without a date.
 - **A folder** is read in full first. If that fails, or a Breakdown in it has unsaved edits, nothing is deleted. Editing is
   [taken over](drive-documents.md#one-editing-tab) for every Breakdown in it. Files the app can't see go with the folder.
-- **A video** goes although it is used. The message says how many Breakdowns use it, or that this couldn't be checked. They keep their Cuts
-  and notes and act as if the video had been deleted in Drive.
+- **A Video** goes although it is used. The message says how many Breakdowns use it, or that this couldn't be checked. They keep their Cuts
+  and notes and act as if the Video had been deleted in Drive.
 - **Restore** uses the old folder. If that or one above it is in the trash, Drive would put the item at the top of My Drive. The app
   puts it at the top of its library instead, in the same request. If the old folder was deleted forever, the item has none, and goes to the top
   of its library the same way. Should Drive pick another place itself, the app moves the item there afterwards.

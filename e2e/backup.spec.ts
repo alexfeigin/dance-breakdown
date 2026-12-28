@@ -59,7 +59,7 @@ test('a backup restores everything after a reset', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Remove My own drill' })).toBeVisible()
 })
 
-test('a Breakdown moves to Drive with its folder and video, and stays here if that fails', async ({ page }) => {
+test('a Breakdown moves to Drive with its folder and Video, and stays here if that fails', async ({ page }) => {
   const ana = person('ana')
   await useDrive(page, ana)
   await openWith(page, [lesson('Turn', ['Lessons']), lesson('Deleted meanwhile')])
@@ -83,8 +83,8 @@ test('a Breakdown moves to Drive with its folder and video, and stays here if th
   }
   await saveToDrive('Cancel')
   await tile(page, 'Turn').getByRole('link').click()
-  await openMenu(page, 'Add video')
-  await page.getByLabel('Open a video from this device…').setInputFiles(practiceVideo)
+  await openMenu(page, 'Add Video')
+  await page.getByLabel('Open a Video from this device…').setInputFiles(practiceVideo)
   await expectSaved(page)
   await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
   expect(ana.names()).toEqual([])
