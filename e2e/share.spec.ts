@@ -69,7 +69,7 @@ test('sharing without the Video leaves its access alone', async ({ page }) => {
   ana.drive.grants.set('clip', [{ id: 'cleo', type: 'user', role: 'reader', emailAddress: 'cleo@example.test' }])
   const dialog = await openShare(page, ana)
   await dialog.getByLabel('Email').fill('ben@example.test')
-  await dialog.getByRole('checkbox', { name: /Include video/ }).uncheck()
+  await dialog.getByRole('checkbox', { name: /Include Video/ }).uncheck()
   await expect(dialog.getByText('Video access stays unchanged.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Share', exact: true }).click()
   await expect(dialog.getByText('ben@example.test')).toBeVisible()
@@ -87,12 +87,12 @@ test('sharing without the Video leaves its access alone', async ({ page }) => {
   // One that was attached since the dialog opened isn't included by itself.
   ana.file('clip').capabilities!.canShare = true
   await dialog.getByRole('button', { name: 'Refresh' }).click()
-  await dialog.getByRole('checkbox', { name: /Include video/ }).check()
+  await dialog.getByRole('checkbox', { name: /Include Video/ }).check()
   await ana.saveVideo('newer')
   await ana.save('feedback', { ...breakdown, video: { kind: 'drive', id: 'newer' } })
   await dialog.getByRole('button', { name: 'Refresh' }).click()
   await expect(dialog.getByRole('link', { name: 'newer.webm' })).toBeVisible()
-  await expect(dialog.getByRole('checkbox', { name: /Include video/ })).not.toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: /Include Video/ })).not.toBeChecked()
 })
 
 test('a recipient approves both files once and finds the Breakdown again in any browser', async ({ page, anotherBrowser }) => {
