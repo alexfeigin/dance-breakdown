@@ -94,13 +94,15 @@ const isTextField = (element: EventTarget | null) => element instanceof HTMLInpu
 async function onArrow(event: KeyboardEvent) {
   const { key, target } = event
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return
-  const opening = !open.value
+  // `open` follows a moment after the element, so a quick key after Escape would find it out of date.
+  const opening = !root.value!.open
   if (!(key === 'ArrowDown' || key === 'ArrowUp' || ((key === 'Home' || key === 'End') && !opening && !isTextField(target)))) return
   event.preventDefault()
   // Cut mode has its own use for keys.
   event.stopPropagation()
-  if (opening) {
-    root.value!.open = open.value = true
+  if (opening) root.value!.open = true
+  if (!open.value) {
+    open.value = true
     await nextTick()
     // A field in the menu can have taken the focus.
     if (panel.value?.contains(document.activeElement)) return
