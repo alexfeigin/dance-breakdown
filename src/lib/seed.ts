@@ -42,6 +42,9 @@ export function copyContent(source: Breakdown, changes: Partial<Pick<Breakdown, 
   })
 }
 
+/** What **Duplicate** makes. */
+export const duplicateContent = (source: Breakdown, folder?: string[]) => copyContent(source, { title: breakdownTitle(source.title) + ' (copy)', folder })
+
 const libraryNames = [
   'Starter step',
   'Sugar push',

@@ -467,7 +467,7 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   await expect(page.getByRole('button', { name: 'Retry save' })).toBeVisible()
   await page.getByRole('link', { name: 'All Breakdowns' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
-  for (const action of ['Duplicate', 'Export', 'Share', 'Delete']) {
+  for (const action of ['Export', 'Share', 'Delete']) {
     await act('Routine', action)
     await dismiss(page, 'has unsaved edits in this browser')
   }
@@ -481,8 +481,27 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   expect([ana.file('warmup').trashed, ana.file('routine').trashed]).toEqual([undefined, undefined])
 
   await allowSaves()
+
+  // A duplicate has them, and is made beside the original. The original stays as it is.
+  const inCourse = () => ana.drive.files.filter(file => file.parents?.includes(course.id) && !file.trashed)
+  ana.file('routine').parents = [course.id]
+  await act('Routine', 'Duplicate')
+  await expect.poll(() => inCourse().map(file => file.name)).toEqual(['Routine.breakdown', 'Unsent (copy).breakdown'])
+  expect(await ana.saved(inCourse()[1].id)).toMatchObject({ title: 'Unsent (copy)', patterns: [{ title: 'Routine turn' }] })
+  expect((await ana.saved('routine')).title).toBe('Routine')
+  // Also from the editor, which goes to it.
   await act('Routine', 'Open')
   await expectSynced(page)
+  await page.getByLabel('Breakdown title').fill('Just typed')
+  await choose(page, 'More', 'Duplicate Breakdown')
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Just typed (copy)')
+  expect(inCourse().map(file => file.name)).toContain('Just typed (copy).breakdown')
+  await page.goBack()
+  await page.getByLabel('Breakdown title').fill('Unsent')
+  await page.getByLabel('Breakdown title').press('Enter')
+  await expect.poll(async () => (await ana.saved('routine')).title).toBe('Unsent')
+  await expectSynced(page)
+  ana.file('routine').parents = [ana.breakdowns.id]
   await page.getByRole('link', { name: 'All Breakdowns' }).click()
 
   // Another tab goes on editing: once with a save that the tile doesn't show, then with edits that Drive doesn't get.

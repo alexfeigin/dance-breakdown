@@ -5,14 +5,13 @@ import type { Move, Segment, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
 import { timings } from '../lib/timings'
 import { UserFacingError } from '../lib/userFacingError'
-import { copyContent, makeSegment, makeBreakdown } from '../lib/seed'
+import { duplicateContent, makeSegment, makeBreakdown } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { DEFAULT_TITLE, isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 import { deleteForever, restoreEntry, trashBreakdown, trashFolder, type TrashedItem } from '../lib/localTrash'
 import { clearWork } from '../lib/workStore'
 import { tell } from './messages'
 import { moveLocalVideo, releaseLocalVideo } from './localVideos'
-import { breakdownTitle } from '../lib/wording'
 
 export type SaveStatus = 'loading' | 'saving' | 'saved' | 'error'
 
@@ -211,7 +210,7 @@ export function createBreakdown(fields: Parameters<typeof makeBreakdown>[0] = {}
 }
 
 export function duplicateBreakdown(breakdown: Breakdown): Breakdown {
-  const copy = copyContent(breakdown, { title: breakdownTitle(breakdown.title) + ' (copy)', folder: breakdown.folder })
+  const copy = duplicateContent(breakdown, breakdown.folder)
   state.breakdowns.splice(state.breakdowns.indexOf(breakdown) + 1, 0, copy)
   nameSlug(copy)
   return copy

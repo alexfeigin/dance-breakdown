@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, interrupt, person, refuseSaves, useDrive, type Person } from './fakeGoogle'
-import { anotherTab, choose, dismissAll, expect, message, openFolder, place, practiceVideo, secondVideo, test, tile, undo } from './fixtures'
+import { anotherTab, choose, dismiss, dismissAll, expect, message, openFolder, place, practiceVideo, secondVideo, test, tile, undo } from './fixtures'
 
 const lesson = (title: string, video?: string) => makeBreakdown({
   title, video: video ? { kind: 'drive', id: video } : null,
@@ -291,12 +291,22 @@ test('what is deleted in Drive comes back from the trash', async ({ page }) => {
   await home(page)
 
   // A Breakdown from its page, and a folder with everything in it. Neither takes the Video along.
+  // Unsaved edits hold it back until Drive has them, so they are there again after Undo.
   await tile(page, 'Routine').getByRole('link').click()
+  const allowSaves = await refuseSaves(page)
+  const first = page.getByRole('combobox', { name: 'Segment 1 name' })
+  await first.fill('Whip, refused')
+  await choose(page, 'More', 'Delete Breakdown')
+  await dismiss(page, 'It was not deleted, because Google Drive doesn’t have your latest edits yet.')
+  expect(ana.file('routine').trashed).toBeFalsy()
+  await allowSaves()
+  await first.fill('Whip, just typed')
   await choose(page, 'More', 'Delete Breakdown')
   await said('“Routine” moved to trash.')
   await expect(tile(page, 'Routine')).toHaveCount(0)
   await undo(page, '“Routine” moved to trash.')
   await expect(tile(page, 'Routine')).toContainText('Whip')
+  expect((await ana.saved('routine')).patterns[0].title).toBe('Whip, just typed')
   await choose(tile(page, 'Routine'), 'Actions for Routine.breakdown', 'Delete')
   await expect(tile(page, 'Routine')).toHaveCount(0)
   await choose(drive, 'Actions for Course', 'Delete')
