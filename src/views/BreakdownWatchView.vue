@@ -25,7 +25,7 @@ const videoPanel = ref<InstanceType<typeof VideoPanel>>()
 const ready = computed(() => Boolean(videoPanel.value?.ready))
 const playing = computed(() => Boolean(videoPanel.value?.playing))
 
-/* The playhead, polled: neither player reports time changes on its own often enough. */
+/* The playhead, polled: the player doesn't report time changes on its own often enough. */
 const now = ref<number | null>(null)
 const poll = setInterval(() => (now.value = videoPanel.value?.getCurrentTime() ?? null), 200)
 onBeforeUnmount(() => clearInterval(poll))
@@ -88,7 +88,7 @@ const title = (i: number) => patterns.value[i]?.title.trim() || 'Untitled patter
 /* Arrow keys step through patterns while paused (unless a control or the player has focus). */
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-  if ((event.target as HTMLElement).closest('input, textarea, select, video, iframe, [contenteditable]')) return
+  if ((event.target as HTMLElement).closest('input, textarea, select, video, [contenteditable]')) return
   if (!canBrowse.value) return
   event.preventDefault()
   browse(event.key === 'ArrowLeft' ? -1 : 1)
@@ -242,7 +242,6 @@ function edit() {
 .song { font-size: 14px; font-weight: 600; }
 /* Keep the card in view under the video. */
 .watch-video :deep(video) { max-height: 44vh; }
-.watch-video :deep(.yt-wrap) { max-height: 44vh; width: 100%; }
 .no-video { padding: 18px 20px; }
 
 .status-row { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: 4px; }
@@ -303,6 +302,6 @@ function edit() {
 @media (max-width: 600px) {
   .card { padding: 14px; }
   .roles.two { grid-template-columns: 1fr; }
-  .watch-video :deep(video), .watch-video :deep(.yt-wrap) { max-height: 40vh; }
+  .watch-video :deep(video) { max-height: 40vh; }
 }
 </style>

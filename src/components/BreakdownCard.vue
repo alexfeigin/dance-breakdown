@@ -2,7 +2,7 @@
 import type { RouteLocationRaw } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolder, faMusic, faPlay } from '@fortawesome/free-solid-svg-icons'
-import type { Breakdown } from '../lib/types'
+import type { Breakdown, VideoRef } from '../lib/types'
 import { differentFileName, listedPatterns } from '../lib/lookalikes'
 
 defineProps<{
@@ -18,7 +18,7 @@ defineProps<{
   opening?: boolean
 }>()
 
-const source = { drive: 'Drive video', local: 'Local video', youtube: 'YouTube' }
+const source: Record<VideoRef['kind'], string> = { drive: 'Drive video', local: 'Local video' }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 function relative(ts: number): string {

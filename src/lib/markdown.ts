@@ -16,7 +16,6 @@ export function formatBreakdown(breakdown: Breakdown): string {
   const song = songLine(breakdown)
   if (song) head.push(song)
   if (breakdown.description.trim()) head.push(breakdown.description.trim())
-  if (breakdown.video?.kind === 'youtube') head.push('Video: ' + breakdown.video.url)
   const patterns = breakdown.patterns.map((item, index) => {
     const time = item.timestamp != null ? ` (${formatTime(item.timestamp, false)})` : ''
     const parts = ['### ' + (index + 1) + '. ' + (item.title.trim() || 'Untitled pattern') + time]

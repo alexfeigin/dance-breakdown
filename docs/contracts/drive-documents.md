@@ -11,7 +11,7 @@ JSON single-plan export (app `wcs-sequence-planner`, schemaVersion 1, kind
 `plan`, one item in `plans`). The revision timestamp supplies `exportedAt` so
 retrying unchanged content produces the same bytes. IDs, optional Cut times,
 ordered Segments and annotations round-trip without local import normalization.
-The video field is null, the existing YouTube object, or
+The video field is null or
 `{ "kind": "drive", "id": "…", "resourceKey": "…" }` with the key omitted
 when absent. No video bytes, grants or recipients are added. Local import
 remains separate and creates fresh IDs. It does not restore Drive links.
@@ -384,8 +384,8 @@ another decision. The source document, Video and permissions are never written.
 | · **Download the video** | download on the Video, at most 250 MB | Plays in this session and goes to the browser's downloads. |
 | · **Save without the video** | nothing | Notes and Cuts only, for either destination. |
 
-- A copy has new Breakdown and Segment IDs. It carries no recipients. YouTube
-  links carry over, and a Breakdown without a Drive Video asks no Video question.
+- A copy has new Breakdown and Segment IDs. It carries no recipients. A Breakdown
+  without a Video asks no Video question.
 - A restricted choice stays visible with its reason. **Save without the video** is
   never preselected. A failure or a changed source never switches to another
   choice. One that is no longer allowed is cleared for the user to decide.
@@ -423,7 +423,7 @@ Tests: [Save a copy](../testing.md#save-a-copy).
 
 Save any dirty edits first. Until then the video button shows that they are unsaved or being saved, and says so when it is
 used. It keeps its place, width and focus. In the Drive editor, **Add video** or **Change video**
-opens a dialog with **Upload video**, **Browse Drive** (Google Picker), a YouTube link and the Videos folder. **Detach video** leaves all Cuts
+opens a dialog with **Upload video**, **Browse Drive** (Google Picker) and the Videos folder. **Detach video** leaves all Cuts
 and annotations intact. Confirming saves this document immediately. Check edit
 rights and the current revision before uploading and again before the document
 write. Existing videos stay in place. Failed changes retain the previous
