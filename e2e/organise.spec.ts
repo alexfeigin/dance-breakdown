@@ -493,9 +493,19 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   expect(ana.names()).toHaveLength(3)
   expect([ana.file('warmup').trashed, ana.file('routine').trashed]).toEqual([undefined, undefined])
 
+  // A duplicate that Drive doesn't get waits in the library with those edits, and becomes one file later.
+  const copies = () => ana.names().filter(name => name === 'Unsent (copy).breakdown')
+  await act('Routine', 'Duplicate')
+  await dismiss(page, 'It is kept in this browser, and opening it from your library saves it.')
+  expect(copies()).toHaveLength(0)
   await allowSaves()
+  await page.getByRole('button', { name: 'Open Unsent (copy)' }).click()
+  await expect(page.getByLabel('Breakdown title')).toHaveValue('Unsent (copy)')
+  await expectSynced(page)
+  expect(copies()).toHaveLength(1)
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
 
-  // A duplicate has them, and is made beside the original. The original stays as it is.
+  // It has them, and is made beside the original. The original stays as it is.
   const inCourse = () => ana.drive.files.filter(file => file.parents?.includes(course.id) && !file.trashed)
   ana.file('routine').parents = [course.id]
   await act('Routine', 'Duplicate')

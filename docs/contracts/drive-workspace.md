@@ -155,8 +155,8 @@ This browser adds **Save to Google Drive**. Folders, **New folder**, moving and 
   Shared with you and Recent (owner decision, 24 December 2026,
   [#71](https://github.com/alexfeigin/dance-breakdown/issues/71)). Without edit rights the
   Breakdown opens in View mode. Drive's live answer decides that, not the listing. **View mode**
-  in the menu opens it without editing. In Drive, the tile's own address is the one to share, so a copied address or a new
-  tab opened from the tile shows View mode and takes no editing from another tab.
+  in the menu opens it without editing. In Drive, the tile's own address is the one to share, so its link, copied or opened in a new
+  tab, shows View mode and takes no editing from another tab.
 - **Rights.** The last listing decides what a menu shows. Without edit rights there is no
   **Open** or **Delete**, and **Delete** also needs trash rights. Breakdowns under Shared
   with you have no **Move to folder**. Drive decides again when an action runs.

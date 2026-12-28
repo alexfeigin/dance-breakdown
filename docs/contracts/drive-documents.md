@@ -328,7 +328,7 @@ Tests: [Backup, and moving between browser and Drive](../testing.md#backup-and-m
 
 **Each screen has its address, as on this browser:** `#/drive/<fileId>` with `/edit`, `/cut` or `/print`. Back returns to the
 screen before, and a reload stays. The address without a screen is View mode, although on this browser it is the
-editor, because this is the address that people share. A [tile](drive-workspace.md#tile-actions) opens `/edit`.
+editor, because this is the address that people share, also with **Share**. An address copied from the editor opens the editor for someone who may edit, and View mode for others. A [tile](drive-workspace.md#tile-actions) opens `/edit`.
 
 The editor and Cut mode show only once Drive has confirmed the right to edit and this tab [has the lease](#one-editing-tab). Until
 then the page is in View mode. If that is refused or ends, it stays there and the address follows. Addresses with `?edit=1`, from before the editor had its own, still open it.
@@ -438,7 +438,7 @@ Tests: [Videos in Drive](../testing.md#videos-in-drive).
 - **It references the same Video**, and nothing is asked about it: both are the user's own Breakdowns.
 - **The same folder** is looked up from the file when it is duplicated. If that isn't in the library, the duplicate goes to the top of Breakdowns.
   If others can see the folder, the [notice for a new Breakdown](#create-in-drive) asks first.
-- **It is a new Breakdown like any other**: a draft with a reserved ID until Drive has it. If that fails, it waits in the library as **Not in Drive yet**.
+- **It is a new Breakdown like any other**: a draft with a reserved ID until Drive has it. If that fails, it waits in the library like any [new Breakdown](#create-in-drive), and opening it saves it.
 - **A Breakdown of someone else opens [Save a copy](#saving-a-copy) instead**, because its folder and Video belong to them. The user decides
   what to do about the Video, and unsaved edits have to be saved first.
 

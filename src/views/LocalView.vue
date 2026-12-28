@@ -73,6 +73,7 @@ if (route.query.t) void router.replace({ query: { ...route.query, t: undefined }
 
 /* ---------- the Video: a file of this device, for as long as the page isn't reloaded ---------- */
 const choosing = ref(false)
+watch(screen, () => { choosing.value = false })
 const file = computed(() => breakdown.value?.video?.kind === 'local' ? getLocalVideo(breakdown.value.id) : null)
 /** This browser can't play the file. */
 const unplayable = ref(false)
