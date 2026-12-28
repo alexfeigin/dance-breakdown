@@ -10,8 +10,8 @@ import { tell } from '../composables/messages'
  * the name; a name typed by hand is added to the library when the field loses
  * focus, so Segments and the Move Library stay in step.
  */
-const model = defineModel<string>({ required: true })
 defineProps<{ label: string }>()
+const model = defineModel<string>({ required: true })
 
 const norm = (s: string) => s.trim().toLowerCase()
 /** Names a Segment starts with, which never go into the Move Library. Stored Segments still have the old ones. */

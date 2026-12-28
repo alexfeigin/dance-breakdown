@@ -5,8 +5,8 @@ import { faXmark } from '@fortawesome/free-solid-svg-icons'
 import FieldProblem from './FieldProblem.vue'
 
 defineProps<{ busy?: boolean; /** What is wrong with the name. */ problem?: string }>()
-const problemId = useId()
 const emit = defineEmits<{ create: [name: string]; cancel: []; edited: [] }>()
+const problemId = useId()
 const name = ref('')
 const input = useTemplateRef('input')
 onMounted(() => input.value?.focus())
