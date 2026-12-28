@@ -82,8 +82,7 @@ opens, the Video is read again: it must still be a downloadable Video within the
 - Only the click asks for the editor. Once the file exists, a reload or a copied address opens View mode.
 
 Known limits: a new Breakdown whose unconfirmed file was put in the trash can't be saved until it is restored in Drive. A folder that is
-shared between the last check and the upload gets the document without a notice. The page and the library then say that others may see it
-([`createNotice.ts`](../../src/composables/createNotice.ts)).
+shared between the last check and the upload gets the document without a notice. A [message](messages.md) then says that others may see it.
 
 Tests: [Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive).
 
@@ -105,7 +104,7 @@ nothing is sent to Drive by a timer, a poll or a reconnect. The draft in this br
 
 A Local Breakdown goes to the same path under Breakdowns as its [Local Folder](local-persistence.md#folders).
 Code: [`driveFolders.ts`](../../src/lib/driveFolders.ts), and the confirmation in
-[`SaveToDrive.vue`](../../src/components/SaveToDrive.vue).
+[`saveToDrive.ts`](../../src/composables/saveToDrive.ts).
 
 **An existing folder is always reused.** Each part of the path is looked up in the folder found before it.
 A folder with exactly that name comes first, then one that differs only in capitals or surrounding spaces.
@@ -174,7 +173,7 @@ saves the two versions side by side.
   A 401 ends the connection [like an expiry](drive-session.md#without-a-connection).
 - A poll advances the draft base only when it confirms a sent revision. Before upload, check
   that checksum against fresh metadata. A changed checksum or a recovered
-  draft without a verifiable base pauses automatic saves. The message says that
+  draft without a verifiable base pauses automatic saves. A panel stays on the page until the user decides. It says that
   both versions are safe, and [**Keep both**](#keeping-both-versions) is the main
   action. Editors can also confirm **Replace Drive copy** to overwrite the entire document, including notes
   and the Video link. This does not merge edits. An external write between

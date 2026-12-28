@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown } from '../src/lib/seed'
 import { answerSignIn, connect, expectSynced, hold, loseConnection, person, reader, refuseSaves, useDrive } from './fakeGoogle'
-import { anotherTab, choose, driveKeyPrefix, expect, openWith, place, test, tile } from './fixtures'
+import { anotherTab, choose, driveKeyPrefix, expect, message, openMenu, openWith, place, test, tile } from './fixtures'
 
 const reconnect = (page: Page) => page.getByRole('button', { name: 'Reconnect', exact: true })
 const hour = '01:00:01'
@@ -82,18 +82,44 @@ test('unsaved edits outlive an expired connection and are saved after Reconnect'
 test('another account sees nothing of the first one and never saves its edits', async ({ page }) => {
   const ana = await dancer('ana', 'Routine')
   const ben = await dancer('ben', 'Practice')
+  for (const id of ['first', 'second']) await ana.save(id, makeBreakdown({ title: 'Ana’s ' + id }))
   await ana.save('sent', makeBreakdown({ title: 'Sent to Ana' }))
   Object.assign(ana.file('sent'), reader)
   await useDrive(page, ana, ben)
+  await page.clock.install()
   await page.goto('')
   await connect(page, ana)
   await expect(tile(page, 'Sent to Ana')).toBeVisible()
   await tile(page, 'Routine').getByRole('link').click()
   await expect(page.locator('video')).toBeVisible()
   const allowSaves = await refuseSaves(page)
-  const anas = /Routine|Private to Ana|Sent to Ana|ana@/
+  const anas = /Routine|Private to Ana|Sent to Ana|Ana’s|ana@/
   await rename(page, 'Private to Ana')
   await expect(page.getByText('Unsaved edits')).toBeVisible()
+
+  // A third tab has told her about two of her files, and she missed the first message.
+  const library = await anotherTab(page)
+  const refuseDeletion = async (id: string) => {
+    const title = 'Ana’s ' + id
+    await expect(tile(library, title)).toContainText('0 Segments')
+    await ana.save(id, makeBreakdown({ title, description: 'From the phone' }))
+    await choose(tile(library, title), 'Actions for ' + title + '.breakdown', 'Delete')
+    await expect(message(library, title)).toBeVisible()
+  }
+  await refuseDeletion('first')
+  await page.clock.fastForward(30_000)
+  await openMenu(library, 'Missed messages: 1')
+  await expect(library.getByRole('listitem').filter({ hasText: '“Ana’s first.breakdown” changed in Drive' })).toBeVisible()
+  await refuseDeletion('second')
+
+  // Something on her page is still going on when the account changes, and fails after that.
+  await page.evaluate(() => {
+    navigator.canShare = () => true
+    navigator.share = () => new Promise((_, reject) => { Object.assign(window, { failShare: () => reject(new Error('Failed')) }) })
+  })
+  await choose(page, 'More', 'Printable handout')
+  await page.getByRole('button', { name: 'Share…' }).click()
+  await page.waitForFunction(() => 'failShare' in window)
 
   // Ben signs in from another tab while Ana's edits are open in this one.
   const other = await anotherTab(page)
@@ -107,6 +133,16 @@ test('another account sees nothing of the first one and never saves its edits', 
   await expectSynced(other)
   await expect(page.getByText(/Routine|Private to Ana/)).toHaveCount(0)
   await expect(page.locator('video')).toHaveCount(0)
+  await page.evaluate(() => (window as unknown as { failShare(): void }).failShare())
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)))
+  await expect(page.getByText(anas)).toHaveCount(0)
+  await openMenu(page, 'Missed messages')
+  await expect(page.getByText('Problems that left the screen')).toBeVisible()
+  await expect(tile(library, 'Practice')).toBeVisible()
+  await expect(library.getByText(anas)).toHaveCount(0)
+  await openMenu(library, 'Missed messages')
+  await expect(library.getByText('Problems that left the screen')).toBeVisible()
+  await library.close()
   expect((await ben.saved('routine')).title).toBe('Practice')
 
   // After a reload, what this browser remembers shows before Drive answers. That is Ben's alone.

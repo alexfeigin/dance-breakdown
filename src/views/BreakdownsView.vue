@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { BreakdownAction } from '../lib/breakdownActions'
 import type { Breakdown } from '../lib/types'
@@ -8,23 +8,23 @@ import { exportBackup, exportBreakdown, parseImport } from '../lib/transfer'
 import { downloadText } from '../lib/browser'
 import { fileSlug } from '../lib/markdown'
 import { clearVideoCache } from '../lib/videoCache'
-import { flash } from '../composables/flash'
+import { tell } from '../composables/messages'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faCloud, faChevronDown, faRightFromBracket, faUserGroup, faRotateRight, faXmark, faBroom, faDownload, faTrashCan, faUpload } from '@fortawesome/free-solid-svg-icons'
-import AppMessage from '../components/AppMessage.vue'
+import { faCloud, faChevronDown, faRightFromBracket, faUserGroup, faRotateRight, faBroom, faDownload, faTrashCan, faUpload } from '@fortawesome/free-solid-svg-icons'
 import DriveLibrary from '../components/DriveLibrary.vue'
 import CreateButton from '../components/CreateButton.vue'
 import LocalLibrary from '../components/LocalLibrary.vue'
 import DropMenu from '../components/DropMenu.vue'
-import SaveToDrive from '../components/SaveToDrive.vue'
-import { ask, tell } from '../composables/confirmation'
+import { ask } from '../composables/confirmation'
+import { useSaveToDrive } from '../composables/saveToDrive'
 import { releaseLocalVideos } from '../composables/localVideos'
 import { driveSession } from '../composables/drive'
 import { openFolder, showFolder } from '../composables/localFolder'
 import { objectKey } from '../lib/objectKey'
-import { breakdownTitle, count } from '../lib/wording'
+import { explain } from '../lib/userFacingError'
+import { count } from '../lib/wording'
 
-const { workspace, lapsed, connecting, error, info, connect, switchAccount, cancel, disconnect } = driveSession
+const { workspace, lapsed, connecting, connect, switchAccount, cancel, disconnect } = driveSession
 
 onMounted(driveSession.prepare)
 
@@ -86,32 +86,20 @@ function newBreakdown() {
 }
 function duplicate(breakdown: Breakdown) {
   duplicateBreakdown(breakdown)
-  flash('Breakdown duplicated')
+  tell('Breakdown duplicated')
 }
 function exportOne(breakdown: Breakdown) {
   downloadText(fileSlug(breakdown.title) + '.json', JSON.stringify(exportBreakdown(breakdown), null, 2), 'application/json')
 }
 
-/* Save to Google Drive from a tile. The component keeps the attempt after the menu closes. */
-const saver = ref<InstanceType<typeof SaveToDrive>>()
-const saveRow = ref<HTMLElement>()
-const saving = shallowRef<Breakdown>()
+const { save, saving } = useSaveToDrive()
 const beingSaved = 'It is being saved to Google Drive.'
 function unavailable(breakdown: Breakdown) {
-  if (!saver.value?.busy) return
-  return breakdown === saving.value
+  if (!saving.value) return
+  return breakdown.id === saving.value
     ? { save: beingSaved, move: beingSaved, delete: beingSaved }
     : { save: 'Another save is running.' }
 }
-function saveToDrive(breakdown: Breakdown) {
-  saving.value = breakdown
-  void saver.value?.save(breakdown)
-}
-watch(() => saver.value?.active, async active => {
-  if (!active) return
-  await nextTick()
-  saveRow.value?.scrollIntoView({ block: 'nearest' })
-})
 
 function act(action: BreakdownAction, breakdown: Breakdown) {
   const params = { id: routeKey(breakdown) }
@@ -121,7 +109,7 @@ function act(action: BreakdownAction, breakdown: Breakdown) {
     case 'print': return router.push({ name: 'print', params })
     case 'duplicate': return duplicate(breakdown)
     case 'export': return exportOne(breakdown)
-    case 'save': return saveToDrive(breakdown)
+    case 'save': return save(breakdown, () => {})
   }
 }
 function exportAll() {
@@ -142,7 +130,7 @@ async function resetEverything() {
     await disconnect()
     location.reload()
   } catch {
-    void tell('Couldn’t reset local data', 'Export a backup and check browser storage before retrying.')
+    tell('Local data was not reset. Export a backup and check browser storage before retrying.', { tone: 'error' })
   }
 }
 async function importFile(event: Event) {
@@ -156,15 +144,15 @@ async function importFile(event: Event) {
     showFolder([])
     const parts = [`${count(result.breakdowns, 'Breakdown')}`]
     if (result.library) parts.push(`${count(result.library, 'move')} for the Move Library`)
-    flash('Imported ' + parts.join(' and '), 3500)
+    tell('Imported ' + parts.join(' and '))
   } catch (error) {
-    void tell('Couldn’t import the file', error instanceof SyntaxError ? 'That file isn’t valid JSON.' : (error as Error).message)
+    tell('Nothing was imported from “' + file.name + '”. ' + (error instanceof SyntaxError ? 'That file isn’t valid JSON.' : explain(error) ?? 'The file couldn’t be read.'), { tone: 'error' })
   }
 }
 
 async function clearVideos() {
-  if (await clearVideoCache()) flash('Video cache cleared')
-  else void tell('Couldn’t clear the Video cache', 'Some Videos are in use or storage is unavailable. Close other tabs and retry.')
+  if (await clearVideoCache()) tell('Video cache cleared')
+  else tell('The Video cache was not cleared. Some Videos are in use or storage is unavailable. Close other tabs and retry.', { tone: 'error' })
 }
 </script>
 
@@ -194,12 +182,6 @@ async function clearVideos() {
       <input v-if="search || state.breakdowns.length + driveTiles > 3" v-model="search" type="search" placeholder="Search Breakdowns…" aria-label="Search Breakdowns" />
     </div>
 
-    <!-- Beside tiles it floats, so that nothing on screen moves and it shows wherever the user clicked. -->
-    <div v-if="error || info" class="notice" :class="{ floating: workspace || lapsed }">
-      <AppMessage v-if="error" tone="error">{{ error }} You can still work locally.</AppMessage>
-      <AppMessage v-else>{{ info }}</AppMessage>
-      <button v-if="workspace || lapsed" class="quiet icon-only" aria-label="Dismiss" @click="cancel"><FontAwesomeIcon :icon="faXmark" /></button>
-    </div>
     <section v-if="workspace || lapsed" class="drive" @click.capture="openTile">
       <div class="actions">
         <h2><FontAwesomeIcon :icon="faCloud" /> Google Drive</h2>
@@ -224,14 +206,9 @@ async function clearVideos() {
         </div>
       </div>
       <DriveLibrary v-if="library" ref="driveLibrary" :key="objectKey(library)" v-model:show-recent="showRecent" :workspace="library" :lapsed="!workspace"
-        :opening="opening" :search="search" :saving="saver?.busy" @tiles="driveTiles = $event" />
+        :opening="opening" :search="search" :saving="!!saving" @tiles="driveTiles = $event" />
     </section>
-    <LocalLibrary :search="search" :unavailable="unavailable" @create="newBreakdown" @choose="act">
-      <div v-show="saver?.active" ref="saveRow" class="save-row panel">
-        <RouterLink v-if="saving" :to="{ name: 'breakdown', params: { id: routeKey(saving) } }">{{ breakdownTitle(saving.title) }}</RouterLink>
-        <SaveToDrive ref="saver" listed :breakdown="saving" :saved="() => flash('Saved to Google Drive', 4000)" />
-      </div>
-    </LocalLibrary>
+    <LocalLibrary :search="search" :unavailable="unavailable" @create="newBreakdown" @choose="act" />
   </div>
 </template>
 
@@ -247,14 +224,6 @@ h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 .connection { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .connection > button { flex: none; }
 .account { min-width: 0; flex-shrink: 1; }
-.floating {
-  position: fixed; z-index: 35; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
-  display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100vw - 28px); padding: 6px;
-  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
-}
-/* Above the Undo message. */
-body:has(.undo-message) .floating { bottom: calc(84px + env(safe-area-inset-bottom)); }
-.floating .message { margin: 0; border: 0; background: transparent; }
 .account :deep(summary) { background: transparent; border-color: transparent; color: var(--accent); padding-inline: 5px; }
 .account span { overflow: hidden; text-overflow: ellipsis; }
 .account :deep(.menu-label) { text-transform: none; letter-spacing: 0; font-size: 13px; }
@@ -267,5 +236,4 @@ body:has(.undo-message) .floating { bottom: calc(84px + env(safe-area-inset-bott
   /* Reconnect and Cancel need this place. */
   .yields { display: none; }
 }
-.save-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 18px; margin-bottom: 16px; overflow-wrap: anywhere; scroll-margin-top: 70px; }
 </style>

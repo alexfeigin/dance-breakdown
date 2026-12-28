@@ -26,6 +26,9 @@ A place for **Local Breakdowns** and other Local Folders in one browser, with th
 **Trash**:
 Where deleted **Breakdowns**, folders and **Videos** stay for 30 days and can be restored. Each browser has one, and items in Google Drive use Drive's own. The bin that appears while a tile is dragged is only where to drop it to delete it.
 
+**Missed messages**:
+Problems that the app told and that left the screen before the user did anything with them. A drawer behind the bell in the header lists them.
+
 **Drive Workspace**:
 The “Dance Breakdown” folder in a connected Google account and its “Breakdowns” and “Videos” folders.
 

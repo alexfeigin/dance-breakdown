@@ -82,8 +82,7 @@ every saved Breakdown, so a change here is a migration.
 **Confirmation and Drive saves**
 - Deleting forever, reset and damaged Pending Save discard use an in-app
   dialog. [Delete](trash.md) doesn't ask, because it can be undone. Cancel receives focus first. Escape cancels without deleting data.
-  If one of them or an import fails, the same kind of dialog says so and what to do,
-  after any other dialog that is open.
+  If one of them or an import fails, a [message](messages.md) says so and what to do.
 - A [private save](drive-documents.md) removes only the matching Local
   Breakdown in a read-write IndexedDB transaction. A Pending Save, a changed
   revision in either tab or a failed transaction keeps the browser copy.
@@ -187,8 +186,6 @@ becomes a conflicting copy.
   nothing stops both from editing the same Local Breakdown.
 - After a conflict, a looping Segment keeps looping but its button shows it as
   stopped ([#41](https://github.com/alexfeigin/dance-breakdown/issues/41)).
-- If one update brings several conflicts, only the last message is shown. All the
-  copies are kept ([#44](https://github.com/alexfeigin/dance-breakdown/issues/44)).
 - If localStorage is full, the Pending Save is skipped silently. IndexedDB may
   still succeed.
 - Local video files last one session. Breakdowns and backups keep the file

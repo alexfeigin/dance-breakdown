@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, expectSynced, hold, person, reader, refuseSaves, useDrive } from './fakeGoogle'
-import { anotherTab, bin, choose, downloadFrom, dragOver, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile, wayUp } from './fixtures'
+import { anotherTab, bin, choose, downloadFrom, dragOver, expect, expectSaved, newFolder, openFolder, openWith, place, readDownload, test, tile, wayUp, dismiss, message, undo } from './fixtures'
 
 const lesson = (title: string, folder?: string[]) =>
   makeBreakdown({ title, folder, patterns: [makeSegment({ title: title + ' turn' })] })
@@ -17,7 +17,7 @@ test('Breakdowns and folders on this browser are moved, and stay there after a r
   await page.getByRole('button', { name: 'Move here' }).click()
   await expect(tile(page, 'Turn')).toBeVisible()
   await expect(tile(page, 'Spin')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Turn” moved to “Lessons”')
   await expect(tile(page, 'Turn')).toHaveCount(0)
   await wayUp(local, 'On this browser').click()
   await choose(tile(page, 'Turn'), 'Actions for Turn', 'Move to folder')
@@ -44,7 +44,7 @@ test('Breakdowns and folders on this browser are moved, and stay there after a r
   await expect(tile(page, 'Spin')).toBeVisible()
   await expect(tile(page, 'New Breakdown')).toHaveCount(0)
   await newFolder(local, 'archive')
-  await expect(local.getByRole('alert')).toHaveText('There is already a folder named “archive” here.')
+  await expect(local.getByLabel('Folder name')).toHaveAccessibleDescription('There is already a folder named “archive” here.')
 })
 
 test('Breakdowns and folders in Drive are moved, and a move out of a shared folder says so', async ({ page }) => {
@@ -74,7 +74,7 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await page.getByRole('button', { name: 'Move here' }).click()
   await dialog.getByRole('button', { name: 'Move' }).click()
   await expect(tile(page, 'Turn')).toBeVisible()
-  await expect(drive.getByText('Could not confirm continued access. Check Drive for ben@example.test.')).toBeVisible()
+  await expect(message(page, 'Could not confirm continued access. Check Drive for ben@example.test.')).toBeVisible()
   expect(ana.file('turn').parents).toEqual([target.id])
 
   await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
@@ -85,7 +85,7 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await dialog.getByRole('button', { name: 'Move' }).click()
   await expect(drive.getByRole('button', { name: 'Private', exact: true })).toBeVisible()
   expect(target.parents).toEqual([course.id])
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Private” moved to “Course”')
   await expect(drive.getByRole('button', { name: 'Private', exact: true })).toHaveCount(0)
   expect(target.parents).toEqual([ana.breakdowns.id])
 })
@@ -126,7 +126,7 @@ test('tiles on this browser are dragged through folders and stay there after a r
     await expect(trail).toHaveText(/On this browser\s*Lessons$/)
   }
   await intoWeek()
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Turn” moved to “Week 1”')
   await wayUp(local, 'On this browser').click()
   await expect(tile(page, 'Turn')).toBeVisible()
   await intoWeek()
@@ -147,7 +147,7 @@ test('tiles on this browser are dragged through folders and stay there after a r
   // A folder goes with everything in it, but not to where its name is taken.
   await dragOver(page, folder('Archive'), folder('Lessons'))
   await page.mouse.up()
-  await expect(local.getByRole('alert')).toHaveText('There is already a folder named “Lessons” here.')
+  await expect(message(page, 'There is already a folder named “Lessons” here.')).toBeVisible()
   await openFolder(local, 'Lessons')
   await dragOver(page, wayUp(local, 'On this browser'), folder('Week 1'))
   await page.mouse.up()
@@ -174,7 +174,7 @@ test('tiles on this browser are dragged through folders and stay there after a r
   await dragOver(page, wayUp(local, 'Archive'))
   await page.mouse.up()
   await expect(page.getByText('“Whip” moved to “Archive”.').last()).toBeVisible()
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Whip” moved to “Archive”')
   await expect(tile(page, 'Whip')).toBeVisible()
 
   // Dropped on the bin after another folder opened: it goes from where it was, and nothing else does.
@@ -188,17 +188,19 @@ test('tiles on this browser are dragged through folders and stay there after a r
   await expect(trail).toHaveText(/On this browser\s*Archive\s*Week 1$/)
   await expect(tile(page, 'Whip')).toHaveCount(0)
   await expect(tile(page, 'Basic')).toBeVisible()
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Whip” moved to trash')
   await expect(tile(page, 'Whip')).toBeVisible()
   await wayUp(local, 'Archive').click()
   await dragOver(page, bin(page), folder('Week 1'))
   await page.mouse.up()
   await expect(folder('Week 1')).toHaveCount(0)
   await expect(folder('Lessons')).toBeVisible()
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Week 1” and everything in it moved to trash')
   await expect(folder('Week 1')).toBeVisible()
 
   // Let go where the bin appeared under the pointer: nothing is deleted until the pointer came from outside.
+  await page.clock.runFor(20_000)
+  await expect(message(page, '')).toHaveCount(0)
   const size = page.viewportSize()!
   const box = (await folder('Week 1').boundingBox())!
   const [x, y] = [size.width / 2, box.y + box.height / 2]
@@ -249,7 +251,7 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await dialog.getByRole('button', { name: 'Move' }).click()
   await expect(tile(page, 'Turn')).toHaveCount(0)
   expect(ana.file('turn').parents).toEqual([course.id])
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Turn” moved to “Course”')
   await expect(tile(page, 'Turn')).toBeVisible()
   expect(ana.file('turn').parents).toEqual([ana.breakdowns.id])
 
@@ -270,7 +272,7 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await dropInside('Move')
   await expect(trail).toHaveText(/Breakdowns\s*Course$/)
   expect(ana.file('turn').parents).toEqual([course.id])
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Turn” moved to “Course”')
   await expect(tile(page, 'Turn')).toHaveCount(0)
   await wayUp(drive, 'Breakdowns').click()
 
@@ -295,10 +297,10 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   expect(ana.file('turn').parents).toEqual([ana.breakdowns.id])
   // On another folder: it goes there, and the first one doesn't open any more.
   await dropWhileLoading('Week 2', folder('Week 3'))
-  await page.getByRole('button', { name: 'Undo' }).waitFor()
+  await message(page, '“Turn” moved to “Week 3”').waitFor()
   expect(ana.file('turn').parents).toEqual([last.id])
   await expect(trail).toHaveText(/Breakdowns\s*Course$/)
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Turn” moved to “Week 3”')
   await wayUp(drive, 'Breakdowns').click()
   // Without moving on: into the one that is loading.
   await dropWhileLoading('Week 1')
@@ -307,7 +309,7 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   expect(ana.file('turn').parents).toEqual([week.id])
 
   // On the bin, while a folder loads that was never open: it is deleted from where it was, and Undo puts it back there.
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Turn” moved to “Week 1”')
   await wayUp(drive, 'Course').click()
   await wayUp(drive, 'Breakdowns').click()
   await dropWhileLoading('Week 4', bin(page))
@@ -316,7 +318,7 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await expect(tile(page, 'Turn')).toHaveCount(0)
   expect(ana.file('turn')).toMatchObject({ trashed: true, parents: [ana.breakdowns.id] })
   expect([course, week, next, last, unopened].some(({ trashed }) => trashed)).toBe(false)
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Turn” moved to trash')
   await expect(tile(page, 'Turn')).toBeVisible()
   expect(ana.file('turn').trashed).toBeFalsy()
   expect(ana.file('turn').parents).toEqual([ana.breakdowns.id])
@@ -325,7 +327,7 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await ana.save('turn', lesson('Changed elsewhere'))
   await dragOver(page, bin(page))
   await page.mouse.up()
-  await expect(drive.getByRole('alert')).toContainText('changed in Drive since this page loaded it, so it was not deleted')
+  await dismiss(page, 'changed in Drive since this page loaded it, so it was not deleted')
   await expect(tile(page, 'Changed elsewhere')).toBeVisible()
   expect(ana.file('turn').trashed).toBeFalsy()
 
@@ -347,7 +349,7 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await expect(folder('Week 2')).toHaveCount(0)
   await expect(folder('Week 3')).toBeVisible()
   expect([next.trashed, last.trashed]).toEqual([true, undefined])
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Week 2” and everything in it moved to trash')
   await expect(folder('Week 2')).toBeVisible()
   expect(next.trashed).toBeFalsy()
 
@@ -357,7 +359,7 @@ test('a tile dragged into a shared Drive folder moves only after a yes', async (
   await page.mouse.up()
   await expect(drive.getByText('clip.webm', { exact: true })).toHaveCount(0)
   expect(ana.file('clip').trashed).toBe(true)
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“clip.webm” moved to trash')
   await expect(drive.getByText('clip.webm', { exact: true })).toBeVisible()
   await dragOver(page, folder('Clips'), drive.getByRole('listitem').filter({ hasText: 'clip.webm' }).getByText('clip.webm'))
   await page.mouse.up()
@@ -437,7 +439,7 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   // Another device changes one, and this browser has unsent edits of the other.
   await ana.save('warmup', lesson('Entirely different'))
   await act('Warmup', 'Delete')
-  await expect(page.getByRole('alert')).toContainText('changed in Drive since this page loaded it, so it was not deleted')
+  await dismiss(page, 'changed in Drive since this page loaded it, so it was not deleted')
   await expect(tile(page, 'Entirely different')).toBeVisible()
   const allowSaves = await refuseSaves(page)
   await act('Routine', 'Open')
@@ -448,12 +450,12 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   await page.getByRole('dialog').getByRole('button', { name: 'Leave' }).click()
   for (const action of ['Duplicate', 'Export', 'Share', 'Delete']) {
     await act('Routine', action)
-    await expect(page.getByRole('alert')).toContainText('has unsaved edits in this browser')
+    await dismiss(page, 'has unsaved edits in this browser')
   }
   // Nor does its folder go. Another device has moved it there.
   ana.file('routine').parents = [course.id]
   await choose(place(page, 'Google Drive'), 'Actions for Course', 'Delete')
-  await expect(page.getByRole('alert')).toContainText('“Routine.breakdown” has unsaved edits in this browser')
+  await dismiss(page, '“Routine.breakdown” has unsaved edits in this browser')
   expect(course.trashed).toBeFalsy()
   ana.file('routine').parents = [ana.breakdowns.id]
   expect(ana.names()).toHaveLength(3)
@@ -473,14 +475,14 @@ test('the menu of a tile acts on that Breakdown, and deletes only the version on
   await expect.poll(async () => (await ana.saved('routine')).title).toBe('Saved meanwhile')
   await expectSynced(other)
   await act('Unsent', 'Delete')
-  await expect(page.getByRole('alert')).toContainText('changed in Drive since this page loaded it, so it was not deleted')
+  await dismiss(page, 'changed in Drive since this page loaded it, so it was not deleted')
   await page.reload()
   const allowOther = await refuseSaves(other)
   await title.fill('Typed meanwhile')
   await title.press('Enter')
   await expect(other.getByRole('button', { name: 'Retry save' })).toBeVisible()
   await act('Saved meanwhile', 'Delete')
-  await expect(page.getByRole('alert')).toContainText('has unsaved edits in this browser')
+  await dismiss(page, 'has unsaved edits in this browser')
   expect(ana.file('routine').trashed).toBeFalsy()
 
   // A tab that is only open for editing hands over.

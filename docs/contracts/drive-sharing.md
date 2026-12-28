@@ -13,7 +13,7 @@ all pages of permissions. It checks the files again before writing. Share the
 Breakdown as Viewer or Editor and optionally include its Video as Viewer.
 **Include Video** starts checked for the original shareable recording.
 Clearing it leaves Video access unchanged. If Drive cannot share the linked
-Video, a warning appears and the button reads **Share without Video**. New grants suppress
+Video, the dialog says so and the button reads **Share without Video**. New grants suppress
 notification email. Send the copied link separately. If Drive rejects a silent
 invitation because the address has no Google Account, use a Google Account
 address or enable **Notify people** in Drive. The app never enables email
@@ -28,7 +28,7 @@ If a new document grant is missing from the next listing, check again once.
 If still missing, skip the Video and tell the sender it was never attempted.
 If only the Video fails, the document grant stands. A result that leaves part of the request
 undone or unconfirmed is shown as a warning, not as a success. An invitation that Drive refused, with nothing
-shared, is shown as an error. Retry reads both grant
+shared, is shown at the address. Retry reads both grant
 lists and skips sufficient direct rights. The app matches the supplied email
 case-insensitively and recognizes common consumer Gmail variants. Other aliases,
 hidden addresses and indirect group membership may be indistinguishable.

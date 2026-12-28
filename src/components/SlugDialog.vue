@@ -3,12 +3,14 @@ import { computed, nextTick, ref } from 'vue'
 import type { Breakdown } from '../lib/types'
 import { slugify } from '../lib/slug'
 import { setSlug, slugInUse } from '../composables/store'
-import { flash } from '../composables/flash'
+import { tell } from '../composables/messages'
+import AppDialog from './AppDialog.vue'
+import FieldProblem from './FieldProblem.vue'
 
 /** Edit a Breakdown's URL. Refuses an empty one or one another Breakdown already uses. */
 const props = defineProps<{ breakdown: Breakdown }>()
 
-const dialog = ref<HTMLDialogElement>()
+const open = ref(false)
 const input = ref<HTMLInputElement>()
 const draft = ref('')
 
@@ -23,7 +25,7 @@ const preview = computed(() => `${location.origin}${location.pathname}#/breakdow
 
 async function show() {
   draft.value = props.breakdown.slug ?? slugify(props.breakdown.title)
-  dialog.value?.showModal()
+  open.value = true
   await nextTick()
   input.value?.select()
 }
@@ -35,15 +37,15 @@ function save() {
   if (error.value) return
   if (!unchanged.value) {
     setSlug(props.breakdown, slug.value)
-    flash('URL updated')
+    tell('URL updated')
   }
-  dialog.value?.close()
+  open.value = false
 }
 defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" class="slug-dialog" aria-labelledby="slug-heading">
+  <AppDialog v-if="open" class="slug-dialog" aria-labelledby="slug-heading" @close="open = false">
     <form @submit.prevent="save">
       <h2 id="slug-heading">Breakdown URL</h2>
       <p class="muted intro">
@@ -65,20 +67,18 @@ defineExpose({ show })
         <button type="button" class="small" title="Make it from the current title" @click="fromTitle">From title</button>
       </div>
       <p id="slug-preview" class="preview">{{ preview }}</p>
-      <p id="slug-error" class="field-error" role="alert">{{ error }}</p>
+      <FieldProblem id="slug-error" :text="error" />
       <div class="dialog-actions">
-        <button type="button" @click="dialog?.close()">Cancel</button>
+        <button type="button" @click="open = false">Cancel</button>
         <button type="submit" class="primary" :disabled="Boolean(error)">Save</button>
       </div>
     </form>
-  </dialog>
+  </AppDialog>
 </template>
 
 <style scoped>
 .slug-dialog { width: min(560px, calc(100vw - 32px)); }
 .row { display: flex; gap: 8px; }
 .row input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.row input[aria-invalid='true'] { border-color: var(--danger); }
 .preview { margin: 8px 0 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.field-error { min-height: 1.4em; }
 </style>

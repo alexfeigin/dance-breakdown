@@ -2,18 +2,17 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowLeft, faCloud, faFile, faFilm, faFolder, faLaptop, faListOl, faTrashCan, faTrashCanArrowUp } from '@fortawesome/free-solid-svg-icons'
-import AppMessage from '../components/AppMessage.vue'
-import { tell } from '../composables/confirmation'
+import LocalSaveStatus from '../components/LocalSaveStatus.vue'
 import { confirmForever, deleteForeverInDrive, itemName, restoredMessage, restoreInDrive } from '../composables/deleting'
 import { driveSession, type Workspace } from '../composables/drive'
-import { flash } from '../composables/flash'
+import { tell } from '../composables/messages'
 import { deleteLocalForever, localTrash, restoreLocal } from '../composables/store'
 import { folderType, type DriveFile } from '../lib/drive'
 import { isDocument } from '../lib/driveLibrary'
 import { keptFor } from '../lib/localTrash'
-import { UserFacingError } from '../lib/userFacingError'
+import { explain } from '../lib/userFacingError'
 
-const { workspace, lapsed, connecting, error, info, connect, cancel } = driveSession
+const { workspace, lapsed, connecting, connect, cancel } = driveSession
 const lifetime = new AbortController()
 onMounted(driveSession.prepare)
 onBeforeUnmount(() => lifetime.abort())
@@ -55,6 +54,7 @@ const drive = computed<Item[]>(() => (listed.value?.files ?? []).map(file => {
   }
 }))
 
+/** Why the list isn't here. */
 const problem = ref('')
 const loading = ref(false)
 let latest = 0
@@ -69,7 +69,7 @@ async function load() {
     // A later request, or another account, has its own answer.
     if (request === latest) listed.value = { target, files }
   } catch (cause) {
-    if (request === latest && !target.signal.aborted) problem.value = cause instanceof UserFacingError ? cause.message : 'Could not load the trash of Google Drive.'
+    if (request === latest && !target.signal.aborted) problem.value = explain(cause) ?? 'Check your connection.'
   } finally {
     if (request === latest) loading.value = false
   }
@@ -87,12 +87,11 @@ const busy = ref('')
 async function run(place: Place, item: Item, action: () => Promise<string>, failed: string) {
   if (busy.value) return
   busy.value = item.id
-  const target = workspace.value
+  const signal = place === 'drive' ? listed.value?.target.accountSignal : undefined
   try {
-    const done = await action()
-    flash(done, 4000)
+    tell(await action(), { signal })
   } catch (cause) {
-    if (place === 'local' || !target?.signal.aborted) void tell(failed, cause instanceof UserFacingError ? cause.message : 'It is not certain whether this worked. Refresh to check.')
+    tell(failed + ' ' + (explain(cause) ?? 'It is not certain whether this worked. Check the list.'), { tone: 'error', signal })
   } finally {
     busy.value = ''
   }
@@ -102,14 +101,14 @@ async function run(place: Place, item: Item, action: () => Promise<string>, fail
   if (document.activeElement === document.body) headings[place]?.focus({ preventScroll: true })
 }
 const restore = (place: Place, item: Item) =>
-  run(place, item, async () => restoredMessage(item.name, await item.restore!()), 'Couldn’t restore “' + item.name + '”')
+  run(place, item, async () => restoredMessage(item.name, await item.restore!()), '“' + item.name + '” was not restored.')
 async function deleteForever(place: Place, item: Item) {
   const signal = AbortSignal.any([lifetime.signal, ...place === 'drive' && listed.value ? [listed.value.target.signal] : []])
   if (busy.value || !await confirmForever(item.name, item.forever!.note, signal) || signal.aborted) return
   await run(place, item, async () => {
     await item.forever!.run()
     return '“' + item.name + '” deleted forever.'
-  }, 'Couldn’t delete “' + item.name + '”')
+  }, '“' + item.name + '” was not deleted.')
 }
 
 const day = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long' })
@@ -128,15 +127,15 @@ const places = computed(() => [
       <h2 :ref="el => { headings[key] = el as HTMLElement }" tabindex="-1">
         <FontAwesomeIcon :icon="icon" /> {{ title }}
       </h2>
+      <LocalSaveStatus v-if="key === 'local'" class="save-state" />
       <template v-if="key === 'drive'">
         <template v-if="!workspace">
-          <AppMessage v-if="error || info" :tone="error ? 'error' : 'info'">{{ error || info }}</AppMessage>
           <p class="muted">Connect to see what was deleted in Google Drive.</p>
           <button v-if="connecting" type="button" @click="cancel">Cancel sign-in</button>
           <button v-else type="button" @click="connect"><FontAwesomeIcon :icon="faCloud" /> {{ lapsed ? 'Reconnect' : 'Google Drive' }}</button>
         </template>
-        <AppMessage v-if="problem" tone="error">{{ problem }} <button type="button" class="small" @click="load">Retry</button></AppMessage>
-        <AppMessage v-else-if="loading && !listed" tone="busy">Loading…</AppMessage>
+        <p v-if="problem" class="muted">The trash of Google Drive can’t be shown right now. {{ problem }} <button type="button" class="small" @click="load">Retry</button></p>
+        <p v-else-if="loading && !listed" class="muted">Loading…</p>
       </template>
       <ul v-if="items.length">
         <li v-for="item in items" :key="item.id" class="panel">
@@ -159,7 +158,8 @@ const places = computed(() => [
 
 <style scoped>
 h1 { margin: 12px 0 4px; }
-h2 { font-size: 18px; outline: none; }
+h2 { display: inline-block; font-size: 18px; outline: none; }
+.save-state { margin-left: 10px; }
 h2 svg { color: var(--accent); margin-right: 4px; font-size: .9em; }
 section { margin-top: 24px; }
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

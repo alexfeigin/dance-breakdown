@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowLeft, faCheck } from '@fortawesome/free-solid-svg-icons'
+import { breakdownTitle } from '../lib/wording'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { toBlob } from 'html-to-image'
@@ -9,14 +10,20 @@ import { findBreakdown, routeKey } from '../composables/store'
 import type { Breakdown } from '../lib/types'
 import { fileSlug } from '../lib/markdown'
 import { partRange, splitIntoParts } from '../lib/splitParts'
-import { flash } from '../composables/flash'
-import { tell } from '../composables/confirmation'
+import AppDialog from '../components/AppDialog.vue'
+import { tell } from '../composables/messages'
 import HandoutSheet from '../components/HandoutSheet.vue'
 
 const props = defineProps<{ id: string }>()
 const route = useRoute()
 const drive = useDriveView()
 const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
+/** Call it before waiting for anything, because the page can belong to another account by the time something fails. */
+function onFailure() {
+  const title = '“' + breakdownTitle(breakdown.value?.title) + '”'
+  const signal = drive?.accountSignal
+  return (what: string, next: string) => tell(what + ' of ' + title + ' ' + next, { tone: 'error', signal })
+}
 const back = computed(() => drive ? { name: 'drive', params: { fileId: props.id }, query: route.query }
   : { name: 'breakdown', params: { id: breakdown.value && routeKey(breakdown.value) } })
 const print = () => window.print()
@@ -144,7 +151,7 @@ const canShareFiles =
 /* ---------- the parts dialog ---------- */
 /** The part after the one on the clipboard. It has the main button, so the order is easy to follow. */
 const nextPart = computed(() => canCopyImages ? images.value[images.value.findIndex(p => p.copied) + 1] : undefined)
-const dialog = ref<HTMLDialogElement>()
+const sending = ref(false)
 
 /** Marks through the ref, so the buttons follow. Only one part is on the clipboard. */
 function markCopied(number: number) {
@@ -152,17 +159,19 @@ function markCopied(number: number) {
 }
 
 async function copyPart(part: ImagePart) {
+  const failed = onFailure()
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': part.blob })])
     markCopied(part.number)
-    flash(`Part ${part.number} copied. Paste it into WhatsApp`, 3500)
+    tell(`Part ${part.number} copied. Paste it into WhatsApp`)
   } catch {
-    void tell('Couldn’t copy the image', 'Use Download instead.')
+    failed('The image', 'wasn’t copied. Use Download instead.')
   }
 }
 
 /* ---------- toolbar actions ---------- */
 async function copyImage() {
+  const failed = onFailure()
   busy.value = true
   const parts = prepare()
   try {
@@ -172,18 +181,18 @@ async function copyImage() {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': parts.then(p => p[0].blob) })])
     const all = await parts
     markCopied(1)
-    if (all.length === 1) flash('Image copied. Paste it into WhatsApp', 3500)
-    else dialog.value?.showModal()
+    if (all.length === 1) tell('Image copied. Paste it into WhatsApp')
+    else sending.value = true
   } catch {
     try {
       const all = await parts
-      if (all.length > 1) dialog.value?.showModal()
+      if (all.length > 1) sending.value = true
       else {
         download(all[0])
-        flash('Couldn’t copy here, so the image was downloaded instead', 4000)
+        tell('Couldn’t copy here, so the image was downloaded instead')
       }
     } catch {
-      void tell('Couldn’t create the image', 'Try again, or use Print instead.')
+      failed('The image', 'couldn’t be made. Try again, or use Print instead.')
     }
   } finally {
     busy.value = false
@@ -191,18 +200,20 @@ async function copyImage() {
 }
 
 async function shareImages() {
+  const failed = onFailure()
   busy.value = true
   try {
     const files = (await prepare()).map(p => new File([p.blob], p.fileName, { type: 'image/png' }))
     await navigator.share({ files, title: breakdown.value?.title })
   } catch (error) {
-    if ((error as Error).name !== 'AbortError') void tell('Couldn’t share the images', 'Use Download PNG instead, and send the files yourself.')
+    if ((error as Error).name !== 'AbortError') failed('The images', 'weren’t shared. Use Download PNG instead, and send the files yourself.')
   } finally {
     busy.value = false
   }
 }
 
 async function downloadImages() {
+  const failed = onFailure()
   busy.value = true
   try {
     for (const part of await prepare()) {
@@ -210,7 +221,7 @@ async function downloadImages() {
       await new Promise(r => setTimeout(r, 250)) // browsers drop rapid-fire downloads
     }
   } catch {
-    void tell('Couldn’t create the image', 'Try again, or use Print instead.')
+    failed('The image', 'couldn’t be made. Try again, or use Print instead.')
   } finally {
     busy.value = false
   }
@@ -248,7 +259,7 @@ async function downloadImages() {
       />
     </div>
 
-    <dialog ref="dialog" class="parts-dialog no-print" aria-labelledby="parts-heading">
+    <AppDialog v-if="sending" class="parts-dialog no-print" aria-labelledby="parts-heading" @close="sending = false">
       <h2 id="parts-heading">Send in {{ images.length }} images</h2>
       <p class="intro">
         This Breakdown is long, so it’s split into {{ images.length }} images that stay readable in WhatsApp.
@@ -277,9 +288,9 @@ async function downloadImages() {
       <div class="dialog-actions">
         <button v-if="canShareFiles" type="button" @click="shareImages">Share all…</button>
         <button type="button" @click="downloadImages">Download all</button>
-        <button type="button" :class="{ primary: !nextPart }" @click="dialog?.close()">Done</button>
+        <button type="button" :class="{ primary: !nextPart }" @click="sending = false">Done</button>
       </div>
-    </dialog>
+    </AppDialog>
   </div>
 </template>
 

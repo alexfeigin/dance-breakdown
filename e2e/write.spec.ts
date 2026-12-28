@@ -1,7 +1,7 @@
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import {
   anotherTab, choose, downloadFrom, expect, expectSegments, expectSaved, openWith, segment, pendingKey,
-  readDownload, seedStorage, test, tile,
+  readDownload, seedStorage, test, tile, message, undo,
 } from './fixtures'
 
 test('a first Breakdown is written offline and is there after a reload', async ({ page, context }) => {
@@ -73,7 +73,7 @@ test('an edit made right before the tab closes is there next time', async ({ pag
   // The database never answers this tab again, as when the browser closes in the middle of a save.
   await page.evaluate(() => { IDBObjectStore.prototype.getAll = () => new EventTarget() as never })
   await page.getByLabel('Breakdown title').fill('Last words')
-  await expect(page.getByRole('banner').getByRole('status')).toHaveText('Saving…')
+  await expect(page.getByText('Saving…', { exact: true })).toBeVisible()
   await page.close({ runBeforeUnload: false })
 
   const reopened = await anotherTab(page)
@@ -131,19 +131,20 @@ test('damaged unsaved edits can be downloaded, then discarded to reach the saved
 test('a deleted Breakdown comes back with Undo or from the trash', async ({ page }) => {
   const breakdown = makeBreakdown({ title: 'Turn', folder: ['Lessons'], patterns: [makeSegment({ title: 'Whip' })] })
   await openWith(page, [breakdown, makeBreakdown({ title: 'Keep' }), makeBreakdown({ title: 'Drop' })])
-  const undo = page.getByRole('button', { name: 'Undo' })
   await tile(page, 'Drop').getByRole('link').click()
   await choose(page, 'More', 'Delete Breakdown')
-  await expect(page.getByRole('status').getByText('“Drop” moved to trash.')).toBeAttached()
   await expect(tile(page, 'Drop')).toHaveCount(0)
-  await undo.click()
+  // Also while a question is open, which takes everything else on the page away.
+  await choose(page, 'Backup', 'Reset local data')
+  await undo(page, '“Drop” moved to trash.')
+  await expect(message(page, 'moved to trash')).toHaveCount(0)
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
   await expect(tile(page, 'Drop')).toBeVisible()
-  await expect(undo).toHaveCount(0)
 
   // A folder goes with everything in it.
   await choose(tile(page, 'Drop'), 'Actions for Drop', 'Delete')
   await choose(page, 'Actions for Lessons', 'Delete')
-  await expect(page.getByRole('status').getByText('“Lessons” and everything in it moved to trash.')).toBeAttached()
+  await expect(message(page, '“Lessons” and everything in it moved to trash.')).toBeVisible()
   await expectSaved(page)
   await page.reload()
   await expect(tile(page, 'Keep')).toBeVisible()
@@ -157,6 +158,8 @@ test('a deleted Breakdown comes back with Undo or from the trash', async ({ page
   const row = page.getByRole('button', { name: 'Restore Drop' })
   await page.getByRole('button', { name: 'Delete Drop forever' }).click()
   await expect(question).toContainText('“Drop”')
+  // The question stays until it is answered.
+  await page.goBack()
   await question.getByRole('button', { name: 'Cancel' }).click()
   await expect(row).toBeVisible()
   await page.getByRole('button', { name: 'Delete Drop forever' }).click()

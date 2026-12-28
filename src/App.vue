@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, watch, watchEffect } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 import ConfirmationDialog from './components/ConfirmationDialog.vue'
-import UndoMessage from './components/UndoMessage.vue'
-import { ask, confirmation, tell } from './composables/confirmation'
+import AppMessages from './components/AppMessages.vue'
+import MissedMessages from './components/MissedMessages.vue'
+import { ask, confirmation } from './composables/confirmation'
+import { driveSession } from './composables/drive'
+import { tell, tellWhile } from './composables/messages'
 import { downloadText } from './lib/browser'
 import { exportBackup } from './lib/transfer'
 import { discardDamagedPendingSave, pendingSaveRecovery, findBreakdown, readFailed, routeKey, saveStatus, showBreakdown, state } from './composables/store'
-import { flashMessage } from './composables/flash'
 import { objectKey } from './lib/objectKey'
 
 const reload = () => location.reload()
@@ -28,15 +30,33 @@ async function confirmDiscardPendingSave() {
     discardDamagedPendingSave()
     reload()
   } catch {
-    void tell('Couldn’t discard the Pending Save', 'Browser storage is unavailable. Check storage access and retry.')
+    tell('The Pending Save is still there, because browser storage is unavailable. Check storage access and retry.', { tone: 'error' })
   }
 }
 
 const route = useRoute()
 const router = useRouter()
-router.afterEach((_to, _from, failure) => {
-  if (!failure) confirmation.value?.finish(false)
+/** The same page, although its address can change, such as when the Breakdown gets a URL from its name. */
+function samePage(to: RouteLocationNormalized, from: RouteLocationNormalized) {
+  if (to.path === from.path) return true
+  if (to.name !== from.name || typeof to.params.id !== 'string' || typeof from.params.id !== 'string') return false
+  const breakdown = findBreakdown(from.params.id)
+  return !!breakdown && findBreakdown(to.params.id) === breakdown
+}
+/** What the question is about is gone, such as after its save to Drive. */
+const isGone = ({ params: { id } }: RouteLocationNormalized) => typeof id === 'string' && !findBreakdown(id)
+// A question keeps the user on its page until it is answered. The Back button is all that could still leave.
+router.beforeEach((to, from) => !confirmation.value || samePage(to, from) || isGone(from))
+router.afterEach((to, from, failure) => {
+  if (!failure && !samePage(to, from)) confirmation.value?.finish(false)
 })
+
+/* States that the whole app shares, told wherever the user is. */
+tellWhile(() => driveSession.error.value && driveSession.error.value + ' You can still work locally.', () => ({ tone: 'error' }))
+tellWhile(() => driveSession.info.value, () => ({}))
+tellWhile(() => saveStatus.value === 'error' && !readFailed.value
+  ? 'Your latest changes are not saved on this browser yet. They are in this tab, and the app saves them again with your next change. Export a backup if you need to close it.' : '',
+() => ({ tone: 'error' }), { lasts: () => saveStatus.value === 'saving' })
 
 watch(() => route.params.id, key => showBreakdown(typeof key === 'string' ? key : undefined), { immediate: true, flush: 'sync' })
 
@@ -62,22 +82,6 @@ const viewKey = computed(() => {
   return String(route.params.id ?? route.name)
 })
 
-const statusText = computed(() => {
-  if (readFailed.value) return 'Storage unavailable'
-  if (route.name === 'drive') return flashMessage.value || 'Google Drive'
-  if (flashMessage.value) return flashMessage.value
-  switch (saveStatus.value) {
-    case 'loading':
-      return 'Loading…'
-    case 'saving':
-      return 'Saving…'
-    case 'saved':
-      return 'Saved on this browser'
-    default:
-      return 'Not saved — export a backup'
-  }
-})
-
 watchEffect(() => {
   const page = routeBreakdown.value?.title || (route.meta.title as string | undefined)
   document.title = page ? `${page} · Dance Breakdown` : 'Dance Breakdown'
@@ -93,13 +97,11 @@ watchEffect(() => {
         <RouterLink to="/" :class="{ active: route.name !== 'library' }">Breakdowns</RouterLink>
         <RouterLink to="/library" active-class="active">Library</RouterLink>
       </nav>
-      <span class="status" :class="{ error: saveStatus === 'error' && !flashMessage }" role="status" aria-live="polite">
-        {{ statusText }}
-      </span>
+      <MissedMessages class="missed" />
     </div>
   </header>
   <div v-if="!state.loaded" class="page muted">Loading your Breakdowns…</div>
-  <div v-else-if="readFailed" class="page failed" role="alert">
+  <div v-else-if="readFailed" class="page failed">
     <h1>Couldn’t read your local data</h1>
     <template v-if="pendingSaveRecovery?.data">
       <p>Saving is paused. Download a backup of your work, then check browser storage space and access, and reload. If reloading doesn’t restore your work, import the backup in another browser.</p>
@@ -122,7 +124,7 @@ watchEffect(() => {
     </template>
   </div>
   <RouterView v-else :key="viewKey" />
-  <UndoMessage />
+  <AppMessages />
 </template>
 
 <style scoped>
@@ -134,6 +136,8 @@ watchEffect(() => {
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
 }
+/* Above an open menu of the page, and with its own menus above the messages. */
+:global(body:has(.menu[open]) .app-bar) { z-index: 62; }
 .app-bar-inner {
   max-width: 1260px;
   margin: auto;
@@ -149,18 +153,10 @@ nav a { padding: 5px 10px; border-radius: 7px; color: var(--muted); text-decorat
 nav a:hover { color: var(--ink); background: var(--hover); }
 nav a.active { color: var(--accent); background: var(--accent-soft); }
 .failed p { max-width: 65ch; }
-.status { margin-left: auto; font-size: 13px; color: var(--muted); text-align: right; }
-.status.error { color: var(--danger); font-weight: 600; }
+.missed { margin-left: auto; }
 @media (max-width: 600px) {
   .app-bar-inner { padding: 8px 14px; gap: 12px; }
   .brand { font-size: 0; gap: 0; }
-  .status { font-size: 12px; }
-}
-@media (max-width: 380px) {
-  /* Keeps the status on one line. */
-  .app-bar-inner { gap: 10px; }
-  nav { gap: 0; }
-  nav a { padding-inline: 6px; }
 }
 @media print {
   .no-print { display: none !important; }

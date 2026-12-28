@@ -160,20 +160,36 @@ export async function requestLease(name: string, asked: Asked, signal: AbortSign
   }
 }
 
-/** Drive as the editing tab may use it: changes stop when it loses the lease, checked again right before they are sent. */
-export function leasedDrive(drive: Drive, lease: EditLease): Drive {
+/** Drive with a check right before every change to a file is sent. */
+function beforeWrites(drive: Drive, check: () => unknown, signal?: AbortSignal): Drive {
+  const until = (attempt: AbortSignal) => signal ? AbortSignal.any([attempt, signal]) : attempt
   return Object.create(drive, {
     upload: {
-      value: (...[file, signal, progress]: Parameters<Drive['upload']>) =>
-        drive.upload({ ...file, beforeSend: lease.check }, AbortSignal.any([signal, lease.signal]), progress),
+      value: (...[file, attempt, progress]: Parameters<Drive['upload']>) => drive.upload({
+        ...file,
+        async beforeSend() {
+          await file.beforeSend?.()
+          await check()
+        },
+      }, until(attempt), progress),
     },
     update: {
-      async value(...[file, change, signal]: Parameters<Drive['update']>) {
-        await lease.check()
-        return drive.update(file, change, AbortSignal.any([signal, lease.signal]))
+      async value(...[file, change, attempt]: Parameters<Drive['update']>) {
+        await check()
+        return drive.update(file, change, until(attempt))
       },
     },
   })
+}
+
+/** Drive as the editing tab may use it: changes stop when it loses the lease, checked again right before they are sent. */
+export const leasedDrive = (drive: Drive, lease: EditLease) => beforeWrites(drive, lease.check, lease.signal)
+
+/** The same workspace, and whether a change was sent through it. If that then fails without an answer, Drive may have it. */
+export function trackWrites<W extends { drive: Drive }>(workspace: W) {
+  let sent = false
+  const drive = beforeWrites(workspace.drive, () => { sent = true })
+  return { workspace: Object.create(workspace, { drive: { value: drive } }) as W, sent: () => sent }
 }
 
 /** The workspace with Drive as the editing tab may use it. Without a lease, as it is. */
