@@ -246,7 +246,7 @@ function begin(place: DriveFile[], video?: DriveFile) {
     startingFor.value = undefined
   })
 }
-const editNew = (fileId: string) => router.push({ name: 'drive', params: { fileId }, query: { edit: '1', new: '1' } })
+const editNew = (fileId: string) => router.push({ name: 'drive', params: { fileId, screen: 'edit' }, query: { new: '1' } })
 
 /* ---------- Breakdowns with input that Drive never got, such as after closing the tab. They have no tile. ---------- */
 const drafts = shallowRef<ReturnType<typeof newDrafts>>([])
@@ -475,10 +475,8 @@ function hiddenActions({ capabilities }: DriveFile, movable: boolean) {
 
 async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') {
   const file = withKey(listed, target.known.get(listed.id))
-  const visit = (screen?: 'print', edit?: '1') => router.push({
-    name: 'drive', params: { fileId: file.id, screen }, query: { ...(from && { from }), ...(edit && { edit }) },
-  })
-  if (action === 'open') return visit(undefined, '1')
+  const visit = (screen?: 'edit' | 'print') => router.push({ name: 'drive', params: { fileId: file.id, screen }, query: { ...(from && { from }) } })
+  if (action === 'open') return visit('edit')
   if (action === 'view') return visit()
   if (action === 'print') return visit('print')
   if (action === 'move') return startMove(listed)

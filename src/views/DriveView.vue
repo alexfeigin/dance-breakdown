@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ask } from '../composables/confirmation'
 import { during, tell, tellWhile } from '../composables/messages'
@@ -41,12 +41,15 @@ import BreakdownPrintView from './BreakdownPrintView.vue'
 
 const router = useRouter()
 const props = defineProps<{ fileId: string; screen?: string }>()
-/** The handout, on its own URL so a reload returns to it. The mode underneath stays for the way back. */
+/** The mode underneath stays for the way back. */
 const printing = computed(() => props.screen === 'print')
 const { workspace, lapsed, prepare, connect, switchAccount, connecting, cancel } = driveSession
 prepare()
 type Mode = Exclude<Screen, 'print'>
 const screens = { view: BreakdownWatchView, edit: BreakdownEditorView, cut: BreakdownCutView }
+/** What the address asks for. */
+const requested = computed<Mode>(() => props.screen === 'edit' || props.screen === 'cut' ? props.screen : 'view')
+/** What is on screen. Edit and Cut need the right to edit, and that no other tab does. */
 const mode = ref<Mode>('view')
 const video = shallowRef<{ url: string; name: string; identity: PlayingVideo }>()
 const mediaStatus = ref('')
@@ -85,7 +88,7 @@ const cuts = (item: Breakdown) => JSON.stringify(item.patterns.map(segment => [s
 const sync = useDriveSync((before, after) => {
   const videoChanged = JSON.stringify(before.video) !== JSON.stringify(after.video)
   // The Cut session's cursor and undo stack refer to specific Segment indices.
-  if (mode.value === 'cut' && (videoChanged || cuts(before) !== cuts(after))) mode.value = 'edit'
+  if (mode.value === 'cut' && (videoChanged || cuts(before) !== cuts(after))) void fallBack('edit')
   if (videoChanged) {
     release()
     position = 0
@@ -120,12 +123,12 @@ function created({ file, path, exposed }: Created) {
       { tone: 'warning', signal: target.accountSignal })
   }
   // While leaving, this would cancel the way out.
-  if (!leaving) void dropQuery('new')
+  if (!leaving) void dropNew()
 }
 watch(editable, allowed => {
   if (!allowed) {
     choosing.value = false
-    mode.value = 'view'
+    void fallBack('view')
   }
 })
 /** Someone else's unsaved edits are on this page: another account is connected, or was last. */
@@ -172,7 +175,7 @@ const editing = useDriveEditing(sync, {
     // Its draft says that it is new, until the other tab creates it.
     if (absent.value && hasDraft(owner.value, props.fileId)) finishDocument(owner.value, props.fileId)
     choosing.value = false
-    mode.value = 'view'
+    void fallBack('view')
     if (!documentFile.value && workspace.value && !opening.value) void open()
   },
 })
@@ -187,14 +190,29 @@ function saveNow() {
 /** For work that needs the lease. Ends when another tab takes it over. */
 const leased = (signal: AbortSignal) => lease.value ? AbortSignal.any([signal, lease.value.signal]) : signal
 
-function edit(next: Mode, time?: number | null) {
-  if (!editable.value) return
-  void editing.claim(() => {
-    if (!editable.value) return
-    position = time ?? 0
-    choosing.value = false
-    mode.value = next
-  })
+/** Show what the address asks for, if that is possible. Otherwise the address changes to what is shown. */
+async function follow() {
+  if (printing.value || !documentFile.value) return
+  choosing.value = false
+  // Moving on to View mode also ends the wait for another tab.
+  if (requested.value === 'view') editing.cancel()
+  if (requested.value === 'view' || mode.value !== 'view') {
+    mode.value = requested.value
+    return
+  }
+  if (editing.waiting.value) return
+  // The user can go elsewhere while another tab hands over.
+  await editing.claim(() => { if (editable.value) mode.value = requested.value })
+  if (mode.value === 'view') await fallBack('view')
+}
+watch(() => props.screen, follow)
+/** The screen in the address can't be shown any more. Without the Breakdown it stays there, for when that is back. */
+async function fallBack(to: Mode) {
+  mode.value = to
+  // A question of the screen that goes would keep the page where it is.
+  await nextTick()
+  if (lifetime.signal.aborted || printing.value || !documentFile.value || requested.value === to) return
+  await router.replace(address(to))
 }
 
 const needsSave = computed(() => dirty.value || saving.value || !!absent.value)
@@ -225,7 +243,7 @@ function videoWays(): VideoWay[] {
   ]
 }
 const address = (to: Screen) => ({
-  name: 'drive', params: { fileId: props.fileId, screen: to === 'print' ? to : undefined }, query: router.currentRoute.value.query,
+  name: 'drive', params: { fileId: props.fileId, screen: to === 'view' ? undefined : to }, query: router.currentRoute.value.query,
 })
 const view: OpenBreakdown = {
   get accountSignal() { return accountSignal },
@@ -250,11 +268,10 @@ const view: OpenBreakdown = {
   get back() { return mode.value },
   address,
   go(next, time) {
-    if (next === 'print') return void router.push(address(next))
-    if (next !== 'view') return edit(next, time)
     position = time ?? 0
-    choosing.value = false
-    mode.value = next
+    // Already asked for, and then taken away.
+    if (next === requested.value && !printing.value && next !== mode.value) void follow()
+    else void router.push(address(next))
   },
   video: {
     get source() { return video.value && { url: video.value.url, name: video.value.name, note: 'Playing from Drive' } },
@@ -273,23 +290,12 @@ function startCopy() {
   copying.value = true
 }
 
-/** A tile, and **Open** in its menu, ask for the editor, once. A reload or a copied address opens View mode. */
-let editRequested = !!router.currentRoute.value.query.edit
-/** A new Breakdown also starts in its title. */
+/** A new Breakdown starts in its title. */
 let titleRequested = false
-async function dropQuery(...names: string[]) {
-  const query = { ...router.currentRoute.value.query }
-  for (const name of names) delete query[name]
-  await router.replace({ query })
-}
-async function startEditing() {
-  if (!editRequested) {
-    if (router.currentRoute.value.query.new) await dropQuery('new')
-    return
-  }
-  editRequested = false
-  await dropQuery('edit', 'new')
-  if (documentFile.value) view.go('edit')
+/** Drive has the file, so it isn't new any more. */
+async function dropNew() {
+  const { new: begun, ...query } = router.currentRoute.value.query
+  if (begun) await router.replace({ query })
 }
 
 let playback: AbortController | undefined
@@ -431,10 +437,8 @@ async function openNew(target: NonNullable<typeof workspace.value>, { doc, file,
         message: 'People with access to “' + folder.name + '” will be able to see this Breakdown.',
       }, signal),
     })
-    titleRequested = editRequested && !dirty.value
-    editRequested = false
-    await dropQuery('edit')
-    view.go('edit')
+    titleRequested = !!router.currentRoute.value.query.new && !dirty.value
+    void follow()
     void loadVideo()
   } catch (cause) {
     if (!signal.aborted) fail(explain(cause) ?? 'Could not open this Breakdown. Retry.')
@@ -492,7 +496,7 @@ async function open(selection?: DriveReference) {
       target.viewed(result.file)
     }
     status.value = ''
-    void startEditing()
+    void dropNew().then(follow)
     void loadVideo()
   } catch (cause) {
     if (signal.aborted) return
@@ -752,7 +756,7 @@ async function change(action: Management) {
     </template>
     <template v-else>
       <span v-if="!documentFile && news" role="status">{{ news }}</span>
-      <button v-if="moved && documentFile && editable && !printing" title="Another tab is editing this Breakdown" @click="edit('edit', position)">
+      <button v-if="moved && documentFile && editable && !printing" title="Another tab is editing this Breakdown" @click="view.go('edit', position)">
         <FontAwesomeIcon :icon="faPen" /> Edit here
       </button>
       <template v-if="!documentFile && !opening && !managing">
