@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, hold, person, useDrive } from './fakeGoogle'
 import { expect, place, seedStorage, test, tile } from './fixtures'
 
-const lesson = (title: string) => makeBreakdown({ title, patterns: [makePattern({ title: 'Whip' })] })
+const lesson = (title: string) => makeBreakdown({ title, patterns: [makeSegment({ title: 'Whip' })] })
 
 test('Recent and the tiles seen before show at once after a reload', async ({ page }) => {
   const ana = person('ana')
@@ -33,15 +33,15 @@ test('Recent and the tiles seen before show at once after a reload', async ({ pa
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
 test('every main screen fits a small phone, a phone and a desktop', async ({ page }) => {
-  const name = 'A pattern with quite a long name that has to share its row'
-  const plan = makeBreakdown({
+  const name = 'A Segment with quite a long name that has to share its row'
+  const breakdown = makeBreakdown({
     title: 'A class with a title that needs more than one line',
-    patterns: [makePattern({ title: name, notes: 'Stay low', leaders: 'Lead left', followers: 'Follow right', timestamp: 1 }), makePattern({ title: 'Whip' })],
+    patterns: [makeSegment({ title: name, notes: 'Stay low', leaders: 'Lead left', followers: 'Follow right', timestamp: 1 }), makeSegment({ title: 'Whip' })],
   })
   const ana = person('ana')
-  await ana.save('drive', plan)
+  await ana.save('drive', breakdown)
   await useDrive(page, ana)
-  await seedStorage(page, { plans: [{ ...plan, id: 'class' }], library: [{ id: 'a', name }] })
+  await seedStorage(page, { plans: [{ ...breakdown, id: 'class' }], library: [{ id: 'a', name }] })
   await page.goto('')
   await connect(page, ana)
   for (const [address, content] of [
@@ -51,7 +51,7 @@ test('every main screen fits a small phone, a phone and a desktop', async ({ pag
     ['#/breakdown/class', page.getByLabel('Breakdown title')],
     ['#/breakdown/class/view', page.getByRole('article')],
     ['#/breakdown/class/cut', page.getByRole('button', { name: 'Done' })],
-    ['#/breakdown/class/print', page.getByRole('heading', { name: plan.title })],
+    ['#/breakdown/class/print', page.getByRole('heading', { name: breakdown.title })],
     ['#/drive/drive', page.getByRole('button', { name: 'Edit Breakdown' })],
   ] as const) {
     await page.goto(address)

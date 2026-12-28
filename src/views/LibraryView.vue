@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { LibraryEntry } from '../lib/types'
-import { addLibraryEntry, state } from '../composables/store'
+import type { Move } from '../lib/types'
+import { addMove, state } from '../composables/store'
 import { seedLibrary } from '../lib/seed'
 import { flash } from '../composables/flash'
+import { count } from '../lib/wording'
 import AutoTextarea from '../components/AutoTextarea.vue'
 
 const search = ref('')
@@ -25,7 +26,7 @@ const usage = computed(() => {
 
 function add() {
   const existing = state.library.some(e => e.name.trim().toLowerCase() === draft.value.trim().toLowerCase())
-  const entry = addLibraryEntry(draft.value)
+  const entry = addMove(draft.value)
   if (entry) flash(existing ? `“${entry.name}” is already in your Move Library` : `Added “${entry.name}”`)
   draft.value = ''
 }
@@ -45,15 +46,15 @@ function onEnter(event: KeyboardEvent) {
   event.preventDefault()
   ;(event.target as HTMLElement).blur()
 }
-function remove(entry: LibraryEntry) {
+function remove(entry: Move) {
   state.library.splice(state.library.indexOf(entry), 1)
   flash(`Removed “${entry.name}”`)
 }
 function restoreDefaults() {
   const before = state.library.length
-  seedLibrary().forEach(e => addLibraryEntry(e.name))
+  seedLibrary().forEach(e => addMove(e.name))
   const added = state.library.length - before
-  flash(added ? `Added ${added} common patterns` : 'All common patterns are already here')
+  flash(added ? `Added ${count(added, 'common move')}` : 'All common moves are already here')
 }
 </script>
 
@@ -63,28 +64,28 @@ function restoreDefaults() {
       <div>
         <h1>Move Library</h1>
         <p class="muted sub">
-          Reusable patterns for the “+ Add pattern” menu.
+          Reusable moves for the “+ Add Segment” menu.
         </p>
       </div>
-      <button type="button" @click="restoreDefaults">Add common WCS patterns</button>
+      <button type="button" @click="restoreDefaults">Add common WCS moves</button>
     </div>
 
     <div class="controls">
       <form class="add" @submit.prevent="add">
-        <input v-model="draft" type="text" placeholder="New pattern name, e.g. Starter step" aria-label="New pattern name" />
+        <input v-model="draft" type="text" placeholder="New move name, e.g. Starter step" aria-label="New move name" />
         <button type="submit" class="primary" :disabled="!draft.trim()">Add</button>
       </form>
-      <input v-if="state.library.length || search" v-model="search" type="search" placeholder="Filter patterns…" aria-label="Filter Move Library" />
+      <input v-if="state.library.length || search" v-model="search" type="search" placeholder="Filter moves…" aria-label="Filter Move Library" />
     </div>
 
     <div v-if="!entries.length" class="empty-state">
-      {{ state.library.length ? 'No patterns match your filter.' : 'No patterns yet. Add your own above, or start with the common WCS patterns.' }}
+      {{ state.library.length ? 'No moves match your filter.' : 'No moves yet. Add your own above, or start with the common WCS moves.' }}
     </div>
     <ul class="list">
       <li v-for="entry in entries" :key="entry.id" class="entry panel">
         <div class="row">
           <!-- A long name wraps. It stays one line of text, so Enter leaves the field and pasted line breaks become spaces. -->
-          <AutoTextarea :model-value="entry.name" class="name" rows="1" :min-height="0" aria-label="Pattern name"
+          <AutoTextarea :model-value="entry.name" class="name" rows="1" :min-height="0" aria-label="Move name"
             @update:model-value="entry.name = oneLine($event)" @input="keepOneLine" @keydown.enter="onEnter" />
           <span v-if="usage.get(entry.name.trim().toLowerCase())" class="badge" title="Times used across your Breakdowns">
             used {{ usage.get(entry.name.trim().toLowerCase()) }}×

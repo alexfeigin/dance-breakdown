@@ -27,16 +27,16 @@ export interface DriveFile {
   parents?: string[]
 }
 
-interface Move { addParents: string; removeParents?: string }
+interface ParentChange { addParents: string; removeParents?: string }
 /** `trashed: false` takes a file out of the trash and, with a move, into another folder in the same step. */
-export type FileChange = { trashed: true } | ({ trashed: false } & (Move | object)) | Move
+export type FileChange = { trashed: true } | ({ trashed: false } & (ParentChange | object)) | ParentChange
 
 export interface Drive extends FileTransfers {
   account(): Promise<{ permissionId: string; emailAddress?: string; displayName?: string }>
   list(parent: string, pageToken?: string, attempt?: AbortSignal): Promise<{ files: DriveFile[]; nextPageToken?: string; incompleteSearch?: boolean }>
   /** Files other people own that this account can open and has authorized the app to use. */
   listShared(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
-  /** Files this account has viewed, newest first, without folders and videos. Files never viewed can follow. */
+  /** Files this account has viewed, newest first, without folders and Videos. Files never viewed can follow. */
   listViewed(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
   /** What was moved to the trash itself, among the files this app may use. */
   listTrashed(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>

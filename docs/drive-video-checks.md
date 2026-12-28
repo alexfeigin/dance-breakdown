@@ -49,7 +49,7 @@ Use a recording of about 50 MB, the size the MVP supports on phones (owner decis
    Breakdowns with distinct Cuts to the recording. Record device model, OS,
    browser version, format, exact bytes, network and storage estimate.
 2. Compare integration commit 3a47f7a and the PR head. Start with unused
-   storage or **Clear video cache** on the new build. Measure from opening
+   storage or **Clear Video cache** on the new build. Measure from opening
    to transfer completion, first frame and first successful play. Count
    media requests. Seek near the end and time the response. Loop a Segment,
    check both Cut boundaries, speed, mirror and View mode.
@@ -57,7 +57,7 @@ Use a recording of about 50 MB, the size the MVP supports on phones (owner decis
    download and playback. Interrupt the network and retry. Repeat under
    storage pressure and after eviction. Record stalls, memory symptoms,
    quota errors and any condition that could not be reproduced.
-4. During download choose **Open video in Drive**. Measure preview start,
+4. During download choose **Open Video in Drive**. Measure preview start,
    seeking and replay over the same network. Record if Drive opens a native
    app or lacks looping. Return to the Breakdown to use its annotations.
    Compare with **Retry without caching** after a storage failure.

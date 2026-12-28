@@ -96,7 +96,7 @@ calls it.
   stored a newer one by then, or this tab was only [following another tab](#other-tabs). The account's ID is kept to find its
   remembered view, and its email as a hint for **Reconnect**.
 - **Disconnect** forgets the token, the account and the hint. It also attempts to remove
-  [unused cached videos](drive-documents.md#reusing-a-drive-video).
+  [unused cached Videos](drive-documents.md#reusing-a-drive-video).
 - Storage that cannot be read or written only means the session is not
   remembered. Sign-in still works.
 
@@ -107,7 +107,7 @@ one changed what is remembered through the browser's `storage` event, and looks 
 to the screen, in case it was suspended ([#23](https://github.com/alexfeigin/dance-breakdown/issues/23)).
 
 - **Disconnect** in one tab ends both lifetimes, all messages and the lapsed account in every other
-  tab, as it does in its own. Each tab then also wipes the remembered views and unused cached videos,
+  tab, as it does in its own. Each tab then also wipes the remembered views and unused cached Videos,
   because the first one can't reach what another was still writing or playing. A tab that hears of
   it late wipes nothing if a newer connection is remembered by then.
 - **A different account** connected in one tab replaces the one in every tab that has an account,
@@ -143,7 +143,7 @@ is a bug. Errors appear as an alert, followed by "You can still work locally".
   review and deferred.
 - A connected workspace holds its Drive client and the active grant's signal.
   [Document operations](drive-documents.md) also observe their own cancellation
-  signal for UI updates and video playback. The shared
+  signal for UI updates and Video playback. The shared
   [JSON cache](drive-workspace.md#drive-cards) belongs to the grant. Replacing
   the grant aborts both discovery and transfers. The cache of an ended grant can only be read.
 - The grant also holds the library's shared Breakdowns, known documents, Recent list and last

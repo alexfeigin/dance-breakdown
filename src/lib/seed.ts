@@ -1,9 +1,10 @@
-import type { LibraryEntry, Pattern, Breakdown } from './types'
+import type { Move, Segment, Breakdown } from './types'
 import { newId } from './ids'
+import { breakdownTitle } from './wording'
 
-type PatternDraft = Partial<Omit<Pattern, 'id'>> & { title: string }
+type SegmentDraft = Partial<Omit<Segment, 'id'>> & { title: string }
 
-export function makePattern(draft: PatternDraft = { title: 'New pattern' }): Pattern {
+export function makeSegment(draft: SegmentDraft = { title: 'New Segment' }): Segment {
   return {
     id: newId(),
     title: draft.title,
@@ -20,7 +21,7 @@ export function makeBreakdown(fields: Partial<Omit<Breakdown, 'id' | 'createdAt'
     id: newId(),
     slug: fields.slug ?? null,
     ...(fields.folder?.length && { folder: [...fields.folder] }),
-    title: fields.title ?? 'Untitled Breakdown',
+    title: fields.title ?? breakdownTitle(),
     description: fields.description ?? '',
     song: fields.song ?? '',
     bpm: fields.bpm ?? null,
@@ -33,10 +34,10 @@ export function makeBreakdown(fields: Partial<Omit<Breakdown, 'id' | 'createdAt'
 
 /** The same content under new identities, so neither Breakdown can be mistaken for the other. Without its folder. */
 export function copyContent(source: Breakdown, changes: Partial<Pick<Breakdown, 'title' | 'video' | 'folder'>> = {}): Breakdown {
-  const { title, description, song, bpm, video, patterns } = source
+  const { title, description, song, bpm, video, patterns: segments } = source
   return makeBreakdown({
     title, description, song, bpm, video: video && { ...video },
-    patterns: patterns.map(segment => ({ ...segment, id: newId() })),
+    patterns: segments.map(segment => ({ ...segment, id: newId() })),
     ...changes,
   })
 }
@@ -61,6 +62,6 @@ const libraryNames = [
   'Throwout',
 ]
 
-export function seedLibrary(): LibraryEntry[] {
+export function seedLibrary(): Move[] {
   return libraryNames.map(name => ({ id: newId(), name }))
 }

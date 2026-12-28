@@ -67,8 +67,8 @@ export function newDrafts(account: string) {
       const key = localStorage.key(i)!
       if (!key.startsWith(prefix)) continue
       try {
-        const { plan, create } = openEntry(key)
-        if (plan && create) found.set(create.id, { title: plan.title, doc: create })
+        const { breakdown, create } = openEntry(key)
+        if (breakdown && create) found.set(create.id, { title: breakdown.title, doc: create })
       } catch { /* Damaged. Opening the Breakdown reports it. */ }
     }
   } catch { /* Storage can't be read. */ }
@@ -76,8 +76,8 @@ export function newDrafts(account: string) {
 }
 
 /** Keep a version in an entry of its own, for the next tab that takes drafts. */
-export function storeDraft(account: string, id: string, plan: Breakdown, baseHash?: string) {
-  openEntry(sharedKey(account, id) + ':' + newId()).replace(plan, baseHash)
+export function storeDraft(account: string, id: string, breakdown: Breakdown, baseHash?: string) {
+  openEntry(sharedKey(account, id) + ':' + newId()).replace(breakdown, baseHash)
 }
 
 export class DraftStorageFull extends UserFacingError {
@@ -103,9 +103,9 @@ export const peekDraft = (account: string, id: string) => openEntry(keys(account
 export function takeDraft(account: string, id: string, owner: string, current?: string) {
   const shared = sharedKey(account, id)
   const own = () => shared + ':' + newId()
-  const found = keys(account, id).map(key => ({ key, entry: openEntry(key) })).filter(({ entry }) => entry.plan)
+  const found = keys(account, id).map(key => ({ key, entry: openEntry(key) })).filter(({ entry }) => entry.breakdown)
   const continues = ({ baseHash, sentHash }: DriveDraft) => !!current && [baseHash, sentHash].includes(current)
-  found.sort((a, b) => Number(continues(b.entry)) - Number(continues(a.entry)) || b.entry.plan!.updatedAt - a.entry.plan!.updatedAt)
+  found.sort((a, b) => Number(continues(b.entry)) - Number(continues(a.entry)) || b.entry.breakdown!.updatedAt - a.entry.breakdown!.updatedAt)
   const key = shared + ':' + owner
   const from = found[0]?.key
   if (from && from !== key) {
@@ -124,9 +124,9 @@ export function takeDraft(account: string, id: string, owner: string, current?: 
 // Only replace or retire the exact entry this editor last read or wrote.
 function openEntry(key: string, elsewhere?: () => string) {
   let previous = localStorage.getItem(key)
-  const plan = previous === null ? undefined : readDocument(previous)
+  const breakdown = previous === null ? undefined : readDocument(previous)
   /** The Breakdown this entry last held, also after another tab took it over. */
-  let last = plan && JSON.stringify(plan)
+  let last = breakdown && JSON.stringify(breakdown)
 
   const { baseHash, sentHash, copy, create } = previous === null ? {} : JSON.parse(previous)
 
@@ -135,7 +135,7 @@ function openEntry(key: string, elsewhere?: () => string) {
   }
 
   const entry = {
-    plan, current,
+    breakdown, current,
     baseHash: typeof baseHash === 'string' ? baseHash : undefined,
     sentHash: typeof sentHash === 'string' ? sentHash : undefined,
     /** Stored with the next `replace`. */

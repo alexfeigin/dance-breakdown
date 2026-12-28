@@ -9,11 +9,11 @@ import {
 } from './localRecords'
 import { clearExpired, lateEdit, takeOut, trashedItems, trashRecords, type TrashedItem } from './localTrash'
 import { databaseName, openFolderKey, pendingKey, settingsKey } from './storageKeys'
-import type { Breakdown, LibraryEntry } from './types'
+import type { Breakdown, Move } from './types'
 
 export interface LocalData {
   breakdowns: Breakdown[]
-  library: LibraryEntry[]
+  library: Move[]
   folders: LocalFolder[]
 }
 
@@ -23,8 +23,8 @@ export interface LocalEvents {
   applying(update: () => void): void
   /** This tab's edits are now in a conflicting copy. `from` is the ID they had, if they were on screen. */
   conflict(copy: Breakdown, from?: string): void
-  /** Move Library entries were changed in two tabs, and both names are kept. */
-  entryConflict(entry: LibraryEntry): void
+  /** A move was changed in two tabs, and both names are kept in the Move Library. */
+  moveConflict(move: Move): void
   /** Other tabs changed the Segments or Cuts of these Breakdowns. Reported once per update. */
   cutsReplaced(ids: ReadonlySet<string>): void
   /** This Breakdown was deleted, here or in another tab. */
@@ -39,7 +39,7 @@ export type TrashChange = (values: Map<string, unknown>, knows: (id: string, rev
 /** What can still be saved to a file when loading failed: all data that could be read, or a damaged Pending Save as text. */
 export class PendingSaveRecovery extends Error {
   constructor(readonly raw: string | undefined, readonly data?: LocalData, options?: ErrorOptions) {
-    super(data ? 'Unable to read local data' : 'Invalid pending save', options)
+    super(data ? 'Unable to read local data' : 'Invalid Pending Save', options)
   }
 }
 
@@ -69,9 +69,9 @@ function validChanges(changes: unknown): changes is Change<never>[] {
 function parsePendingSave(key: string, raw: string): PendingSave | undefined {
   try {
     // Pending Saves from before there were folders have none.
-    const { plans, library, folders = [], changes, kept } = JSON.parse(raw)
-    if (!validList(breakdownKind, plans) || !validList(libraryKind, library) || !validList(folderKind, folders)) return undefined
-    const data = { breakdowns: plans, library, folders }
+    const { plans: breakdowns, library, folders = [], changes, kept } = JSON.parse(raw)
+    if (!validList(breakdownKind, breakdowns) || !validList(libraryKind, library) || !validList(folderKind, folders)) return undefined
+    const data = { breakdowns, library, folders }
     if (key === pendingKey) return { key, raw, data }
     const folderChanges = changes?.folders ?? []
     if (!validChanges(changes?.breakdowns) || !validChanges(changes.library) || !validChanges(folderChanges)) return undefined
@@ -80,7 +80,7 @@ function parsePendingSave(key: string, raw: string): PendingSave | undefined {
       list.map(change => ({ ...change, value: items.find(item => item.id === change.id) }))
     return {
       key, raw, data, kept: kept && { folders: {}, ...kept },
-      changes: { breakdowns: values(plans, changes.breakdowns), library: values(library, changes.library), folders: values(folders, folderChanges) },
+      changes: { breakdowns: values(breakdowns, changes.breakdowns), library: values(library, changes.library), folders: values(folders, folderChanges) },
     }
   } catch {
     // Preserve the original bytes for manual recovery, including truncated JSON.
@@ -418,7 +418,7 @@ export function browserLocalStore(events: LocalEvents) {
         conflict: events.conflict, removed: events.removed, replaced: item => replaced.add(item.id),
       })
       library.follow(live.library, outcome.library, snapshots.library, sent.library, outcome.holders.library, {
-        conflict: events.entryConflict, removed: () => {}, replaced: () => {},
+        conflict: events.moveConflict, removed: () => {}, replaced: () => {},
       })
       folders.follow(live.folders, outcome.folders, snapshots.folders, sent.folders, outcome.holders.folders, {
         conflict: () => {}, removed: () => {}, replaced: () => {},
@@ -428,7 +428,7 @@ export function browserLocalStore(events: LocalEvents) {
         const copy = live.breakdowns.find(item => item.id === id)
         if (copy) events.conflict(copy)
         const entry = live.library.find(item => item.id === id)
-        if (entry) events.entryConflict(entry)
+        if (entry) events.moveConflict(entry)
       }
     })
     if (replaced.size) events.cutsReplaced(replaced)

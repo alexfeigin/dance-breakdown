@@ -3,8 +3,8 @@ import { checkVideoSize, VideoTooLarge } from '../lib/videoSize'
 import { tell } from './confirmation'
 
 /**
- * Object URLs for local video files, keyed by breakdown id. They only live for the
- * browser session; breakdowns remember the file name so we can ask to re-open it.
+ * Object URLs for local video files, keyed by Breakdown id. They only live for the
+ * browser session; Breakdowns remember the file name so we can ask to re-open it.
  * A recording saved from Drive can play from cached bytes: `release` frees those.
  */
 const urls = reactive(new Map<string, { url: string; name: string; file: File; release?: () => Promise<void> }>())
@@ -18,7 +18,7 @@ export function setLocalVideo(breakdownId: string, file: File, release?: () => P
     checkVideoSize(file.size)
   } catch (error) {
     if (!(error instanceof VideoTooLarge)) throw error
-    void tell('Couldn’t add the video', error.message)
+    void tell('Couldn’t add the Video', error.message)
     return false
   }
   releaseLocalVideo(breakdownId)

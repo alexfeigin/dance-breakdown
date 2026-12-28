@@ -52,38 +52,38 @@ export async function anotherTab(page: Page, address = '') {
   return tab
 }
 
-/** A six-second test video that Chromium can play. */
+/** A six-second test Video that Chromium can play. */
 export const practiceVideo = { name: 'practice.webm', mimeType: 'video/webm', buffer: readFileSync('e2e/practice.webm') }
-/** The same recording with other bytes, because Drive's copy of a video is reused when the bytes are the same. */
+/** The same recording with other bytes, because Drive's copy of a Video is reused when the bytes are the same. */
 export const secondVideo = { ...practiceVideo, name: 'second.webm', buffer: Buffer.concat([practiceVideo.buffer, Buffer.alloc(1)]) }
 
 /** Opens the app with these Breakdowns saved on this browser. */
-export async function openWith(page: Page, plans: Breakdown[], address = '') {
-  await seedStorage(page, { plans, library: [] })
+export async function openWith(page: Page, breakdowns: Breakdown[], address = '') {
+  await seedStorage(page, { plans: breakdowns, library: [] })
   await page.goto(address)
 }
 
 export const expectSaved = (page: Page) => expect(page.getByRole('banner').getByRole('status')).toHaveText('Saved on this browser')
 
 /** The names in the editor's sequence, top to bottom. */
-export const expectPatterns = (page: Page, names: string[]) => expect.poll(() =>
-  page.getByRole('combobox', { name: /^Pattern \d+ name$/ }).evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))).toEqual(names)
+export const expectSegments = (page: Page, names: string[]) => expect.poll(() =>
+  page.getByRole('combobox', { name: /^Segment \d+ name$/ }).evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))).toEqual(names)
 
-/** One pattern in the editor, by its name. The first one, if several have it. */
-export async function pattern(page: Page, name: string) {
+/** One Segment in the editor, by its name. The first one, if several have it. */
+export async function segment(page: Page, name: string) {
   const cards = page.getByRole('article')
   let index = -1
   await expect.poll(async () => {
     const names = await cards.getByRole('combobox').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value))
     return index = names.indexOf(name)
-  }, `a pattern named “${name}”`).toBeGreaterThanOrEqual(0)
+  }, `a Segment named “${name}”`).toBeGreaterThanOrEqual(0)
   return cards.nth(index)
 }
 
 /** The Breakdown's tile in the library. */
 export const tile = (page: Page, title: string) => page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 
-/** Opens a menu of the page, a tile or a pattern, by the text on its button or the name of its icon. */
+/** Opens a menu of the page, a tile or a Segment, by the text on its button or the name of its icon. */
 export function openMenu(owner: Page | Locator, name: string) {
   return owner.locator('summary').and(owner.getByText(name).or(owner.getByLabel(name))).click()
 }

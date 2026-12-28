@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { readDocument } from '../src/lib/driveDocuments'
 import { connect, expectSynced, loseConnection, person, refuseSaves, useDrive } from './fakeGoogle'
-import { anotherTab, expect, expectPatterns, expectSaved, openMenu, openWith, pattern, practiceVideo, test, tile } from './fixtures'
+import { anotherTab, expect, expectSegments, expectSaved, openMenu, openWith, segment, practiceVideo, test, tile } from './fixtures'
 
 const title = (page: Page) => page.getByLabel('Breakdown title')
 const moved = (page: Page) => page.getByText('Editing moved to another tab.')
@@ -10,12 +10,12 @@ async function rename(page: Page, text: string) {
   await title(page).fill(text)
   await title(page).press('Enter')
 }
-const plan = makeBreakdown({ title: 'Routine', patterns: [makePattern({ title: 'Whip' }), makePattern({ title: 'Anchor' })] })
+const breakdown = makeBreakdown({ title: 'Routine', patterns: [makeSegment({ title: 'Whip' }), makeSegment({ title: 'Anchor' })] })
 
 /** Ana's Breakdown in Drive, open in the editor of one tab. */
 async function openRoutine(page: Page) {
   const ana = person('ana')
-  await ana.save('routine', plan)
+  await ana.save('routine', breakdown)
   await useDrive(page, ana)
   await page.goto('')
   await connect(page, ana)
@@ -25,25 +25,25 @@ async function openRoutine(page: Page) {
 }
 
 test('two tabs follow each other, and competing edits leave both versions', async ({ page }) => {
-  await openWith(page, [plan], '#/breakdown/Routine')
-  await openMenu(page, 'Add video')
-  await page.getByLabel('Open a video from this device…').setInputFiles(practiceVideo)
+  await openWith(page, [breakdown], '#/breakdown/Routine')
+  await openMenu(page, 'Add Video')
+  await page.getByLabel('Open a Video from this device…').setInputFiles(practiceVideo)
   await expectSaved(page)
   const other = await anotherTab(page, '#/breakdown/Routine')
   await rename(other, 'Renamed')
   await expect(title(page)).toHaveValue('Renamed')
 
-  // A Cut session ends when its patterns change, because its Undo no longer fits.
+  // A Cut session ends when its Segments change, because its Undo no longer fits.
   await page.getByRole('button', { name: 'Cut times' }).click()
   await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible()
-  await other.getByRole('button', { name: '+ Add pattern at end' }).click()
-  await expectPatterns(page, ['Whip', 'Anchor', 'New pattern'])
+  await other.getByRole('button', { name: '+ Add Segment at end' }).click()
+  await expectSegments(page, ['Whip', 'Anchor', 'New Segment'])
 
   // Neither hears of the other's edit, as when both save at once.
   for (const tab of [page, other]) await tab.evaluate(() => { BroadcastChannel.prototype.postMessage = () => {} })
   for (const [tab, notes] of [[page, 'From here'], [other, 'From there']] as const) {
-    await (await pattern(tab, 'Whip')).getByRole('button', { name: '+ Notes' }).click()
-    await tab.getByLabel('Pattern notes').fill(notes)
+    await (await segment(tab, 'Whip')).getByRole('button', { name: '+ Notes' }).click()
+    await tab.getByLabel('Segment notes').fill(notes)
     if (tab === page) await expectSaved(page)
   }
   await expect(other.getByText('“Renamed (conflicting copy)” has your edits. Another tab changed the original too, and both were kept.')).toBeVisible()
@@ -53,7 +53,7 @@ test('two tabs follow each other, and competing edits leave both versions', asyn
   const notes: string[] = []
   for (const name of ['Renamed', 'Renamed (conflicting copy)']) {
     await tile(page, name).getByRole('link').click()
-    notes.push(await page.getByLabel('Pattern notes').inputValue())
+    notes.push(await page.getByLabel('Segment notes').inputValue())
     await page.goto('')
   }
   expect(notes.sort()).toEqual(['From here', 'From there'])
@@ -148,7 +148,7 @@ test('Keep both saves the draft beside the changed original', async ({ page }) =
   const reconnect = await loseConnection(page)
   await rename(page, 'Mine')
   await expect(page.getByText('Unsaved edits')).toBeVisible()
-  await ana.save('routine', { ...plan, description: 'From the phone' })
+  await ana.save('routine', { ...breakdown, description: 'From the phone' })
   await reconnect()
   await page.getByRole('button', { name: 'Keep both' }).click()
   await expect(page.getByText('Both versions are saved. This is the one from Drive.')).toBeVisible()

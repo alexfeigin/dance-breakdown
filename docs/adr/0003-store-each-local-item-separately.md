@@ -1,4 +1,4 @@
-# Store each Local Breakdown and Move Library entry separately
+# Store each Local Breakdown and each move separately
 
 The app saved all Local Breakdowns as one list and the Move Library as another. Every save replaced both, so a tab that had been open for a while deleted what other tabs had created ([#30](https://github.com/alexfeigin/dance-breakdown/issues/30)). Each item is now its own record with a revision. A save writes only the items its tab changed, and compares revisions and writes in one IndexedDB transaction. When two tabs changed the same item, both versions are kept, because we don't merge content ([#33](https://github.com/alexfeigin/dance-breakdown/issues/33)).
 

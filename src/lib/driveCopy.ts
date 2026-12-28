@@ -13,6 +13,7 @@ import { copyContent } from './seed'
 import type { PlayingVideo } from './driveVideo'
 import type { Breakdown, DriveReference } from './types'
 import { exceedsVideoLimit, videoLimitLabel } from './videoSize'
+import { breakdownTitle } from './wording'
 
 /** What happens to a linked Drive Video. The user picks one, and a failure never falls back to another. */
 export type VideoChoice = 'reuse' | 'copy' | 'download' | 'none'
@@ -20,7 +21,7 @@ export type VideoChoice = 'reuse' | 'copy' | 'download' | 'none'
 /** A Breakdown and its Video, checked separately because their Drive rights can differ. */
 export interface CopySource {
   file: DriveFile
-  plan: Breakdown
+  breakdown: Breakdown
   video?: DriveFile
   /** Why the linked Video could not be read. */
   problem?: string
@@ -29,11 +30,11 @@ export interface CopySource {
 }
 
 export async function readCopySource(
-  drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: { file: DriveFile; plan: Breakdown }, keys?: VideoKeys,
+  drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: { file: DriveFile; breakdown: Breakdown }, keys?: VideoKeys,
 ): Promise<CopySource> {
-  const { file, plan } = await openDocument(drive, ref, signal, cached)
-  const source = { file: { ...file }, plan, keys }
-  const linked = videoReference(plan, keys ?? { picked: [] })
+  const { file, breakdown } = await openDocument(drive, ref, signal, cached)
+  const source = { file: { ...file }, breakdown, keys }
+  const linked = videoReference(breakdown, keys ?? { picked: [] })
   if (!linked) return source
   try {
     return { ...source, video: { ...await drive.metadata(linked, signal) } }
@@ -41,7 +42,7 @@ export async function readCopySource(
     signal.throwIfAborted()
     return { ...source, problem: cause instanceof AccessLost
       ? 'Video missing or inaccessible. Close this to authorize it or request access.'
-      : 'Could not check the video. Check again before copying it.' }
+      : 'Could not check the Video. Check again before copying it.' }
   }
 }
 
@@ -51,19 +52,19 @@ export function restriction({ file, video, problem }: CopySource, action: 'drive
   if (action === 'drive') {
     return file.capabilities?.canCopy ? undefined : 'Drive doesn’t allow you to copy this Breakdown. Ask its owner.'
   }
-  if (!video) return problem ?? 'No Drive video.'
-  if (!video.capabilities?.canDownload) return 'Drive doesn’t allow you to download this video. Ask its owner.'
+  if (!video) return problem ?? 'No Drive Video.'
+  if (!video.capabilities?.canDownload) return 'Drive doesn’t allow you to download this Video. Ask its owner.'
   if (action === 'reuse') return
-  if (exceedsVideoLimit(Number(video.size))) return `This video exceeds the ${videoLimitLabel} limit.`
+  if (exceedsVideoLimit(Number(video.size))) return `This Video exceeds the ${videoLimitLabel} limit.`
   if (action === 'copy') {
-    if (!video.capabilities.canCopy) return 'Drive doesn’t allow you to copy this video. Ask its owner.'
-    if (!video.sha256Checksum || !video.size) return 'Drive cannot confirm this video’s size yet. Try again later.'
+    if (!video.capabilities.canCopy) return 'Drive doesn’t allow you to copy this Video. Ask its owner.'
+    if (!video.sha256Checksum || !video.size) return 'Drive cannot confirm this Video’s size yet. Try again later.'
   }
 }
 
 export class CopySourceChanged extends DriveError {
   constructor(readonly current: CopySource) {
-    super('The Breakdown or its video changed in Drive. Review your choices and try again.')
+    super('The Breakdown or its Video changed in Drive. Review your choices and try again.')
   }
 }
 
@@ -80,10 +81,10 @@ export function isRecording(video: DriveFile, { size, checksum, revision }: Play
 /** Read both files again right before writing. The user confirmed a specific revision, size and set of rights. */
 export async function confirmCopySource(drive: Drive, source: CopySource, choice: VideoChoice, signal: AbortSignal) {
   const current = await readCopySource(drive, source.file, signal, source, source.keys)
-  const revision = ({ plan, video }: CopySource) =>
-    JSON.stringify([plan, choice !== 'none' && video && [recording(video), video.ownedByMe]])
+  const revision = ({ breakdown, video }: CopySource) =>
+    JSON.stringify([breakdown, choice !== 'none' && video && [recording(video), video.ownedByMe]])
   if (revision(source) !== revision(current)) throw new CopySourceChanged(current)
-  const denied = current.plan.video?.kind === 'drive' && restriction(current, choice)
+  const denied = current.breakdown.video?.kind === 'drive' && restriction(current, choice)
   if (denied) throw new DriveError(denied)
   return current
 }
@@ -97,14 +98,14 @@ export class EarlierCopyFound extends DriveError {
   }
 }
 
-type Created = { id: string; hash: string }
+type RequestedFile = { id: string; hash: string }
 interface Unfinished {
   /** The source, recording and choice this copy was started for. */
   revision: string
   copy: Breakdown
   /** Files this copy asked Drive to create. Their IDs are kept before each request is sent. */
-  video?: Created
-  document?: Created & { plan: Breakdown }
+  video?: RequestedFile
+  document?: RequestedFile & { breakdown: Breakdown }
 }
 
 // One unfinished copy per account and source document. This record alone decides
@@ -113,7 +114,7 @@ interface Unfinished {
 const unfinished = new Map<string, Unfinished>()
 
 /** Compare a file with what this copy created. Expired or uncertain access is an error, and the record stays. */
-async function find(drive: Drive, created: Created | undefined, signal: AbortSignal) {
+async function find(drive: Drive, created: RequestedFile | undefined, signal: AbortSignal) {
   if (!created) return { state: 'none' } as const
   try {
     const file = await drive.metadata({ id: created.id }, signal)
@@ -147,23 +148,23 @@ async function resume(workspace: ConnectedWorkspace, slot: string, revision: str
   const altered = video.state === 'changed' || video.state === 'shared' ? video : undefined
   if (document.file) {
     unfinished.delete(slot)
-    throw new EarlierCopyFound(document.file, inLibrary, altered ? ' Its video ' + (altered.state === 'shared' ? 'is now shared.' : 'has changed.')
-      : usable ? '' : ' Its video is missing.')
+    throw new EarlierCopyFound(document.file, inLibrary, altered ? ' Its Video ' + (altered.state === 'shared' ? 'is now shared.' : 'has changed.')
+      : usable ? '' : ' Its Video is missing.')
   }
-  // Without its document, a copied video that is still as Drive made it can be used.
+  // Without its document, a copied Video that is still as Drive made it can be used.
   // One that never arrived is asked for again, unless the document already pointed to it.
   if (current && document.state !== 'trashed' && (usable || (video.state === 'missing' && !entry.document))) {
     return { entry, video: video.file }
   }
   unfinished.delete(slot)
   if (current && altered) {
-    throw new DriveError('The video copy “' + altered.file.name + '” in your Drive ' + (altered.state === 'shared' ? 'is now shared.' : 'has changed.')
+    throw new DriveError('The Video copy “' + altered.file.name + '” in your Drive ' + (altered.state === 'shared' ? 'is now shared.' : 'has changed.')
       + ' It was kept. Save again to make a new copy.')
   }
 }
 
 /** Create one file of a copy, under an ID that is recorded before Drive is asked. */
-async function create(drive: Drive, created: Created, folder: DriveFile, signal: AbortSignal, request: () => Promise<DriveFile>) {
+async function create(drive: Drive, created: RequestedFile, folder: DriveFile, signal: AbortSignal, request: () => Promise<DriveFile>) {
   await checkFolder(drive, folder, signal)
   signal.throwIfAborted()
   return checkPrivate(confirmed(await request(), created.id, created.hash))
@@ -182,16 +183,16 @@ export async function copyToDrive(
   if (denied) throw new DriveError(denied)
   const original = current.video
   const slot = JSON.stringify([account.permissionId, source.file.id])
-  const revision = JSON.stringify([current.plan, choice,
+  const revision = JSON.stringify([current.breakdown, choice,
     choice === 'reuse' && [original?.id, original?.resourceKey], choice === 'copy' && original && recording(original)])
   const earlier = await resume(workspace, slot, revision, signal)
   const entry: Unfinished = earlier?.entry
-    ?? { revision, copy: copyContent(current.plan, { title: (current.plan.title || 'Untitled') + ' (copy)' }) }
-  // A copied video the user moved stays where it is. Only the messages change.
+    ?? { revision, copy: copyContent(current.breakdown, { title: breakdownTitle(current.breakdown.title) + ' (copy)' }) }
+  // A copied Video the user moved stays where it is. Only the messages change.
   const videoElsewhere = !!earlier?.video && !earlier.video.parents?.includes(videos.id)
   if (earlier?.document) {
     unfinished.delete(slot)
-    return { file: earlier.document, plan: entry.document!.plan, videoElsewhere }
+    return { file: earlier.document, breakdown: entry.document!.breakdown, videoElsewhere }
   }
   unfinished.set(slot, entry)
   await checkDestination(workspace, entry.copy, signal)
@@ -201,7 +202,7 @@ export async function copyToDrive(
     let video = entry.copy.video
     if (video?.kind === 'drive') {
       if (choice === 'copy') {
-        report('Copying video in Drive…')
+        report('Copying Video in Drive…')
         // Never match an existing file by checksum, as uploads do: it could be the source itself.
         const created = entry.video ??= { id: await drive.reserve(signal), hash: original!.sha256Checksum! }
         const file = earlier?.video ?? await create(drive, created, videos, signal, () =>
@@ -212,13 +213,13 @@ export async function copyToDrive(
     }
     signal.throwIfAborted()
     report('Saving Breakdown…')
-    const plan = { ...entry.copy, video }
-    const { data, hash, name } = await documentFile(plan)
-    const created = entry.document = { id: entry.document?.id ?? await drive.reserve(signal), hash, plan }
+    const breakdown = { ...entry.copy, video }
+    const { data, hash, name } = await documentFile(breakdown)
+    const created = entry.document = { id: entry.document?.id ?? await drive.reserve(signal), hash, breakdown }
     const file = await create(drive, created, breakdowns, signal, () =>
       drive.upload({ id: created.id, create: { name, parent: breakdowns.id }, data }, signal))
     unfinished.delete(slot)
-    return { file, plan, videoElsewhere }
+    return { file, breakdown, videoElsewhere }
   } catch (cause) {
     if (cause instanceof CreatedFileShared) {
       unfinished.delete(slot)
@@ -226,7 +227,7 @@ export async function copyToDrive(
     }
     if (!copied) throw cause
     throw new DriveError((cause instanceof DriveError ? cause.message : 'Breakdown not confirmed.')
-      + ' The video copy finished and is in ' + (videoElsewhere ? 'another folder in your Drive' : 'your Videos folder') + '. Retry to use it.')
+      + ' The Video copy finished and is in ' + (videoElsewhere ? 'another folder in your Drive' : 'your Videos folder') + '. Retry to use it.')
   }
 }
 
@@ -242,7 +243,7 @@ export async function copyDraft(
   signal: AbortSignal, record: (copy: DraftCopy | undefined) => void,
 ) {
   signal = AbortSignal.any([grant, signal])
-  const denied = restriction({ file: await drive.metadata(original, signal), plan: draft }, 'drive')
+  const denied = restriction({ file: await drive.metadata(original, signal), breakdown: draft }, 'drive')
   if (denied) throw new DriveError(denied)
 
   /** The earlier document is no longer this draft's private copy. Leave it, and let the next try make a new one. */
@@ -266,23 +267,23 @@ export async function copyDraft(
 
   const ids = { ...earlier?.ids }
   for (const { id } of [draft, ...draft.patterns]) if (!Object.hasOwn(ids, id)) ids[id] = newId()
-  const plan: Breakdown = {
+  const breakdown: Breakdown = {
     ...draft, id: ids[draft.id], title: conflictTitle(draft.title),
     patterns: draft.patterns.map(segment => ({ ...segment, id: ids[segment.id] })),
   }
-  const { data, hash, name } = await documentFile(plan)
-  if (landed?.sha256Checksum === hash) return { file: landed, plan }
+  const { data, hash, name } = await documentFile(breakdown)
+  if (landed?.sha256Checksum === hash) return { file: landed, breakdown }
   await checkFolder(drive, breakdowns, signal)
   const id = earlier?.id ?? await drive.reserve(signal)
   signal.throwIfAborted()
   record({ id, hashes: [...earlier?.hashes ?? [], hash], ids })
-  const file = landed ? await saveEdits(drive, landed, plan, signal, landed.sha256Checksum, (_, current) => {
+  const file = landed ? await saveEdits(drive, landed, breakdown, signal, landed.sha256Checksum, (_, current) => {
     // It can be shared after the first check. Newer private edits must not follow.
     if (current.shared !== false) abandon(current)
   })
     : confirmed(await drive.upload({ id, create: { name, parent: breakdowns.id }, data }, signal), id, hash)
   try {
-    return { file: checkPrivate(file), plan }
+    return { file: checkPrivate(file), breakdown }
   } catch (cause) {
     record(undefined)
     throw cause

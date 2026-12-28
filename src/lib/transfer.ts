@@ -1,7 +1,7 @@
-import type { LibraryEntry, Pattern, Breakdown, VideoRef } from './types'
+import type { Move, Segment, Breakdown, VideoRef } from './types'
 import { validPath, type LocalFolder } from './folders'
 import { newId } from './ids'
-import { makePattern, makeBreakdown } from './seed'
+import { makeSegment, makeBreakdown } from './seed'
 import { slugify } from './slug'
 
 export const SCHEMA_VERSION = 1
@@ -10,16 +10,16 @@ export interface BackupFile {
   /** The app's original id, kept so every backup ever exported still imports. */
   app: 'wcs-sequence-planner'
   schemaVersion: number
-  /** 'plan' and `plans` are the old name for a breakdown, kept so the file format stays the same. */
+  /** 'plan' and `plans` are the old name for a Breakdown, kept so the file format stays the same. */
   kind: 'backup' | 'plan'
   exportedAt: string
   plans: Breakdown[]
-  library?: LibraryEntry[]
+  library?: Move[]
   /** The folders of Local Breakdowns, with the empty ones. Each Breakdown also names its own. */
   folders?: string[][]
 }
 
-export function exportBackup(breakdowns: Breakdown[], library: LibraryEntry[], folders: LocalFolder[]): BackupFile {
+export function exportBackup(breakdowns: Breakdown[], library: Move[], folders: LocalFolder[]): BackupFile {
   return {
     app: 'wcs-sequence-planner',
     schemaVersion: SCHEMA_VERSION,
@@ -48,7 +48,7 @@ export function exportBreakdown(breakdown: Breakdown): BackupFile {
 
 export interface ImportResult {
   breakdowns: Breakdown[]
-  library: LibraryEntry[]
+  library: Move[]
   folders: string[][]
 }
 
@@ -56,11 +56,11 @@ const str = (value: unknown, fallback = ''): string => (typeof value === 'string
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-function toPattern(raw: unknown): Pattern | null {
+function toSegment(raw: unknown): Segment | null {
   if (!isObject(raw)) return null
   if (typeof raw.title !== 'string') return null
   const ts = raw.timestamp
-  return makePattern({
+  return makeSegment({
     title: raw.title,
     notes: str(raw.notes),
     leaders: str(raw.leaders),
@@ -84,8 +84,8 @@ const toPath = (raw: unknown) => validPath(raw) ? raw.map(name => name.trim()) :
 
 function toBreakdown(raw: unknown): Breakdown | null {
   if (!isObject(raw) || !Array.isArray(raw.patterns)) return null
-  const patterns = raw.patterns.map(toPattern)
-  if (patterns.some(p => p === null)) return null
+  const segments = raw.patterns.map(toSegment)
+  if (segments.some(p => p === null)) return null
   const breakdown = makeBreakdown({
     slug: slugify(str(raw.slug)) || null,
     folder: toPath(raw.folder),
@@ -94,28 +94,28 @@ function toBreakdown(raw: unknown): Breakdown | null {
     song: str(raw.song),
     bpm: normalizeBpm(raw.bpm),
     video: toVideo(raw.video),
-    patterns: patterns as Pattern[],
+    patterns: segments as Segment[],
   })
   if (typeof raw.createdAt === 'number') breakdown.createdAt = raw.createdAt
   return breakdown
 }
 
-function toLibraryEntry(raw: unknown): LibraryEntry | null {
+function toMove(raw: unknown): Move | null {
   if (!isObject(raw) || typeof raw.name !== 'string' || !raw.name.trim()) return null
   return { id: newId(), name: raw.name }
 }
 
 /**
  * Validate and normalise an imported JSON value. Accepts this app's backup /
- * breakdown files and the original mockup's bare array of
+ * Breakdown files and the original mockup's bare array of
  * {title, notes, leaders, followers}. Everything gets fresh ids.
  */
 export function parseImport(data: unknown): ImportResult {
   if (Array.isArray(data)) {
-    const patterns = data.map(toPattern)
-    if (!data.length || patterns.some(p => p === null)) throw new Error('This file is not a recognised Breakdown.')
+    const segments = data.map(toSegment)
+    if (!data.length || segments.some(p => p === null)) throw new Error('This file is not a recognised Breakdown.')
     return {
-      breakdowns: [makeBreakdown({ title: 'Imported Breakdown', patterns: patterns as Pattern[] })],
+      breakdowns: [makeBreakdown({ title: 'Imported Breakdown', patterns: segments as Segment[] })],
       library: [],
       folders: [],
     }
@@ -128,8 +128,8 @@ export function parseImport(data: unknown): ImportResult {
   const breakdowns = rawBreakdowns.map(toBreakdown)
   if (breakdowns.some(p => p === null)) throw new Error('One of the Breakdowns in this file is damaged.')
   const library = (Array.isArray(data.library) ? data.library : [])
-    .map(toLibraryEntry)
-    .filter((e): e is LibraryEntry => e !== null)
+    .map(toMove)
+    .filter((e): e is Move => e !== null)
   const folders = (Array.isArray(data.folders) ? data.folders : []).map(toPath).filter(path => path.length)
   return { breakdowns: breakdowns as Breakdown[], library, folders }
 }

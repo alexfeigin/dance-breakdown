@@ -12,6 +12,7 @@ import type { Workspace } from './drive'
 import { flash } from './flash'
 import { restoreLocal, trashLocal } from './store'
 import { offerUndo } from './undo'
+import { breakdownTitle } from '../lib/wording'
 
 /*
  * The one Delete of the app, for the editor and every tile. It never asks: the item goes to the trash of
@@ -28,7 +29,7 @@ export const restoredMessage = (name: string, moved: boolean) =>
 /** Delete a Breakdown, or a folder with everything in it, on this browser. Says itself what went wrong. Returns whether it is gone. */
 export async function deleteLocal(item: Breakdown | FolderPath): Promise<boolean> {
   const folder = 'length' in item
-  const name = folder ? item.at(-1)! : item.title || 'Untitled Breakdown'
+  const name = folder ? item.at(-1)! : breakdownTitle(item.title)
   try {
     const deletion = await trashLocal(item)
     offerUndo({
@@ -60,7 +61,7 @@ export function checkDraft(target: Workspace, file: DriveFile) {
 function checkDrafts(target: Workspace, item: DriveFile, documents: DriveFile[]) {
   for (const file of documents) checkDraft(target, file)
   const begun = newDrafts(target.account.permissionId).find(({ doc }) => doc.path.some(folder => folder.id === item.id))
-  if (begun) throw new UserFacingError(quoted(begun.title || 'Untitled') + ' in this folder isn’t in Google Drive yet. Open or discard it first.')
+  if (begun) throw new UserFacingError(quoted(breakdownTitle(begun.title)) + ' in this folder isn’t in Google Drive yet. Open or discard it first.')
 }
 
 /** A tab that is editing saves and hands over first, or refuses. */
@@ -123,7 +124,7 @@ export async function deleteInDrive(target: Workspace, file: DriveFile, signal: 
 
 /** The Breakdowns keep their Cuts and notes, but can't play it until it is restored. */
 async function describeUses(target: Workspace, videos: ReadonlySet<string>, several: boolean) {
-  const what = several ? 'the videos in it' : 'it'
+  const what = several ? 'the Videos in it' : 'it'
   try {
     const count = await videoUses(target, target.references, ref => target.documents.read(ref), videos, target.signal)
     if (count) return count === 1 ? '1 Breakdown uses ' + what + '.' : count + ' Breakdowns use ' + what + '.'
@@ -157,16 +158,16 @@ export async function deleteForeverInDrive(target: Workspace, file: DriveFile) {
 export async function offerUnusedVideo(target: Workspace, video: DriveReference, signal: AbortSignal) {
   try {
     const trashed = await offerVideoTrash(target, target.references, video, signal, found => ask({
-      title: 'Keep the previous video?',
+      title: 'Keep the previous Video?',
       message: '“' + found.name + '” (' + fileSize(Number(found.size)) + '). No other use found in visible files. '
-        + 'Others may still rely on this video outside the visible workspace, including exported Breakdown files. '
+        + 'Others may still rely on this Video outside the visible workspace, including exported Breakdown files. '
         + 'Moving it to trash can break their playback.',
-      cancelLabel: 'Keep video', action: 'Move to trash', destructive: true,
+      cancelLabel: 'Keep Video', action: 'Move to trash', destructive: true,
     }, signal))
     if (trashed && !target.signal.aborted) target.removed(trashed.id)
   } catch (cause) {
     signal.throwIfAborted()
-    return cause instanceof VideoCleanupError ? cause.message : 'Could not check all video references. Video kept.'
+    return cause instanceof VideoCleanupError ? cause.message : 'Could not check all Video references. Video kept.'
   }
   signal.throwIfAborted()
 }

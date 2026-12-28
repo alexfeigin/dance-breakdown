@@ -22,6 +22,7 @@ import { releaseLocalVideos } from '../composables/localVideos'
 import { driveSession } from '../composables/drive'
 import { openFolder, showFolder } from '../composables/localFolder'
 import { objectKey } from '../lib/objectKey'
+import { breakdownTitle, count } from '../lib/wording'
 
 const { workspace, lapsed, connecting, error, info, connect, switchAccount, cancel, disconnect } = driveSession
 
@@ -153,8 +154,8 @@ async function importFile(event: Event) {
     const result = applyImport(parseImport(JSON.parse(await file.text())))
     // What was imported may be in any folder.
     showFolder([])
-    const parts = [`${result.breakdowns} ${result.breakdowns === 1 ? 'Breakdown' : 'Breakdowns'}`]
-    if (result.library) parts.push(`${result.library} Move Library ${result.library === 1 ? 'pattern' : 'patterns'}`)
+    const parts = [`${count(result.breakdowns, 'Breakdown')}`]
+    if (result.library) parts.push(`${count(result.library, 'move')} for the Move Library`)
     flash('Imported ' + parts.join(' and '), 3500)
   } catch (error) {
     void tell('Couldn’t import the file', error instanceof SyntaxError ? 'That file isn’t valid JSON.' : (error as Error).message)
@@ -163,7 +164,7 @@ async function importFile(event: Event) {
 
 async function clearVideos() {
   if (await clearVideoCache()) flash('Video cache cleared')
-  else void tell('Couldn’t clear the video cache', 'Some videos are in use or storage is unavailable. Close other tabs and retry.')
+  else void tell('Couldn’t clear the Video cache', 'Some Videos are in use or storage is unavailable. Close other tabs and retry.')
 }
 </script>
 
@@ -212,7 +213,7 @@ async function clearVideos() {
             </template>
             <div class="menu-label">{{ workspace ? 'Connected to Google Drive' : 'Not connected' }}</div>
             <button @click="switchAccount"><FontAwesomeIcon :icon="faUserGroup" fixed-width /> Switch account</button>
-            <button @click="clearVideos"><FontAwesomeIcon :icon="faBroom" fixed-width /> Clear video cache</button>
+            <button @click="clearVideos"><FontAwesomeIcon :icon="faBroom" fixed-width /> Clear Video cache</button>
             <button @click="disconnect"><FontAwesomeIcon :icon="faRightFromBracket" fixed-width /> Disconnect</button>
           </DropMenu>
           <button v-if="connecting || !workspace" type="button" :aria-label="connecting ? 'Cancel connection' : undefined" @click="toggleConnection">
@@ -227,7 +228,7 @@ async function clearVideos() {
     </section>
     <LocalLibrary :search="search" :unavailable="unavailable" @create="newBreakdown" @choose="act">
       <div v-show="saver?.active" ref="saveRow" class="save-row panel">
-        <RouterLink v-if="saving" :to="{ name: 'breakdown', params: { id: routeKey(saving) } }">{{ saving.title || 'Untitled Breakdown' }}</RouterLink>
+        <RouterLink v-if="saving" :to="{ name: 'breakdown', params: { id: routeKey(saving) } }">{{ breakdownTitle(saving.title) }}</RouterLink>
         <SaveToDrive ref="saver" listed :breakdown="saving" :saved="() => flash('Saved to Google Drive', 4000)" />
       </div>
     </LocalLibrary>

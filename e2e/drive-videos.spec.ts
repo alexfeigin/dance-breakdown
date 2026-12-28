@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, person, useDrive, type Person } from './fakeGoogle'
 import { choose, expect, openFolder, place, practiceVideo, secondVideo, test, tile } from './fixtures'
 
 const lesson = (title: string, video?: string) => makeBreakdown({
   title, video: video ? { kind: 'drive', id: video } : null,
-  patterns: [makePattern({ title: 'Whip', notes: 'Stay low', timestamp: 1 }), makePattern({ title: 'Anchor', timestamp: 2 })],
+  patterns: [makeSegment({ title: 'Whip', notes: 'Stay low', timestamp: 1 }), makeSegment({ title: 'Anchor', timestamp: 2 })],
 })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
 const player = (page: Page) => page.locator('video')
@@ -18,67 +18,67 @@ async function open(page: Page, ana: Person) {
 const view = (page: Page, title: string) => choose(tile(page, title), 'Actions for ' + title + '.breakdown', 'View mode')
 const home = (page: Page) => page.getByRole('link', { name: 'All Breakdowns' }).click()
 
-/** Counts how often the page asks Drive for a video's bytes. */
+/** Counts how often the page asks Drive for a Video's bytes. */
 function countDownloads(page: Page, id: string) {
   let count = 0
   page.on('request', request => { if (request.url().includes('/files/' + id + '?alt=media')) count++ })
   return () => count
 }
 
-test('a Drive video is attached, detached and trashed only after a yes', async ({ page }) => {
+test('a Drive Video is attached, detached and trashed only after a yes', async ({ page }) => {
   const ana = person('ana')
-  const plan = lesson('Routine')
-  await ana.save('routine', plan)
+  const breakdown = lesson('Routine')
+  await ana.save('routine', breakdown)
   await ana.saveVideo('class', ana.drive.seedFolder(ana.videos.id, 'Practice', true).id)
   await open(page, ana)
   await tile(page, 'Routine').getByRole('link').click()
   const attach = async () => {
-    await page.getByRole('button', { name: 'Add video' }).click()
-    await openFolder(dialog(page, 'Add video'), 'Practice')
-    await dialog(page, 'Add video').getByRole('button', { name: 'class.webm' }).click()
-    await dialog(page, 'Save video?').getByRole('button', { name: 'Save video' }).click()
+    await page.getByRole('button', { name: 'Add Video' }).click()
+    await openFolder(dialog(page, 'Add Video'), 'Practice')
+    await dialog(page, 'Add Video').getByRole('button', { name: 'class.webm' }).click()
+    await dialog(page, 'Save Video?').getByRole('button', { name: 'Save Video' }).click()
     await expect(player(page)).toBeVisible()
   }
   await attach()
-  for (const answer of ['Cancel', 'Detach video']) {
-    await page.getByRole('button', { name: 'Change video' }).click()
-    await dialog(page, 'Change video').getByRole('button', { name: 'Detach video' }).click()
-    await dialog(page, 'Detach video?').getByRole('button', { name: answer }).click()
+  for (const answer of ['Cancel', 'Detach Video']) {
+    await page.getByRole('button', { name: 'Change Video' }).click()
+    await dialog(page, 'Change Video').getByRole('button', { name: 'Detach Video' }).click()
+    await dialog(page, 'Detach Video?').getByRole('button', { name: answer }).click()
   }
-  await dialog(page, 'Keep the previous video?').getByRole('button', { name: 'Keep video' }).click()
+  await dialog(page, 'Keep the previous Video?').getByRole('button', { name: 'Keep Video' }).click()
   await expect(player(page)).toHaveCount(0)
   expect(ana.file('class').trashed).toBeFalsy()
-  expect(await ana.saved('routine')).toMatchObject({ video: null, patterns: plan.patterns })
+  expect(await ana.saved('routine')).toMatchObject({ video: null, patterns: breakdown.patterns })
 
   // Detached again, it goes to the trash only after a yes.
   await attach()
-  await page.getByRole('button', { name: 'Change video' }).click()
-  await dialog(page, 'Change video').getByRole('button', { name: 'Detach video' }).click()
-  await dialog(page, 'Detach video?').getByRole('button', { name: 'Detach video' }).click()
-  await expect(dialog(page, 'Keep the previous video?')).toContainText('“class.webm”')
+  await page.getByRole('button', { name: 'Change Video' }).click()
+  await dialog(page, 'Change Video').getByRole('button', { name: 'Detach Video' }).click()
+  await dialog(page, 'Detach Video?').getByRole('button', { name: 'Detach Video' }).click()
+  await expect(dialog(page, 'Keep the previous Video?')).toContainText('“class.webm”')
   expect(ana.file('class').trashed).toBeFalsy()
-  await dialog(page, 'Keep the previous video?').getByRole('button', { name: 'Move to trash' }).click()
+  await dialog(page, 'Keep the previous Video?').getByRole('button', { name: 'Move to trash' }).click()
   await expect.poll(() => ana.file('class').trashed).toBe(true)
 })
 
-test('an uploaded video replaces the old one and starts a Breakdown of its own', async ({ page }) => {
+test('an uploaded Video replaces the old one and starts a Breakdown of its own', async ({ page }) => {
   const ana = person('ana')
-  const plan = lesson('Routine', 'class')
+  const breakdown = lesson('Routine', 'class')
   await ana.saveVideo('class')
-  await ana.save('routine', plan)
+  await ana.save('routine', breakdown)
   await open(page, ana)
   await tile(page, 'Routine').getByRole('link').click()
-  await page.getByRole('button', { name: 'Change video' }).click()
-  await page.getByLabel('Upload video').setInputFiles(secondVideo)
-  await dialog(page, 'Save video?').getByRole('button', { name: 'Save video' }).click()
-  await expect(dialog(page, 'Keep the previous video?')).toContainText('“class.webm”')
+  await page.getByRole('button', { name: 'Change Video' }).click()
+  await page.getByLabel('Upload Video').setInputFiles(secondVideo)
+  await dialog(page, 'Save Video?').getByRole('button', { name: 'Save Video' }).click()
+  await expect(dialog(page, 'Keep the previous Video?')).toContainText('“class.webm”')
   ana.drive.writable = false
-  await dialog(page, 'Keep the previous video?').getByRole('button', { name: 'Move to trash' }).click()
-  await expect(page.getByText(/Video change saved. Could not confirm moving the video/)).toBeVisible()
+  await dialog(page, 'Keep the previous Video?').getByRole('button', { name: 'Move to trash' }).click()
+  await expect(page.getByText(/Video change saved. Could not confirm moving the Video/)).toBeVisible()
   ana.drive.writable = true
   const second = ana.drive.files.find(file => file.name === 'second.webm')!
   expect(second.parents).toEqual([ana.videos.id])
-  expect(await ana.saved('routine')).toMatchObject({ video: { id: second.id }, patterns: plan.patterns })
+  expect(await ana.saved('routine')).toMatchObject({ video: { id: second.id }, patterns: breakdown.patterns })
 
   await home(page)
   await place(page, 'Google Drive').getByRole('button', { name: 'Videos', exact: true }).click()
@@ -91,7 +91,7 @@ test('an uploaded video replaces the old one and starts a Breakdown of its own',
   expect((await ana.saved(created.id)).video).toMatchObject({ kind: 'drive', id: second.id })
 })
 
-test('a video is downloaded once, plays again after a reload and stops when access ends', async ({ page }) => {
+test('a Video is downloaded once, plays again after a reload and stops when access ends', async ({ page }) => {
   const ana = person('ana')
   await ana.saveVideo('class')
   await ana.save('first', lesson('First', 'class'))
@@ -113,19 +113,19 @@ test('a video is downloaded once, plays again after a reload and stops when acce
   await expect(player(page)).toHaveCount(0)
   await expect(page.getByText('Stay low')).toBeVisible()
   ana.file('class').capabilities!.canDownload = true
-  await page.getByRole('button', { name: 'Retry video' }).click()
+  await page.getByRole('button', { name: 'Retry Video' }).click()
   await expect(player(page)).toBeVisible()
   expect(downloads()).toBe(1)
 
   await home(page)
-  await choose(page, 'Drive account', 'Clear video cache')
+  await choose(page, 'Drive account', 'Clear Video cache')
   await expect(page.getByText('Video cache cleared')).toBeVisible()
   await view(page, 'First')
   await expect(player(page)).toBeVisible()
   expect(downloads()).toBe(2)
 })
 
-test('a video that is missing, too large or interrupted leaves the notes usable', async ({ page }) => {
+test('a Video that is missing, too large or interrupted leaves the notes usable', async ({ page }) => {
   const ana = person('ana')
   for (const id of ['large', 'class']) await ana.saveVideo(id)
   ana.file('large').size = '250000001'
@@ -137,13 +137,13 @@ test('a video that is missing, too large or interrupted leaves the notes usable'
   await page.route('**/files/class?alt=media', route => ++tries === 1 ? route.abort() : route.fallback())
   await open(page, ana)
   await view(page, 'Gone')
-  await expect(page.getByRole('button', { name: 'Authorize video' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Authorize Video' })).toBeVisible()
   await expect(page.getByText('Stay low')).toBeVisible()
   await home(page)
 
   await view(page, 'Large')
   await expect(page.getByText(/250 MB/)).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open video in Drive' })).toHaveAttribute('href', /large/)
+  await expect(page.getByRole('link', { name: 'Open Video in Drive' })).toHaveAttribute('href', /large/)
   await expect(page.getByText('Stay low')).toBeVisible()
   expect(largeDownloads()).toBe(0)
   await home(page)
@@ -154,18 +154,18 @@ test('a video that is missing, too large or interrupted leaves the notes usable'
     const full = { write() { throw new DOMException('Full', 'QuotaExceededError') } }
     Object.defineProperty(FileSystemFileHandle.prototype, 'createWritable', { value: async () => new WritableStream(full) })
   })
-  await page.getByRole('button', { name: 'Retry video' }).click()
+  await page.getByRole('button', { name: 'Retry Video' }).click()
   await expect(page.getByText(/Browser storage full/)).toBeVisible()
   await page.getByRole('button', { name: 'Retry without caching' }).click()
   await expect(player(page)).toBeVisible()
 
   // A file that is too large is refused before anything is sent.
   await page.getByRole('button', { name: 'Edit Breakdown' }).click()
-  await page.getByRole('button', { name: 'Change video' }).click()
+  await page.getByRole('button', { name: 'Change Video' }).click()
   await page.evaluate(() => Object.defineProperty(File.prototype, 'size', { get: () => 250_000_001 }))
-  await page.getByLabel('Upload video').setInputFiles({ ...practiceVideo, name: 'long.webm' })
-  await dialog(page, 'Save video?').getByRole('button', { name: 'Save video' }).click()
-  await expect(page.getByText(/Choose a smaller video/)).toBeVisible()
+  await page.getByLabel('Upload Video').setInputFiles({ ...practiceVideo, name: 'long.webm' })
+  await dialog(page, 'Save Video?').getByRole('button', { name: 'Save Video' }).click()
+  await expect(page.getByText(/Choose a smaller Video/)).toBeVisible()
   expect(ana.drive.files.some(file => file.name === 'long.webm')).toBe(false)
 })
 
@@ -192,7 +192,7 @@ test('what is deleted in Drive comes back from the trash', async ({ page }) => {
   await expect(player(page)).toHaveCount(0)
   await home(page)
 
-  // A Breakdown from its page, and a folder with everything in it. Neither takes the video along.
+  // A Breakdown from its page, and a folder with everything in it. Neither takes the Video along.
   await tile(page, 'Routine').getByRole('link').click()
   await choose(page, 'More', 'Delete Breakdown')
   await said('“Routine” moved to trash.')

@@ -35,7 +35,7 @@ export function createDocumentCache(
 
   function preview(id: string) {
     const entry = entries.get(id)
-    return entry && entry.plan
+    return entry && entry.breakdown
   }
 
   /** The checksum of the revision that the preview shows. */
@@ -49,11 +49,11 @@ export function createDocumentCache(
     return !!entry && !entry.file.ownedByMe
   }
 
-  function remember(file: DriveFile, plan: Breakdown) {
+  function remember(file: DriveFile, breakdown: Breakdown) {
     if (signal.aborted) return
     // An older background read must never replace a confirmed save.
     pending.delete(file.id)
-    keep({ file, plan })
+    keep({ file, breakdown })
   }
 
   function read(ref: DriveReference, fresh = false) {

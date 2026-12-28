@@ -3,7 +3,7 @@ import { UserFacingError } from './userFacingError'
 /** Google's window was closed or never opened. Nothing went wrong with the account or the connection. */
 export class SignInClosed extends UserFacingError {}
 
-interface Grant {
+interface TokenResponse {
   access_token: string
   expires_in: number
   error?: string
@@ -14,7 +14,7 @@ interface OAuth {
     scope: string
     include_granted_scopes: false
     login_hint?: string
-    callback: (grant: Grant) => void
+    callback: (grant: TokenResponse) => void
     error_callback: () => void
   }): { requestAccessToken(options: { prompt: string }): void }
 }
@@ -53,7 +53,7 @@ export async function authorize(signal?: AbortSignal, hint?: string) {
     await prepareGoogle()
     return null
   }
-  return new Promise<Grant>((resolve, reject) => {
+  return new Promise<TokenResponse>((resolve, reject) => {
     const abort = () => reject(signal?.reason)
     signal?.addEventListener('abort', abort, { once: true })
     provider.initTokenClient({

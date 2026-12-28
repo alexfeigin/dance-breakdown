@@ -4,10 +4,11 @@ import { samePath, validPath, type LocalFolder } from './folders'
 import { newId } from './ids'
 import { seedLibrary } from './seed'
 import { isNamed, sameSlug, slugify, uniqueSlug } from './slug'
-import type { Breakdown, LibraryEntry } from './types'
+import type { Breakdown, Move } from './types'
+import { breakdownTitle } from './wording'
 
 /*
- * The format of Local Breakdowns, their folders and Move Library entries in IndexedDB, and
+ * The format of Local Breakdowns, their folders and the moves of the Move Library in IndexedDB, and
  * the rules for combining edits from several tabs (ADR 0003). Everything here is
  * synchronous and works on the contents of one transaction.
  */
@@ -70,7 +71,7 @@ const digest = (value: unknown) => bytesToHex(sha256(utf8ToBytes(fingerprint(val
 
 const suffix = ' (conflicting copy)'
 /** The title of a version that was kept beside another one. */
-export const conflictTitle = (title: string) => title.endsWith(suffix) ? title : (title || 'Untitled') + suffix
+export const conflictTitle = (title: string) => title.endsWith(suffix) ? title : breakdownTitle(title) + suffix
 
 const text = (value: unknown) => typeof value === 'string'
 /** Where an item is found: its URL and folder. They change independently of its content. */
@@ -87,13 +88,13 @@ const slugs = (values: Breakdown[]) => values.flatMap(value => value.slug ? [val
 export const breakdownKind: Kind<Breakdown> = {
   prefix: 'breakdown:',
   newestFirst: true,
-  // Legacy plans predate song, bpm and slug. Their IDs and annotations are required.
+  // Old Breakdowns predate song, bpm and slug. Their IDs and annotations are required.
   valid(value): value is Breakdown {
-    const plan = value as Breakdown
-    return text(plan?.id) && text(plan.title) && text(plan.description)
-      && (plan.folder === undefined || validPath(plan.folder))
-      && (plan.slug == null || text(plan.slug)) && (plan.song == null || text(plan.song))
-      && Array.isArray(plan.patterns) && plan.patterns.every(segment =>
+    const breakdown = value as Breakdown
+    return text(breakdown?.id) && text(breakdown.title) && text(breakdown.description)
+      && (breakdown.folder === undefined || validPath(breakdown.folder))
+      && (breakdown.slug == null || text(breakdown.slug)) && (breakdown.song == null || text(breakdown.song))
+      && Array.isArray(breakdown.patterns) && breakdown.patterns.every(segment =>
         text(segment?.id) && text(segment.title) && text(segment.notes) && text(segment.leaders)
         && text(segment.followers) && (segment.timestamp === null || Number.isFinite(segment.timestamp)))
   },
@@ -140,11 +141,11 @@ export const breakdownKind: Kind<Breakdown> = {
   updatedAt: value => value.updatedAt ?? 0,
 }
 
-export const libraryKind: Kind<LibraryEntry> = {
+export const libraryKind: Kind<Move> = {
   prefix: 'move:',
   newestFirst: false,
-  valid(value): value is LibraryEntry {
-    return text((value as LibraryEntry)?.id) && text((value as LibraryEntry).name)
+  valid(value): value is Move {
+    return text((value as Move)?.id) && text((value as Move).name)
   },
   // Entries once carried default notes.
   normalize: ({ id, name }) => ({ id, name }),
@@ -297,10 +298,10 @@ interface Marker {
 }
 export const markerKey = 'records'
 // Keep the names older versions use, so their data stays readable to them too.
-const plansKey = 'plans'
+const breakdownsKey = 'plans'
 const libraryKey = 'library'
 
-export interface OldLists { breakdowns: Breakdown[]; library: LibraryEntry[] }
+export interface OldLists { breakdowns: Breakdown[]; library: Move[] }
 
 export const validList = <T extends Item>(kind: Kind<T>, list: unknown): list is T[] => Array.isArray(list) && list.every(kind.valid)
 
@@ -370,13 +371,13 @@ export function importOldLists(values: Map<string, unknown>, { pending, seed }: 
   const library = new Records(libraryKind, values)
   breakdowns.all()
   library.all()
-  const plans = values.get(plansKey) ?? []
+  const oldBreakdowns = values.get(breakdownsKey) ?? []
   const entries = values.get(libraryKey)
-  if (!validList(breakdownKind, plans) || !(entries === undefined || validList(libraryKind, entries))) throw Error('Invalid local data')
+  if (!validList(breakdownKind, oldBreakdowns) || !(entries === undefined || validList(libraryKind, entries))) throw Error('Invalid local data')
   const marker: Marker = existing ?? { version: 1, seeded: !seed, imported: { breakdowns: {}, library: {} } }
   const next = { ...marker, imported: { ...marker.imported } }
   const copies: string[] = []
-  for (const list of [{ breakdowns: plans, library: entries ?? [] }, ...pending ? [pending] : []]) {
+  for (const list of [{ breakdowns: oldBreakdowns, library: entries ?? [] }, ...pending ? [pending] : []]) {
     const first = importList(breakdowns, list.breakdowns, next.imported.breakdowns)
     const second = importList(library, list.library, next.imported.library)
     next.imported = { breakdowns: first.imported, library: second.imported }

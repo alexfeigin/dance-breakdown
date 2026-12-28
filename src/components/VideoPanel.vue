@@ -10,7 +10,7 @@ import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/
 
 const props = defineProps<{
   breakdown: Breakdown
-  /** Hide controls that change the breakdown (Remove video), for the view mode. */
+  /** Hide controls that change the breakdown (Remove Video), for the view mode. */
   readOnly?: boolean
 }>()
 const emit = defineEmits<{ loopCleared: [] }>()
@@ -24,7 +24,7 @@ const drive = useDriveView()
 const local = computed(() => drive ? drive.video.value : (props.breakdown.video?.kind === 'local' ? getLocalVideo(props.breakdown.id) : null))
 /** Whether there is a player. Without one its controls can do nothing, so they aren't shown. */
 const ready = computed(() => Boolean(local.value))
-/** Whether the video is playing (buffering counts as playing, so it doesn't flicker). */
+/** Whether the Video is playing (buffering counts as playing, so it doesn't flicker). */
 const playing = ref(false)
 
 const videoEl = ref<HTMLVideoElement>()
@@ -97,12 +97,12 @@ function setLoop(start: number, end: number | null, label: string, once = false)
     const now = getCurrentTime()
     if (now == null) return
     const d = duration()
-    // The overlap can push the end past the video's last frame: wrap just before it.
+    // The overlap can push the end past the Video's last frame: wrap just before it.
     const last = Number.isFinite(d) ? d - 0.3 : Number.POSITIVE_INFINITY
     const end = Math.min(loop.value.end ?? last, last)
     const at = performance.now()
     // A jump bigger than playback explains, landing outside the loop, is the viewer moving
-    // the playhead elsewhere (player's seek bar, another pattern): let them go.
+    // the playhead elsewhere (player's seek bar, another Segment): let them go.
     const played = ((at - lastTickAt) / 1000) * speed.value
     const jumped = Math.abs(now - lastTickTime) > played + 1
     lastTickAt = at
@@ -151,7 +151,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
         playsinline
         preload="metadata"
         @loadedmetadata="videoEl && (videoEl.playbackRate = speed)"
-        @error="!drive && (error = 'This video could not be played in this browser. Try another video format.')"
+        @error="!drive && (error = 'This Video could not be played in this browser. Try another video format.')"
         @play="playing = true"
         @pause="playing = false"
         @ended="playing = false"
@@ -159,11 +159,11 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
       />
       <div v-else-if="breakdown.video?.kind === 'local'" class="reopen">
         <p>
-          This Breakdown uses <strong>{{ breakdown.video.fileName }}</strong>. Local videos stay on your device, so it needs to
+          This Breakdown uses <strong>{{ breakdown.video.fileName }}</strong>. Local Videos stay on your device, so it needs to
           be re-opened after a reload.
         </p>
         <label class="btn primary">
-          Re-open video
+          Re-open Video
           <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="reopen" />
         </label>
       </div>
@@ -185,7 +185,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
           <FontAwesomeIcon :icon="faRightLeft" /> Mirror
         </button>
       </template>
-      <button v-if="!readOnly" type="button" class="small" @click="removeVideo">Remove video</button>
+      <button v-if="!readOnly" type="button" class="small" @click="removeVideo">Remove Video</button>
       <slot name="tools" />
     </div>
     <slot />

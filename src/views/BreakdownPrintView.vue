@@ -16,14 +16,14 @@ import HandoutSheet from '../components/HandoutSheet.vue'
 const props = defineProps<{ id: string }>()
 const route = useRoute()
 const drive = useDriveView()
-const breakdown = computed(() => drive?.plan ?? findBreakdown(props.id))
+const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
 const back = computed(() => drive ? { name: 'drive', params: { fileId: props.id }, query: route.query }
   : { name: 'breakdown', params: { id: breakdown.value && routeKey(breakdown.value) } })
 const print = () => window.print()
 
 /*
  * Images for WhatsApp & co. are rendered off-screen at a fixed, phone-friendly
- * width. A breakdown taller than MAX_PART_HEIGHT is split (between patterns) into
+ * width. A Breakdown taller than MAX_PART_HEIGHT is split (between Segments) into
  * several images, so none gets shrunk to unreadable size in a chat.
  */
 const IMAGE_WIDTH = 540
