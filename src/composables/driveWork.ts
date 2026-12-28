@@ -1,9 +1,9 @@
 import { computed, shallowReactive } from 'vue'
 import { isPassing } from '../lib/driveErrors'
 import { drivePrefix } from '../lib/storageKeys'
-import { dropFile, endWork, keepFile, keepWork, loadWork, workKey, type Work } from '../lib/workStore'
+import { endWork, keepFile, keepWork, loadWork, stopWork, workKey, type Work } from '../lib/workStore'
 import type { Workspace } from './drive'
-import { during } from './messages'
+import { during, tell } from './messages'
 
 /*
  * Work with Drive that takes long or several steps. It belongs to the app, not to the page that started it. What
@@ -75,7 +75,9 @@ async function perform<T, W extends Work>(target: Workspace, work: W, { text, ca
   let kept: Promise<void> | undefined
   try {
     work.going = true
+    // It may only go on where this is stored, so without that it doesn't begin.
     await keep()
+    announce()
     // Not waited for: sending it matters more, and it only helps if this tab closes.
     kept = file && keepFile(work, file)
     const value = await during(text, report => run(work, { keep, signal, report }),
@@ -86,20 +88,42 @@ async function perform<T, W extends Work>(target: Workspace, work: W, { text, ca
   } catch (cause) {
     await kept
     const stopped = stop.signal.aborted
-    if (!stopped && !until?.aborted && (target.signal.aborted || isPassing(cause))) return { state: 'waiting' }
-    // What was created so far stays known, for the user's next try.
-    work.going = false
-    await keep()
-    await dropFile(work)
+    if (!stopped && !until?.aborted && (target.signal.aborted || isPassing(cause))) {
+      if (!target.signal.aborted) await postpone(work)
+      return { state: 'waiting' }
+    }
+    if (!await stopWork(work)) {
+      tell('This browser could not store that this was stopped, so it may start again after a reload. Cancel it again then: ' + text,
+        { tone: 'warning', signal: target.accountSignal })
+    }
     return stopped ? { state: 'stopped' } : { state: 'failed', cause }
   }
+}
+
+/** How long to wait after Drive didn't answer, if the browser doesn't say that it is online again. */
+const retryAfter = [30_000, 60_000, 5 * 60_000]
+/** For every tab, so that they don't take turns without a pause. */
+async function postpone(work: Work) {
+  const tries = work.later?.tries ?? 0
+  work.later = { tries: tries + 1, at: Date.now() + retryAfter[Math.min(tries, retryAfter.length - 1)] }
+  // If that can't be stored, the record is as it was, and only the pause is lost.
+  await keepWork(work).catch(() => {})
+}
+
+const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(drivePrefix + 'work')
+/** Other tabs line up for it, in case this one closes. */
+const announce = () => channel?.postMessage('begun')
+export function whenAnnounced(look: () => void) {
+  channel?.addEventListener('message', look)
+  return () => channel?.removeEventListener('message', look)
 }
 
 /** For a short step that must not be cut off unnoticed. The record is gone once it is over, however it ended. */
 export async function watchOver<T>(work: Work, step: (begin: () => Promise<void>) => Promise<T>): Promise<T> {
   const run = async () => {
     try {
-      return await step(() => keepWork(work))
+      // The step itself is safe, so it doesn't depend on this.
+      return await step(() => keepWork(work).catch(() => {}))
     } finally {
       await endWork(work)
     }

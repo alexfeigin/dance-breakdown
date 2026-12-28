@@ -3,8 +3,9 @@ import type { VideoChoice } from './driveCopy'
 import type { Destination } from './driveFolders'
 import type { Claim } from './driveOnce'
 import { openKv } from './kv'
-import { workDatabase, workFilesDatabase } from './storageKeys'
+import { drivePrefix, workDatabase, workFilesDatabase } from './storageKeys'
 import type { DriveReference } from './types'
+import { UserFacingError } from './userFacingError'
 
 /*
  * What this browser remembers about work with Drive, so that a lost answer, a closed tab or an expired connection
@@ -23,16 +24,18 @@ interface Common {
   going: boolean
   /** When it was last asked for. */
   at: number
+  /** Drive didn't answer. How often in a row, and when any tab may try again. */
+  later?: { tries: number; at: number }
 }
 /** A Local Breakdown on its way to Drive. */
 export interface SaveWork extends Common {
   kind: 'save'
   title: string
   destination: Destination
-  /** The file that the user had open, to notice another one. */
+  /** The file that the user had open, to notice another one. None if the Breakdown has no local Video. */
   file?: { name: string; size: number; lastModified: number }
   /** Its Video in Drive, once it is there. */
-  video?: DriveReference & { fileName: string }
+  video?: DriveReference & { hash: string }
   document?: Claim
   /** Its title when the document was last sent, which named the file. */
   sentTitle?: string
@@ -75,37 +78,73 @@ const claimPrefix = 'claim:'
 export const workKey = ({ account, kind, of }: Pick<Work, 'account' | 'kind' | 'of'>) => workPrefix + JSON.stringify([account, kind, of])
 
 const transact = openKv(workDatabase, 'work')
-/** What the browser refused to store. It then lasts as long as the page. */
-const unstored = new Map<string, unknown>()
+/** Only without IndexedDB. Nothing can be left from before then, and what is kept here lasts as long as the page. */
+const memory = typeof indexedDB === 'undefined' ? new Map<string, unknown>() : undefined
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 
-async function write(key: string, value?: unknown) {
-  try {
-    await transact(values => { if (value === undefined) values.delete(key); else values.set(key, value) })
-    unstored.delete(key)
-  } catch {
-    if (value === undefined) unstored.delete(key)
-    else unstored.set(key, value)
+/** What was sent before isn't known, or can't be kept. Sending anything now could make a second file. */
+export class RecordUnavailable extends UserFacingError {
+  constructor(cause: unknown) {
+    super('This browser can’t store what it needs to do this safely, so nothing more was sent. Check its storage space, then try again.', { cause })
   }
 }
+const use = <T>(change: (values: Map<string, unknown>) => T): Promise<T> =>
+  transact(change).then(({ result }) => result, cause => {
+    if (memory) return change(memory)
+    throw new RecordUnavailable(cause)
+  })
+
+const write = (key: string, value?: unknown) => use(values => { if (value === undefined) values.delete(key); else values.set(key, value) })
 async function readAll() {
-  const stored = await transact(values => {
+  const all = await use(values => {
     for (const [key, value] of values) if (((value as { at?: number }).at ?? 0) < Date.now() - month) values.delete(key)
     return new Map(values)
-  }).then(({ result }) => result, () => new Map<string, unknown>())
-  return new Map([...stored, ...unstored])
+  })
+  for (const [key, value] of all) if (isStopped(key, value as Work)) all.set(key, { ...value as Work, going: false })
+  return all
+}
+
+/* A stop has to last even if the database refuses it, or another tab would go on. It is noted beside it then. */
+const stoppedKey = (key: string) => drivePrefix + 'stopped:' + key
+function isStopped(key: string, { at }: Work) {
+  try { return Number(localStorage.getItem(stoppedKey(key)) ?? 0) >= at } catch { return false }
+}
+function forgetStop(work: Work) {
+  try { localStorage.removeItem(stoppedKey(workKey(work))) } catch { /* none can be there */ }
+}
+/** Whether the browser took note that the app doesn't go on with it. What it created stays known, for the user's next try. */
+export async function stopWork(work: Work) {
+  await dropFile(work)
+  try {
+    await write(workKey(work), plain({ ...work, going: false }))
+    return true
+  } catch {
+    try {
+      localStorage.setItem(stoppedKey(workKey(work)), String(work.at))
+      return true
+    } catch { return false }
+  }
 }
 
 export async function loadWork<K extends Work['kind']>(which: { account: string; kind: K; of: string }) {
   return (await readAll()).get(workKey(which)) as Extract<Work, { kind: K }> | undefined
 }
-export const keepWork = (work: Work) => write(workKey(work), plain(work))
+export async function keepWork(work: Work) {
+  await write(workKey(work), plain(work))
+  if (work.going) forgetStop(work)
+}
 /** It is done, or there is nothing left to go on with. */
 export async function endWork(work: Work) {
-  await write(workKey(work))
+  try {
+    await write(workKey(work))
+    forgetStop(work)
+  } catch {
+    // Still there, but nothing goes on with it.
+    await stopWork(work)
+  }
   await dropFile(work)
 }
-/** What the app still has to go on with for this account. Also removes files that nothing needs any more. */
+/** What the app still has to go on with for this account. Also removes files that nothing needs any more, but only if it could read what is needed. */
 export async function unfinishedWork(account: string): Promise<Work[]> {
   // Before the records, because a file is stored after its record.
   const files = await storedFiles()
@@ -125,11 +164,15 @@ async function storedFiles() {
 }
 /** Resolves when the file is stored, or can't be. Without it, a closed tab ends the upload. */
 export const keepFile = async (work: Work, file: File) => {
-  try { await set(workKey(work), file, store()) } catch { /* no room */ }
+  try {
+    // The records come first. They are what keeps anything from being made twice.
+    const { quota, usage = 0 } = await navigator.storage?.estimate?.() ?? {}
+    if (quota && quota - usage < 2 * file.size) return
+    await set(workKey(work), file, store())
+  } catch { /* no room */ }
 }
-export async function fileOf(work: Work): Promise<File | undefined> {
-  try { return await get(workKey(work), store()) } catch { return undefined }
-}
+/** Rejects if that can't be read right now, which doesn't mean that there is none. */
+export const fileOf = async (work: Work): Promise<File | undefined> => get(workKey(work), store())
 export async function dropFile(work: Work) {
   try { await del(workKey(work), store()) } catch { /* nothing stored */ }
 }
@@ -153,7 +196,7 @@ export const folderClaim = (account: string, parent: string, name: string) => cl
 
 /** Reset removes everything about work with Drive. What is in Drive stays there. */
 export async function clearWork() {
-  unstored.clear()
+  memory?.clear()
   await transact(values => values.clear())
   await clear(store())
 }

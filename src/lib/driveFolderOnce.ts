@@ -19,7 +19,8 @@ export async function createFolderOnce(drive: Drive, account: string, parent: st
     })
     return earlier?.parents?.includes(parent) ? earlier : undefined
   })
-  await keep(undefined)
+  // If that fails, the next try finds this same folder.
+  await keep(undefined).catch(() => {})
   // Deleted or moved since, so this is a new one.
   return folder ?? createFolderOnce(drive, account, parent, name, signal)
 }

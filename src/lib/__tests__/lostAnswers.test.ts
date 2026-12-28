@@ -1,13 +1,18 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as errors from '../driveErrors'
 import { makeBreakdown, makeSegment } from '../seed'
 import { exportBreakdown } from '../transfer'
 import type { Breakdown } from '../types'
 import { FakeDrive } from './fakeDrive'
-import { resetKv } from './fakeKv'
+import { commit, fakeStorage, read, resetKv } from './fakeKv'
 
 vi.mock('../kv', () => import('./fakeKv'))
-beforeEach(resetKv)
+beforeEach(() => {
+  resetKv()
+  // A browser that has a database. Without one, the app remembers things only for the page.
+  vi.stubGlobal('indexedDB', {})
+})
+afterEach(() => vi.unstubAllGlobals())
 
 /** The app after a reload: only what the browser stored is left. */
 async function reload() {
@@ -54,7 +59,8 @@ it('a save whose answers were lost makes one of each file, also after a reload a
   Object.assign(breakdown, { title: 'Turn 2', description: 'Edited', folder: ['Elsewhere'] })
   const { file, saved } = await (await reload()).save(target, breakdown)
   expect([names(target.videos), names(), names(lessons)]).toEqual([['practice.mp4'], ['Lessons'], ['Turn 2.breakdown']])
-  expect(await content(file.id)).toMatchObject({ title: 'Turn 2', description: 'Edited', video: { kind: 'drive' } })
+  const recording = drive.files.find(item => item.name === 'practice.mp4')!
+  expect(await content(file.id)).toMatchObject({ title: 'Turn 2', description: 'Edited', video: { kind: 'drive', id: recording.id } })
   expect(saved.title).toBe('Turn 2')
 })
 
@@ -78,6 +84,91 @@ it('what the user did in Drive with an earlier try is left alone', async () => {
   drive.files.find(file => file.name === 'Whip.breakdown')!.trashed = true
   await (await reload()).save(target, other)
   expect(names().filter(name => name === 'Whip.breakdown')).toHaveLength(1)
+})
+
+it('newer private edits never follow a document that was shared meanwhile', async () => {
+  const { drive, target, lose, content } = await connect()
+  const breakdown = lesson()
+  lose('upload')
+  await expect((await reload()).save(target, breakdown)).rejects.toThrow()
+  const earlier = drive.files.find(file => file.name === 'Turn.breakdown')!
+  breakdown.description = 'Private edit'
+  const app = await reload()
+  // Private when the app looks for it, and shared right before the edit is sent.
+  const metadata = drive.metadata.bind(drive)
+  let looked = false
+  vi.spyOn(drive, 'metadata').mockImplementation(async ref => {
+    const file = { ...await metadata(ref) }
+    if (ref.id === earlier.id && !looked) looked = earlier.shared = true
+    return file
+  })
+  await expect(app.save(target, breakdown)).rejects.toThrow('now shared')
+  expect((await content(earlier.id)).description).toBe('')
+  const { file } = await app.save(target, breakdown)
+  expect(file.id).not.toBe(earlier.id)
+  expect(await content(file.id)).toMatchObject({ description: 'Private edit' })
+})
+
+it('nothing is sent while the browser can’t read or store what was sent before', async () => {
+  const { target, lose, names } = await connect()
+  const breakdown = lesson()
+  lose('upload')
+  await expect((await reload()).save(target, breakdown)).rejects.toThrow()
+  const app = await reload()
+  read.mockRejectedValueOnce(new Error('Busy'))
+  await expect(app.save(target, breakdown)).rejects.toThrow('can’t store')
+  await app.save(target, breakdown)
+  expect(names()).toEqual(['Turn.breakdown'])
+
+  commit.mockRejectedValue(new Error('Full'))
+  await expect(app.save(target, lesson({ title: 'Whip' }))).rejects.toThrow('can’t store')
+  expect(names()).toEqual(['Turn.breakdown'])
+})
+
+it('a stopped save stays stopped after a reload, also if the database refuses that, until it is asked for again', async () => {
+  fakeStorage()
+  const { target } = await connect()
+  const { saveWork } = await reload()
+  const store = await import('../workStore')
+  const work = await saveWork(target, lesson())
+  const going = async () => (await (await reload(), import('../workStore'))).unfinishedWork(work.account)
+  await store.keepWork(work)
+  expect(await going()).toHaveLength(1)
+  commit.mockRejectedValue(new Error('Full'))
+  expect(await store.stopWork(work)).toBe(true)
+  expect(await going()).toEqual([])
+  commit.mockImplementation(async () => {})
+  await store.keepWork(work)
+  expect(await going()).toHaveLength(1)
+})
+
+it('a save doesn’t go on with another Video than the user agreed to', async () => {
+  const { drive, target, lose, names, content } = await connect()
+  const start = async () => {
+    const breakdown = lesson({ title: crypto.randomUUID(), video: { kind: 'local', fileName: clip.name } })
+    await (await reload()).save(target, lesson({ video: breakdown.video }), clip)
+    lose('upload')
+    await expect((await reload()).save(target, breakdown, clip)).rejects.toThrow()
+    return breakdown
+  }
+  // Its document was sent, and then someone put other bytes into the Video.
+  const replaced = await start()
+  const count = names().length
+  const recording = drive.files.find(file => file.name === clip.name)!
+  await drive.upload({ id: recording.id, data: new Blob(['another recording']) }, target.signal)
+  await expect((await reload()).save(target, replaced)).rejects.toThrow('changed or deleted')
+  // With the file opened again, it goes there once more.
+  const { file } = await (await reload()).save(target, replaced, clip)
+  expect((await content(file.id)).video).not.toMatchObject({ id: recording.id })
+  expect(names()).toHaveLength(count)
+
+  // Removed from the Breakdown here.
+  const { loadWork } = await import('../workStore')
+  const removed = await start()
+  const work = (await loadWork({ kind: 'save', account: target.account.permissionId, of: removed.id }))!
+  const { saveLocal } = await import('../driveSave')
+  removed.video = null
+  await expect(saveLocal(target, work, () => removed, undefined, async () => {}, target.signal, vi.fn())).rejects.toThrow('Video was changed')
 })
 
 it('a new folder whose answer was lost isn’t made twice, also after a reload', async () => {

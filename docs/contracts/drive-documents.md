@@ -29,14 +29,15 @@ remains separate and creates fresh IDs. It does not restore Drive links.
   The Video and document each have their own generated ID and upload session.
 - **A retry never makes a second file.** What an earlier try sent is [found again](#when-something-interrupts-drive-work),
   also after a reload, an edit or another choice of folder. If the Breakdown was edited since, the same document is brought
-  up to date. Failure to verify the returned ID and checksum keeps the local work.
+  up to date, unless others can see it by now. Failure to verify the returned ID and checksum keeps the local work.
 - [Local removal](local-persistence.md) additionally checks the active grant,
   selected File, current in-memory revision and stored revision. Edits during
   the upload can leave a saved Drive revision and a newer Local Breakdown.
   The retained copy stays independent. Saving its changes creates a new
   Drive document. To update the first file, open it from the Drive list.
 - **It can be edited during the save.** What it holds right before the document is sent is what is saved. Deleting it, or
-  choosing another Video, stops the save. When it is done, its page becomes that of the Drive Breakdown.
+  choosing or removing its Video, stops the save. So does a Video that was changed in Drive before the document was sent, unless the
+  file is still here to send again. When it is done, its page becomes that of the Drive Breakdown.
 
 ### Create in Drive
 
@@ -289,9 +290,10 @@ another page doesn't stop them.** The message about them has a button that does.
 | Sharing, trash, restoring, renaming and other moves | one request each, or steps that the page shows | not repeated. Drive shows what was done | fails with a message |
 
 - **Why a move isn't finished by itself:** who should have access can have changed since, and nothing may be shared unasked.
-- **Only the same account goes on**, and only one tab, held by a Web Lock. When that tab closes, another open tab takes over.
+- **Only the same account goes on**, and only one tab, held by a Web Lock. When that tab closes, another open tab takes over, also one that was open before.
   Without Web Locks nothing goes on by itself, and a message says so.
 - **Until it goes on, a message says** what isn't finished and what is safe, with **Reconnect** if that is what it waits for.
+- **When Drive doesn't answer**, it is tried again after 30 s, 1 min and then every 5 min, and at once when the browser is online or the page is seen again.
 - **What the user stopped, or was told about, isn't tried again.** What it had created is remembered, so that the next try uses it.
 - **What is remembered**, in this browser only: the account, the IDs reserved, checksums of what was sent, the destination or choice, and
   the title or file name for the messages. Never someone else's content. The video file is kept too, until it is in Drive.
@@ -305,6 +307,7 @@ another page doesn't stop them.** The message about them has a button that does.
 | In trash | A new one is made. |
 | Nothing | It is sent with the same ID. Drive refuses a second file with that. |
 | No answer, or no checksum yet | Nothing is sent. |
+| The browser can't read or store what was sent | Nothing is sent, and a message says so. |
 
 A [new Breakdown](#create-in-drive) differs, because the user goes on working in that very file: one that was changed is a conflict, one in the trash stops
 it, and it can be shared if the user agreed.
@@ -312,7 +315,7 @@ it, and it can be shared if the user agreed.
 Known limits:
 - An upload starts from its first byte again. If the browser has no room for the video file, or evicts it, a save stops
   after a reload and a message asks to open the Video again. The Breakdown is still there.
-- If the browser refuses to store the record, a lost answer is only known until the tab closes. A second try in another browser knows nothing of the first.
+- A second try in another browser knows nothing of the first.
 - A browser can suspend a page in the background, mostly on phones. The work then goes on when the page is back.
 - Without a connection when the page loads, work waits for the user to reconnect.
 

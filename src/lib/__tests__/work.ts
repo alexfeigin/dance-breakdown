@@ -7,10 +7,11 @@ import type { Breakdown } from '../types'
 import { keepWork, loadWork, type CopyWork, type SaveWork } from '../workStore'
 
 /** Save or copy as the app does, with what an earlier try left behind. A try that succeeds leaves its record too. */
-export async function saveWork(target: ConnectedWorkspace, { id, title, folder }: Breakdown, destination?: SaveWork['destination']): Promise<SaveWork> {
+export async function saveWork(target: ConnectedWorkspace, { id, title, folder, video }: Breakdown, destination?: SaveWork['destination']): Promise<SaveWork> {
   const which = { kind: 'save', account: target.account.permissionId, of: id } as const
   return {
     ...await loadWork(which), ...which, going: true, at: Date.now(), title,
+    file: video?.kind === 'local' ? { name: video.fileName, size: 0, lastModified: 0 } : undefined,
     destination: destination ?? await findDestination(target, folder ?? [], [], target.signal),
   }
 }
