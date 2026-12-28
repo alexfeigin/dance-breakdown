@@ -22,6 +22,8 @@ export default tseslint.config(
       // Route views are named after their route, not as multi-word components.
       'vue/multi-word-component-names': 'off',
       'no-useless-escape': 'off',
+      // A component that isn't imported renders as an unknown element, and type checking doesn't notice.
+      'vue/no-undef-components': ['error', { ignorePatterns: ['RouterLink', 'RouterView'] }],
     },
   },
   // One way to tell the user something. See "Telling the user something" in CODING_STANDARDS.md.
