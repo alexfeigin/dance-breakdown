@@ -6,6 +6,27 @@ const player = (page: Page) => page.getByLabel('Video player')
 const position = (page: Page) => page.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime)
 const paused = (page: Page) => page.locator('video').evaluate((video: HTMLVideoElement) => video.paused)
 
+/** Notes where the video is in every frame it plays from now on. The result reads the positions so far. */
+async function recordPlayback(page: Page) {
+  const played = await page.locator('video').evaluateHandle((video: HTMLVideoElement) => {
+    const positions: number[] = []
+    const note = () => {
+      if (!video.paused) positions.push(video.currentTime)
+      if (video.isConnected) requestAnimationFrame(note)
+    }
+    note()
+    return positions
+  })
+  return () => played.jsonValue()
+}
+/** Starter step starts at 1 and plays 1.25 seconds past the next Cut, at 1.5. A stop is noticed a moment late. */
+function expectStarterStep(positions: number[]) {
+  expect(Math.min(...positions)).toBeGreaterThan(0.95)
+  expect(positions[0]).toBeLessThan(1.5)
+  expect(Math.max(...positions)).toBeGreaterThan(2.6)
+  expect(Math.max(...positions)).toBeLessThan(3.4)
+}
+
 /** A Breakdown in the editor, with its video open. */
 async function openPractice(page: Page, times: Array<number | null>) {
   const names = ['Starter step', 'Whip', 'Anchor']
@@ -24,17 +45,19 @@ test('a video file plays, and a pattern plays once or loops', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Mirror' })).toHaveAttribute('aria-pressed', 'true')
 
   // Once: from its start until a moment into the next pattern.
+  const once = await recordPlayback(page)
   await page.getByRole('button', { name: '00:01.00' }).click()
   await expect(player(page).getByText('Playing 1. Starter step')).toBeVisible()
   await expect(player(page).getByText('Playing 1. Starter step')).toBeHidden()
   expect(await paused(page)).toBe(true)
-  expect(await position(page)).toBeGreaterThan(2.5)
+  expectStarterStep(await once())
 
   // Looping: it is back at the start after having been past it.
   const starter = await pattern(page, 'Starter step')
+  const looped = await recordPlayback(page)
   await starter.getByRole('button', { name: 'Loop this pattern' }).click()
-  await expect.poll(() => position(page), { intervals: [50] }).toBeGreaterThan(2)
-  await expect.poll(() => position(page), { intervals: [50] }).toBeLessThan(1.5)
+  await expect.poll(async () => (await looped()).some((at, i, all) => at < all[i - 1])).toBe(true)
+  expectStarterStep(await looped())
   await player(page).getByRole('button', { name: 'Stop loop' }).click()
   await starter.getByRole('button', { name: 'Loop this pattern' }).click()
   await starter.getByRole('button', { name: 'Stop looping' }).click()
