@@ -6,16 +6,15 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCopy, faDownload, faRotateRight, faXmark } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import { carryOutCopy } from '../composables/copyToDrive'
-import { itemName } from '../composables/deleting'
 import { during, tell } from '../composables/messages'
 import { about } from '../lib/wording'
 import { saveLocally } from '../composables/localCopy'
 import { getLocalVideo } from '../composables/localVideos'
 import { routeKey } from '../composables/store'
 import { downloadUrl } from '../lib/browser'
-import type { DriveFile } from '../lib/drive/drive'
+import { accountName, type DriveFile } from '../lib/drive/drive'
 import { copyWork, CopySourceChanged, readCopySource, restriction, type CopySource, type VideoChoice } from '../lib/drive/driveCopy'
-import type { VideoKeys } from '../lib/drive/driveLibrary'
+import { itemName, type VideoKeys } from '../lib/drive/driveLibrary'
 import { explain } from '../lib/userFacingError'
 import { BrowserStorageFull } from '../lib/video/videoCache'
 import { fileSize } from '../lib/video/videoSize'
@@ -25,7 +24,7 @@ const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
 // The dialog closes when the grant ends. Keep the workspace it started with.
 const target = props.workspace
-const account = target.account.emailAddress || target.account.displayName || 'the connected account'
+const account = accountName(target.account)
 const lifetime = new AbortController()
 let attempt: AbortController | undefined
 

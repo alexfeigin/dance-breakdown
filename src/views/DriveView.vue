@@ -24,10 +24,10 @@ import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
 import { driveUrl, linkedFiles } from '../lib/drive/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
-import { changeVideo, checkPath, chosenVideo, videoReference, type NewVideo, type VideoKeys } from '../lib/drive/driveLibrary'
+import { changeVideo, checkPath, chosenVideo, itemName, type NewVideo, type VideoKeys, videoReference } from '../lib/drive/driveLibrary'
 import { carryOut, type Ending } from '../composables/driveWork'
 import { tellVideoWaits, videoWork } from '../composables/uploadVideo'
-import { deleteInDrive, itemName, offerUnusedVideo } from '../composables/deleting'
+import { deleteInDrive, offerUnusedVideo } from '../composables/deleting'
 import { timings } from '../lib/timings'
 import type { Breakdown, DriveReference } from '../lib/breakdown/types'
 import type { VideoWork } from '../lib/drive/workStore'
@@ -38,6 +38,7 @@ import BreakdownWatchView from './BreakdownWatchView.vue'
 import BreakdownEditorView from './BreakdownEditorView.vue'
 import BreakdownCutView from './BreakdownCutView.vue'
 import BreakdownPrintView from './BreakdownPrintView.vue'
+import { clone } from '../lib/clone'
 
 const router = useRouter()
 const props = defineProps<{ fileId: string; screen?: string }>()
@@ -290,7 +291,7 @@ async function duplicate() {
   if (!file.ownedByMe) return startCopy()
   duplicating.value = true
   try {
-    const id = await duplicateInDrive(target, file, lifetime.signal, JSON.parse(JSON.stringify(breakdown.value)), absent.value?.doc)
+    const id = await duplicateInDrive(target, file, lifetime.signal, clone(breakdown.value), absent.value?.doc)
     if (id && !lifetime.signal.aborted && !target.signal.aborted) await router.push({ name: 'drive', params: { fileId: id, screen: 'edit' } })
   } catch (cause) {
     tell(about(itemName(file), explain(cause) ?? 'It was not duplicated. Check your connection and try again.'), { tone: 'error', signal: target.accountSignal })
@@ -460,7 +461,7 @@ async function open(selection?: DriveReference) {
     || ['recent', 'shared'].includes(String(router.currentRoute.value.query.from))
   const cached = !requireLive && target.documents.preview(props.fileId)
   const showCached = cached && !dirty.value
-  if (showCached) breakdown.value = structuredClone(cached)
+  if (showCached) breakdown.value = clone(cached)
   status.value = showCached ? 'Checking for updates…' : 'Opening Breakdown…'
   if (showCached && cached.video?.kind === 'drive') status.value += ' Preparing Video…'
   documentFile.value = undefined
@@ -689,7 +690,7 @@ async function change(action: Management) {
   const page = leased(AbortSignal.any([target.signal, lifetime.signal]))
   const signal = leased(target.signal)
   sync.invalidateRead()
-  const original: Breakdown = JSON.parse(JSON.stringify(breakdown.value))
+  const original = clone(breakdown.value!)
   const old = original.video
   managing.value = true
   choosing.value = false

@@ -2,6 +2,9 @@ import type { Breakdown } from './types'
 import { formatTime } from '../video/time'
 import { breakdownTitle, segmentTitle } from '../wording'
 
+/** The lines of a note, without the bullets that someone typed. The page adds its own. */
+export const noteLines = (text: string) => text.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean)
+
 function bulletLines(text: string): string {
   return text
     .split(/\r?\n/)

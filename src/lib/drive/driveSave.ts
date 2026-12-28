@@ -9,6 +9,7 @@ import { drivePrefix } from '../storageKeys'
 import { withoutFolder } from '../breakdown/transfer'
 import type { Breakdown } from '../breakdown/types'
 import { loadWork, videoClaim, type SaveWork } from './workStore'
+import { clone } from '../clone'
 
 /*
  * What a Local Breakdown needs to get to Drive: its Video, its folders and its document, each created once.
@@ -113,7 +114,7 @@ export async function saveLocal(
   signal.throwIfAborted()
   report('Saving Breakdown…')
   /** Exactly what is sent, as it is on this browser. */
-  const saved: Breakdown = JSON.parse(JSON.stringify(current()))
+  const saved = clone(current())
   checkVideo(saved)
   const breakdown = withoutFolder(saved)
   if (work.video && fileName !== undefined) breakdown.video = { kind: 'drive', id: work.video.id, resourceKey: work.video.resourceKey }

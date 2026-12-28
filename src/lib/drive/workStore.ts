@@ -6,6 +6,7 @@ import { openKv } from '../kv'
 import { drivePrefix, workDatabase, workFilesDatabase } from '../storageKeys'
 import type { DriveReference } from '../breakdown/types'
 import { UserFacingError } from '../userFacingError'
+import { clone } from '../clone'
 
 /*
  * What this browser remembers about work with Drive, so that a lost answer, a closed tab or an expired connection
@@ -82,7 +83,6 @@ export const workKey = ({ account, kind, of }: Pick<Work, 'account' | 'kind' | '
 const transact = openKv(workDatabase, 'work')
 /** Only without IndexedDB. Nothing can be left from before then, and what is kept here lasts as long as the page. */
 const memory = typeof indexedDB === 'undefined' ? new Map<string, unknown>() : undefined
-const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 
 /** What was sent before isn't known, or can't be kept. Sending anything now could make a second file. */
 export class RecordUnavailable extends UserFacingError {
@@ -118,7 +118,7 @@ function forgetStop(work: Work) {
 export async function stopWork(work: Work) {
   await dropFile(work)
   try {
-    await write(workKey(work), plain({ ...work, going: false }))
+    await write(workKey(work), clone({ ...work, going: false }))
     return true
   } catch {
     try {
@@ -132,7 +132,7 @@ export async function loadWork<K extends Work['kind']>(which: { account: string;
   return (await readAll()).get(workKey(which)) as Extract<Work, { kind: K }> | undefined
 }
 export async function keepWork(work: Work) {
-  await write(workKey(work), plain(work))
+  await write(workKey(work), clone(work))
   if (work.going) forgetStop(work)
 }
 /** It is done, or there is nothing left to go on with. */
@@ -196,7 +196,7 @@ function claimAt<C extends Claim>(...what: string[]) {
   return {
     key,
     load: async () => (await readAll()).get(key) as C | undefined,
-    keep: (claim: C | undefined) => write(key, claim && { ...plain(claim), at: Date.now() }),
+    keep: (claim: C | undefined) => write(key, claim && { ...clone(claim), at: Date.now() }),
   }
 }
 export const videoClaim = (account: string, folder: string, hash: string) => claimAt<VideoClaim>('video', account, folder, hash)

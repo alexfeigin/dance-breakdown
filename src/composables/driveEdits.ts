@@ -5,11 +5,11 @@ import type { Breakdown } from '../lib/breakdown/types'
 import { about, breakdownTitle } from '../lib/wording'
 import { askChoice } from './confirmation'
 import { tellExposed } from './createInDrive'
-import { itemName } from './deleting'
 import { driveSession, type Workspace } from './drive'
 import { useDriveEditing } from './driveEditing'
 import { useDriveSync } from './driveSync'
 import { tell, tellWhile } from './messages'
+import { itemName } from '../lib/drive/driveLibrary'
 
 /*
  * The Drive Breakdowns that this tab is editing. Edits belong to the app and not to a page: `DriveView` shows them, and

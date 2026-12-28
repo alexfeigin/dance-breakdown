@@ -1,23 +1,21 @@
 import type { DriveFile } from '../lib/drive/drive'
-import { moveItem, undoMove, type Moved } from '../lib/drive/driveLibrary'
+import { itemName, type Moved, moveItem, undoMove } from '../lib/drive/driveLibrary'
 import { samePath, type FolderPath } from '../lib/breakdown/folders'
 import type { Breakdown } from '../lib/breakdown/types'
 import { explain, UserFacingError } from '../lib/userFacingError'
 import { ask } from './confirmation'
-import { itemName } from './deleting'
 import type { Workspace } from './drive'
 import { watchOver } from './driveWork'
 import { tell } from './messages'
 import { existingFolder, moveBreakdown, moveFolder, state } from './store'
 import { offerUndo } from './undo'
-import { breakdownTitle } from '../lib/wording'
+import { breakdownTitle, quoted } from '../lib/wording'
 
 /*
  * The one move of the app, for the menu and for a dropped tile, on this browser and in Drive.
  * Each offers to undo it.
  */
 
-const quoted = (name: string) => '“' + name + '”'
 const movedBack = (name: string) => quoted(name) + ' moved back.'
 
 /** Move a Breakdown, or a folder with everything in it, on this browser. Throws if it can't go there. */

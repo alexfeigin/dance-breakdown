@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { Breakdown } from '../lib/breakdown/types'
 import { formatTime } from '../lib/video/time'
-import { songLine } from '../lib/breakdown/markdown'
+import { noteLines, songLine } from '../lib/breakdown/markdown'
 import { breakdownTitle, segmentTitle } from '../lib/wording'
 
 /**
@@ -23,11 +23,6 @@ const shown = computed(() =>
   (props.indices ?? props.breakdown.patterns.map((_, i) => i)).map(i => ({ index: i, segment: props.breakdown.patterns[i] })),
 )
 const fullHeader = computed(() => !props.part || props.part.number === 1)
-const lines = (text: string) =>
-  text
-    .split(/\r?\n/)
-    .map(l => l.trim().replace(/^[-*]\s+/, ''))
-    .filter(Boolean)
 </script>
 
 <template>
@@ -49,8 +44,8 @@ const lines = (text: string) =>
         <span class="n">{{ index + 1 }}</span>{{ segmentTitle(p.title) }}
         <span v-if="p.timestamp != null" class="time">{{ formatTime(p.timestamp, false) }}</span>
       </h2>
-      <ul v-if="lines(p.notes).length">
-        <li v-for="(line, j) in lines(p.notes)" :key="j">{{ line }}</li>
+      <ul v-if="noteLines(p.notes).length">
+        <li v-for="(line, j) in noteLines(p.notes)" :key="j">{{ line }}</li>
       </ul>
       <div
         v-if="p.leaders.trim() || p.followers.trim()"

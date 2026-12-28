@@ -4,9 +4,8 @@ import { useRouter } from 'vue-router'
 import type { BreakdownAction } from '../lib/breakdown/breakdownActions'
 import type { Breakdown } from '../lib/breakdown/types'
 import { applyImport, createBreakdown, duplicateBreakdown, forBackup, routeKey, state, wipeAllData } from '../composables/store'
-import { exportBackup, exportBreakdown, parseImport } from '../lib/breakdown/transfer'
-import { downloadText } from '../lib/browser'
-import { fileSlug } from '../lib/breakdown/markdown'
+import { exportBackup, parseImport } from '../lib/breakdown/transfer'
+import { downloadBackup, downloadBreakdown } from '../lib/breakdown/downloads'
 import { clearVideoCache } from '../lib/video/videoCache'
 import { tell } from '../composables/messages'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -23,6 +22,7 @@ import { openFolder, showFolder } from '../composables/localFolder'
 import { objectKey } from '../lib/objectKey'
 import { explain } from '../lib/userFacingError'
 import { count } from '../lib/wording'
+import { accountName } from '../lib/drive/drive'
 
 const { workspace, lapsed, connecting, connect, switchAccount, cancel, disconnect } = driveSession
 
@@ -34,8 +34,7 @@ const search = ref('')
 const driveTiles = ref(0)
 /** The connected library or, after its connection ended, the same one as last seen. */
 const library = computed(() => workspace.value ?? lapsed.value?.view)
-const email = computed(() => workspace.value
-  ? workspace.value.account.emailAddress || workspace.value.account.displayName : lapsed.value?.email)
+const email = computed(() => workspace.value ? accountName(workspace.value.account) : lapsed.value?.email)
 const showRecent = ref(false)
 const driveLibrary = ref<InstanceType<typeof DriveLibrary>>()
 watch(library, (next, previous) => {
@@ -88,9 +87,6 @@ function duplicate(breakdown: Breakdown) {
   duplicateBreakdown(breakdown)
   tell('Breakdown duplicated')
 }
-function exportOne(breakdown: Breakdown) {
-  downloadText(fileSlug(breakdown.title) + '.json', JSON.stringify(exportBreakdown(breakdown), null, 2), 'application/json')
-}
 
 const { save, saving } = useSaveToDrive()
 const beingSaved = 'It is being saved to Google Drive.'
@@ -108,13 +104,13 @@ function act(action: BreakdownAction, breakdown: Breakdown) {
     case 'view': return visit('view')
     case 'print': return visit('print')
     case 'duplicate': return duplicate(breakdown)
-    case 'export': return exportOne(breakdown)
+    case 'export': return downloadBreakdown(breakdown)
     case 'save': return save(breakdown)
   }
 }
 function exportAll() {
   const stamp = new Date().toISOString().slice(0, 10)
-  downloadText(`dance-breakdown-backup-${stamp}.json`, JSON.stringify(exportBackup(forBackup(), state.library, state.folders), null, 2), 'application/json')
+  downloadBackup(`dance-breakdown-backup-${stamp}`, exportBackup(forBackup(), state.library, state.folders))
 }
 async function resetEverything() {
   const ok = await ask({
