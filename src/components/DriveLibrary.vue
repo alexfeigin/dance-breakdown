@@ -25,6 +25,7 @@ import { checkDraft, deleteInDrive, itemName } from '../composables/deleting'
 import { moveInDrive } from '../composables/moving'
 import { useTileDrag } from '../composables/tileDrag'
 import { ask } from '../composables/confirmation'
+import { confirmShared, duplicateInDrive } from '../composables/createInDrive'
 import { tell, tellWhile } from '../composables/messages'
 import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
 import { explain, UserFacingError } from '../lib/userFacingError'
@@ -236,10 +237,7 @@ function begin(place: DriveFile[], video?: DriveFile) {
   starting.value = true
   startingFor.value = video?.id
   void run(async () => {
-    const fileId = await beginDocument({ ...target, signal }, place, shared => ask({
-      title: 'Create in a shared folder?', action: 'Create',
-      message: 'People with access to “' + shared.name + '” will be able to see this Breakdown.',
-    }, signal), video)
+    const fileId = await beginDocument({ ...target, signal }, place, confirmShared(signal), video)
     if (fileId && !signal.aborted) await editNew(fileId)
   }).finally(() => {
     starting.value = false
@@ -486,6 +484,12 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
     return settled()
   }
   await run(async () => {
+    if (action === 'duplicate' && file.ownedByMe) {
+      await duplicateInDrive(target, file, signal)
+      if (signal.aborted) return
+      files.value = target.remembered(path.value) ?? files.value
+      return readDrafts()
+    }
     checkDraft(target, file)
     if (action === 'duplicate') {
       copying.value = file

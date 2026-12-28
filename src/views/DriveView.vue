@@ -12,6 +12,7 @@ import { restriction } from '../lib/driveCopy'
 import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '../lib/driveVideo'
 import { useDriveEditing } from '../composables/driveEditing'
 import { useDriveSync } from '../composables/driveSync'
+import { confirmShared, duplicateInDrive, tellExposed } from '../composables/createInDrive'
 import { hasDraft, peekDraft } from '../lib/driveDraft'
 import { leasedWorkspace, leasesSupported, trackWrites } from '../lib/editLease'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -118,10 +119,7 @@ function created({ file, path, exposed }: Created) {
   target.opened(file)
   viewedBy.add(account)
   target.viewed(file)
-  if (exposed) {
-    tell('The folder of “' + file.name + '” is shared, so other people may see this Breakdown. You can move or delete it in your library.',
-      { tone: 'warning', signal: target.accountSignal })
-  }
+  if (exposed) tellExposed(target, file)
   // While leaving, this would cancel the way out.
   if (!leaving) void dropNew()
 }
@@ -251,13 +249,14 @@ const view: OpenBreakdown = {
   get editable() { return editable.value },
   get canDelete() { return !!documentFile.value?.capabilities?.canTrash },
   get unavailable() {
-    const reason = needsSave.value ? 'Save changes first' : undefined
-    return { duplicate: reason, delete: reason }
+    if (documentFile.value?.ownedByMe) return { duplicate: duplicating.value ? 'It is being duplicated.' : undefined }
+    // **Save a copy** makes one of the version in Drive.
+    return { duplicate: needsSave.value ? 'Save changes first' : undefined }
   },
   // A version from another device is a new object with the same IDs.
   segmentKey: segment => segment.id,
   editingTitle(typing) { (typing ? sync.pause : sync.resume)() },
-  duplicate() { startCopy() },
+  duplicate() { void duplicate() },
   startInTitle() {
     const start = titleRequested
     titleRequested = false
@@ -285,6 +284,23 @@ const view: OpenBreakdown = {
   },
 }
 provide(openBreakdownKey, view)
+const duplicating = ref(false)
+async function duplicate() {
+  const target = workspace.value
+  const file = documentFile.value
+  if (!target || !file || !breakdown.value || wrongAccount.value || duplicating.value) return
+  // Its folder and Video belong to someone else, so the user chooses what to do about them.
+  if (!file.ownedByMe) return startCopy()
+  duplicating.value = true
+  try {
+    const id = await duplicateInDrive(target, file, lifetime.signal, JSON.parse(JSON.stringify(breakdown.value)), absent.value?.doc)
+    if (id && !lifetime.signal.aborted && !target.signal.aborted) await router.push({ name: 'drive', params: { fileId: id, screen: 'edit' } })
+  } catch (cause) {
+    tell(about(itemName(file), explain(cause) ?? 'It was not duplicated. Check your connection and try again.'), { tone: 'error', signal: target.accountSignal })
+  } finally {
+    duplicating.value = false
+  }
+}
 function startCopy() {
   sync.invalidateRead()
   copying.value = true
@@ -432,10 +448,7 @@ async function openNew(target: NonNullable<typeof workspace.value>, { doc, file,
     doc = now.doc
     sync.start(target, signal, { file, breakdown: initial }, got, {
       doc, created,
-      confirmShared: folder => ask({
-        title: 'Create in a shared folder?', action: 'Create',
-        message: 'People with access to “' + folder.name + '” will be able to see this Breakdown.',
-      }, signal),
+      confirmShared: confirmShared(signal),
     })
     titleRequested = !!router.currentRoute.value.query.new && !dirty.value
     void follow()
@@ -661,17 +674,26 @@ async function changeNew(action: Management) {
   }
 }
 async function remove() {
-  const file = documentFile.value
+  let file = documentFile.value
   const target = workspace.value
-  if (!target || !file || !editable.value || dirty.value || saving.value || managing.value || wrongAccount.value) return
+  if (!target || !file || !editable.value || managing.value || wrongAccount.value) return
   const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
-  // Trashing the file would leave them without a tile to open them from.
-  if (editing.draftWaits()) return
-  sync.invalidateRead()
   managing.value = true
   choosing.value = false
   const { workspace: through, sent } = trackWrites(target)
   try {
+    // What is in the trash has to be complete, because restoring it brings back only that.
+    await sync.settle(5000)
+    if (signal.aborted) return
+    if (dirty.value || saving.value) {
+      throw new UserFacingError('It was not deleted, because Google Drive doesn’t have your latest edits yet. '
+        + (conflict.value ? 'Decide which version to keep first.' : 'Save or discard them first.'))
+    }
+    // Trashing the file would leave them without a tile to open them from.
+    if (!documentFile.value || editing.draftWaits()) return
+    // As it is after that save.
+    file = documentFile.value
+    sync.invalidateRead()
     await deleteInDrive(through, file, signal, lease.value)
     documentFile.value = undefined
     breakdown.value = undefined

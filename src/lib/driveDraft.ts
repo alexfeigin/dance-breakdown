@@ -87,20 +87,25 @@ export const driveDraft = (account: string, id: string) => openEntry(sharedKey(a
 /** Whatever draft there is, without taking it over. */
 export const peekDraft = (account: string, id: string) => openEntry(keys(account, id)[0] ?? sharedKey(account, id))
 
+/** The entries with a draft. First the one that continues `current`, the revision in Drive, and then the newest. */
+function waiting(account: string, id: string, current?: string) {
+  const continues = ({ baseHash, sentHash }: DriveDraft) => !!current && [baseHash, sentHash].includes(current)
+  return keys(account, id).map(key => ({ key, entry: openEntry(key) })).filter(({ entry }) => entry.breakdown)
+    .sort((a, b) => Number(continues(b.entry)) - Number(continues(a.entry)) || b.entry.breakdown!.updatedAt - a.entry.breakdown!.updatedAt)
+}
+/** The edits that opening the Breakdown would bring up. Throws if they can't be read. */
+export const readDraft = (account: string, id: string, current?: string) => waiting(account, id, current)[0]?.entry.breakdown
+
 /**
  * The stored draft, moved to an entry that only this owner writes. A tab that lost
  * its lease while frozen can therefore never overwrite or delete its successor's
- * draft. What it still had to store stays in an entry of its own. When there are
- * several, take one that continues `current`, the revision in Drive, or the newest.
+ * draft. What it still had to store stays in an entry of its own.
  */
 export function takeDraft(account: string, id: string, owner: string, current?: string) {
   const shared = sharedKey(account, id)
   const own = () => shared + ':' + newId()
-  const found = keys(account, id).map(key => ({ key, entry: openEntry(key) })).filter(({ entry }) => entry.breakdown)
-  const continues = ({ baseHash, sentHash }: DriveDraft) => !!current && [baseHash, sentHash].includes(current)
-  found.sort((a, b) => Number(continues(b.entry)) - Number(continues(a.entry)) || b.entry.breakdown!.updatedAt - a.entry.breakdown!.updatedAt)
   const key = shared + ':' + owner
-  const from = found[0]?.key
+  const from = waiting(account, id, current)[0]?.key
   if (from && from !== key) {
     try {
       localStorage.setItem(key, localStorage.getItem(from)!)
