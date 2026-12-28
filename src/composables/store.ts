@@ -30,7 +30,7 @@ const storage = browserLocalStore({
     if (from) moveLocalVideo(from, copy.id)
     tell(`“${copy.title}” has your edits. Another tab changed the original too, and both were kept.`)
   },
-  entryConflict: entry => tell(`“${entry.name}” was changed in another tab too. Both names were kept in the Move Library.`),
+  moveConflict: move => tell(`“${move.name}” was changed in another tab too. Both names were kept in the Move Library.`),
   cutsReplaced: ids => { cutsReplaced.value = ids },
   removed: id => { if (!undoable.has(id)) void releaseLocalVideo(id) },
   trashed: items => { localTrash.value = items },

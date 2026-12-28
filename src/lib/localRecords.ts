@@ -8,7 +8,7 @@ import type { Breakdown, Move } from './types'
 import { breakdownTitle } from './wording'
 
 /*
- * The format of Local Breakdowns, their folders and Move Library entries in IndexedDB, and
+ * The format of Local Breakdowns, their folders and the moves of the Move Library in IndexedDB, and
  * the rules for combining edits from several tabs (ADR 0003). Everything here is
  * synchronous and works on the contents of one transaction.
  */

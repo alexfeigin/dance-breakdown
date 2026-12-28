@@ -23,8 +23,8 @@ export interface LocalEvents {
   applying(update: () => void): void
   /** This tab's edits are now in a conflicting copy. `from` is the ID they had, if they were on screen. */
   conflict(copy: Breakdown, from?: string): void
-  /** Move Library entries were changed in two tabs, and both names are kept. */
-  entryConflict(entry: Move): void
+  /** A move was changed in two tabs, and both names are kept in the Move Library. */
+  moveConflict(move: Move): void
   /** Other tabs changed the Segments or Cuts of these Breakdowns. Reported once per update. */
   cutsReplaced(ids: ReadonlySet<string>): void
   /** This Breakdown was deleted, here or in another tab. */
@@ -418,7 +418,7 @@ export function browserLocalStore(events: LocalEvents) {
         conflict: events.conflict, removed: events.removed, replaced: item => replaced.add(item.id),
       })
       library.follow(live.library, outcome.library, snapshots.library, sent.library, outcome.holders.library, {
-        conflict: events.entryConflict, removed: () => {}, replaced: () => {},
+        conflict: events.moveConflict, removed: () => {}, replaced: () => {},
       })
       folders.follow(live.folders, outcome.folders, snapshots.folders, sent.folders, outcome.holders.folders, {
         conflict: () => {}, removed: () => {}, replaced: () => {},
@@ -428,7 +428,7 @@ export function browserLocalStore(events: LocalEvents) {
         const copy = live.breakdowns.find(item => item.id === id)
         if (copy) events.conflict(copy)
         const entry = live.library.find(item => item.id === id)
-        if (entry) events.entryConflict(entry)
+        if (entry) events.moveConflict(entry)
       }
     })
     if (replaced.size) events.cutsReplaced(replaced)

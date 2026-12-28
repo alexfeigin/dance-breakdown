@@ -100,7 +100,7 @@ function toBreakdown(raw: unknown): Breakdown | null {
   return breakdown
 }
 
-function toLibraryEntry(raw: unknown): Move | null {
+function toMove(raw: unknown): Move | null {
   if (!isObject(raw) || typeof raw.name !== 'string' || !raw.name.trim()) return null
   return { id: newId(), name: raw.name }
 }
@@ -128,7 +128,7 @@ export function parseImport(data: unknown): ImportResult {
   const breakdowns = rawBreakdowns.map(toBreakdown)
   if (breakdowns.some(p => p === null)) throw new Error('One of the Breakdowns in this file is damaged.')
   const library = (Array.isArray(data.library) ? data.library : [])
-    .map(toLibraryEntry)
+    .map(toMove)
     .filter((e): e is Move => e !== null)
   const folders = (Array.isArray(data.folders) ? data.folders : []).map(toPath).filter(path => path.length)
   return { breakdowns: breakdowns as Breakdown[], library, folders }
