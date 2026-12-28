@@ -1,4 +1,5 @@
 import { DriveError, FileUnavailable } from './driveErrors'
+import { createFolderOnce } from './driveFolderOnce'
 import { drivePrefix } from './storageKeys'
 import type { DriveReference } from './types'
 
@@ -152,7 +153,7 @@ export async function discoverWorkspace(
       }
     }
     signal.throwIfAborted()
-    const result = matches[0] ?? await drive.createFolder(parent, name, signal)
+    const result = matches[0] ?? await createFolderOnce(drive, account.permissionId, parent, name, signal)
     signal.throwIfAborted()
     cache.setItem(key, result.id)
     return result

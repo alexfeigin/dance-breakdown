@@ -1,4 +1,4 @@
-import { onScopeDispose, shallowRef, watch } from 'vue'
+import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { DriveFile } from '../lib/drive'
 import { rememberedAccount } from '../lib/rememberedGrant'
@@ -58,7 +58,8 @@ export function useUnfinishedWork() {
   const waiting = shallowRef<Work[]>([])
   const queued = new Set<string>()
   let turn: Promise<unknown> = Promise.resolve()
-  let tries = 0
+  /** Since the connection last worked. */
+  const tries = ref(0)
   let timer: ReturnType<typeof setTimeout> | undefined
 
   /** The account this tab belongs to, or the one that the next page would connect with. */
@@ -105,10 +106,12 @@ export function useUnfinishedWork() {
     const works = id ? await unfinishedWork(id) : []
     const held = new Set(canContinue() ? (await navigator.locks.query()).held?.map(lock => lock.name) : [])
     if (id !== account()) return
-    waiting.value = works.filter(work => kindOf(work).unfinished && !isRunning(work) && !held.has(lockFor(work)))
+    const unfinished = works.filter(work => kindOf(work).unfinished)
+    waiting.value = unfinished.filter(work => !isRunning(work) && !held.has(lockFor(work)))
     clearTimeout(timer)
-    if (!waiting.value.length) tries = 0
-    else if (driveSession.workspace.value && canContinue()) timer = setTimeout(look, retryAfter[Math.min(tries++, retryAfter.length - 1)])
+    // A try that is under way hasn't worked yet.
+    if (!unfinished.length) tries.value = 0
+    if (waiting.value.length && driveSession.workspace.value && canContinue()) timer = setTimeout(look, retryAfter[Math.min(tries.value++, retryAfter.length - 1)])
   }
 
   /** Seen again, or online again: whatever waited may be possible now. */
@@ -134,5 +137,6 @@ export function useUnfinishedWork() {
   }, () => ({
     tone: 'warning',
     actions: driveSession.workspace.value ? [] : [{ label: 'Reconnect', run: () => driveSession.connect() }],
-  }), { lasts: () => !!waiting.value.length })
+    // The next try isn't news. Otherwise the message would come back after each.
+  }), { lasts: () => driveSession.connecting.value || tries.value > 0 })
 }

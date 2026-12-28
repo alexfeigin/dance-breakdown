@@ -324,7 +324,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `lib/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/driveSave.ts` `lib/driveOnce.ts` `lib/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts`
+**Files**: `lib/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/driveSave.ts` `lib/driveOnce.ts` `lib/driveFolderOnce.ts` `lib/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -333,6 +333,7 @@ Level 2 · target 85%
 | 1 | After a closed tab, a save to Drive ends with everything there once | Browser: a save to Drive that was interrupted loses nothing and makes nothing twice |
 | 1 | Only the same account, and only one tab, goes on with a save, and never after Cancel | Browser: only the same account goes on with an interrupted save, in one tab, and not after Cancel |
 | 1 | A save whose answers were lost makes no second file or folder, also after a reload and an edit | Unit: a save whose answers were lost makes one of each file, also after a reload and an edit |
+| 2 | A new folder whose answer was lost isn’t made twice | Unit: a new folder whose answer was lost isn’t made twice, also after a reload |
 | 1 | What the user did in Drive with a file from an earlier try stays | Unit: what the user did in Drive with an earlier try is left alone |
 | 1 | With the browser’s database broken, the latest edits can be downloaded, and importing them elsewhere adds to what is there | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |
 | 1 | Import and export keep every field, with new identities | Unit: round-trips a backup and a single Breakdown with fresh IDs |
@@ -372,6 +373,7 @@ Level 3 · target 80%
 | 1 | A reader’s copy is their own, with the Video chosen for it | Browser: a reader makes a copy of their own, with the original Video, a copy of it or none |
 | 2 | A copy on this browser plays after Disconnect | Browser: a copy saved on this browser plays after Disconnect |
 | 1 | A copy whose answers were lost isn’t made twice, also after a reload | Unit: a copy whose answers were lost makes one Breakdown and one Video, also after a reload |
+| 1 | The app doesn’t go on with a copy whose source changed since the user agreed | Unit: a copy that goes on after a reload stops if its source changed since |
 | 1 | A retry finishes the same copy, for its own account, and never one that others see | Unit: continues the same copy after a lost answer, never in another account |
 | 2 | Rights decide which choices are offered | Unit: reads the two sets of rights separately and never picks another choice |
 | 1 | A source that changed since the choice is asked about again | Unit: asks again when either file changed since the choice, but ignores a Video being left out |

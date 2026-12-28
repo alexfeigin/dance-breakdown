@@ -95,6 +95,7 @@ What the user can count on is in the [contract](docs/contracts/drive-documents.m
 - **Creating a private file:** `createOnce` in [`driveOnce.ts`](src/lib/driveOnce.ts), as in [`driveSave.ts`](src/lib/driveSave.ts). Its
   `keep` stores the claim where the next try finds it, also after a reload. If other rules apply to an earlier
   result, use its parts, `outcomeOf` and `createClaimed`, and say why, as in [`driveCreate.ts`](src/lib/driveCreate.ts).
+- **Creating a folder:** `createFolderOnce` in [`driveFolderOnce.ts`](src/lib/driveFolderOnce.ts).
 - **Work that takes long or several steps:** `carryOut` in [`driveWork.ts`](src/composables/driveWork.ts), as in
   [`copyToDrive.ts`](src/composables/copyToDrive.ts). A new kind is a type in [`workStore.ts`](src/lib/workStore.ts) and an entry in
   [`unfinishedWork.ts`](src/composables/unfinishedWork.ts), which says how it goes on. Every step has to be safe to repeat.

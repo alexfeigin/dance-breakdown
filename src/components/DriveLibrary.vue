@@ -212,7 +212,7 @@ function reload() {
 }
 
 async function create(name: string) {
-  await addFolder(drive, path.value, name, signal)
+  await addFolder(target, path.value, name, signal)
   signal.throwIfAborted()
   await browse(path.value)
 }

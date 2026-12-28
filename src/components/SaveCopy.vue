@@ -104,7 +104,7 @@ async function save() {
   try {
     if (destination.value === 'drive') {
       const open = async (file: DriveFile) => !await router.push({ name: 'drive', params: { fileId: file.id } })
-      const { settled, cause } = await carryOutCopy(target, await copyWork(target, from.file, policy), open, from, attempt)
+      const { settled, cause } = await carryOutCopy(target, await copyWork(target, from, policy), open, from, attempt)
       if (settled) emit('close')
       else {
         if (cause instanceof CopySourceChanged) review(cause.current)

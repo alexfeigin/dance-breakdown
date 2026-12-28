@@ -124,7 +124,7 @@ export async function carryOutSave(target: Workspace, work: SaveWork, file?: Fil
       { signal: accountSignal })
   }
   if (ending.state === 'stopped') {
-    return void tell('Saving “' + title + '” to Google Drive was stopped. Its Video may be there already, and saving again uses it.' + copyKept,
+    return void tell('Saving “' + title + '” to Google Drive was stopped. Part of it may be there already, and saving again uses that.' + copyKept,
       { tone: 'warning', signal: accountSignal })
   }
   const { cause } = ending
@@ -168,7 +168,7 @@ export function useSaveToDrive() {
       const work: SaveWork = {
         ...which, going: true, at: Date.now(), title: original.title, destination,
         file: file && { name: file.name, size: file.size, lastModified: file.lastModified },
-        document: earlier?.document, sentTitle: earlier?.sentTitle, folders: earlier?.folders ?? {},
+        document: earlier?.document, sentTitle: earlier?.sentTitle,
       }
       void carryOutSave(target, work, file)
     } catch (cause) {

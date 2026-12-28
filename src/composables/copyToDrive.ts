@@ -1,6 +1,6 @@
 import type { DriveFile } from '../lib/drive'
-import { CopySourceChanged, copyToDrive, readCopySource, type CopySource, type VideoChoice } from '../lib/driveCopy'
-import type { VideoKeys } from '../lib/driveLibrary'
+import { copyRevision, CopySourceChanged, copyToDrive, readCopySource, type CopySource, type VideoChoice } from '../lib/driveCopy'
+import { videoReference } from '../lib/driveLibrary'
 import { EarlierFileFound } from '../lib/driveOnce'
 import { explain } from '../lib/userFacingError'
 import { about } from '../lib/wording'
@@ -11,12 +11,13 @@ import { carryOut } from './driveWork'
 import { tell } from './messages'
 
 /** The record for a copy that the user asks for now. It goes on with an earlier try, as far as that was for the same. */
-export async function copyWork(target: Workspace, source: DriveFile, choice: VideoChoice): Promise<CopyWork> {
-  const which = { kind: 'copy', account: target.account.permissionId, of: source.id } as const
+export async function copyWork(target: Workspace, source: CopySource, choice: VideoChoice): Promise<CopyWork> {
+  const { file, breakdown, keys } = source
+  const which = { kind: 'copy', account: target.account.permissionId, of: file.id } as const
   const earlier = await loadWork(which)
   return {
-    at: Date.now(), ids: {}, ...earlier, ...which, going: true, choice,
-    source: { id: source.id, resourceKey: source.resourceKey },
+    at: Date.now(), ids: {}, ...earlier, ...which, going: true, choice, agreed: await copyRevision(source, choice),
+    source: { id: file.id, resourceKey: file.resourceKey }, linked: keys && videoReference(breakdown, keys),
   }
 }
 
@@ -32,8 +33,7 @@ export async function carryOutCopy(
   const ending = await carryOut(target, work, {
     text: from ? 'Saving a copy…' : 'Going on with saving a copy…', cancel: 'Cancel copy', continued: !from, stop,
     async run(work, { keep, signal, report }) {
-      const keys: VideoKeys = { picked: [] }
-      source ??= await readCopySource(target.drive, work.source, signal, undefined, keys)
+      source ??= await readCopySource(target.drive, work.source, signal, undefined, { picked: work.linked ? [work.linked] : [] })
       const result = await copyToDrive(target, source, work, keep, signal, report)
       if (!target.signal.aborted) {
         target.documents.remember(result.file, result.breakdown)
