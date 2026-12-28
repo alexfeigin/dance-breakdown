@@ -6,6 +6,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import type { Segment } from '../lib/types'
 import { formatTime, parseTime } from '../lib/time'
+import FieldProblem from './FieldProblem.vue'
 import AutoTextarea from './AutoTextarea.vue'
 import DropMenu from './DropMenu.vue'
 import SegmentTitleInput from './SegmentTitleInput.vue'
@@ -58,22 +59,25 @@ const hiddenFields = computed(() => fields.filter(f => !visible(f.key)))
 /* Timestamp editing */
 const editingTime = ref(false)
 const timeDraft = ref('')
+const timeProblem = ref('')
 const timeInput = ref<HTMLInputElement>()
 async function editTime() {
   timeDraft.value = props.segment.timestamp != null ? formatTime(props.segment.timestamp) : ''
+  timeProblem.value = ''
   editingTime.value = true
   await nextTick()
   timeInput.value?.select()
 }
 function commitTime() {
   if (!editingTime.value) return
-  editingTime.value = false
   const text = timeDraft.value.trim()
-  if (!text) props.segment.timestamp = null
-  else {
-    const parsed = parseTime(text)
-    if (parsed != null) props.segment.timestamp = parsed
+  const parsed = text ? parseTime(text) : null
+  if (text && parsed == null) {
+    timeProblem.value = 'Type a time such as 1:15.5, or press Escape.'
+    return
   }
+  props.segment.timestamp = parsed
+  editingTime.value = false
 }
 
 
@@ -103,6 +107,9 @@ defineExpose({
         type="text"
         placeholder="mm:ss.cc"
         aria-label="Video time (mm:ss.cc). Leave empty to clear."
+        :aria-invalid="!!timeProblem"
+        :aria-describedby="'time-problem-' + segment.id"
+        @input="timeProblem = ''"
         @keydown.enter.prevent="commitTime"
         @keydown.esc.prevent="editingTime = false"
         @blur="commitTime"
@@ -160,6 +167,7 @@ defineExpose({
         <button type="button" class="danger" @click="emit('remove')"><FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete Segment</button>
       </DropMenu>
     </div>
+    <FieldProblem v-if="editingTime" :id="'time-problem-' + segment.id" class="time-problem" :text="timeProblem" />
 
     <div class="segment-body">
       <div v-if="visible('notes')">
@@ -263,6 +271,7 @@ defineExpose({
 .play { font-size: 10px; margin-right: 2px; }
 .icon:hover { background: var(--hover); color: var(--accent); }
 .icon[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--focus); }
+.time-problem { padding: 0 14px 4px; text-align: right; }
 .time-input { width: 92px; font-size: 14px; padding: 4px 8px !important; }
 .roles { display: grid; grid-template-columns: 1fr; gap: 11px; }
 .roles.two { grid-template-columns: 1fr 1fr; }

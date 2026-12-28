@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, person, useDrive, type Person } from './fakeGoogle'
-import { choose, expect, openFolder, place, practiceVideo, secondVideo, test, tile } from './fixtures'
+import { choose, expect, openFolder, place, practiceVideo, secondVideo, test, tile, undo } from './fixtures'
 
 const lesson = (title: string, video?: string) => makeBreakdown({
   title, video: video ? { kind: 'drive', id: video } : null,
@@ -197,7 +197,7 @@ test('what is deleted in Drive comes back from the trash', async ({ page }) => {
   await choose(page, 'More', 'Delete Breakdown')
   await said('“Routine” moved to trash.')
   await expect(tile(page, 'Routine')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Routine” moved to trash.')
   await expect(tile(page, 'Routine')).toContainText('Whip')
   await choose(tile(page, 'Routine'), 'Actions for Routine.breakdown', 'Delete')
   await expect(tile(page, 'Routine')).toHaveCount(0)
@@ -209,7 +209,7 @@ test('what is deleted in Drive comes back from the trash', async ({ page }) => {
   await drive.getByRole('button', { name: 'Breakdowns', exact: true }).click()
   await expect(drive.getByRole('button', { name: 'Refresh' })).toBeEnabled()
   await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Course” and everything in it moved to trash.')
   await openFolder(drive, 'Course')
   await expect(tile(page, 'Turn')).toContainText('Whip')
   await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
@@ -219,7 +219,7 @@ test('what is deleted in Drive comes back from the trash', async ({ page }) => {
   // Undo also works in the Trash itself.
   await page.getByRole('link', { name: 'Trash' }).click()
   await expect(trash.getByRole('button', { name: 'Restore Course' })).toBeVisible()
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await undo(page, '“Course” and everything in it moved to trash.')
   await expect(trash.getByRole('button', { name: 'Restore Course' })).toHaveCount(0)
   await home(page)
   await choose(drive, 'Actions for Course', 'Delete')

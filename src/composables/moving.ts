@@ -2,11 +2,11 @@ import type { DriveFile } from '../lib/drive'
 import { moveItem, undoMove, type Moved } from '../lib/driveLibrary'
 import { samePath, type FolderPath } from '../lib/folders'
 import type { Breakdown } from '../lib/types'
-import { UserFacingError } from '../lib/userFacingError'
-import { ask, tell } from './confirmation'
+import { explain, UserFacingError } from '../lib/userFacingError'
+import { ask } from './confirmation'
 import { itemName } from './deleting'
 import type { Workspace } from './drive'
-import { flash } from './flash'
+import { tell } from './messages'
 import { existingFolder, moveBreakdown, moveFolder, state } from './store'
 import { offerUndo } from './undo'
 import { breakdownTitle } from '../lib/wording'
@@ -17,7 +17,7 @@ import { breakdownTitle } from '../lib/wording'
  */
 
 const quoted = (name: string) => '“' + name + '”'
-const movedBack = (name: string) => flash(quoted(name) + ' moved back.', 4000)
+const movedBack = (name: string) => quoted(name) + ' moved back.'
 
 /** Move a Breakdown, or a folder with everything in it, on this browser. Throws if it can't go there. */
 export function moveLocal(item: Breakdown | FolderPath, to: FolderPath) {
@@ -44,10 +44,11 @@ export function moveLocal(item: Breakdown | FolderPath, to: FolderPath) {
     async undo() {
       try {
         undo()
-        movedBack(name)
+        tell(movedBack(name))
       } catch (cause) {
-        if (!(cause instanceof UserFacingError)) throw cause
-        void tell('Couldn’t undo', cause.message)
+        const why = explain(cause)
+        if (!why) throw cause
+        tell('Couldn’t undo. ' + why, { tone: 'error' })
       }
     },
   })
@@ -59,7 +60,7 @@ const gone = () => new UserFacingError('It was moved or deleted since, so nothin
  * unknown, and returns nothing if the user said no. It goes on if the page that asked for it is left.
  */
 export async function moveInDrive(target: Workspace, item: DriveFile, from: readonly DriveFile[], to: readonly DriveFile[]): Promise<Moved | undefined> {
-  const { drive, signal } = target
+  const { drive, signal, accountSignal } = target
   const name = itemName(item)
   const folder = to.at(-1)!
   const moved = await moveItem(drive, from, item, to, signal, change => ask({
@@ -70,16 +71,15 @@ export async function moveInDrive(target: Workspace, item: DriveFile, from: read
   target.moved({ ...item, ...moved.file }, moved.from.at(-1)!, moved.to)
   offerUndo({
     message: quoted(name) + ' moved to ' + quoted(folder.name) + '.',
-    // It names a file of this account.
+    // It names a file of this account, and needs the connection.
     signal,
     async undo() {
       try {
         const { file, problem } = await undoMove(drive, moved, signal)
         target.moved({ ...item, ...file }, moved.to.at(-1)!, moved.from)
-        if (problem) void tell('Check who has access', problem)
-        else movedBack(name)
+        tell(movedBack(name) + (problem ? ' ' + problem : ''), { tone: problem ? 'warning' : 'info', signal: accountSignal })
       } catch (cause) {
-        if (!signal.aborted) void tell('Couldn’t undo', cause instanceof UserFacingError ? cause.message : 'Moving ' + quoted(name) + ' back was not confirmed. Check Drive.')
+        tell('Couldn’t undo. ' + (explain(cause) ?? 'Moving ' + quoted(name) + ' back was not confirmed. Check Drive.'), { tone: 'error', signal: accountSignal })
       }
     },
   })

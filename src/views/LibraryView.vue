@@ -3,8 +3,9 @@ import { computed, ref } from 'vue'
 import type { Move } from '../lib/types'
 import { addMove, state } from '../composables/store'
 import { seedLibrary } from '../lib/seed'
-import { flash } from '../composables/flash'
+import { tell } from '../composables/messages'
 import { count } from '../lib/wording'
+import LocalSaveStatus from '../components/LocalSaveStatus.vue'
 import AutoTextarea from '../components/AutoTextarea.vue'
 
 const search = ref('')
@@ -27,7 +28,7 @@ const usage = computed(() => {
 function add() {
   const existing = state.library.some(e => e.name.trim().toLowerCase() === draft.value.trim().toLowerCase())
   const entry = addMove(draft.value)
-  if (entry) flash(existing ? `“${entry.name}” is already in your Move Library` : `Added “${entry.name}”`)
+  if (entry) tell(existing ? `“${entry.name}” is already in your Move Library` : `Added “${entry.name}”`)
   draft.value = ''
 }
 const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ')
@@ -48,13 +49,13 @@ function onEnter(event: KeyboardEvent) {
 }
 function remove(entry: Move) {
   state.library.splice(state.library.indexOf(entry), 1)
-  flash(`Removed “${entry.name}”`)
+  tell(`Removed “${entry.name}”`)
 }
 function restoreDefaults() {
   const before = state.library.length
   seedLibrary().forEach(e => addMove(e.name))
   const added = state.library.length - before
-  flash(added ? `Added ${count(added, 'common move')}` : 'All common moves are already here')
+  tell(added ? `Added ${count(added, 'common move')}` : 'All common moves are already here')
 }
 </script>
 
@@ -66,6 +67,7 @@ function restoreDefaults() {
         <p class="muted sub">
           Reusable moves for the “+ Add Segment” menu.
         </p>
+        <LocalSaveStatus />
       </div>
       <button type="button" @click="restoreDefaults">Add common WCS moves</button>
     </div>

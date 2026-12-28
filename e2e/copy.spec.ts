@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, expectSynced, person, reader, useDrive } from './fakeGoogle'
-import { choose, downloadFrom, expect, practiceVideo, test, tile } from './fixtures'
+import { choose, downloadFrom, expect, practiceVideo, test, tile, dismiss, message } from './fixtures'
 import { readFile } from 'node:fs/promises'
 
 const breakdown = makeBreakdown({
@@ -28,14 +28,15 @@ test('a reader makes a copy of their own, with the original Video, a copy of it 
     await page.getByRole('button', { name: 'Save a copy' }).click()
     await dialog.getByLabel(video).check()
     await dialog.getByRole('button', { name: 'Save a copy to my Drive' }).click()
-    await expect(dialog.getByRole('heading', { name: 'Copy saved' })).toBeVisible()
+    await expect(message(page, 'Copy saved to ')).toBeVisible()
+    await expect(dialog).toHaveCount(0)
   }
   for (const video of ['Use the original Video', 'Save without the Video']) {
     await copy(video)
-    await dialog.getByRole('button', { name: 'Close' }).click()
+    await dismiss(page, 'Copy saved to ')
   }
   await copy('Copy the Video too')
-  await dialog.getByRole('button', { name: 'Open copy' }).click()
+  await page.getByRole('button', { name: 'Open copy' }).click()
   await expect(page.locator('video')).toBeVisible()
   const own = ben.drive.files.filter(file => file.parents?.includes(ben.videos.id))
   expect(own).toHaveLength(1)
@@ -67,7 +68,7 @@ test('a copy saved on this browser plays after Disconnect', async ({ page }) => 
   await dialog.getByLabel('This browser').check()
   const download = await downloadFrom(page, () => dialog.getByRole('button', { name: 'Save locally' }).click())
   expect(await readFile(await download.path())).toEqual(practiceVideo.buffer)
-  await dialog.getByRole('button', { name: 'Open copy' }).click()
+  await page.getByRole('button', { name: 'Open copy' }).click()
   await expect(page.getByText('class.webm · local playback')).toBeVisible()
 
   await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()

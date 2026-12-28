@@ -132,7 +132,7 @@ Astro needs that for absolute URLs and its sitemap.
 ```
 src/
   lib/            pure logic: types, markdown export, time parsing, import/export, seed data
-  composables/    reactive store + IndexedDB persistence, local-video registry, status flash
+  composables/    reactive store + IndexedDB persistence, local-video registry, messages
   components/     SegmentCard, VideoPanel, DropMenu, AutoTextarea, CopyDialog
   views/          Breakdowns list, Breakdown editor, view mode, cut screen, print handout, Move Library
 ```

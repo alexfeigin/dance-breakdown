@@ -7,7 +7,7 @@ import { createDocumentCache } from './documentCache'
 import { ask } from './confirmation'
 import { GrantExpired } from '../lib/driveResponse'
 import { authorize, prepareGoogle, SignInClosed } from '../lib/googleAuth'
-import { UserFacingError } from '../lib/userFacingError'
+import { explain } from '../lib/userFacingError'
 import { pickFiles, pickFolder } from '../lib/googlePicker'
 import { forgetSession, forgetToken, rememberedAccount, rememberedHint, rememberedSession, rememberedToken, rememberGrant, watchRemembered } from '../lib/rememberedGrant'
 import type { DriveReference } from '../lib/types'
@@ -18,6 +18,11 @@ import { driveViewWriter, loadDriveView, newestFirst, readRecent, readShared, wi
  * only writers of that state: `shared`, `known`, `recent`, `path` and the root `files`.
  */
 export type Workspace = ConnectedWorkspace & {
+  /**
+   * Lasts for as long as this tab belongs to the account, also while it has no connection. `signal` ends with the grant.
+   * What names the account's files, or tells what became of them, may be on screen until this ends.
+   */
+  readonly accountSignal: AbortSignal
   documents: ReturnType<typeof createDocumentCache>
   /** Google Picker: the files selected, or none when it is cancelled. */
   pick(signal: AbortSignal, linkedIds?: readonly string[]): ReturnType<typeof pickFiles>
@@ -102,7 +107,7 @@ export interface Lapsed { account: string; email?: string; view?: Workspace }
 type Discovered = Awaited<ReturnType<typeof discoverWorkspace>>
 
 function library(
-  connected: ConnectedWorkspace, extra: Pick<Workspace, 'pick' | 'pickFolder'>,
+  connected: ConnectedWorkspace, extra: Pick<Workspace, 'accountSignal' | 'pick' | 'pickFolder'>,
   cached: { shared: CachedShared[]; recent: CachedRecent[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
   store: ReturnType<typeof driveViewWriter>,
 ): Workspace {
@@ -467,6 +472,15 @@ export function createDriveSession(login = authorize, api = googleDrive) {
    * one until it is connected here. A new workspace or Disconnect, in any tab, clears it.
    */
   const lapsed = shallowRef<Lapsed>()
+  /** The account whose library is, or was last, on screen. */
+  let current: { account: string; lifetime: AbortController } | undefined
+  function accountSignal(account: string) {
+    if (current?.account !== account) {
+      current?.lifetime.abort()
+      current = { account, lifetime: new AbortController() }
+    }
+    return current.lifetime.signal
+  }
   let attempt: AbortController | undefined
   let active: AbortController | undefined
   /** The token of the active grant. */
@@ -543,7 +557,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     if (lapsed.value !== current || cached.listing?.account.permissionId !== account) return
     const signal = AbortSignal.abort()
     lapsed.value = { ...current, view: library({ ...cached.listing, drive: googleDrive('', signal), signal },
-      { pick: () => Promise.reject(signal.reason), pickFolder: () => Promise.reject(signal.reason) }, cached, driveViewWriter(account, () => false)) }
+      { accountSignal: accountSignal(account), pick: () => Promise.reject(signal.reason), pickFolder: () => Promise.reject(signal.reason) }, cached, driveViewWriter(account, () => false)) }
   }
   function show(next: Workspace) {
     lapsed.value = undefined
@@ -582,6 +596,8 @@ export function createDriveSession(login = authorize, api = googleDrive) {
     cancel()
     clearGrant()
     lapsed.value = undefined
+    current?.lifetime.abort()
+    current = undefined
   }
   /** A tab doesn't hear of its own changes, so it notes this one. Otherwise it would take it for another tab's. */
   function forgetHere() {
@@ -668,7 +684,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
         const cached = await loadDriveView(grant.account)
         if (signal.aborted) return
         if (cached.listing?.account.permissionId === grant.account) {
-          show(library({ ...cached.listing, drive, signal }, extra, cached, writer(grant.account)))
+          show(library({ ...cached.listing, drive, signal }, { ...extra, accountSignal: accountSignal(grant.account) }, cached, writer(grant.account)))
           connecting.value = false
         }
       }
@@ -699,7 +715,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
         // Reconnecting the same account returns to the folder on screen, which can be newer than the stored one.
         const before = lapsed.value?.account === account ? lapsed.value.view : undefined
         const path = before ? [...before.path] : cached.listing?.path
-        const next = library({ ...result, drive, signal }, extra, { ...cached, listing: { path } }, writer(account))
+        const next = library({ ...result, drive, signal }, { ...extra, accountSignal: accountSignal(account) }, { ...cached, listing: { path } }, writer(account))
         show(next)
         next.discovered(result)
       }
@@ -711,7 +727,7 @@ export function createDriveSession(login = authorize, api = googleDrive) {
       // A remembered token that Google no longer accepts is an ordinary expiry. The tiles and Reconnect show it.
       if (restoring && cause instanceof GrantExpired) return
       if (cause instanceof SignInClosed) info.value = cause.message
-      else failure.value = cause instanceof UserFacingError ? cause.message : 'Could not connect to Drive. Check your connection and try again.'
+      else failure.value = explain(cause) ?? 'Could not connect to Drive. Check your connection and try again.'
     } finally {
       if (attempt === controller) {
         attempt = undefined

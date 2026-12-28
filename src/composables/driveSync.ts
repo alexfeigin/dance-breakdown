@@ -7,7 +7,7 @@ import { AccessLost } from '../lib/driveResponse'
 import { EditingDenied, openDocument, RevisionChanged, saveEdits } from '../lib/driveDocuments'
 import { createDocument, hasInput, type ConfirmShared, type Created } from '../lib/driveCreate'
 import type { NewDocument } from '../lib/driveDraft'
-import { UserFacingError } from '../lib/userFacingError'
+import { explain, UserFacingError } from '../lib/userFacingError'
 import type { Breakdown } from '../lib/types'
 import type { Workspace } from './drive'
 
@@ -397,7 +397,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       }
       // Without a file there is no access to lose.
       if (!absent.value) restrict(cause)
-      failure.value = cause instanceof UserFacingError ? cause.message : 'Save unconfirmed. Check your connection and retry.'
+      failure.value = explain(cause) ?? 'Save unconfirmed. Check your connection. The app saves again with your next change.'
     } finally {
       if (session === active) {
         saving.value = false
@@ -453,8 +453,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       return result
     } catch (cause) {
       if (stopped()) return
-      failure.value = (cause instanceof UserFacingError ? cause.message : cancel.aborted ? 'Stopped.' : 'Your version is not confirmed in Drive.')
-        + ' Your draft is kept.' + (entry.copy && !(cause instanceof UserFacingError) ? ' Keep both again to finish the same copy.' : '')
+      failure.value = (explain(cause) ?? (cancel.aborted ? 'Stopped.' : 'Your version is not confirmed in Drive.'))
+        + ' Your draft is kept.' + (entry.copy && !explain(cause) ? ' Keep both again to finish the same copy.' : '')
     } finally {
       if (session === active) {
         saving.value = keeping.value = false
@@ -584,7 +584,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     } catch (cause) {
       if (reading !== request || active.signal.aborted) return
       restrict(cause)
-      refreshError.value = cause instanceof UserFacingError ? cause.message : 'Updates unavailable. Check your connection.'
+      refreshError.value = explain(cause) ?? 'Updates unavailable. Check your connection.'
     } finally {
       if (reading === request) invalidateRead()
     }

@@ -20,6 +20,14 @@ export interface DriveView {
   startInTitle(): boolean
   deleteDocument(): void
   video: Ref<{ url: string; name: string } | undefined>
+  /** Why the Video isn't playing yet, or can't, and what the user can do about it. */
+  media: {
+    status: string
+    failed?: 'access' | 'playback' | 'size'
+    address?: string
+    retry(persist?: boolean): void
+    authorize(browse?: boolean): void
+  }
   navigate: (mode: Mode, position?: number | null) => void
   position: number
 }

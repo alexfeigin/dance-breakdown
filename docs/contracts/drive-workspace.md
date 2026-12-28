@@ -106,7 +106,7 @@ and import never touch it. [Reset](local-persistence.md#desired-behaviour) wipes
   opening a visited folder shows the remembered listing at once and refreshes
   it in the background. The answer replaces the screen only if that folder is
   still shown. Otherwise it only updates the remembered copy. A failed refresh
-  shows its error over the remembered listing. **Refresh** always waits for
+  leaves the remembered listing, and a [message](messages.md) says that it may be out of date. A folder that can't be shown at all says so in its place. **Refresh** always waits for
   Drive, and a folder never visited loads before it shows. Moves and trash
   update the remembered source listing. An answer requested before one of them, including
   discovery's, can't put the item back in any folder it left, however often it moved, unless it returned there:
@@ -276,7 +276,7 @@ inherited access is the owner's call and is never blocked
 ([owner decision](https://github.com/alexfeigin/dance-breakdown/pull/15#issuecomment-7919764977)).
 **A move that changes who can open the item asks first**, by drag and from the menu, and names the shared folders whose people
 may lose access or will gain it. It compares both paths as Drive has them right then, not as listed, and asks again if they changed while the question was open. Between two shared folders
-with exactly the same people and roles nothing is asked. Leaving the page answers no if the question is already open. **Cancel** changes nothing.
+with exactly the same people and roles nothing is asked. The question keeps the user on the page. **Cancel** changes nothing.
 While choosing a destination from the menu, a notice says the same from the last listings.
 For owner moves both explain that the app will try to
 [preserve inherited roles](drive-sharing.md) and flag any access it cannot

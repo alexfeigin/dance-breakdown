@@ -1,16 +1,13 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCloud, faUpload, faLinkSlash, faXmark } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
 import type { NewVideo } from '../lib/driveLibrary'
+import AppDialog from './AppDialog.vue'
 import DriveLibrary from './DriveLibrary.vue'
 
 defineProps<{ workspace: Workspace; replacing: boolean }>()
 const emit = defineEmits<{ cancel: []; choose: [choice: NewVideo | 'picker'] }>()
-const dialog = ref<HTMLDialogElement>()
-onMounted(() => dialog.value?.showModal())
-onBeforeUnmount(() => dialog.value?.close())
 
 function upload(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
@@ -19,7 +16,7 @@ function upload(event: Event) {
 </script>
 
 <template>
-  <dialog ref="dialog" aria-labelledby="video-title" @cancel.prevent="emit('cancel')" @keydown.stop>
+  <AppDialog aria-labelledby="video-title" @close="emit('cancel')">
     <header>
       <h2 id="video-title">{{ replacing ? 'Change Video' : 'Add Video' }}</h2>
       <button class="quiet icon-only" aria-label="Close" @click="emit('cancel')"><FontAwesomeIcon :icon="faXmark" /></button>
@@ -40,7 +37,7 @@ function upload(event: Event) {
     <button v-if="replacing" class="quiet danger-text detach" @click="emit('choose', null)">
       <FontAwesomeIcon :icon="faLinkSlash" /> Detach Video
     </button>
-  </dialog>
+  </AppDialog>
 </template>
 
 <style scoped>

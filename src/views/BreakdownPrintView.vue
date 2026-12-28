@@ -9,8 +9,8 @@ import { findBreakdown, routeKey } from '../composables/store'
 import type { Breakdown } from '../lib/types'
 import { fileSlug } from '../lib/markdown'
 import { partRange, splitIntoParts } from '../lib/splitParts'
-import { flash } from '../composables/flash'
-import { tell } from '../composables/confirmation'
+import AppDialog from '../components/AppDialog.vue'
+import { tell } from '../composables/messages'
 import HandoutSheet from '../components/HandoutSheet.vue'
 
 const props = defineProps<{ id: string }>()
@@ -144,7 +144,7 @@ const canShareFiles =
 /* ---------- the parts dialog ---------- */
 /** The part after the one on the clipboard. It has the main button, so the order is easy to follow. */
 const nextPart = computed(() => canCopyImages ? images.value[images.value.findIndex(p => p.copied) + 1] : undefined)
-const dialog = ref<HTMLDialogElement>()
+const sending = ref(false)
 
 /** Marks through the ref, so the buttons follow. Only one part is on the clipboard. */
 function markCopied(number: number) {
@@ -155,9 +155,9 @@ async function copyPart(part: ImagePart) {
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': part.blob })])
     markCopied(part.number)
-    flash(`Part ${part.number} copied. Paste it into WhatsApp`, 3500)
+    tell(`Part ${part.number} copied. Paste it into WhatsApp`)
   } catch {
-    void tell('Couldn’t copy the image', 'Use Download instead.')
+    tell('The image wasn’t copied. Use Download instead.', { tone: 'error' })
   }
 }
 
@@ -172,18 +172,18 @@ async function copyImage() {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': parts.then(p => p[0].blob) })])
     const all = await parts
     markCopied(1)
-    if (all.length === 1) flash('Image copied. Paste it into WhatsApp', 3500)
-    else dialog.value?.showModal()
+    if (all.length === 1) tell('Image copied. Paste it into WhatsApp')
+    else sending.value = true
   } catch {
     try {
       const all = await parts
-      if (all.length > 1) dialog.value?.showModal()
+      if (all.length > 1) sending.value = true
       else {
         download(all[0])
-        flash('Couldn’t copy here, so the image was downloaded instead', 4000)
+        tell('Couldn’t copy here, so the image was downloaded instead')
       }
     } catch {
-      void tell('Couldn’t create the image', 'Try again, or use Print instead.')
+      tell('The image couldn’t be made. Try again, or use Print instead.', { tone: 'error' })
     }
   } finally {
     busy.value = false
@@ -196,7 +196,7 @@ async function shareImages() {
     const files = (await prepare()).map(p => new File([p.blob], p.fileName, { type: 'image/png' }))
     await navigator.share({ files, title: breakdown.value?.title })
   } catch (error) {
-    if ((error as Error).name !== 'AbortError') void tell('Couldn’t share the images', 'Use Download PNG instead, and send the files yourself.')
+    if ((error as Error).name !== 'AbortError') tell('The images weren’t shared. Use Download PNG instead, and send the files yourself.', { tone: 'error' })
   } finally {
     busy.value = false
   }
@@ -210,7 +210,7 @@ async function downloadImages() {
       await new Promise(r => setTimeout(r, 250)) // browsers drop rapid-fire downloads
     }
   } catch {
-    void tell('Couldn’t create the image', 'Try again, or use Print instead.')
+    tell('The image couldn’t be made. Try again, or use Print instead.', { tone: 'error' })
   } finally {
     busy.value = false
   }
@@ -248,7 +248,7 @@ async function downloadImages() {
       />
     </div>
 
-    <dialog ref="dialog" class="parts-dialog no-print" aria-labelledby="parts-heading">
+    <AppDialog v-if="sending" class="parts-dialog no-print" aria-labelledby="parts-heading" @close="sending = false">
       <h2 id="parts-heading">Send in {{ images.length }} images</h2>
       <p class="intro">
         This Breakdown is long, so it’s split into {{ images.length }} images that stay readable in WhatsApp.
@@ -277,9 +277,9 @@ async function downloadImages() {
       <div class="dialog-actions">
         <button v-if="canShareFiles" type="button" @click="shareImages">Share all…</button>
         <button type="button" @click="downloadImages">Download all</button>
-        <button type="button" :class="{ primary: !nextPart }" @click="dialog?.close()">Done</button>
+        <button type="button" :class="{ primary: !nextPart }" @click="sending = false">Done</button>
       </div>
-    </dialog>
+    </AppDialog>
   </div>
 </template>
 

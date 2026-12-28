@@ -107,13 +107,14 @@ label.field {
   color: var(--muted);
   margin-bottom: 5px;
 }
-/* What is wrong with one field, right beside it. Anything wider uses AppMessage. */
-.field-error { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--danger); }
+/* `FieldProblem.vue` says what is wrong with it. */
+input[aria-invalid='true'] { border-color: var(--danger) !important; }
 
 .page {
   max-width: 1260px;
   margin: 0 auto;
-  padding: 24px;
+  /* What is last on a page can be scrolled clear of the messages, and of the bin in `DragPreview.vue`. Always, so that nothing shifts. */
+  padding: 24px 24px calc(110px + env(safe-area-inset-bottom));
 }
 .panel {
   background: var(--paper);
@@ -146,8 +147,6 @@ label.field {
 [data-drag] a, [data-drag] img { -webkit-user-drag: none; }
 .dragging-tile, .dragging-tile * { cursor: grabbing !important; }
 .dragging-tile .library { user-select: none; -webkit-user-select: none; }
-/* At the end of the page, so that nothing shifts and every folder can be scrolled clear of the bin in `DragPreview.vue`. */
-.dragging-tile .page { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 .being-dragged { opacity: 0.45; }
 /* The folder a drop goes into. It fills until the folder opens, which takes `openDelay` in `folderHover.ts`. */
 [data-over] {
@@ -201,6 +200,6 @@ dialog > header h2 { margin: 0; }
 input[type='radio'], input[type='checkbox'] { width: 17px; height: 17px; margin: 2px 0 0; flex-shrink: 0; accent-color: var(--accent); }
 
 @media (max-width: 600px) {
-  .page { padding: 14px; }
+  .page { padding-inline: 14px; padding-top: 14px; }
   button, .btn { font-size: 13px; padding: 7px 10px; }
 }

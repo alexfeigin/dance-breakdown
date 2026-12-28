@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
-import { choose, expect, expectSegments, expectSaved, openMenu, openWith, segment, practiceVideo, test } from './fixtures'
+import { choose, expect, expectSegments, expectSaved, openMenu, openWith, segment, practiceVideo, test, message } from './fixtures'
 
 const player = (page: Page) => page.getByLabel('Video player')
 const position = (page: Page) => page.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime)
@@ -129,8 +129,7 @@ test('a start time is typed, corrected and cleared', async ({ page }) => {
   await first.getByRole('button', { name: 'Edit time' }).click()
   await time.fill('soon')
   await time.press('Enter')
-  await expect(first.getByRole('button', { name: '00:01.50' })).toBeVisible()
-  await first.getByRole('button', { name: 'Edit time' }).click()
+  await expect(time).toHaveAccessibleDescription('Type a time such as 1:15.5, or press Escape.')
   await time.fill('3')
   await time.press('Escape')
   await expect(first.getByRole('button', { name: '00:01.50' })).toBeVisible()
@@ -158,7 +157,6 @@ test('after a reload the video file is asked for again, and a file that is too l
   await page.evaluate(() => Object.defineProperty(File.prototype, 'size', { get: () => 250_000_001 }))
   await openMenu(page, 'Video: local file')
   await page.getByLabel('Open a Video from this device…').setInputFiles({ ...practiceVideo, name: 'long.webm' })
-  await expect(page.getByRole('dialog', { name: 'Couldn’t add the Video' })).toContainText('250 MB')
-  await page.getByRole('dialog').getByRole('button').click()
+  await expect(message(page, 'The Video wasn’t added.')).toContainText('250 MB')
   await expect(player(page).getByText('practice.webm · local playback')).toBeVisible()
 })
