@@ -6,16 +6,21 @@ const player = (page: Page) => page.getByLabel('Video player')
 const position = (page: Page) => page.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime)
 const paused = (page: Page) => page.locator('video').evaluate((video: HTMLVideoElement) => video.paused)
 
-/** Notes where the video is in every frame it plays from now on. The result reads the positions so far. */
+/** Notes where the video is in every frame it plays from now on. The result reads the positions so far, with a new list for each time it went back. */
 async function recordPlayback(page: Page) {
   const played = await page.locator('video').evaluateHandle((video: HTMLVideoElement) => {
-    const positions: number[] = []
+    const runs: number[][] = []
+    let last = Infinity
     const note = () => {
-      if (!video.paused) positions.push(video.currentTime)
+      if (!video.paused) {
+        if (video.currentTime < last) runs.push([])
+        last = video.currentTime
+        runs.at(-1)!.push(last)
+      }
       if (video.isConnected) requestAnimationFrame(note)
     }
     note()
-    return positions
+    return runs
   })
   return () => played.jsonValue()
 }
@@ -50,14 +55,16 @@ test('a video file plays, and a pattern plays once or loops', async ({ page }) =
   await expect(player(page).getByText('Playing 1. Starter step')).toBeVisible()
   await expect(player(page).getByText('Playing 1. Starter step')).toBeHidden()
   expect(await paused(page)).toBe(true)
-  expectStarterStep(await once())
+  const runs = await once()
+  expect(runs).toHaveLength(1)
+  expectStarterStep(runs[0])
 
-  // Looping: it is back at the start after having been past it.
+  // Looping: the same part again and again, each time from its start.
   const starter = await pattern(page, 'Starter step')
   const looped = await recordPlayback(page)
   await starter.getByRole('button', { name: 'Loop this pattern' }).click()
-  await expect.poll(async () => (await looped()).some((at, i, all) => at < all[i - 1])).toBe(true)
-  expectStarterStep(await looped())
+  await expect.poll(async () => (await looped()).length).toBeGreaterThan(2)
+  for (const run of (await looped()).slice(0, 2)) expectStarterStep(run)
   await player(page).getByRole('button', { name: 'Stop loop' }).click()
   await starter.getByRole('button', { name: 'Loop this pattern' }).click()
   await starter.getByRole('button', { name: 'Stop looping' }).click()
