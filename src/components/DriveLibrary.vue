@@ -56,13 +56,14 @@ const root = useTemplateRef('root')
 const dragPreview = useTemplateRef<InstanceType<typeof DragPreview>>('dragPreview')
 /** The form for a new folder is open. */
 const creating = ref(false)
-const lapsed = () => !!props.lapsed
+/** Not `lapsed`: the template would take that for the prop. */
+const isLapsed = () => !!props.lapsed
 /** If the focus was on a tile that is gone, keep it in the library. */
 const settled = () => catchFocus(() => root.value)
 
 const requests = useDriveRequests(target, signal)
 const { busy, run } = requests
-const openFolder = useDriveFolder(target, requests, { start: [...target.path], signal, lapsed, opening() { creating.value = false } })
+const openFolder = useDriveFolder(target, requests, { start: [...target.path], signal, lapsed: isLapsed, opening() { creating.value = false } })
 const { path, files, folder, folders, refreshing, unread, trail, visited, navigate } = openFolder
 const documents = computed(() => path.value[0].id === breakdowns.id)
 const locked = computed(() => busy.value || !!props.lapsed)
@@ -97,17 +98,17 @@ const moveNotice = computed(() => moving.value && accessChange(moving.value.from
 
 /* ---------- the lists that aren't a folder ---------- */
 const { problem: recentMessage, refresh: refreshRecent } = useDriveListRefresh(target.refreshRecent, {
-  key: 'recent', signal, accountSignal, lapsed,
+  key: 'recent', signal, accountSignal, lapsed: isLapsed,
   failed: 'Could not check your recent Breakdowns in Drive. This list may be out of date.',
   showing: () => showRecent.value && !!recent.value.length,
 })
 const { problem: sharedMessage, refresh: refreshShared, stop: stopShared } = useDriveListRefresh(target.refreshShared, {
-  key: 'shared', signal, accountSignal, lapsed,
+  key: 'shared', signal, accountSignal, lapsed: isLapsed,
   failed: 'Could not check which Breakdowns are shared with you. Refresh to try again.',
   showing: () => !!sharedFiles.value.length,
 })
 
-watch(lapsed, () => {
+watch(isLapsed, () => {
   // Requests end with the connection, and their failures are not news.
   openFolder.supersede()
   creating.value = false
