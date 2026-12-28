@@ -23,14 +23,15 @@ it('flags avoided glossary terms in UI and docs, but not in exempt fixtures', ()
 })
 
 it('finds the old names of a Segment and a Breakdown in code, text and file names, but not in stored keys', () => {
-  const words = text => findOldWords([{ path: 'src/a.ts', text }]).map(problem => /“(.+?)”/.exec(problem)[1])
+  const words = (text, path = 'src/a.ts') => findOldWords([{ path, text }]).map(problem => /“(.+?)”/.exec(problem)[1])
   for (const [text, word] of [
     ['function makePattern() {}', 'Pattern'], ['const patterns = list', 'patterns'], ['<b>+ Add pattern</b>', 'pattern'],
     ["it('adds a pattern')", 'pattern'], ['class="pattern-heading"', 'pattern'], ['const plan = ref()', 'plan'],
-    ['result.plan.title', 'plan'], ['savedPlan', 'Plan'], ['type A = { plan: Breakdown }', 'plan'],
+    ['result.plan.title', 'plan'], ['savedPlan', 'Plan'], ["n === 1 ? 'Segment' : 'patterns'", 'patterns'], ['type A = { plan: Breakdown }', 'plan'],
   ]) expect(words(text), text).toEqual([word])
-  for (const text of ['breakdown.patterns.map(f)', '{ patterns: segments }', "db.set('plans', list)", "kind !== 'plan'",
+  for (const text of ['breakdown.patterns.map(f)', '{ patterns: segments }', 'the key `plans`',
     "'untitled pattern'", 'the strategy pattern', '#/plan/old-1', 'explanation', 'wcs-sequence-planner']) expect(words(text), text).toEqual([])
+  expect(words("kind: 'plan'", 'src/lib/transfer.ts')).toEqual([])
   expect(findOldWords([{ path: 'src/components/PatternCard.vue', text: '' }])).toHaveLength(1)
 })
 

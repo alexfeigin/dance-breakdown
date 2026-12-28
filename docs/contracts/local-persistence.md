@@ -14,8 +14,8 @@ every saved Breakdown, so a change here is a migration.
 
 - IndexedDB database `wcs-sequence-planner`, object store `kv`
   ([ADR 0003](../adr/0003-store-each-local-item-separately.md)):
-  - `breakdown:<id>` and `move:<id>`: one record per Breakdown and per Move
-    Library entry, `{ revision, history, position, value }`. Unknown fields and
+  - `breakdown:<id>` and `move:<id>`: one record per Breakdown and per move in
+    the Move Library, `{ revision, history, position, value }`. Unknown fields and
     keys are kept.
   - `folder:<id>`: the same kind of record for each [Local Folder](#folders), with the value `{ id, path }`.
   - `records`: marks the migration as done, what was taken from the old lists, and
@@ -149,7 +149,7 @@ Local Breakdowns can be in Local Folders ([#36](https://github.com/alexfeigin/da
 
 A tab reads what others stored when they announce a save, when it becomes visible
 and with each of its own saves. The same rules apply to a recovered Pending Save,
-and to Breakdowns and Move Library entries one at a time.
+and to Breakdowns and moves one at a time.
 
 | Situation | Result |
 | --- | --- |
@@ -163,7 +163,7 @@ and to Breakdowns and Move Library entries one at a time.
 - A conflicting copy has new Breakdown and Segment IDs, the title “… (conflicting
   copy)” and a unique URL. A tab that was editing continues on the copy: the
   address bar follows, and the fields and a local Video on screen stay as they
-  are. Later edits go to the copy. For a Move Library entry both names are kept,
+  are. Later edits go to the copy. For a move both names are kept,
   without a suffix. Two new entries with the same name become one.
 - If two tabs give different Breakdowns the same URL, the one stored later gets a
   number. The tab keeps showing the Breakdown it had open.

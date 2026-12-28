@@ -45,7 +45,7 @@ const oldWords = /[Pp]atterns?|PATTERNS?|(?<![Ee]x)[Pp]lans?(?![a-z])/g
 const oldWordsExempt = /^docs\/mockup\.html$|^GLOSSARY\.md$|^scripts\/check-docs(\.test)?\.mjs$/
 const oldWordsAllowed = [
   // Keys and values in stored data and exported files. Taking them apart needs a current name: `{ patterns: segments }`.
-  /\.(patterns|plans)\b/g, /(?<![\w$])(patterns|plans)\??:/g, /(['"`])(patterns|plans?)\1/g,
+  /\.(patterns|plans)\b/g, /(?<![\w$])(patterns|plans)\??:|\"(patterns|plans)\":/g, /`(patterns|plans?)`/g,
   // Titles that stored Segments still have.
   /'(new|untitled) pattern'/g,
   // Old links.
@@ -53,8 +53,13 @@ const oldWordsAllowed = [
   // Everyday words, and a name that ESLint chose.
   /strategy pattern|patterns to follow|plan classes|IgnorePattern/gi,
 ]
-/** Stored keys in a form that would hide an old name elsewhere. */
+/** Stored keys and values in a form that would hide an old name elsewhere, such as in `'Segment' : 'patterns'`. */
 const oldWordsAllowedIn = {
+  'src/lib/localStore.ts': /'patterns'/g,
+  'src/lib/localRecords.ts': /'plans'/g,
+  'src/lib/__tests__/localStore.test.ts': /'plans'/g,
+  'src/lib/transfer.ts': /'plan'/g,
+  'src/lib/driveDocuments.ts': /'plan'/g,
   'src/lib/driveViewCache.ts': /\bplan:|`plan`/g,
   'e2e/fixtures.ts': /\bplans\b/g,
   'docs/contracts/local-persistence.md': /\{ plans,/g,
