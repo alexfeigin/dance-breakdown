@@ -27,8 +27,7 @@ A PR that falls short has a blocking finding. Anything above it is optional.
   and recovery after backgrounding.
 - **The checks pass locally.** `npm run verify` and `npm run coverage` pass on the head commit, and
   the PR says so. `coverage` runs both suites, so `npm run test:browser` isn't needed as well.
-- **No external CI for now.** The owner turned off the GitHub `Verify` workflow on
-  23 December 2026, because it repeated the local checks and slowed development. Don't
+- **No external CI for now** (owner decision). The GitHub `Verify` workflow is turned off, because it repeated the local checks and slowed development. Don't
   wait for it, require it or turn it back on unless the owner asks.
 - **Contracts match the code.** A behaviour change updates its contract in
   [`docs/contracts/`](../contracts/), and the flow map if an outcome changed.

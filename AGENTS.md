@@ -45,6 +45,6 @@ method, order and output format to the agent reading them.
 
 ### Google Drive MVP
 
-#1 holds the requirements and later owner decisions. To run the app against Google, see the
-[development setup](docs/drive-setup.md). How Drive really behaved is in the [live checks](docs/drive-probe.md).
+[#1](https://github.com/alexfeigin/dance-breakdown/issues/1) holds the requirements and later owner decisions. To run the app against Google, see the
+[development setup](docs/drive-setup.md). How Drive really behaves is in the [live checks](docs/drive-probe.md).
 The local app and tests run without Google credentials.
