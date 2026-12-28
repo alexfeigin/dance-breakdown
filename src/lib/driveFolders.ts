@@ -1,5 +1,7 @@
-import { children, DriveError, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
-import { AccessLost, GrantExpired } from './driveResponse'
+import { children, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
+import { AccessLost, DriveError, GrantExpired } from './driveErrors'
+import { createFolderOnce } from './driveFolderOnce'
+import { exclusively } from './locks'
 import { sameName, type FolderPath } from './folders'
 import { drivePrefix } from './storageKeys'
 import type { DriveReference } from './types'
@@ -79,20 +81,15 @@ export async function confirmDestination(library: Library, confirmed: Destinatio
  */
 export async function openDestination(library: Library, confirmed: Destination, signal: AbortSignal): Promise<DriveFile[]> {
   if (!confirmed.missing.length) return (await confirmDestination(library, confirmed, signal)).found
-  async function open() {
-    // What another save, or a try whose answer was lost, created meanwhile is found here.
+  const { drive, account: { permissionId } } = library
+  return exclusively(drivePrefix + permissionId + ':folders', signal, async () => {
+    // What another save created meanwhile is found here.
     const { found, missing } = await confirmDestination(library, confirmed, signal)
-    if (missing.length) await checkFolder(library.drive, found.at(-1)!, signal)
-    for (const name of missing) {
-      signal.throwIfAborted()
-      // Not cancelled with the save: a retry could look before Drive has finished creating it.
-      found.push(await library.drive.createFolder(found.at(-1)!.id, name))
-    }
+    if (missing.length) await checkFolder(drive, found.at(-1)!, signal)
+    for (const name of missing) found.push(await createFolderOnce(drive, permissionId, found.at(-1)!.id, name, signal))
     signal.throwIfAborted()
     return found
-  }
-  const lock = drivePrefix + library.account.permissionId + ':folders'
-  return navigator.locks ? navigator.locks.request(lock, { signal }, open) : open()
+  })
 }
 
 /**

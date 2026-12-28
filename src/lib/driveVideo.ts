@@ -1,6 +1,6 @@
 import { checkVideoSize } from './videoSize'
-import { AccessLost } from './driveResponse'
 import type { ConnectedWorkspace, DriveFile } from './drive'
+import { AccessLost } from './driveErrors'
 import type { DriveReference } from './types'
 import { holdVideo, videoBytes } from './videoCache'
 

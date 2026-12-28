@@ -27,16 +27,17 @@ remains separate and creates fresh IDs. It does not restore Drive links.
   Cancelling a save interrupts the current listing request and stops paging
   without disconnecting the account.
   The Video and document each have their own generated ID and upload session.
-- Within the page, reservations are keyed by permission ID, folder ID and
-  SHA-256. Retry checks the reserved ID, including after an interrupted PUT.
-  A 404 allows a create with that same generated ID only. No overwrite. A file
-  Drive reports as trashed is replaced by a new one.
-  Failure to verify the returned ID and checksum keeps the local work.
+- **A retry never makes a second file.** What an earlier try sent is [found again](#when-something-interrupts-drive-work),
+  also after a reload, an edit or another choice of folder. If the Breakdown was edited since, the same document is brought
+  up to date, unless others can see it by now. Failure to verify the returned ID and checksum keeps the local work.
 - [Local removal](local-persistence.md) additionally checks the active grant,
   selected File, current in-memory revision and stored revision. Edits during
   the upload can leave a saved Drive revision and a newer Local Breakdown.
   The retained copy stays independent. Saving its changes creates a new
   Drive document. To update the first file, open it from the Drive list.
+- **It can be edited during the save.** What it holds right before the document is sent is what is saved. Deleting it, or
+  choosing or removing its Video, stops the save. So does a Video that was changed in Drive before the document was sent, unless the
+  file is still here to send again. When it is done, its page becomes that of the Drive Breakdown.
 
 ### Create in Drive
 
@@ -131,9 +132,8 @@ A folder with exactly that name comes first, then one that differs only in capit
 - A Breakdown at the top level needs no lookup.
 
 Known limits: other browsers and devices can create the same folder at the same moment. So can two tabs without Web
-Locks (Safari before 15.4). A connection lost while Drive creates a folder leaves a short time in which a retry could miss it.
-The document's reservation includes its folder. If its answer was lost and the user then confirms another destination, the earlier
-document stays where it is.
+Locks (Safari before 15.4). If the answer to a save was lost and the user then confirms another destination, the earlier
+document counts and stays where it is. The message says that it is in another folder.
 
 Tests: [Find and organise](../testing.md#find-and-organise), [Backup, and moving between browser and Drive](../testing.md#backup-and-moving-between-browser-and-drive).
 
@@ -269,6 +269,61 @@ version back as a draft in conflict.
 
 Tests: [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
 
+## When something interrupts Drive work
+
+[#98](https://github.com/alexfeigin/dance-breakdown/issues/98). Code: [`driveOnce.ts`](../../src/lib/driveOnce.ts) (creating a file once),
+[`workStore.ts`](../../src/lib/workStore.ts) (what is remembered), [`driveWork.ts`](../../src/composables/driveWork.ts) (doing it) and
+[`unfinishedWork.ts`](../../src/composables/unfinishedWork.ts) (going on with it).
+
+Saving to Drive, saving a copy there and uploading a Video belong to the app, not to the page that started them. **Moving to
+another page doesn't stop them.** The message about them has a button that does.
+
+| Work | Another page | Closed tab or reload | Lost connection or expiry |
+| --- | --- | --- | --- |
+| **Save to Google Drive** | goes on | goes on by itself | goes on by itself, after an expiry once the user reconnects |
+| **Save a copy** to Drive | goes on | the same. Stops with a message if the source changed since | the same |
+| **Upload Video** for a Drive Breakdown | goes on, and other tabs can't edit that Breakdown until it is done | the same. The Breakdown gets the Video if it still has the previous one and nobody is editing it. Otherwise a message says that it is in Videos | the same |
+| **Upload Video** for one that isn't in Drive yet | goes on, and a message says that the Video is in Videos | the same | the same |
+| **Save a copy** on this browser | goes on | ends, and nothing was saved | fails with a message, and nothing was saved |
+| Edits, a new Breakdown and **Keep both** | [the draft](#autosave-and-recovery) is kept | the draft is saved when the Breakdown is opened | saved when Drive answers again |
+| A move that has to keep or take back people's access | goes on | **not finished.** A message asks to check the folder and access in Drive | the message about the move says what isn't confirmed |
+| Sharing, trash, restoring, renaming and other moves | one request each, or steps that the page shows | not repeated. Drive shows what was done | fails with a message |
+
+- **Why a move isn't finished by itself:** who should have access can have changed since, and nothing may be shared unasked.
+- **Only the same account goes on**, and only one tab, held by a Web Lock. When that tab closes, another open tab takes over, also one that was open before.
+  Without Web Locks nothing goes on by itself, and a message says so.
+- **Until it goes on, a message says** what isn't finished and what is safe, with **Reconnect** if that is what it waits for.
+- **When Drive doesn't answer**, it is tried again after 30 s, 1 min and then every 5 min, and at once when the browser is online or the page is seen again.
+  If this browser's storage doesn't answer, it waits 30 s between tries, and the message says so.
+- **What the user stopped, or was told about, isn't tried again.** What it had created is remembered, so that the next try uses it.
+- **What is remembered**, in this browser only: the account, the IDs reserved, checksums of what was sent, the destination or choice, and
+  the title or file name for the messages. Never someone else's content. The video file is kept too, until it is in Drive
+  or another one is chosen for the same Breakdown.
+  Disconnect keeps all this, like unsaved drafts, for when the account returns. A reset removes it. It is forgotten after 30 days.
+- **Nothing is made twice.** Each file and folder gets an ID from Drive, which is stored before anything is sent. The next try looks there first:
+
+| Found | Result |
+| --- | --- |
+| What was sent, and nobody else can see it | It counts, wherever it is by now. |
+| Changed or shared since | It is named and kept. Trying again makes a new one. |
+| In trash | A new one is made. |
+| Nothing | It is sent with the same ID. Drive refuses a second file with that. |
+| No answer, or no checksum yet | Nothing is sent. |
+| The browser can't read or store what was sent | Nothing is sent, and a message says so. |
+
+A [new Breakdown](#create-in-drive) differs, because the user goes on working in that very file: one that was changed is a conflict, one in the trash stops
+it, and it can be shared if the user agreed.
+
+Known limits:
+- An upload starts from its first byte again. If the browser has no room for the video file, or evicts it, a save stops
+  after a reload and a message asks to open the Video again. The Breakdown is still there.
+- A second try in another browser knows nothing of the first.
+- A browser can suspend a page in the background, mostly on phones. The work then goes on when the page is back.
+- Without a connection when the page loads, work waits for the user to reconnect.
+
+Tests: [Backup, and moving between browser and Drive](../testing.md#backup-and-moving-between-browser-and-drive),
+[Videos in Drive](../testing.md#videos-in-drive), [Save a copy](../testing.md#save-a-copy).
+
 ## Opening
 
 A Drive Breakdown opens in View mode at `#/drive/<fileId>`. A [tile](drive-workspace.md#tile-actions)
@@ -388,14 +443,12 @@ another decision. The source document, Video and permissions are never written.
 - A restricted choice stays visible with its reason. **Save without the Video** is
   never preselected. A failure or a changed source never switches to another
   choice. One that is no longer allowed is cleared for the user to decide.
-- **Retries continue one copy.** The page keeps one unfinished copy per account
-  and source document, with its IDs and reserved files, until the document is
-  confirmed. That covers failures, Cancel, closing the dialog and reconnecting.
-  After confirmation, copying again makes a separate copy. A reload forgets an
-  unfinished copy, so check Drive before starting over.
+- **Retries continue one copy.** There is one unfinished copy per account and source document, with its IDs and
+  reserved files, until the document is confirmed. That covers failures, Cancel, closing the dialog, reconnecting and
+  [a reload](#when-something-interrupts-drive-work). After confirmation, copying again makes a separate copy.
 - **An unfinished copy is settled before any new write.** A document that did
-  reach Drive counts as the finished copy only if it is still in Breakdowns and
-  it, its Video, the source and the choice are unchanged. Otherwise the save
+  reach Drive counts as the finished copy, in whatever folder it is by now, only if it, its Video, the source and the
+  choice are unchanged and nobody else can see it. Otherwise the save
   stops, names the document and says what changed. A copied Video that was
   edited or shared while its document is missing stops a retry of the same
   request too. It is kept, and saving again makes a new copy. Trashed files are
@@ -443,8 +496,7 @@ Video type, size and checksum. Read every visible workspace folder and known
 document, including external selections. Incomplete or failed reads stop cleanup.
 A remaining reference suppresses the prompt. **Keep Video** is the default.
 **Move to trash** repeats the search and checks Video identity, revision and
-rights. Report failures separately from the completed edit. A confirmed trash
-retires its upload reservation.
+rights. Report failures separately from the completed edit.
 
 Drive visibility is partial. Hidden or external references and concurrent writes
 after the final check can still be affected (unfiled). Exported Breakdown files
@@ -460,8 +512,6 @@ Tests: [Videos in Drive](../testing.md#videos-in-drive).
 - One PUT per upload with full-buffer hashing. In-app playback waits for
   the complete recording. Physical phone measurements remain open in
   [#7](https://github.com/alexfeigin/dance-breakdown/issues/7).
-- Reservations end on reload. Check Drive after uncertain completion before
-  restarting. Two simultaneous independent saves can race.
 - Automatic checksum reuse searches direct children of Videos. Select nested
   Videos explicitly. On a shared Breakdown, attaching a different Drive Video
   opens [sharing](drive-sharing.md) after saving. Only an explicit action

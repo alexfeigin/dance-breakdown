@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDriveSession } from '../../composables/drive'
-import { GrantExpired } from '../driveResponse'
+import { GrantExpired } from '../driveErrors'
 import { rememberedAccount, rememberedToken } from '../rememberedGrant'
 import { drivePrefix } from '../storageKeys'
 import { FakeDrive } from './fakeDrive'

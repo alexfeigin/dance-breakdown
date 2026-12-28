@@ -1,9 +1,11 @@
 import { expect, it, vi } from 'vitest'
-import { discoverWorkspace, DriveError } from '../drive'
+import { discoverWorkspace } from '../drive'
+import { DriveError } from '../driveErrors'
 import { changeVideo, deleteDocument, deleteItemForever, moveItem, offerVideoTrash, restoreItem, trashItem, videoUses } from '../driveLibrary'
-import { openDocument, saveLocal } from '../driveDocuments'
+import { openDocument } from '../driveDocuments'
 import { makeBreakdown, makeSegment } from '../seed'
 import { FakeDrive } from './fakeDrive'
+import { save } from './work'
 
 const clip = new File(['first'], 'dance.mp4', { type: 'video/mp4' })
 async function setup() {
@@ -15,7 +17,7 @@ async function setup() {
     title: 'First', video: { kind: 'local', fileName: clip.name },
     patterns: [makeSegment({ title: 'Spin', timestamp: 2, notes: 'Step', leaders: 'Left', followers: 'Right' })],
   })
-  const { file } = await saveLocal(target, sample, clip, signal, vi.fn())
+  const { file } = await save(target, sample, clip, signal)
   const { breakdown } = await openDocument(drive, file, signal)
   const video = drive.files.find(item => item.name === clip.name)!
   return { target, drive, signal, file, breakdown, video }
@@ -68,7 +70,7 @@ it('refuses to move, trash or give a new Video to an item that changed', async (
 
 it('checks nested, shared and newly added uses before a Video is trashed', async () => {
   const { target, drive, signal, file, breakdown, video } = await setup()
-  const { file: other } = await saveLocal(target, { ...breakdown, title: 'Second' }, undefined, signal, vi.fn())
+  const { file: other } = await save(target, { ...breakdown, id: crypto.randomUUID(), title: 'Second' }, undefined, signal)
   const folder = drive.seedFolder(target.breakdowns.id, 'Workshop', true)
   other.parents = [drive.seedFolder(folder.id, 'Day two', true).id]
   await changeVideo(target, file, breakdown, null, signal, vi.fn())
@@ -98,8 +100,8 @@ it('checks nested, shared and newly added uses before a Video is trashed', async
 
 it('counts the uses of a deleted Video only when all of them can be read', async () => {
   const { target, drive, signal, video, breakdown } = await setup()
-  await saveLocal(target, { ...breakdown, title: 'Second' }, undefined, signal, vi.fn())
-  await saveLocal(target, { ...breakdown, title: 'Without', video: null }, undefined, signal, vi.fn())
+  await save(target, { ...breakdown, id: crypto.randomUUID(), title: 'Second' }, undefined, signal)
+  await save(target, { ...breakdown, id: crypto.randomUUID(), title: 'Without', video: null }, undefined, signal)
   const count = () => videoUses(target, async () => new Map(), ref => openDocument(drive, ref, signal), new Set([video.id]), signal)
   await trashItem(drive, video, signal)
   expect(await count()).toBe(2)
@@ -150,7 +152,7 @@ it('keeps the Video without asking when its uses or rights are uncertain', async
     if (fault === 'damaged') drive.files.push({ id: 'bad', parents: [target.breakdowns.id], name: 'bad.breakdown', mimeType: 'application/json' })
     if (fault === 'not Video') video.mimeType = 'application/pdf'
     if (fault.startsWith('shared')) {
-      const { file: other } = await saveLocal(target, { ...breakdown, title: 'Teacher' }, undefined, signal, vi.fn())
+      const { file: other } = await save(target, { ...breakdown, id: crypto.randomUUID(), title: 'Teacher' }, undefined, signal)
       Object.assign(other, { ownedByMe: false, parents: undefined })
       if (fault === 'shared, but unlisted') drive.sharedListIncomplete = true
     }

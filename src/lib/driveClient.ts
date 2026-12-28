@@ -1,89 +1,70 @@
-import { AccessLost, DriveError, fields, responseError } from './driveResponse'
-import type { DriveFile, FileChange } from './drive'
+import { folderType, type Drive, type DriveFile, type FileChange, type Permission, type Progress } from './drive'
+import { AccessLost, ConnectionLost, DriveError, InvitationRejected, responseError, TrashedFile } from './driveErrors'
 import type { DriveReference } from './types'
 
-export type Progress = (bytes: number) => void
-export interface Upload extends DriveReference {
-  // Only creates specify a parent. Edits keep the file's location, and its name unless `rename` gives another.
-  create?: { parent: string; name: string }
-  rename?: string
-  data: Blob
-  /** Called right before the content is sent. Throwing sends nothing. */
-  beforeSend?: () => Promise<void>
-}
+/*
+ * The one way to talk to Drive: every request, and what its answer means. Lint stops requests from anywhere else.
+ */
 
-export interface Permission {
-  id: string
-  type: string
-  role: string
-  emailAddress?: string
-  domain?: string
-  allowFileDiscovery?: boolean
-  expirationTime?: string
-  deleted?: boolean
-  permissionDetails?: { inherited: boolean; role: string }[]
-  pendingOwner?: boolean
-  view?: string
-}
-export type Grant = Pick<Permission, 'type' | 'role' | 'emailAddress' | 'domain' | 'allowFileDiscovery'>
-export type PermissionChange = { create: Grant } | { id: string; role?: string }
-
-export interface FileTransfers {
-  permissions(file: DriveReference, signal: AbortSignal): Promise<Permission[]>
-  /** Returns the ID of a grant it created. */
-  changePermission(file: DriveReference, change: PermissionChange, signal: AbortSignal): Promise<string | undefined>
-  update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile>
-  /** Deletes a file, or a folder with everything in it, at once and without the trash. */
-  deleteForever(file: DriveReference, signal: AbortSignal): Promise<void>
-  /** Records when this account last viewed a file. Only metadata that Drive keeps for this account changes. */
-  view(file: DriveReference, time: string, signal: AbortSignal): Promise<void>
-  reserve(signal: AbortSignal): Promise<string>
-  metadata(file: DriveReference, signal: AbortSignal): Promise<DriveFile>
-  media(file: DriveReference, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>
-  download(file: DriveReference, signal: AbortSignal): Promise<Blob>
-  upload(file: Upload, signal: AbortSignal, progress?: Progress): Promise<DriveFile>
-  /** Drive duplicates the bytes itself. The result uses the reserved ID and none of the source's permissions. */
-  copy(source: DriveReference, create: { id: string; parent: string; name: string }, signal: AbortSignal): Promise<DriveFile>
-}
-
-export class InvitationRejected extends DriveError {}
-export class MissingFile extends AccessLost {}
-/** Drive confirmed the file is in the trash. Unlike a 404, this is not lost access. */
-export class TrashedFile extends AccessLost {}
-/** Drive answered for the file, and this account may not read its content. */
-export class DownloadDenied extends AccessLost {}
-
-/** Drive's answer is about this file. An expired sign-in, a limit or a lost connection says nothing about it. */
-export function cannotOpen(cause: unknown) {
-  return cause instanceof MissingFile || cause instanceof TrashedFile || cause instanceof DownloadDenied
-}
-
+const fields = 'id,name,mimeType,trashed,explicitlyTrashed,appProperties,viewedByMeTime,ownedByMe,parents,shared,resourceKey,size,sha256Checksum,capabilities(canShare,canCopy,canEdit,canDownload,canTrash,canUntrash,canDelete,canAddChildren)'
 const origin = 'https://www.googleapis.com'
-const files = '/drive/v3/files'
+const api = '/drive/v3/'
+const files = api + 'files'
+const json = { 'Content-Type': 'application/json' }
 
-export function fileTransfers(token: string, grant: AbortSignal, rejected?: () => void): FileTransfers {
-  async function request(path: string, signal: AbortSignal, file?: DriveReference, init?: RequestInit) {
+/** `rejected` is called when Google no longer accepts the token, before the request fails. */
+export function googleDrive(token: string, grant: AbortSignal, rejected?: () => void): Drive {
+  /** An answer that isn't what was asked for, as the error it means. */
+  async function check(response: Response) {
+    if (response.status === 401) rejected?.()
+    if (!response.ok) throw await responseError(response)
+    return response
+  }
+  async function send(path: string, signal: AbortSignal | undefined, file?: DriveReference, init?: RequestInit) {
     const headers = new Headers(init?.headers)
     headers.set('Authorization', 'Bearer ' + token)
     if (file?.resourceKey) headers.set('X-Goog-Drive-Resource-Keys', file.id + '/' + file.resourceKey)
-    const response = await fetch(origin + path, {
-      ...init, headers, signal: AbortSignal.any([grant, signal]), cache: 'no-store',
+    const until = signal ? AbortSignal.any([grant, signal]) : grant
+    return fetch(origin + path, { ...init, headers, signal: until, cache: 'no-store' }).catch(cause => {
+      until.throwIfAborted()
+      throw new ConnectionLost('No answer from Drive', { cause })
     })
-    if (response.status === 400 && init?.method === 'POST' && path.endsWith('/permissions?sendNotificationEmail=false')) {
-      const body = await response.json().catch(() => null)
-      const message = body?.error?.message ?? body?.error?.errors?.[0]?.message ?? ''
-      if (/notify people|no google account|not .*google account|doesn.t .*google account/i.test(message)) {
-        throw new InvitationRejected('Drive rejected the invitation. This address needs an email invitation. Use a Google Account address or enable “Notify people” in Drive.')
-      }
-      throw new InvitationRejected('Drive rejected the invitation. Check the address and sharing settings in Drive.')
-    }
-    if (response.status === 404) throw new MissingFile('File missing or inaccessible. Check Drive access and retry.')
-    if (response.status === 401) rejected?.()
-    if (!response.ok) throw await responseError(response, false)
-    return response
+  }
+  const request = async (...args: Parameters<typeof send>) => check(await send(...args))
+
+  async function list(q: string, fileFields: string, pageToken?: string, attempt?: AbortSignal, orderBy?: string) {
+    const query = new URLSearchParams({
+      q,
+      fields: 'nextPageToken,incompleteSearch,files(' + fileFields + ')',
+      ...(pageToken && { pageToken }),
+      ...(orderBy && { orderBy }),
+    })
+    return (await request(files + '?' + query, attempt)).json()
   }
 
   return {
+    async account() {
+      return (await (await request(api + 'about?fields=user(permissionId,emailAddress,displayName)', undefined)).json()).user
+    },
+    list: (parent, pageToken, attempt) => list("trashed=false and '" + parent + "' in parents", fields + ',thumbnailLink', pageToken, attempt),
+    // Not `sharedWithMe`: that leaves out files shared only through a folder.
+    listShared: (pageToken, attempt) => list("trashed=false and not 'me' in owners", fields, pageToken, attempt),
+    listViewed: (pageToken, attempt) => list("trashed=false and mimeType != '" + folderType + "' and not mimeType contains 'video/'",
+      fields, pageToken, attempt, 'viewedByMeTime desc'),
+    async listTrashed(pageToken, attempt) {
+      const page = await list('trashed=true', fields, pageToken, attempt)
+      // Drive can't search for this. What is inside a trashed folder comes back with the folder.
+      return { ...page, files: page.files.filter((file: DriveFile) => file.explicitlyTrashed) }
+    },
+    async get(id) {
+      return (await request(files + '/' + encodeURIComponent(id) + '?fields=' + fields, undefined)).json()
+    },
+    async createFolder(parent, name, attempt, id) {
+      const response = await request(files + '?fields=' + fields, attempt, undefined, {
+        method: 'POST', headers: json, body: JSON.stringify({ id, name, parents: [parent], mimeType: folderType }),
+      })
+      return response.json()
+    },
     async permissions(file, signal) {
       const all: Permission[] = []
       let pageToken: string | undefined
@@ -104,15 +85,15 @@ export function fileTransfers(token: string, grant: AbortSignal, rejected?: () =
     },
     async changePermission(file, change, signal) {
       const path = files + '/' + encodeURIComponent(file.id) + '/permissions'
-      const headers = { 'Content-Type': 'application/json' }
       if ('create' in change) {
-        const response = await request(path + '?sendNotificationEmail=false', signal, file, {
-          method: 'POST', headers, body: JSON.stringify(change.create),
+        const response = await send(path + '?sendNotificationEmail=false', signal, file, {
+          method: 'POST', headers: json, body: JSON.stringify(change.create),
         })
-        return (await response.json()).id
+        if (response.status === 400) throw await invitationError(response)
+        return (await (await check(response)).json()).id
       } else {
         await request(path + '/' + encodeURIComponent(change.id), signal, file, change.role
-          ? { method: 'PATCH', headers, body: JSON.stringify({ role: change.role }) }
+          ? { method: 'PATCH', headers: json, body: JSON.stringify({ role: change.role }) }
           : { method: 'DELETE' })
       }
     },
@@ -121,7 +102,7 @@ export function fileTransfers(token: string, grant: AbortSignal, rejected?: () =
       const { addParents, removeParents } = change as Partial<Record<'addParents' | 'removeParents', string>>
       const query = new URLSearchParams({ fields, ...(addParents && { addParents }), ...(removeParents && { removeParents }) })
       const response = await request(files + '/' + encodeURIComponent(file.id) + '?' + query, signal, file, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        method: 'PATCH', headers: json,
         // Drive has no date of deletion for files in My Drive, so the app keeps one with the file.
         body: JSON.stringify(trashed === undefined ? {} : { trashed, appProperties: { deletedAt: trashed ? new Date().toISOString() : null } }),
       })
@@ -138,7 +119,7 @@ export function fileTransfers(token: string, grant: AbortSignal, rejected?: () =
     async view(file, time, signal) {
       // A Viewer's response leaves the time out, although Drive stored it.
       await request(files + '/' + encodeURIComponent(file.id) + '?fields=id', signal, file, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ viewedByMeTime: time }),
+        method: 'PATCH', headers: json, body: JSON.stringify({ viewedByMeTime: time }),
       })
     },
     async reserve(signal) {
@@ -174,21 +155,26 @@ export function fileTransfers(token: string, grant: AbortSignal, rejected?: () =
       const session = new URL(response.headers.get('Location') ?? '')
       if (session.origin !== origin) throw new DriveError('Unexpected upload location. Reconnect and retry.')
       await file.beforeSend?.()
-      const result = await put(session, data, AbortSignal.any([grant, signal]), progress)
-      if (result.status === 401) rejected?.()
-      if (!result.ok) throw await responseError(result, false)
-      const uploaded = await result.json()
+      const uploaded = await (await check(await put(session, data, AbortSignal.any([grant, signal]), progress))).json()
       return { ...uploaded, resourceKey: uploaded.resourceKey ?? file.resourceKey }
     },
     async copy(source, create, signal) {
       const path = files + '/' + encodeURIComponent(source.id) + '/copy?ignoreDefaultVisibility=true&fields=' + fields
       const response = await request(path, signal, source, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: json,
         body: JSON.stringify({ id: create.id, name: create.name, parents: [create.parent] }),
       })
       return response.json()
     },
   }
+}
+
+async function invitationError(response: Response) {
+  const body = await response.json().catch(() => null)
+  const message = body?.error?.message ?? body?.error?.errors?.[0]?.message ?? ''
+  return new InvitationRejected(/notify people|no google account|not .*google account|doesn.t .*google account/i.test(message)
+    ? 'Drive rejected the invitation. This address needs an email invitation. Use a Google Account address or enable “Notify people” in Drive.'
+    : 'Drive rejected the invitation. Check the address and sharing settings in Drive.')
 }
 
 // XHR exposes upload progress for the single PUT to the resumable session.
@@ -201,9 +187,9 @@ function put(session: URL, data: Blob, signal: AbortSignal, progress?: Progress)
     xhr.upload.onprogress = event => progress?.(event.loaded)
     xhr.onload = () => {
       if (xhr.status >= 200) resolve(new Response(xhr.responseText || null, { status: xhr.status }))
-      else reject(new Error('Invalid upload response'))
+      else reject(new ConnectionLost('Invalid upload response'))
     }
-    xhr.onerror = () => reject(new Error('Upload failed'))
+    xhr.onerror = () => reject(new ConnectionLost('Upload failed'))
     xhr.onabort = () => reject(signal.reason)
     xhr.onloadend = () => signal.removeEventListener('abort', abort)
     signal.addEventListener('abort', abort)

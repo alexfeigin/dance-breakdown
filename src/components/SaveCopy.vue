@@ -5,6 +5,7 @@ import AppDialog from './AppDialog.vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCopy, faDownload, faRotateRight, faXmark } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
+import { carryOutCopy, copyWork } from '../composables/copyToDrive'
 import { itemName } from '../composables/deleting'
 import { during, tell } from '../composables/messages'
 import { about } from '../lib/wording'
@@ -13,7 +14,7 @@ import { getLocalVideo } from '../composables/localVideos'
 import { routeKey } from '../composables/store'
 import { downloadUrl } from '../lib/browser'
 import type { DriveFile } from '../lib/drive'
-import { CopySourceChanged, copyToDrive, EarlierCopyFound, readCopySource, restriction, type CopySource, type VideoChoice } from '../lib/driveCopy'
+import { CopySourceChanged, readCopySource, restriction, type CopySource, type VideoChoice } from '../lib/driveCopy'
 import type { VideoKeys } from '../lib/driveLibrary'
 import { explain } from '../lib/userFacingError'
 import { BrowserStorageFull } from '../lib/videoCache'
@@ -100,25 +101,24 @@ async function save() {
   attempt = new AbortController()
   const { signal } = attempt
   busy.value = true
-  const work = <T,>(copy: (report: (text: string) => void) => Promise<T>) => during('Saving a copy…', copy, { signal: target.accountSignal })
   try {
     if (destination.value === 'drive') {
-      const { file, breakdown, videoElsewhere } = await work(report => copyToDrive(target, from, policy, signal, report))
-      if (!target.signal.aborted) {
-        target.documents.remember(file, breakdown)
-        target.added(file)
+      const open = async (file: DriveFile) => !await router.push({ name: 'drive', params: { fileId: file.id } })
+      const { settled, cause } = await carryOutCopy(target, await copyWork(target, from, policy), open, from, attempt)
+      if (settled) emit('close')
+      else {
+        if (cause instanceof CopySourceChanged) review(cause.current)
+        failed.value = true
       }
-      const shared = policy === 'reuse' && !from.video?.ownedByMe
-      finish('Copy saved to ' + account + '.' + (shared ? ' It still depends on someone else’s Video.'
-          : policy === 'copy' ? ' Its own Video is in ' + (videoElsewhere ? 'another folder in your Drive.' : 'your Videos folder.') : ''),
-        { name: 'drive', params: { fileId: file.id } }, target.accountSignal)
     } else {
-      const copy = await work(report => saveLocally(target, from, policy, signal, report, persist.value))
+      const stop = attempt
+      const copy = await during('Saving a copy…', report => saveLocally(target, from, policy, signal, report, persist.value),
+        { actions: [{ label: 'Cancel copy', run: () => stop.abort() }], signal: target.accountSignal })
       const video = getLocalVideo(copy.id)
       if (video) downloadUrl(video.name, video.url)
       finish('Copy saved in this browser.' + (video
           ? ' The Video was sent to your downloads. Keep that file: after a reload you’ll need to re-open it.' : ''),
-        { name: 'breakdown', params: { id: routeKey(copy) } }, undefined, video ? copy.id : undefined)
+        { name: 'breakdown', params: { id: routeKey(copy) } }, video ? copy.id : undefined)
     }
   } catch (cause) {
     fail(cause, signal.aborted)
@@ -128,8 +128,8 @@ async function save() {
   }
 }
 
-function finish(message: string, route: RouteLocationRaw, signal?: AbortSignal, localId?: string) {
-  tell(message, { signal, actions: [
+function finish(message: string, route: RouteLocationRaw, localId?: string) {
+  tell(message, { actions: [
     ...localId ? [{ label: 'Download Video again', icon: faDownload, run: () => { downloadAgain(localId); return false } }] : [],
     { label: 'Open copy', run: async () => !await router.push(route) },
   ] })
@@ -140,13 +140,9 @@ function finish(message: string, route: RouteLocationRaw, signal?: AbortSignal, 
 const name = itemName(props.document)
 function fail(cause: unknown, stopped: boolean) {
   if (cause instanceof CopySourceChanged) review(cause.current)
-  if (cause instanceof EarlierCopyFound && cause.inLibrary && !target.signal.aborted) target.added(cause.file)
   if (cause instanceof BrowserStorageFull) persist.value = false
   failed.value = true
-  const toDrive = destination.value === 'drive'
-  const text = explain(cause) ?? (toDrive ? (stopped || target.signal.aborted ? 'Copy stopped.' : 'Copy not confirmed.')
-      + ' Drive may have finished part of it. Saving again continues the same copy.'
-    : (stopped || target.signal.aborted ? 'Copy stopped.' : 'Copy failed. Check your connection and retry.') + ' Nothing was saved.')
+  const text = explain(cause) ?? (stopped || target.signal.aborted ? 'Copy stopped.' : 'Copy failed. Check your connection and retry.') + ' Nothing was saved.'
   tell(about(name, text), { tone: stopped ? 'warning' : 'error', signal: target.accountSignal })
 }
 
@@ -155,17 +151,15 @@ function downloadAgain(id: string) {
   if (video) downloadUrl(video.name, video.url)
 }
 
-/** Leaving a running copy first stops it, so that it can be tried again here. */
+/** Closing the dialog during a copy first stops that, so that it can be tried again here. */
 function dismiss() {
   if (attempt) attempt.abort()
   else emit('close')
 }
 
 onMounted(load)
-onBeforeUnmount(() => {
-  lifetime.abort()
-  attempt?.abort()
-})
+// A running copy goes on without the dialog, such as after the Back button.
+onBeforeUnmount(() => lifetime.abort())
 </script>
 
 <template>

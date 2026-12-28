@@ -1,16 +1,19 @@
-import { onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, shallowRef } from 'vue'
 import { children, type DriveFile } from '../lib/drive'
-import { saveLocal } from '../lib/driveDocuments'
 import { findDestination, type Destination } from '../lib/driveFolders'
+import { outcomeOf } from '../lib/driveOnce'
+import { saveLocal, VideoNeeded } from '../lib/driveSave'
 import { pathLabel } from '../lib/folders'
 import type { Breakdown, DriveReference } from '../lib/types'
 import { explain } from '../lib/userFacingError'
 import { about, breakdownTitle } from '../lib/wording'
+import { dropFile, loadWork, type SaveWork } from '../lib/workStore'
 import { askChoice } from './confirmation'
 import { driveSession, type Workspace } from './drive'
+import * as driveWork from './driveWork'
 import { getLocalVideo, releaseLocalVideo } from './localVideos'
 import { during, tell } from './messages'
-import { removeSavedLocal, state } from './store'
+import { isShown, removeSavedLocal, state } from './store'
 
 /** It can be deleted from its tile, or in another tab, at any point of a save. */
 const stored = (breakdown: Breakdown) => state.breakdowns.includes(breakdown)
@@ -60,65 +63,120 @@ async function confirmPlace(target: Workspace, { title, folder: path = [] }: Bre
   }
 }
 
-/** Moves a Local Breakdown to Drive. For the editor and for a tile's menu. A save stops when the page that started it is left. */
-export function useSaveToDrive() {
-  /** The Breakdown that is being saved. */
-  const saving = ref<string>()
-  let attempt: AbortController | undefined
-  let here = true
-  onBeforeUnmount(() => {
-    here = false
-    attempt?.abort()
-  })
+/** The Local Breakdown on screen just became this Drive Breakdown. The app goes there. */
+export const movedToDrive = shallowRef<DriveFile>()
+export const savingNow = driveWork.savingNow
 
-  /** Without a connection this opens Google's window, so call it directly from the click. `saved` hears of the new file. */
-  async function save(original: Breakdown, saved: (file: DriveFile) => unknown) {
-    if (saving.value || !stored(original)) return
-    const target = driveSession.workspace.value ?? await driveSession.connect()
-    // Closed, refused or cancelled, which the session tells. The page can be left meanwhile, or another save begun.
-    if (!target || !here || saving.value || !stored(original)) return
-    const title = breakdownTitle(original.title)
-    const snapshot: Breakdown = JSON.parse(JSON.stringify(original))
-    const file = getLocalVideo(original.id)?.file
-    if (snapshot.video?.kind === 'local' && !file) {
-      return void tell('“' + title + '” is not saved to Google Drive yet, because its Video isn’t open. Re-open the Video in the editor, then save again.', { tone: 'warning' })
-    }
-    const controller = attempt = new AbortController()
-    const signal = AbortSignal.any([controller.signal, target.signal])
-    const { accountSignal } = target
-    saving.value = original.id
-    let sending = false
-    try {
-      const destination = await confirmPlace(target, snapshot, signal)
-      if (!destination || signal.aborted) return
-      if (!stored(original)) return void tell('“' + title + '” was deleted, so it was not saved to Google Drive.', { tone: 'warning' })
-      sending = true
-      const result = await during('Preparing save…', report => saveLocal(target, snapshot, file, signal, report, destination),
-        { actions: [{ label: 'Cancel upload', run: () => controller.abort() }], signal: accountSignal })
+const inBrowser = (work: SaveWork) => state.breakdowns.find(({ id }) => id === work.of)
+/** The user can open another file for it meanwhile. After a reload none is open. */
+function sameVideo({ of, file }: SaveWork) {
+  const open = getLocalVideo(of)?.file
+  return !open || (!!file && open.name === file.name && open.size === file.size && open.lastModified === file.lastModified)
+}
+const copyKept = ' It is still on this browser.'
+
+/** Save it, or go on with that after a fault, and say what came of it. Every step can be repeated. */
+export async function carryOutSave(target: Workspace, work: SaveWork, file?: File, continued = false) {
+  const { accountSignal } = target
+  const ending = await driveWork.carryOut(target, work, {
+    text: ({ title }) => (continued ? 'Going on with saving “' : 'Saving “') + breakdownTitle(title) + '” to Google Drive…', cancel: 'Cancel upload', file, continued,
+    async run(work, { keep, signal, report, file }) {
+      const original = inBrowser(work)
+      if (!original) {
+        // Deleted, or removed by an earlier try that had finished everything else.
+        const { file: sent } = await outcomeOf(target.drive, work.document, signal)
+        if (sent) return { file: sent, removed: true, folders: [], original }
+        return
+      }
+      const result = await saveLocal(target, work, () => {
+        if (!stored(original)) throw new BreakdownGone()
+        return original
+      }, file, async () => {
+        await keep()
+        if (work.video) await dropFile(work)
+      }, signal, report)
       signal.throwIfAborted()
       target.documents.remember(result.file, result.breakdown)
       // The tiles can miss any folder on the way: made now, by an earlier try, or by hand and just chosen.
       result.folders.forEach((folder, i) => { if (i) target.added(folder, result.folders.slice(0, i)) })
-      target.added(result.file, result.folders)
-      const removed = await removeSavedLocal(original, snapshot, () =>
-        !signal.aborted && target === driveSession.workspace.value && file === getLocalVideo(original.id)?.file)
-      // A copy deleted elsewhere during the upload needs no removal.
-      if (!removed && stored(original)) {
-        return void tell('“' + title + '” is saved to Drive. The browser copy was kept because it changed or storage could not be verified. '
-          + 'Saving changes from this browser copy creates a new Drive document.', { tone: 'warning', signal: accountSignal })
+      if (result.folders.length) target.added(result.file, result.folders)
+      const shown = isShown(original)
+      const removed = await removeSavedLocal(original, result.saved, () => !signal.aborted && sameVideo(work))
+      if (removed) {
+        void releaseLocalVideo(work.of)
+        if (shown) movedToDrive.value = result.file
       }
-      releaseLocalVideo(original.id)
-      tell('Saved to Google Drive', { signal: accountSignal })
-      await saved(result.file)
+      // A copy deleted elsewhere during the upload needs no removal.
+      return { file: result.file, folders: result.folders, removed: removed || !stored(original), original }
+    },
+  })
+  const title = breakdownTitle(work.title)
+  if (ending.state === 'waiting' || ending.state === 'gone') return
+  if (ending.state === 'busy') return void tell('“' + title + '” is already being saved to Google Drive in another tab.')
+  if (ending.state === 'done') {
+    const { value } = ending
+    if (!value) return void tell(gone(title), { tone: 'warning', signal: accountSignal })
+    if (!value.removed) {
+      return void tell('“' + title + '” is saved to Drive. The browser copy was kept because it changed or storage could not be verified. '
+        + 'Saving changes from this browser copy creates a new Drive document.', { tone: 'warning', signal: accountSignal })
+    }
+    return void tell('“' + title + '” saved to Google Drive.' + (value.original && !value.folders.length ? ' It is in another folder there, from an earlier try.' : ''),
+      { signal: accountSignal })
+  }
+  if (ending.state === 'stopped') {
+    return void tell('Saving “' + title + '” to Google Drive was stopped. Part of it may be there already, and saving again uses that.' + copyKept,
+      { tone: 'warning', signal: accountSignal })
+  }
+  const { cause } = ending
+  if (cause instanceof BreakdownGone) return void tell(gone(title), { tone: 'warning', signal: accountSignal })
+  if (cause instanceof VideoNeeded && continued) {
+    return void tell('“' + title + '” was not saved to Google Drive, because the page closed before its Video was sent and this browser could not keep it. '
+      + cause.message + copyKept, { tone: 'warning', signal: accountSignal })
+  }
+  tell(about(title, (explain(cause) ?? 'It was not saved to Google Drive. Try again.') + copyKept), { tone: 'error', signal: accountSignal })
+}
+class BreakdownGone extends Error {}
+const gone = (title: string) => '“' + title + '” was deleted, so it was not saved to Google Drive.'
+
+/** Asks where a Local Breakdown goes in Drive, and saves it there. For the editor and for a tile's menu. */
+export function useSaveToDrive() {
+  // The questions belong to the page. The save doesn't.
+  const page = new AbortController()
+  onBeforeUnmount(() => page.abort())
+  let asking = false
+
+  /** Without a connection this opens Google's window, so call it directly from the click. */
+  async function save(original: Breakdown) {
+    const blocked = () => asking || !!savingNow.value || page.signal.aborted || !stored(original)
+    if (blocked()) return
+    const target = driveSession.workspace.value ?? await driveSession.connect()
+    // Closed, refused or cancelled, which the session tells. The page can be left meanwhile, or another save begun.
+    if (!target || blocked()) return
+    const title = breakdownTitle(original.title)
+    const file = getLocalVideo(original.id)?.file
+    if (original.video?.kind === 'local' && !file) {
+      return void tell('“' + title + '” is not saved to Google Drive yet, because its Video isn’t open. Re-open the Video in the editor, then save again.', { tone: 'warning' })
+    }
+    const signal = AbortSignal.any([page.signal, target.signal])
+    asking = true
+    try {
+      const destination = await confirmPlace(target, original, signal)
+      if (!destination || signal.aborted) return
+      if (!stored(original)) return void tell(gone(title), { tone: 'warning' })
+      const which = { kind: 'save', account: target.account.permissionId, of: original.id } as const
+      const earlier = await loadWork(which)
+      const work: SaveWork = {
+        ...which, going: true, at: Date.now(), title: original.title, destination,
+        file: file && { name: file.name, size: file.size, lastModified: file.lastModified },
+        document: earlier?.document, sentTitle: earlier?.sentTitle,
+      }
+      void carryOutSave(target, work, file)
     } catch (cause) {
-      // Cancelled while choosing the folder. Nothing was sent.
-      if (!sending && signal.aborted) return
-      // If the user stopped it, Drive may still have part of it.
-      tell(about(title, (explain(cause) ?? 'Save interrupted. Check Drive and retry.') + (stored(original) ? ' Browser copy kept.' : '')),
-        { tone: controller.signal.aborted ? 'warning' : 'error', signal: accountSignal })
+      if (signal.aborted) return
+      tell(about(title, (explain(cause) ?? 'Could not check your folders in Drive. Try again.') + copyKept), { tone: 'error', signal: target.accountSignal })
     } finally {
-      saving.value = undefined
+      asking = false
     }
   }
-  return { save, saving }
+  return { save, saving: savingNow }
 }

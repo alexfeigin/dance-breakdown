@@ -25,6 +25,7 @@ Each kind of write has one owner:
 - Drive Workspace folders and their cached IDs: `discoverWorkspace`
 - new Drive Breakdowns from **Create**, with or without a Video: `driveCreate`, called by `driveSync` for the first save
 - folders created or moved inside a library: `driveLibrary`, and those a private save needs: `driveFolders`
+- what this browser remembers of unfinished work with Drive: `workStore`, written by `driveWork`
 - moves within a library, and their Undo: `moving`, through `store` or `driveLibrary`
 - what goes to a trash: `deleting`, and what leaves it: `TrashView` and Undo, both through `store` or `driveLibrary`
 - the Google grant: the Drive session
@@ -84,6 +85,22 @@ Each asynchronous result belongs to the lifetime that started it: an attempt,
 a grant or a load. It is applied only if that lifetime is still current.
 Changing who owns a lifetime, or how long it lasts, is a contract change
 (see [the bar](docs/agents/bar.md)), including when a reviewer suggests it.
+
+## Working with Drive
+
+What the user can count on is in the [contract](docs/contracts/drive-documents.md#when-something-interrupts-drive-work).
+
+- **One client:** [`driveClient.ts`](src/lib/driveClient.ts). Lint stops requests from anywhere else. Its errors, in
+  [`driveErrors.ts`](src/lib/driveErrors.ts), say what an answer means. `isPassing` tells whether waiting helps.
+- **Creating a private file:** `createOnce` in [`driveOnce.ts`](src/lib/driveOnce.ts), as in [`driveSave.ts`](src/lib/driveSave.ts). Its
+  `keep` stores the claim where the next try finds it, also after a reload. If other rules apply to an earlier
+  result, use its parts, `outcomeOf` and `createClaimed`, and say why, as in [`driveCreate.ts`](src/lib/driveCreate.ts).
+- **Creating a folder:** `createFolderOnce` in [`driveFolderOnce.ts`](src/lib/driveFolderOnce.ts).
+- **Work that takes long or several steps:** `carryOut` in [`driveWork.ts`](src/composables/driveWork.ts), as in
+  [`copyToDrive.ts`](src/composables/copyToDrive.ts). A new kind is a type in [`workStore.ts`](src/lib/workStore.ts) and an entry in
+  [`unfinishedWork.ts`](src/composables/unfinishedWork.ts), which says how it goes on. Every step has to be safe to repeat.
+- **Better not repeated:** `watchOver`, as in [`moving.ts`](src/composables/moving.ts), so that the user at least hears of it.
+- **No lasting state in a module's variables.** They end with the page, and nobody looks for them there.
 
 ## Kinds of a thing
 

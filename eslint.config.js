@@ -38,6 +38,14 @@ export default tseslint.config(
       ],
     },
   },
+  // One way to talk to Drive. See "Working with Drive" in CODING_STANDARDS.md.
+  {
+    files: ['src/**/*.{ts,vue}'],
+    ignores: ['src/lib/driveClient.ts'],
+    rules: {
+      'no-restricted-globals': ['error', ...['fetch', 'XMLHttpRequest'].map(name => ({ name, message: 'Requests to Drive go through src/lib/driveClient.ts.' }))],
+    },
+  },
   {
     files: ['src/**/*.vue'],
     rules: {

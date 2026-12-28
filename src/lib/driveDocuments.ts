@@ -1,8 +1,7 @@
-import { checkVideoSize } from './videoSize'
-import { children, DriveError, type DriveFile, type Drive, type ConnectedWorkspace } from './drive'
-import { checkFolder, confirmDestination, openDestination, type Destination } from './driveFolders'
-import { DownloadDenied, MissingFile, TrashedFile } from './fileTransfers'
-import { exportBreakdown, normalizeBpm, SCHEMA_VERSION, withoutFolder } from './transfer'
+import type { Drive, DriveFile } from './drive'
+import { DownloadDenied, DriveError } from './driveErrors'
+import { confirmed } from './driveOnce'
+import { exportBreakdown, normalizeBpm, SCHEMA_VERSION } from './transfer'
 import { DEFAULT_TITLES } from './slug'
 import type { Breakdown, DriveReference, VideoRef } from './types'
 
@@ -63,21 +62,9 @@ export async function openDocument(
   return { file, breakdown: readDocument(await data.text()) }
 }
 
-type Report = (message: string) => void
-function progress(label: string, size: number, report: Report) {
-  return (bytes: number) => report(label + (size ? Math.floor(100 * bytes / size) + '%' : bytes + ' bytes'))
-}
-
-async function checksum(data: Blob) {
+export async function checksum(data: Blob) {
   const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
-}
-
-export function confirmed(file: DriveFile, id: string, hash: string) {
-  if (file.id !== id || file.trashed || file.sha256Checksum !== hash) {
-    throw new DriveError('Could not confirm this revision. Check Drive before retrying.')
-  }
-  return file
 }
 
 export class RevisionChanged extends DriveError {
@@ -115,122 +102,7 @@ export async function saveEdits(
   return confirmed(file, ref.id, hash)
 }
 
-// Keep generated IDs across cancelled requests and lost acknowledgements. Retrying
-// a create with the same ID cannot overwrite an existing file, even after a 404.
-const reservations = new Map<string, DriveReference>()
-
-// A confirmed trash ends retries for that generated ID. An uncertain result
-// keeps the reservation so a retry cannot silently create another file.
-export function forgetTrashedFile(id: string) {
-  for (const [key, reservation] of reservations) {
-    if (reservation.id === id) reservations.delete(key)
-  }
-}
-
-/** A created file was found shared. Its reservation ends, so an informed retry makes a new private file. */
-export class CreatedFileShared extends DriveError {}
-
-export function checkPrivate(file: DriveFile) {
-  if (file.shared === false) return file
-  throw new CreatedFileShared('“' + file.name + '” is in your Drive but is now shared. Check who can see it there, or save again for a new private file.')
-}
-
-async function createOnce(
-  drive: Drive, key: string, hash: string, signal: AbortSignal, create: (id: string) => Promise<DriveFile>,
-) {
-  function isPrivate(file: DriveFile) {
-    if (file.shared !== false) reservations.delete(key)
-    return checkPrivate(file)
-  }
-  let reserved = reservations.get(key)
-  if (reserved) {
-    try {
-      return isPrivate(confirmed(await drive.metadata(reserved, signal), reserved.id, hash))
-    } catch (error) {
-      // A retry after the user trashed the file asks for a new one.
-      if (error instanceof TrashedFile) reserved = undefined
-      else if (!(error instanceof MissingFile)) throw error
-    }
-  }
-  if (!reserved) {
-    reserved = { id: await drive.reserve(signal) }
-    reservations.set(key, reserved)
-  }
-  const result = await create(reserved.id)
-  confirmed(result, reserved.id, hash)
-  reserved.resourceKey = result.resourceKey
-  return isPrivate(result)
-}
-
-function createPrivate(
-  workspace: ConnectedWorkspace, folder: DriveFile, name: string, data: Blob,
-  hash: string, signal: AbortSignal, report?: Report,
-) {
-  const { drive, account } = workspace
-  const key = JSON.stringify([account.permissionId, folder.id, hash])
-  return createOnce(drive, key, hash, signal, async id => {
-    await checkFolder(drive, folder, signal)
-    signal.throwIfAborted()
-    return drive.upload({ id, create: { name, parent: folder.id }, data }, signal,
-      report && progress('Uploading Video · ', data.size, report))
-  })
-}
-
-/** Create a private document. The same Breakdown produces the same bytes, so a retry cannot create a second file. */
-async function createPrivateDocument(workspace: ConnectedWorkspace, folder: DriveFile, breakdown: Breakdown, signal: AbortSignal) {
-  const { data, hash, name } = await documentFile(breakdown)
-  return { file: await createPrivate(workspace, folder, name, data, hash, signal), breakdown }
-}
-
 export async function documentFile(breakdown: Breakdown) {
   const data = documentData(breakdown)
   return { data, hash: await checksum(data), name: fileName(breakdown.title) }
-}
-
-/** Fail on unusable annotations or destination before creating or copying a Video. */
-export async function checkDestination(workspace: ConnectedWorkspace, breakdown: Breakdown, signal: AbortSignal, folder = workspace.breakdowns) {
-  documentData({ ...breakdown, video: null })
-  await checkFolder(workspace.drive, folder, signal)
-}
-
-export async function uploadVideo(workspace: ConnectedWorkspace, file: File, signal: AbortSignal, report: Report) {
-  checkVideoSize(file.size)
-  if (!file.size) throw new DriveError('Empty video file. Re-open your Video and retry.')
-  report('Checking Video…')
-  const hash = await checksum(file)
-  signal.throwIfAborted()
-  const { drive, videos } = workspace
-  const existing = (await children(drive, videos.id, signal)).find(item =>
-    item.ownedByMe && item.sha256Checksum === hash && item.capabilities?.canDownload)
-  if (existing) return confirmed(await drive.metadata(existing, signal), existing.id, hash)
-  report('Uploading Video · 0%')
-  return createPrivate(workspace, videos, file.name, file, hash, signal, report)
-}
-
-/**
- * Save to the destination the user confirmed, or to Breakdowns. `folders` in the result is the
- * path the document is in. Folders are created last, so a failed upload leaves none behind.
- */
-export async function saveLocal(
-  workspace: ConnectedWorkspace, snapshot: Breakdown, file: File | undefined,
-  signal: AbortSignal, report: Report,
-  destination: Destination = { path: [], found: [workspace.breakdowns], missing: [] },
-) {
-  signal = AbortSignal.any([workspace.signal, signal])
-  signal.throwIfAborted()
-  const breakdown = withoutFolder(snapshot)
-  if (breakdown.video?.kind === 'local') {
-    if (!file || file.name !== breakdown.video.fileName) throw new DriveError('Re-open your Video before saving, or cancel.')
-    // Check annotations and the document destination before uploading any bytes.
-    const { found } = await confirmDestination(workspace, destination, signal)
-    await checkDestination(workspace, breakdown, signal, found.at(-1))
-    const video = await uploadVideo(workspace, file, signal, report)
-    breakdown.video = { kind: 'drive', id: video.id, resourceKey: video.resourceKey }
-  }
-  signal.throwIfAborted()
-  report('Saving Breakdown…')
-  // Before any folder is created for it.
-  documentData(breakdown)
-  const folders = await openDestination(workspace, destination, signal)
-  return { ...await createPrivateDocument(workspace, folders.at(-1)!, breakdown, signal), folders }
 }

@@ -1,8 +1,7 @@
 import { nextTick, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import { openDocument } from '../lib/driveDocuments'
 import { hasDraft } from '../lib/driveDraft'
-import { MissingFile } from '../lib/fileTransfers'
-import { AccessLost } from '../lib/driveResponse'
+import { MissingFile, AccessLost } from '../lib/driveErrors'
 import { during } from './messages'
 import { leaseName, LeaseRefused, leasesSupported, requestLease, tryLease, type EditLease } from '../lib/editLease'
 import type { Workspace } from './drive'
@@ -184,7 +183,8 @@ export function useDriveEditing(sync: Sync, page: Page) {
   }
   onBeforeUnmount(() => {
     attempt?.abort()
-    release()
+    // Its change goes on without the page, and releases the lease when it is over.
+    if (!page.busy()) release()
   })
 
   return { exclusive, lease, moved, waiting, frozen, notice, claim, draftWaits, forNew, forDraft, release, cancel: () => attempt?.abort() }

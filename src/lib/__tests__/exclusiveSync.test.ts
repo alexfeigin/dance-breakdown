@@ -3,10 +3,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDocumentCache } from '../../composables/documentCache'
 import { useDriveSync } from '../../composables/driveSync'
 import { discoverWorkspace } from '../drive'
-import { openDocument, readDocument, saveLocal } from '../driveDocuments'
+import { openDocument, readDocument } from '../driveDocuments'
 import type { EditLease } from '../editLease'
 import { makeBreakdown, makeSegment } from '../seed'
 import { FakeDrive } from './fakeDrive'
+import { save } from './work'
 import { fakeStorage } from './fakeKv'
 
 let entries: Map<string, string>
@@ -43,7 +44,7 @@ async function setup() {
   const drive = new FakeDrive('owner')
   const folders = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, forever)
   const workspace = { drive, signal: forever, ...folders, account: { permissionId: 'owner' } }
-  const { file } = await saveLocal(workspace, makeBreakdown({ title: 'Initial', patterns: [makeSegment()] }), undefined, forever, vi.fn())
+  const { file } = await save(workspace, makeBreakdown({ title: 'Initial', patterns: [makeSegment()] }), undefined, forever)
   const read = async () => structuredClone(await openDocument(drive, file, forever))
   async function open(lease?: EditLease) {
     const sync = useDriveSync(vi.fn(), true)

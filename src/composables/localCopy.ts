@@ -1,5 +1,6 @@
 import { confirmCopySource, CopySourceChanged, isRecording, readCopySource, type CopySource, type VideoChoice } from '../lib/driveCopy'
-import { DriveError, type ConnectedWorkspace } from '../lib/drive'
+import type { ConnectedWorkspace } from '../lib/drive'
+import { DriveError } from '../lib/driveErrors'
 import { folderPathOf } from '../lib/driveFolders'
 import { downloadVideo } from '../lib/driveVideo'
 import { copyContent } from '../lib/seed'
