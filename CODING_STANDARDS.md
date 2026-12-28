@@ -71,6 +71,15 @@ a grant or a load. It is applied only if that lifetime is still current.
 Changing who owns a lifetime, or how long it lasts, is a contract change
 (see [the bar](docs/agents/bar.md)), including when a reviewer suggests it.
 
+## Kinds of a thing
+
+What comes in several kinds, such as a Video, is one union in [`types.ts`](src/lib/types.ts).
+
+- **Something for each kind** is a `Record` over the union, like the labels in
+  [`BreakdownCard`](src/components/BreakdownCard.vue). Adding or removing a kind then fails the type check there.
+- **Unknown kinds stop where data comes in:** [`readDocument`](src/lib/driveDocuments.ts) refuses them and
+  [`parseImport`](src/lib/transfer.ts) drops them. The code behind them trusts the type.
+
 ## Compatibility
 
 Saved data, backups and links outlive the code. The storage names, the backup

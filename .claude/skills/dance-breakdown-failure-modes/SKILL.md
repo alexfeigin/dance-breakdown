@@ -48,7 +48,6 @@ Use this list to look for bugs, with as much scaffolding as you like. What gets 
 - **Helpers for browser tests**, each described where it is defined:
   - `e2e/fixtures.ts`: a second person, device or tab, what the browser has stored, and finding things on the page
   - `e2e/fakeGoogle.ts`: people with a Drive, their rights, sign-in, Picker, late answers, no network and failed saves
-  - `e2e/fakeYouTube.ts`: a YouTube player that follows Playwright's `page.clock`
 - **Pitfall:** the e2e build has a placeholder client ID, so a page loads
   Google's real sign-in script unless the fake is installed. Lint requires
   specs to import `test` from `e2e/fixtures.ts`.

@@ -91,7 +91,7 @@ function beforeChoice(event: MouseEvent) {
 /** Close after any enabled menu button is chosen. */
 function onPanelClick(event: MouseEvent) {
   const button = (event.target as HTMLElement).closest('button')
-  if (!button || !enabled || button.dataset.keepOpen) return
+  if (!button || !enabled) return
   // The chosen button disappears. Without this, keyboard users would start over at the top of the page.
   // A mouse or touch (detail > 0) leaves focus where the browser puts it.
   if (event.detail === 0) root.value?.querySelector('summary')?.focus({ preventScroll: true })

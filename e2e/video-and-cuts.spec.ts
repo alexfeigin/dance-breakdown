@@ -1,6 +1,5 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makePattern } from '../src/lib/seed'
-import { installFakeYouTube } from './fakeYouTube'
 import { choose, expect, expectPatterns, expectSaved, openMenu, openWith, pattern, practiceVideo, test } from './fixtures'
 
 const player = (page: Page) => page.getByLabel('Video player')
@@ -32,10 +31,20 @@ test('a video file plays, and a pattern plays once or loops', async ({ page }) =
   expect(await position(page)).toBeGreaterThan(2.5)
 
   // Looping: it is back at the start after having been past it.
-  await (await pattern(page, 'Starter step')).getByRole('button', { name: 'Loop this pattern' }).click()
+  const starter = await pattern(page, 'Starter step')
+  await starter.getByRole('button', { name: 'Loop this pattern' }).click()
   await expect.poll(() => position(page), { intervals: [50] }).toBeGreaterThan(2)
   await expect.poll(() => position(page), { intervals: [50] }).toBeLessThan(1.5)
   await player(page).getByRole('button', { name: 'Stop loop' }).click()
+  await starter.getByRole('button', { name: 'Loop this pattern' }).click()
+  await starter.getByRole('button', { name: 'Stop looping' }).click()
+  await expect(player(page).getByText('Looping 1. Starter step')).toBeHidden()
+
+  // Jumping somewhere else in the video ends the loop too, also right after it began.
+  await starter.getByRole('button', { name: 'Loop this pattern' }).click()
+  await expect(player(page).getByText('Looping 1. Starter step')).toBeVisible()
+  await player(page).getByRole('button', { name: 'Forward 5 seconds' }).click()
+  await expect(player(page).getByText('Looping 1. Starter step')).toBeHidden()
   await page.keyboard.press('Space')
   await expect.poll(() => paused(page)).toBe(true)
   await player(page).getByRole('button', { name: 'Restart' }).click()
@@ -44,40 +53,6 @@ test('a video file plays, and a pattern plays once or loops', async ({ page }) =
 
   await player(page).getByRole('button', { name: 'Remove video' }).click()
   await expect(player(page)).toHaveCount(0)
-})
-
-test('a YouTube link plays, and a pattern of it plays or loops', async ({ page }) => {
-  await installFakeYouTube(page)
-  await page.clock.install()
-  const patterns = [makePattern({ title: 'Whip', timestamp: 10 }), makePattern({ title: 'Anchor', timestamp: 10.2 })]
-  await openWith(page, [makeBreakdown({ title: 'Practice', patterns })], '#/breakdown/Practice')
-  await openMenu(page, 'Add video')
-  await page.getByLabel('YouTube link').fill('https://example.com/watch')
-  await page.getByRole('button', { name: 'Load' }).click()
-  await expect(page.getByText('That doesn’t look like a YouTube link.')).toBeVisible()
-  await page.getByLabel('YouTube link').fill('https://youtu.be/dQw4w9WgXcQ')
-  await page.getByRole('button', { name: 'Load' }).click()
-
-  const screen = page.getByLabel('YouTube player')
-  await expect(screen).toHaveText('dQw4w9WgXcQ paused at 0')
-  await page.getByRole('button', { name: '00:10.00' }).click()
-  await expect(screen).toHaveText('dQw4w9WgXcQ playing at 10')
-  await page.clock.runFor(2000)
-  await expect(screen).toHaveText('dQw4w9WgXcQ paused at 11')
-  const whip = await pattern(page, 'Whip')
-  await whip.getByRole('button', { name: 'Loop this pattern' }).click()
-  await page.clock.runFor(1100)
-  await expect(screen).toHaveText('dQw4w9WgXcQ playing at 11')
-  await page.clock.runFor(500)
-  await expect(screen).toHaveText('dQw4w9WgXcQ playing at 10')
-  await whip.getByRole('button', { name: 'Stop looping' }).click()
-  await page.keyboard.press('Space')
-  await expect(screen).toHaveText(/paused/)
-
-  await expectSaved(page)
-  await page.reload()
-  await expect(page.getByRole('link', { name: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' })).toBeVisible()
-  await expect(screen).toHaveText('dQw4w9WgXcQ paused at 0')
 })
 
 test('Cuts are set while the video plays, skipped and undone', async ({ page }) => {
