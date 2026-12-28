@@ -16,8 +16,11 @@ The Drive file ID identifies a document. The file is JSON, named by its [title](
 
 **Save to Google Drive** moves a Local Breakdown to Drive, after a question that names the account and the folder.
 
-- **The new files are private.** The target folder must be the user's own and private, and a file that turns out to be shared stops the
-  save. Nothing is shared or trashed, and the source file isn't changed.
+- **It is meant to be private.** The app shares nothing itself. Right before each upload, the target folder must be the user's own and private.
+  Otherwise nothing is sent.
+- **If the folder is shared between that check and the upload**, others may already see the new file. The app notices only afterwards: the save stops, names the file,
+  leaves it in Drive and keeps the browser copy. It can't prevent this ([#116](https://github.com/alexfeigin/dance-breakdown/issues/116)).
+- **Nothing is trashed**, and the source file isn't changed.
 - **A Video that isn't open** has to be opened again first. The save never leaves it out by itself. If Videos already has the same
   recording, by checksum and not in a folder inside it, that one is used, whoever can see it.
 - **A retry never makes a second file.** What an earlier try sent is [found again](#when-something-interrupts-drive-work),
@@ -175,7 +178,8 @@ Tests: [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
 
 ### One editing tab
 
-Only the tab that holds the lease for an account and Drive file edits, saves or reads its stored draft.
+Only the tab that holds the lease for an account and Drive file edits it, saves it or takes over its stored draft. Reading a draft needs no lease:
+[Duplicate](#duplicate) copies the edits in it, the library lists [new Breakdowns](#create-in-drive) by the title in theirs, and a page says that edits are waiting.
 Code: [`editLease.ts`](../../src/lib/drive/editLease.ts) (the lock and the messages
 between tabs), [`driveEditing.ts`](../../src/composables/driveEditing.ts) (when a tab
 takes and leaves it), [`driveDraft.ts`](../../src/lib/drive/driveDraft.ts) and
@@ -250,7 +254,9 @@ another page doesn't stop them.** The message about them has a button that does.
   the title or file name for the messages. Never someone else's content. The video file is kept too, until it is in Drive
   or another one is chosen for the same Breakdown.
   Disconnect keeps all this, like unsaved drafts, for when the account returns. A reset removes it. It is forgotten after 30 days.
-- **Nothing is made twice.** Each file and folder gets an ID from Drive, which is stored before anything is sent. The next try in this browser looks there first:
+- **A retry looks for what an earlier try made.** Each file and folder gets an ID from Drive, which is stored before anything is sent. In this browser, the next try finds it by that.
+
+For a file, it looks before sending anything:
 
 | Found | Result |
 | --- | --- |
@@ -263,6 +269,9 @@ another page doesn't stop them.** The message about them has a button that does.
 
 A [new Breakdown](#create-in-drive) differs, because the user goes on working in that very file: one that was changed is a conflict, one in the trash stops
 it, and it can be shared if the user agreed.
+
+A folder has no content to compare. The next try asks Drive for it again with the same ID. If Drive already has it, it counts only while it is in the folder where it was
+made, whatever its name is now or whoever can see it. If it was moved, trashed or deleted since, another one is made.
 
 An upload starts from its first byte again. If the browser has no room for the video file, or evicts it, a save stops
 after a reload and a message asks to open the Video again. The Breakdown is still there. A browser can also suspend a page in the background, mostly on phones. The work then goes on when the page is back.
@@ -383,8 +392,8 @@ another decision. The source document, Video and permissions are never written.
   nothing is written.
 - A copied Video that was moved, or whose Videos folder was replaced, is used
   where it is, and the messages say it is in another folder.
-- **Private means checked.** A created file that turns out to be shared, on the
-  first try or a retry, stops the save. Saving again makes a new private file.
+- **Private means checked**, as for [any save](#saving). A created file that turns out to be shared, on the
+  first try or a retry, stops the save. Others may already see it, and it stays in Drive. Saving again makes a new file.
 - **The same recording** means the same file ID, size and checksum, or the same
   Drive revision when there is no checksum. This is compared between the dialog
   and the confirmation, and for **Save locally** again after the download.

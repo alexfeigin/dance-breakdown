@@ -15,7 +15,7 @@ The Drive Workspace folders of an account, and the library that shows what is in
 - **More than one candidate** stops the connection before any question or write. The user must rename the extras in Drive.
 - **Nothing is created from uncertain information**: an incomplete listing, an expired grant, a limit or a passing
   failure. The known IDs stay. Only a 404 about the folder itself counts as missing.
-- **A lost response** doesn't make a second folder, as for [any folder](drive-documents.md#when-something-interrupts-drive-work).
+- **After a lost response**, the next try finds the folder by its name, or by the ID that was asked for, as for [any folder](drive-documents.md#when-something-interrupts-drive-work).
 - **One tab at a time** looks for the folders, held by a Web Lock. Without Web Locks (Safari before 15.4), and in other browsers, two first connections at the
   same moment can make two. A browser that doesn't know the folders finds them only by name, so a renamed one is made again there. Recognizing
   folders across devices is an idea in [#2](https://github.com/alexfeigin/dance-breakdown/issues/2).
