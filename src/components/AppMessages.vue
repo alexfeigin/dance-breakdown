@@ -25,6 +25,12 @@ function entered(event: FocusEvent) {
 function left(event: FocusEvent) {
   if (!inside(event.relatedTarget)) release('focus')
 }
+// The newest is in view, unless the user is reading the others.
+watch(() => messages.at(-1)?.id, async () => {
+  if (box.value?.matches(':hover') || inside(document.activeElement)) return
+  await nextTick()
+  box.value?.scrollTo({ top: box.value.scrollHeight })
+})
 // An element that is gone, or that went into a dialog, doesn't report that the pointer or the focus left it.
 watch([() => messages.map(({ id }) => id).join(), frontDialog], async () => {
   const focused = inside(document.activeElement)
@@ -51,11 +57,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onShortcut))
 
 <template>
   <!-- In the dialog in front, because nothing outside of it can be used. Always there, so that screen readers announce what appears in it.
-       Only a pointer that moves holds the messages. One that rested where a message appeared isn't reading it. -->
+       Only a pointer that moves holds the messages. One that rested where a message appeared isn't reading it.
+       A click deals with a message. Scrolling the messages by touch doesn't. -->
   <Teleport :to="frontDialog ?? 'body'">
     <div ref="box" class="messages" role="status" aria-label="Messages" aria-atomic="false"
       @pointermove="hold('pointer')" @pointerleave="release('pointer')" @focusin="entered" @focusout="left" @keydown="onKeydown">
-      <div v-for="message in messages" :key="message.id" class="message" :class="message.progress ? 'progress' : message.tone" @pointerdown="notice(message)">
+      <div v-for="message in messages" :key="message.id" class="message" :class="message.progress ? 'progress' : message.tone" @click="notice(message)">
         <FontAwesomeIcon :icon="icon(message)" :spin="message.progress === 'busy'" />
         <span class="text">
           <span class="visually-hidden">{{ said[message.tone] }}</span><span>{{ split(message.text).words }}</span>
@@ -73,8 +80,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onShortcut))
 <style scoped>
 /* Above everything, also the Cut screen. Only the messages take the pointer, not the space around them. */
 .messages {
-  position: fixed; z-index: 60; inset: auto 0 calc(16px + env(safe-area-inset-bottom)); margin-inline: auto; pointer-events: none;
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; width: min(560px, calc(100vw - 28px)); max-height: 60dvh;
+  position: fixed; z-index: 60; inset: auto 0 calc(2px + env(safe-area-inset-bottom)); margin-inline: auto; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(588px, 100vw);
+  /* If they don't fit, they scroll, and leave the top of the page usable. The padding is room for their shadows. */
+  max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; padding: 14px;
 }
 .message {
   pointer-events: auto; flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 4px; max-width: 100%; padding: 6px 6px 6px 14px;

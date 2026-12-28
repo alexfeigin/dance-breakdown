@@ -49,13 +49,13 @@ const mediaStatus = ref('')
 const mediaFailed = ref<'access' | 'playback' | 'size'>()
 /** How opening the Breakdown goes, or why it isn't on screen. */
 const status = ref('')
-/** For messages about this account's files. They go when another account takes over. */
-const accountSignal = () => (workspace.value ?? lapsed.value?.view)?.accountSignal
+/** The lifetime of the account whose Breakdown is on this page, also while another account is connected. Set when it is opened. */
+let accountSignal: AbortSignal | undefined
 /** What messages call this Breakdown. */
 const fileName = () => itemName(documentFile.value!)
 /** Something here didn't work. Without a Breakdown on screen, the page itself says it. */
 function fail(message: string) {
-  if (documentFile.value) tell(about(fileName(), message), { tone: 'error', signal: accountSignal() })
+  if (documentFile.value) tell(about(fileName(), message), { tone: 'error', signal: accountSignal })
   else status.value = message
 }
 /** What **Keep both** said after the user cancelled it. That isn't an error. */
@@ -149,7 +149,7 @@ const disconnected = computed(() => {
 })
 /* What syncing has to say. The page keeps showing the state, such as **Unsaved edits**. */
 const lastingly = (kind: string) => ({ key: props.fileId + ' ' + kind })
-const told = (tone: 'info' | 'warning' | 'error') => () => ({ tone, signal: accountSignal(), about: documentFile.value && accountSignal() && fileName() })
+const told = (tone: 'info' | 'warning' | 'error') => () => ({ tone, signal: accountSignal, about: documentFile.value && accountSignal && fileName() })
 const keptWhere = () => !dirty.value || conflict.value ? '' : durable.value ? ' Your edits are kept in this browser.' : ' Your edits are only in this tab, so keep it open.'
 const saveProblem = tellWhile(() => documentFile.value && failure.value ? failure.value + keptWhere() : '',
   () => told(failure.value === stopped.value ? 'warning' : 'error')(), { ...lastingly('save'), lasts: () => saving.value })
@@ -194,7 +194,7 @@ function edit(next: Mode, time?: number | null) {
 }
 
 const view: DriveView = {
-  get accountSignal() { return accountSignal() },
+  get accountSignal() { return accountSignal },
   get breakdown() { return breakdown.value! },
   get editable() { return editable.value },
   get canDelete() { return !!documentFile.value?.capabilities?.canTrash },
@@ -425,6 +425,7 @@ async function open(selection?: DriveReference) {
   const target = workspace.value
   opening.value = false
   if (!target || wrongAccount.value) return
+  accountSignal = target.accountSignal
   const signal = AbortSignal.any([target.signal, lifetime.signal])
   const begun = newDocument(target.account.permissionId, props.fileId)
   if (begun) return openNew(target, begun, signal)

@@ -3,7 +3,7 @@ import type { Breakdown } from '../lib/types'
 
 export type Mode = 'view' | 'edit' | 'cut'
 export interface DriveView {
-  /** For messages that name this Breakdown. */
+  /** For messages that name this Breakdown. Take it before waiting for anything: afterwards another account can be here. */
   readonly accountSignal?: AbortSignal
   breakdown: Breakdown
   editable: boolean

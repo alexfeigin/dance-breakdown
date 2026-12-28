@@ -136,6 +136,8 @@ function finish(message: string, route: RouteLocationRaw, signal?: AbortSignal, 
   emit('close')
 }
 
+/** Taken now, because a late answer still belongs to this file. */
+const name = itemName(props.document)
 function fail(cause: unknown, stopped: boolean) {
   if (cause instanceof CopySourceChanged) review(cause.current)
   if (cause instanceof EarlierCopyFound && cause.inLibrary && !target.signal.aborted) target.added(cause.file)
@@ -145,7 +147,7 @@ function fail(cause: unknown, stopped: boolean) {
   const text = explain(cause) ?? (toDrive ? (stopped || target.signal.aborted ? 'Copy stopped.' : 'Copy not confirmed.')
       + ' Drive may have finished part of it. Saving again continues the same copy.'
     : (stopped || target.signal.aborted ? 'Copy stopped.' : 'Copy failed. Check your connection and retry.') + ' Nothing was saved.')
-  tell(about(itemName(props.document), text), { tone: stopped ? 'warning' : 'error', signal: target.accountSignal })
+  tell(about(name, text), { tone: stopped ? 'warning' : 'error', signal: target.accountSignal })
 }
 
 function downloadAgain(id: string) {

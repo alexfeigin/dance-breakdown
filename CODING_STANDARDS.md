@@ -66,6 +66,7 @@ What the user sees is in the [contract](docs/contracts/messages.md). Lint stops 
   Say what the app does about a problem, or what was kept. An expired connection is none of these, because it happens every day.
 - **It can be undone:** `offerUndo`, as in [`moving.ts`](src/composables/moving.ts).
 - **It names a Drive file:** pass the Workspace's `accountSignal`, or its `signal` if a button needs the connection.
+  Take both the name and the signal before waiting for anything. Afterwards, another account can be connected.
 - **A problem that lasts**, such as a failed save: `tellWhile`, as in [`App.vue`](src/App.vue). It goes when the problem does.
 - **Long work:** `during`, as in [`saveToDrive.ts`](src/composables/saveToDrive.ts).
 - **It outlives its page**, so name what it is about: `about` in [`wording.ts`](src/lib/wording.ts).

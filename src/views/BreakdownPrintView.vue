@@ -18,7 +18,12 @@ const props = defineProps<{ id: string }>()
 const route = useRoute()
 const drive = useDriveView()
 const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
-const shownTitle = () => '“' + breakdownTitle(breakdown.value?.title) + '”'
+/** Call it before waiting for anything, because the page can belong to another account by the time something fails. */
+function onFailure() {
+  const title = '“' + breakdownTitle(breakdown.value?.title) + '”'
+  const signal = drive?.accountSignal
+  return (what: string, next: string) => tell(what + ' of ' + title + ' ' + next, { tone: 'error', signal })
+}
 const back = computed(() => drive ? { name: 'drive', params: { fileId: props.id }, query: route.query }
   : { name: 'breakdown', params: { id: breakdown.value && routeKey(breakdown.value) } })
 const print = () => window.print()
@@ -154,17 +159,19 @@ function markCopied(number: number) {
 }
 
 async function copyPart(part: ImagePart) {
+  const failed = onFailure()
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': part.blob })])
     markCopied(part.number)
     tell(`Part ${part.number} copied. Paste it into WhatsApp`)
   } catch {
-    tell('The image of ' + shownTitle() + ' wasn’t copied. Use Download instead.', { tone: 'error', signal: drive?.accountSignal })
+    failed('The image', 'wasn’t copied. Use Download instead.')
   }
 }
 
 /* ---------- toolbar actions ---------- */
 async function copyImage() {
+  const failed = onFailure()
   busy.value = true
   const parts = prepare()
   try {
@@ -185,7 +192,7 @@ async function copyImage() {
         tell('Couldn’t copy here, so the image was downloaded instead')
       }
     } catch {
-      tell('The image of ' + shownTitle() + ' couldn’t be made. Try again, or use Print instead.', { tone: 'error', signal: drive?.accountSignal })
+      failed('The image', 'couldn’t be made. Try again, or use Print instead.')
     }
   } finally {
     busy.value = false
@@ -193,18 +200,20 @@ async function copyImage() {
 }
 
 async function shareImages() {
+  const failed = onFailure()
   busy.value = true
   try {
     const files = (await prepare()).map(p => new File([p.blob], p.fileName, { type: 'image/png' }))
     await navigator.share({ files, title: breakdown.value?.title })
   } catch (error) {
-    if ((error as Error).name !== 'AbortError') tell('The images of ' + shownTitle() + ' weren’t shared. Use Download PNG instead, and send the files yourself.', { tone: 'error', signal: drive?.accountSignal })
+    if ((error as Error).name !== 'AbortError') failed('The images', 'weren’t shared. Use Download PNG instead, and send the files yourself.')
   } finally {
     busy.value = false
   }
 }
 
 async function downloadImages() {
+  const failed = onFailure()
   busy.value = true
   try {
     for (const part of await prepare()) {
@@ -212,7 +221,7 @@ async function downloadImages() {
       await new Promise(r => setTimeout(r, 250)) // browsers drop rapid-fire downloads
     }
   } catch {
-    tell('The image of ' + shownTitle() + ' couldn’t be made. Try again, or use Print instead.', { tone: 'error', signal: drive?.accountSignal })
+    failed('The image', 'couldn’t be made. Try again, or use Print instead.')
   } finally {
     busy.value = false
   }
