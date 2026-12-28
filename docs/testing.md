@@ -131,7 +131,7 @@ A file belongs to the highest-level flow that relies on it.
 
 Level 1 · target 90%
 
-**Files**: `views/LocalView.vue` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
+**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -177,7 +177,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `views/DriveView.vue` `lib/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `lib/driveDraft.ts` `lib/driveDocuments.ts` `lib/driveCreate.ts` `lib/driveClient.ts` `lib/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
+**Files**: `views/DriveView.vue` `lib/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `lib/driveDraft.ts` `lib/driveDocuments.ts` `lib/driveCreate.ts` `composables/createInDrive.ts` `lib/driveClient.ts` `lib/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -185,7 +185,7 @@ Level 1 · target 90%
 | 1 | A new Breakdown that didn’t reach Drive waits to be opened, and is discarded only after a yes and not while another tab has it open | Browser: a new Breakdown that never reached Drive waits in the library |
 | 1 | Edits made offline arrive when the connection returns | Browser: edits made offline are saved when the connection returns, also after closing the tab |
 | 1 | A version that is newer in Drive is replaced only after a yes | Browser: a newer version in Drive is replaced only after a yes |
-| 1 | A folder that others can see is named before anything is created in it | Browser: creating in a shared folder asks first |
+| 1 | A folder that others can see is named before anything is created or duplicated in it | Browser: creating in a shared folder asks first |
 | 1 | Losing edit rights keeps the unsaved edits, and losing access hides the Breakdown | Browser: losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown |
 | 1 | What is typed during a save is saved after it | Unit: serializes edits during a held acknowledgement and refreshes an idle editor without echoing the change |
 | 1 | A save whose answer was lost is recognized, also with newer edits or an undo | Unit: recognizes a lost acknowledgement while newer edits still need saving |
@@ -263,11 +263,11 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `lib/breakdownActions.ts` `composables/openBreakdown.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue`
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdownSearch.ts` `lib/folders.ts` `composables/localFolder.ts` `lib/driveFolders.ts` `lib/driveLibrary.ts` `lib/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 2 | Folders on this browser: make, move, undo a move, open, and all of it after a reload | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
+| 2 | Folders on this browser: make, move, undo a move, open, and all of it after a reload. A new Breakdown without input isn’t kept | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
 | 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access. A move that was cut off before access was settled is told | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
 | 1 | On this browser, a tile is dragged through folders and out again, a cancelled drag changes nothing, Undo works, and pressing a tile still opens it. Dropping on the bin deletes that item only, never by letting go where the bin appeared, and Undo puts it back in its folder | Browser: tiles on this browser are dragged through folders and stay there after a reload |
 | 1 | In Drive, a drag that changes who has access moves only after a yes, by the sharing at that moment. A drop in an opened folder goes there, and an expiry ends the drag. Dropping on the bin deletes that item only, in the version the user saw, and Undo puts it back in its folder | Browser: a tile dragged into a shared Drive folder moves only after a yes |
@@ -277,7 +277,7 @@ Level 2 · target 85%
 | 1 | A dropped item goes where it was dropped, even if a listing arrives late | Unit: a dropped item goes where it was dropped, even if a listing arrives late |
 | 3 | A resting pointer opens one folder, not a chain | Unit: a resting pointer opens one folder, not a chain |
 | 2 | Search covers this browser, the open Drive folder and shared Breakdowns | Browser: one search finds Breakdowns on this browser, in Drive and shared by others |
-| 1 | A tile’s menu acts on that Breakdown only, and never deletes a version the user hasn’t seen or edits that another tab has | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
+| 1 | A tile’s menu acts on that Breakdown only, and never deletes a version the user hasn’t seen or edits that another tab has. A duplicate in Drive is made in the original’s folder with unsaved edits in it | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
 | 2 | Search looks at every part of a Breakdown | Unit: finds a word in any part of a Breakdown, or in the name of one that is not loaded |
 | 1 | A move, a deletion or a new Video checks the item and the rights again | Unit: refuses to move, trash or give a new Video to an item that changed |
 | 1 | Moving a folder takes everything in it along | Unit: moves a folder with everything in it, and refuses a name that is taken |
@@ -297,7 +297,7 @@ Level 1 · target 90%
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A Breakdown or folder deleted on this browser comes back with all its content, and is gone for good only after a yes. Undo works while a dialog is open, and a question stays until it is answered | Browser: a deleted Breakdown comes back with Undo or from the trash |
-| 1 | A Breakdown, folder or Video deleted in Drive comes back, and a Breakdown stays usable without its Video | Browser: what is deleted in Drive comes back from the trash |
+| 1 | A Breakdown, folder or Video deleted in Drive comes back, with the edits made right before, and nothing is deleted if Drive can’t get those. A Breakdown stays usable without its Video | Browser: what is deleted in Drive comes back from the trash |
 | 1 | Nothing leaves this browser’s trash before 30 days | Unit: the trash keeps an item for 30 days |
 | 1 | Undo never overwrites what happened to the item since | Unit: Undo changes nothing if the item changed since |
 | 1 | A folder comes back whole, and overwrites nothing that took its name or URL | Unit: a folder comes back whole, around what took its place meanwhile |
@@ -311,12 +311,12 @@ real Drive restores into a missing folder. That is in the [live checks](drive-pr
 
 Level 2 · target 85%
 
-**Files**: `composables/uploadVideo.ts` `lib/driveVideo.ts` `lib/videoCache.ts` `components/DriveVideoDialog.vue` `lib/videoSize.ts` `lib/videoChecksum.ts` `lib/videoChecksum.worker.ts`
+**Files**: `composables/uploadVideo.ts` `lib/driveVideo.ts` `lib/videoCache.ts` `components/VideoDialog.vue` `components/DriveVideoDialog.vue` `lib/videoSize.ts` `lib/videoChecksum.ts` `lib/videoChecksum.worker.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A Video upload goes on on another page and after a closed tab, with the file chosen last. If that couldn’t be kept, the app asks for it | Browser: an interrupted Video upload goes on with the file chosen last, or asks for it |
-| 1 | A Video is attached, replaced and detached with all Cuts and notes kept, and only a yes detaches or trashes anything | Browser: a Drive Video is attached, detached and trashed only after a yes |
+| 1 | A Video is attached, replaced and detached with all Cuts and notes kept, and only a yes detaches or trashes anything. Back moves between View mode, the editor and Cut mode, and a reload stays there | Browser: a Drive Video is attached, detached and trashed only after a yes |
 | 2 | An uploaded Video replaces another, and a failed clean-up is told apart from the change | Browser: an uploaded Video replaces the old one and starts a Breakdown of its own |
 | 2 | A Video is downloaded once and plays again after a reload | Browser: a Video is downloaded once, plays again after a reload and stops when access ends |
 | 2 | Without its Video a Breakdown stays usable, and says what can be done | Browser: a Video that is missing, too large or interrupted leaves the notes usable |
