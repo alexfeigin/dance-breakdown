@@ -1,31 +1,32 @@
 import { vi } from 'vitest'
 import type { ConnectedWorkspace } from '../drive'
-import { copyRevision, copyToDrive, readCopySource, type CopySource, type VideoChoice } from '../driveCopy'
+import { copyToDrive, copyWork, readCopySource, type CopySource, type VideoChoice } from '../driveCopy'
 import { findDestination } from '../driveFolders'
-import { saveLocal } from '../driveSave'
+import { saveLocal, saveWork } from '../driveSave'
 import type { Breakdown } from '../types'
-import { keepWork, loadWork, type CopyWork, type SaveWork } from '../workStore'
+import { keepWork, loadWork, type SaveWork } from '../workStore'
 
-/** Save or copy as the app does, with what an earlier try left behind. A try that succeeds leaves its record too. */
-export async function saveWork(target: ConnectedWorkspace, { id, title, folder, video }: Breakdown, destination?: SaveWork['destination']): Promise<SaveWork> {
-  const which = { kind: 'save', account: target.account.permissionId, of: id } as const
-  return {
-    ...await loadWork(which), ...which, going: true, at: Date.now(), title,
-    file: video?.kind === 'local' ? { name: video.fileName, size: 0, lastModified: 0 } : undefined,
-    destination: destination ?? await findDestination(target, folder ?? [], [], target.signal),
-  }
-}
+/*
+ * Saves and copies without a page. What an earlier try left is chosen by the app's own code. One that succeeds leaves its record too.
+ */
+
+/** The user asks for it, so its Video is open. */
 export async function save(target: ConnectedWorkspace, breakdown: Breakdown, file?: File, signal = target.signal, destination?: SaveWork['destination']) {
-  const work = await saveWork(target, breakdown, destination)
+  const work = await saveWork(target, breakdown, destination ?? await findDestination(target, breakdown.folder ?? [], [], target.signal), file)
   return saveLocal(target, work, () => breakdown, file, () => keepWork(work), signal, vi.fn())
 }
+/** The app goes on with it by itself. `file` is the one it kept, if it could. */
+export async function resumeSave(target: ConnectedWorkspace, breakdown: Breakdown, file?: File) {
+  const work = (await loadWork({ kind: 'save', account: target.account.permissionId, of: breakdown.id }))!
+  return saveLocal(target, work, () => breakdown, file, () => keepWork(work), target.signal, vi.fn())
+}
 export async function copy(target: ConnectedWorkspace, source: CopySource, choice: VideoChoice, signal = target.signal) {
-  const which = { kind: 'copy', account: target.account.permissionId, of: source.file.id } as const
-  const work: CopyWork = { at: Date.now(), ids: {}, ...await loadWork(which), ...which, going: true, choice, source: source.file, agreed: await copyRevision(source, choice) }
+  const work = await copyWork(target, source, choice)
   return copyToDrive(target, source, work, () => keepWork(work), signal, vi.fn())
 }
-/** The app goes on with the copy by itself, from what it stored. */
+/** The app goes on with it by itself. */
 export async function resumeCopy(target: ConnectedWorkspace, id: string) {
   const work = (await loadWork({ kind: 'copy', account: target.account.permissionId, of: id }))!
-  return copyToDrive(target, await readCopySource(target.drive, work.source, target.signal), work, () => keepWork(work), target.signal, vi.fn())
+  const source = await readCopySource(target.drive, work.source, target.signal, undefined, { picked: work.linked ? [work.linked] : [] })
+  return copyToDrive(target, source, work, () => keepWork(work), target.signal, vi.fn())
 }

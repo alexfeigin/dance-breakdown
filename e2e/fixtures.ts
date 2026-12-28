@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { test as base, expect, type BrowserContext, type Download, type Locator, type Page } from '@playwright/test'
+import type { Timings } from '../src/lib/timings'
 import type { Breakdown } from '../src/lib/types'
 import { recordCoverage } from './coverage'
 import { installFakeSignIn } from './fakeGoogle'
@@ -14,30 +15,36 @@ export const driveKeyPrefix = 'wcs-sequence-planner:drive:'
  * Each test gets a fresh browser with fake Google sign-in. Any request that
  * would leave the local server is blocked and fails the test.
  */
-export const test = base.extend<{ escapes: string[]; anotherBrowser: () => Promise<Page> }>({
+export const test = base.extend<{ timings: Partial<Timings>; escapes: string[]; anotherBrowser: () => Promise<Page> }>({
+  /**
+   * Next to nothing for every wait that always runs its full time. `silentTab` keeps its real time, because a tab that is
+   * only busy would lose editing, and a test sits through it only if a tab really is silent. That test sets its own.
+   */
+  timings: [{ saveHere: 10, saveInDrive: 10, checkDrive: 100, returnToListing: 300 }, { option: true }],
   // The e2e build has a placeholder client ID, so every page would otherwise load Google sign-in.
-  escapes: [async ({ browser, context, page }, use) => {
+  escapes: [async ({ browser, context, page, timings }, use) => {
     const finishCoverage = await recordCoverage(browser, context, page)
     const escapes: string[] = []
-    await stayLocal(context, escapes)
+    await stayLocal(context, escapes, timings)
     await use(escapes)
     await finishCoverage()
     expect(escapes, 'requests that would have left the machine').toEqual([])
   }, { auto: true }],
   /** A page in a browser that shares nothing with the first one, for a second person or device. */
-  anotherBrowser: async ({ browser, contextOptions, escapes }, use) => {
+  anotherBrowser: async ({ browser, contextOptions, escapes, timings }, use) => {
     const contexts: BrowserContext[] = []
     await use(async () => {
       const context = await browser.newContext(contextOptions)
       contexts.push(context)
-      await stayLocal(context, escapes)
+      await stayLocal(context, escapes, timings)
       return context.newPage()
     })
     for (const context of contexts) await context.close()
   },
 })
 
-async function stayLocal(context: BrowserContext, escapes: string[]) {
+async function stayLocal(context: BrowserContext, escapes: string[], timings: Partial<Timings>) {
+  await context.addInitScript(timings => { globalThis.testTimings = timings }, timings)
   await installFakeSignIn(context)
   await context.route(url => url.hostname !== '127.0.0.1', route => {
     escapes.push(route.request().url())
@@ -71,6 +78,12 @@ export const message = (page: Page, text: string | RegExp) => page.getByLabel('M
 export async function dismiss(page: Page, text: string | RegExp) {
   await message(page, text).getByRole('button', { name: 'Dismiss' }).click()
   await expect(message(page, text)).toHaveCount(0)
+}
+/** Closes every message, because they can cover what the user wants to press next (#109). */
+export async function dismissAll(page: Page) {
+  const close = page.getByLabel('Messages', { exact: true }).getByRole('button', { name: 'Dismiss' })
+  // One can leave by itself just before the click.
+  while (await close.count()) await close.first().click({ timeout: 500 }).catch(() => {})
 }
 /** Undoes what a message says was done. */
 export const undo = (page: Page, done: string) => message(page, done).last().getByRole('button', { name: 'Undo' }).click()

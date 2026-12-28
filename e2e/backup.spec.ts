@@ -1,8 +1,8 @@
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { answerSignIn, connect, expectSynced, hold, interrupt, refuseSaves, person, useDrive, type Person } from './fakeGoogle'
 import {
-  anotherTab, breakIndexedDB, choose, downloadFrom, expect, expectSegments, expectSaved, importFile, newFolder, openFolder, openMenu, openWith,
+  anotherTab, breakIndexedDB, choose, downloadFrom, dismissAll, expect, expectSegments, expectSaved, importFile, newFolder, openFolder, openMenu, openWith,
   place, practiceVideo, readDownload, seedStorage, test, tile, message,
 } from './fixtures'
 
@@ -73,6 +73,7 @@ test('a Breakdown moves to Drive with its folder and Video, and stays here if th
   await expect(tile(page, 'Deleted meanwhile')).toHaveCount(0)
   await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
   await expect(message(page, '“Deleted meanwhile” was deleted, so it was not saved to Google Drive.')).toBeVisible()
+  await dismissAll(page)
 
   await openFolder(local, 'Lessons')
   const saveToDrive = async (answer: string, before = () => {}) => {
@@ -94,6 +95,7 @@ test('a Breakdown moves to Drive with its folder and Video, and stays here if th
   await saveToDrive('Save to Drive')
   await expect(message(page, 'Saving “Turn” to Google Drive isn’t finished. It is still on this browser. Drive doesn’t answer right now.')).toBeVisible()
   await expect(tile(page, 'Turn')).toBeVisible()
+  await dismissAll(page)
   await allowSaves()
   let release = () => {}
   await saveToDrive('Save to Drive', () => { release = hold(ana) })
@@ -128,6 +130,24 @@ async function startSave(page: Page, title: string) {
   await page.getByRole('link', { name: 'Breakdowns', exact: true }).click()
   await choose(tile(page, title), 'Actions for ' + title, 'Save to Google Drive')
   await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
+}
+/** This browser's database fails to read one of the app's stores, until the returned function is called. */
+async function refuseReads(page: Page, store: 'work' | 'files') {
+  await page.evaluate(store => {
+    const tab = window as unknown as { refused: number; allowReads: () => void }
+    const { get, getAll } = IDBObjectStore.prototype
+    tab.refused = 0
+    const refuse = <A extends unknown[], R>(read: (...args: A) => R) => function (this: IDBObjectStore, ...args: A) {
+      if (this.name !== store) return read.apply(this, args)
+      tab.refused++
+      throw new DOMException('Broken by the test', 'UnknownError')
+    }
+    IDBObjectStore.prototype.get = refuse(get)
+    IDBObjectStore.prototype.getAll = refuse(getAll)
+    tab.allowReads = () => Object.assign(IDBObjectStore.prototype, { get, getAll })
+  }, store)
+  const allow = () => page.evaluate(() => (window as unknown as { allowReads: () => void }).allowReads())
+  return Object.assign(allow, { count: () => page.evaluate(() => (window as unknown as { refused: number }).refused) })
 }
 const inDrive = (me: Person) => me.drive.files.filter(file => !file.mimeType.includes('folder')).map(file => file.name).sort()
 
@@ -180,9 +200,16 @@ test('only the same account goes on with an interrupted save, in one tab, and no
   await expect(message(page, 'Saving “Turn” to Google Drive isn’t finished. It is still on this browser. It goes on when you reconnect.')).toBeVisible()
   // The one that was cancelled doesn't wait for anything.
   await expect(message(page, 'other task')).toHaveCount(0)
+  // Another account connects just when this browser's storage stops answering.
+  const allowReads = await refuseReads(page, 'work')
   await message(page, 'isn’t finished').getByRole('button', { name: 'Reconnect' }).click()
   await answerSignIn(page, { token: 'ben', expiresIn: 3600 })
   await expect(page.getByText('ben@example.test').first()).toBeVisible()
+  await expect(message(page, 'the app can’t tell whether work with Google Drive is unfinished')).toBeVisible()
+  await expect(message(page, 'isn’t finished')).toHaveCount(0)
+  await allowReads()
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(message(page, 'the app can’t tell')).toHaveCount(0)
   await expect(message(page, 'isn’t finished')).toHaveCount(0)
   await expect(tile(page, 'Turn')).toBeVisible()
   expect([ana.sent, ben.sent]).toEqual([['practice.webm', 'practice.webm'], []])
@@ -195,6 +222,50 @@ test('only the same account goes on with an interrupted save, in one tab, and no
   await expect(place(other, 'On this browser').getByRole('heading', { name: 'Turn', exact: true })).toHaveCount(0)
   await expect(tile(other, 'Whip')).toBeVisible()
   expect([ana.sent, ben.sent]).toEqual([['practice.webm', 'practice.webm', 'practice.webm', 'Turn.breakdown'], []])
+})
+
+test('a save that can’t go on says why and is tried again until it is done', async ({ page }) => {
+  const ana = person('ana')
+  await page.clock.install()
+  await useDrive(page, ana)
+  await openWith(page, [lesson('Turn')])
+  await connect(page, ana)
+  const other = await anotherTab(page)
+  await expect(tile(other, 'Turn')).toBeVisible()
+  // Drive can't be reached to send anything, from either tab.
+  let tries = 0
+  const uploads = 'https://www.googleapis.com/upload/drive/v3/**'
+  const fail = (route: Route) => {
+    tries++
+    return route.abort('internetdisconnected')
+  }
+  await page.context().route(uploads, fail)
+  await startSave(page, 'Turn')
+  const waits = (reason: string) => expect(message(page, 'Saving “Turn” to Google Drive isn’t finished. It is still on this browser. ' + reason + ' The app keeps trying.')).toBeVisible()
+  await waits('Drive doesn’t answer right now.')
+  expect(tries).toBe(1)
+  await page.clock.runFor(20_000)
+  expect(tries).toBe(1)
+  await page.clock.runFor(15_000)
+  await expect.poll(() => tries).toBe(2)
+  await other.close()
+
+  // Drive is back, but this browser can't read the video file.
+  await page.context().unroute(uploads, fail)
+  const allowReads = await refuseReads(page, 'files')
+  await expect.poll(async () => {
+    await page.clock.runFor(5_000)
+    return allowReads.count()
+  }, { intervals: [50] }).toBeGreaterThan(0)
+  await waits('This browser’s storage doesn’t answer right now.')
+  const reads = await allowReads.count()
+  await page.clock.runFor(20_000)
+  expect(await allowReads.count()).toBe(reads)
+  expect(ana.sent).toEqual([])
+  await allowReads()
+  await page.clock.runFor(15_000)
+  await expect(message(page, '“Turn” saved to Google Drive.')).toBeVisible()
+  expect(inDrive(ana)).toEqual(['Turn.breakdown', 'practice.webm'])
 })
 
 test('with the browser’s database broken, the latest edits can be downloaded and imported elsewhere', async ({ page, anotherBrowser }) => {

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
-import { connect, expectSynced, person, reader, useDrive } from './fakeGoogle'
-import { choose, downloadFrom, expect, practiceVideo, test, tile, dismiss, message } from './fixtures'
+import { connect, expectSynced, interrupt, person, reader, useDrive } from './fakeGoogle'
+import { anotherTab, choose, downloadFrom, expect, practiceVideo, test, tile, dismiss, message } from './fixtures'
 import { readFile } from 'node:fs/promises'
 
 const breakdown = makeBreakdown({
@@ -35,7 +35,16 @@ test('a reader makes a copy of their own, with the original Video, a copy of it 
     await copy(video)
     await dismiss(page, 'Copy saved to ')
   }
-  await copy('Copy the Video too')
+  // The tab closes when Drive has all of the copy, but before its last answer. Another tab goes on.
+  await page.getByRole('button', { name: 'Save a copy' }).click()
+  await dialog.getByLabel('Copy the Video too').check()
+  const copied = interrupt(ben, 'Feedback (copy).breakdown', true)
+  await dialog.getByRole('button', { name: 'Save a copy to my Drive' }).click()
+  await copied
+  const closed = page
+  page = await anotherTab(closed, '#/library')
+  await closed.close()
+  await expect(message(page, 'Copy saved to ben@example.test. Its own Video is in your Videos folder.')).toBeVisible()
   await page.getByRole('button', { name: 'Open copy' }).click()
   await expect(page.locator('video')).toBeVisible()
   const own = ben.drive.files.filter(file => file.parents?.includes(ben.videos.id))

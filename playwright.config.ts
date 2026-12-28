@@ -19,7 +19,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: `vite build --outDir .e2e-dist --emptyOutDir${process.env.COVERAGE_RAW ? ' --sourcemap' : ''} && vite preview --outDir .e2e-dist --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `vite build --mode e2e --outDir .e2e-dist --emptyOutDir${process.env.COVERAGE_RAW ? ' --sourcemap' : ''} && vite preview --outDir .e2e-dist --host 127.0.0.1 --port ${port} --strictPort`,
     url: `http://127.0.0.1:${port}/`,
     reuseExistingServer: false,
     env: { VITE_DRIVE_CLIENT: 'e2e-placeholder-client', VITE_DRIVE_KEY: 'fake', VITE_DRIVE_PROJECT: 'fake' },
