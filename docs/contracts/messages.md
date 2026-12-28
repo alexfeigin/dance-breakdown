@@ -1,6 +1,6 @@
 # Messages
 
-How the app tells the user something ([#97](https://github.com/alexfeigin/dance-breakdown/issues/97)). Code:
+How the app tells the user something. Code:
 [`messages.ts`](../../src/composables/messages.ts) (what is told, for how long, and what was missed),
 [`AppMessages.vue`](../../src/components/AppMessages.vue) (how it looks) and
 [`MissedMessages.vue`](../../src/components/MissedMessages.vue) (the drawer).

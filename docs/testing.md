@@ -3,8 +3,7 @@
 What the app must do for its users, how much each part matters, and the one test that checks it.
 
 The committed suite has one purpose: **to protect behaviour from breaking unintentionally**. It grows with the app, one
-outcome at a time, and its tests are designed together with the feature.
-Owner decisions, 26 and 27 December 2026 ([#79](https://github.com/alexfeigin/dance-breakdown/issues/79)).
+outcome at a time, and its tests are designed together with the feature (owner decision). This page takes precedence over general testing advice.
 
 ## Scaffolding and the suite
 
@@ -50,52 +49,36 @@ broke something, so fix the code.
 - **New test or existing one?** An outcome that is a natural step of a task a test already walks through goes into that test,
   and into the wording of its row below. An outcome with a task or a setup of its own gets its own test.
 - **Examples of one rule go in one test**, in a loop or as several expectations.
-- **A browser test follows one person through a whole task.** Its title says what the user gets. Find things by role, label or text.
-  Look into storage or Drive only if what is stored is the outcome.
+- **A browser test follows one person through a whole task**, as in [`write.spec.ts`](../e2e/write.spec.ts). Its title says what the user gets. Find things by role, label or text.
+  Look into storage or Drive only if what is stored is the outcome. Shared steps are in [`fixtures.ts`](../e2e/fixtures.ts) and [`fakeGoogle.ts`](../e2e/fakeGoogle.ts).
 - **Expected values are written out**, not calculated the way the app does it.
 - **Fake only what is outside the app**: Google, the clock, and storage when it must fail. The app's own modules
-  run for real; `fakeKv` and `fakeViews` stand in for IndexedDB. No fixed waits.
+  run for real; `fakeKv` and `fakeViews` stand in for IndexedDB. An example is [`driveSync.test.ts`](../src/lib/__tests__/driveSync.test.ts).
 - **One width, a phone's.** A test about layout sets the other widths itself.
-- **The suite stays quick.** After #79 the browser tests took 16 seconds with the build. They may take longer as the app grows, but not from
-  waiting. A suite that takes many minutes is unacceptable, unless it runs against real external services (owner decision, 28 December 2026).
-  When you break the app on purpose, run only the tests of that outcome.
-- **No test sits through a wait that it doesn't check.** The app's deliberate waits are in [`timings.ts`](../src/lib/timings.ts), and the browser
+- **The suite stays quick.** It may take longer as the app grows, but not from
+  waiting. One that takes many minutes is unacceptable, unless it runs against real external services (owner decision).
+- **No test sits through a wait that it doesn't check**, and none has a fixed wait. The app's deliberate waits are in [`timings.ts`](../src/lib/timings.ts), and the browser
   tests load next to nothing for them. A new wait goes there too. A test about a wait uses the fake clock, or sets its own `timings`.
   A message keeps its real time, because one that leaves at once can't be seen. If it is in the way, the test closes it like a user.
 
 ## A test that can fail
 
-Coverage and the flow map can't tell whether a test checks its outcome. In
-[#80](https://github.com/alexfeigin/dance-breakdown/pull/80) both were complete while tests missed what their outcomes promised.
+Coverage and the flow map can't tell whether a test checks its outcome.
 
 - **Break the app on purpose** for each new or changed level 1 outcome: see its test fail, then restore the code. Do it for every
-  part of the outcome. If nothing fails, either the test has a gap or a second safeguard caught it, so break both.
-- **Answer no as well as yes** to every question the app asks. Tests that only said yes missed an app that ignored the answer.
-- **Set up what could leak** before checking that it doesn't. “The other account sees nothing” passed because there was nothing to see.
-- **When you merge, shorten or delete a test, account for each of its checks**: moved, or dropped for a reason. Most of what #80 had
-  to restore was lost in merges.
+  part of the outcome, and run only its tests. If nothing fails, either the test has a gap or a second safeguard caught it, so break both.
+- **Answer no as well as yes** to every question the app asks. Tests that only say yes miss an app that ignores the answer.
+- **Set up what could leak** before checking that it doesn't. “The other account sees nothing” proves nothing if there was nothing to see.
+- **When you merge, shorten or delete a test, account for each of its checks**: moved, or dropped for a reason.
 
 ## Proportion
 
-The suite may grow as the app does. What went wrong before #79 was tests growing faster than the app, from one more variant for every
-finding: 723 tests, and 1.08 lines of test code for each line of app code. #79 brought that to 0.45. `npm run check:docs` prints the
-current figure. It isn't a limit. When a PR raises it noticeably, the new outcomes should explain why.
+Tests may grow with the app, not faster. `npm run check:docs` prints how many lines of test code there are for each line of app code. It
+isn't a limit. When a PR raises it noticeably, the new outcomes should explain why.
 
-To trim, start from the outcomes and keep the chosen test for each. #76 started from the tests, asked for proof that each was useless, and
-removed 6%, because almost any test catches some small fault. This page takes precedence over general testing
-advice. Faults that are [knowingly left uncaught](https://github.com/alexfeigin/dance-breakdown/pull/80#issuecomment-8103050959)
-are listed in #80, and [what the approach is based on](https://github.com/alexfeigin/dance-breakdown/issues/79) in the comments on #79.
-
-## Examples
-
-- A whole task on this browser: “a first Breakdown is written offline and is there after a reload” in
-  [`e2e/write.spec.ts`](../e2e/write.spec.ts).
-- Two devices and Drive: “a new Breakdown becomes one file in Drive and opens in another browser” in
-  [`e2e/drive.spec.ts`](../e2e/drive.spec.ts).
-- Rules without a page: [`cutting.test.ts`](../src/lib/__tests__/cutting.test.ts).
-- Answers that arrive late or never: [`driveSync.test.ts`](../src/lib/__tests__/driveSync.test.ts).
-
-Shared steps are in [`e2e/fixtures.ts`](../e2e/fixtures.ts) and [`e2e/fakeGoogle.ts`](../e2e/fakeGoogle.ts).
+To trim, start from the outcomes and keep the chosen test for each. Don't start from the tests and ask whether each is useless, because
+almost any test catches some small fault. Faults that are
+[knowingly left uncaught](https://github.com/alexfeigin/dance-breakdown/pull/80#issuecomment-8103050959) are listed in #80.
 
 ## Levels
 
@@ -306,7 +289,7 @@ Level 1 · target 90%
 | 2 | The message about a deleted Video never claims uses that weren’t checked | Unit: counts the uses of a deleted Video only when all of them can be read |
 
 Unprotected on purpose: how the message looks and exactly how long it stays, because that changes after use, and how the
-real Drive restores into a missing folder. That is in the [live checks](drive-probe.md#trash--2026-12-27).
+real Drive restores into a missing folder. That is in the [live checks](drive-probe.md#trash).
 
 ### Videos in Drive
 

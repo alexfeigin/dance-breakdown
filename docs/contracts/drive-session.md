@@ -1,17 +1,15 @@
 # Drive session
 
 The lifetime of a Google grant and the connection attempt that produces it.
-Code: [`composables/driveSession.ts`](../../src/composables/driveSession.ts), with sign-in in
-[`googleAuth.ts`](../../src/lib/drive/googleAuth.ts). Folder discovery inside a
-session is the [Drive Workspace](drive-workspace.md) contract.
-
-#10's last two bugs came from a review suggestion that split one lifetime into
-two without a written contract.
+Code: [`driveSession.ts`](../../src/composables/driveSession.ts), with sign-in in
+[`googleAuth.ts`](../../src/lib/drive/googleAuth.ts). Finding the folders inside a
+session is the [Drive Workspace](drive-workspace.md) contract. Its state is spread over many variables,
+which [#119](https://github.com/alexfeigin/dance-breakdown/issues/119) is about.
 
 ## Two lifetimes
 
 - **The active grant** is the access token in use. It owns the visible
-  workspace and an expiry timer. Only one grant is active.
+  workspace, its Drive client and an expiry timer. Only one grant is active.
 - **The pending attempt** is a click on **Google Drive**, **Reconnect**, a Drive tile or
   **Switch account**, or an ordinary click that [renews](#renewing) an expired connection, that has not finished: first the account chooser, then discovery.
 
@@ -20,7 +18,7 @@ workspace stays on screen. When the attempt's grant arrives, the old grant
 ends, and the attempt's grant becomes the active grant while discovery runs.
 Each lifetime has its own `AbortController`. Every asynchronous result is
 checked against its controller before it is applied, so a late result from a
-superseded attempt changes nothing.
+superseded attempt changes nothing. Don't merge the two or split them further without changing this contract.
 
 ## Desired behaviour
 
@@ -33,7 +31,7 @@ superseded attempt changes nothing.
 - **Discovery succeeds**: the workspace is shown, unless the attempt was
   superseded.
 - **The attempt fails** (access denied, Drive error): an error [message](messages.md)
-  says so. A Google window that was closed or blocked is not an error, so that message
+  says so, and that local work goes on. A Google window that was closed or blocked, or a script that needs another click, is not an error, so that message
   is neutral. A grant from this attempt ends. The previous grant
   survives if the attempt failed before its grant arrived.
 - **Cancel** abandons the pending attempt and clears its messages. The active
@@ -43,26 +41,26 @@ superseded attempt changes nothing.
   or another account. [Messages about its files](messages.md#accounts) end with it.
 - **The active grant expires**. Its timer ends it, and so does Google rejecting the token,
   or the page returning to the screen after its time, because timers stand still while a
-  computer sleeps. Then:
+  computer sleeps. Its requests and Google Picker stop. Then:
   - while its own discovery runs, the attempt is cancelled;
   - while another attempt is choosing, that attempt continues;
   - with no attempt, messages from earlier attempts are cleared.
 
   An expiry happens several times a day, so there is no message about it. The
   [lapsed workspace](#without-a-connection) shows it.
+- **What the user sees is the whole state.** A stale message beside the right one
+  is a bug, so the session's message goes when its state does.
 
 ## Without a connection
 
-`lapsed` holds the account this tab belongs to while it has no workspace
-([#37](https://github.com/alexfeigin/dance-breakdown/issues/37)). That is the account this tab
+`lapsed` holds the account this tab belongs to while it has no workspace. That is the account this tab
 showed last or, before it shows one, the one the browser remembered when the page loaded.
 A [switch in another tab](#other-tabs) replaces it with the new account.
 
 - **What stays.** The Google Drive section, its folder, tab and tiles, with the account's email and
   **Reconnect**. After an expiry it is the ended workspace itself, so nothing on
   screen moves. After a reload it is built from the
-  [remembered view](drive-workspace.md#remembered-across-reloads), again after every
-  further reload. If there is no remembered view, the email and **Reconnect** show alone.
+  [remembered view](drive-workspace.md#remembered-across-reloads). If there is none, the email and **Reconnect** show alone.
 - **It can't act.** The signal of a lapsed workspace has ended, so its requests reject, and
   its writer stores nothing. It is never put in `workspace`, which means "connected".
   What needs Drive is disabled. Folders visited before can still be browsed.
@@ -76,13 +74,14 @@ A [switch in another tab](#other-tabs) replaces it with the new account.
 - **A different account** replaces everything. Nothing of the first account stays or opens.
 - **A new workspace or Disconnect** removes it. Without a remembered account, the page offers
   **Google Drive**, which shows the chooser.
-- **An open Drive Breakdown** [stays, and can be edited](drive-documents.md#autosave-and-recovery). It says that changes are only on this device
-  and has the same **Reconnect**. After a reload it says so too, but shows its content only once Drive confirms access.
+- **An open Drive Breakdown** [stays, and can be edited](drive-documents.md#autosave-and-recovery), with the same **Reconnect**.
+  After a reload it shows its content only once Drive confirms access.
 
 ## Renewing
 
-An expired connection comes back while the user works ([#100](https://github.com/alexfeigin/dance-breakdown/issues/100)). `renew` in
-[`driveSession.ts`](../../src/composables/driveSession.ts) does it, called by [`App.vue`](../../src/App.vue) for clicks.
+An expired connection comes back while the user works. `renew` in
+[`driveSession.ts`](../../src/composables/driveSession.ts) does it, called by [`App.vue`](../../src/App.vue) for clicks. Google's token flow has
+no refresh token, and a window needs a click, so it can't happen without one.
 
 - **Any click on the page can do it**, if something needs Drive: an open Drive Breakdown, edits that wait or unfinished work. Google's window opens for a moment
   and closes by itself. Typing doesn't, because the window could take the keys. **Reconnect** stays for the rest.
@@ -96,7 +95,7 @@ An expired connection comes back while the user works ([#100](https://github.com
 ## Remembered connection
 
 [ADR 0002](../adr/0002-remember-the-drive-connection.md) keeps the active grant
-across reloads, new tabs and browser restarts. The owner of what is stored is
+across reloads, new tabs and browser restarts, and says what that risks. The owner of what is stored is
 [`rememberedGrant.ts`](../../src/lib/drive/rememberedGrant.ts); only the session
 calls it.
 
@@ -111,16 +110,16 @@ calls it.
   a rejected restore): the token is forgotten, unless another tab has
   stored a newer one by then, or this tab was only [following another tab](#other-tabs). The account's ID is kept to find its
   remembered view, and its email as a hint for **Reconnect**.
-- **Disconnect** forgets the token, the account and the hint. It also attempts to remove
+- **Disconnect** forgets the token, the account and the hint. It also removes the remembered views and
   [unused cached Videos](drive-documents.md#reusing-a-drive-video).
 - Storage that cannot be read or written only means the session is not
-  remembered. Sign-in still works.
+  remembered, and each tab is on its own. Sign-in still works.
 
 ## Other tabs
 
 Tabs share the remembered connection, and each has its own two lifetimes. A tab hears that another
 one changed what is remembered through the browser's `storage` event, and looks again when it returns
-to the screen, in case it was suspended ([#23](https://github.com/alexfeigin/dance-breakdown/issues/23)).
+to the screen, in case it was suspended.
 
 - **Disconnect** in one tab ends both lifetimes, all messages and the lapsed account in every other
   tab, as it does in its own. Each tab then also wipes the remembered views and unused cached Videos,
@@ -144,31 +143,4 @@ to the screen, in case it was suspended ([#23](https://github.com/alexfeigin/dan
   [that tab itself](drive-documents.md#autosave-and-recovery). Edits that browser storage refused are
   only in that tab, and it says so and asks to keep it open.
 
-**What the user sees** is the whole state. A stale message beside the right one
-is a bug, so the session's [message](messages.md) goes when its state does. Errors add "You can still work locally".
-"Click again" is no error.
-
-## Current limitations
-
-- The token is kept in `localStorage` until it expires (see ADR 0002 for the
-  risk). It lasts about an hour, and the browser token flow has no refresh
-  token, so a [renewal](#renewing) still needs a click.
-- [Other tabs](#other-tabs) can't hear of a change that browser storage refused. Without storage each
-  tab is on its own.
-- The rules live in nine variables (`attempt`, `active`, `grant`, `spent`, `extending`, `connecting`,
-  `lapsed`, `failure`, `info`). An explicit state model was suggested in
-  review and deferred.
-- A connected workspace holds its Drive client and the active grant's signal.
-  [Document operations](drive-documents.md) also observe their own cancellation
-  signal for UI updates and Video playback. The shared
-  [JSON cache](drive-workspace.md#drive-cards) belongs to the grant. Replacing
-  the grant aborts both discovery and transfers. The cache of an ended grant can only be read.
-- The grant also holds the library's shared Breakdowns, known documents, Recent list and last
-  folder path, written only by `Workspace` methods. Google Picker receives the
-  access token. It is dismissed when the grant ends.
-- The popup timing is verified only in desktop Chrome. Live mobile Safari is a
-  manual check.
-
-## Tests
-
-[Connect, expire, switch account and Disconnect](../testing.md#connect-expire-switch-account-and-disconnect), [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
+Tests: [Connect, expire, switch account and Disconnect](../testing.md#connect-expire-switch-account-and-disconnect), [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
