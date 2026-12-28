@@ -26,6 +26,32 @@ export default tseslint.config(
       'no-useless-escape': 'off',
     },
   },
+  // One way to tell the user something. See "Telling the user something" in CODING_STANDARDS.md.
+  {
+    files: ['src/**/*.{ts,vue}'],
+    ignores: ['src/lib/userFacingError.ts'],
+    rules: {
+      'no-alert': 'error',
+      'no-restricted-syntax': ['error',
+        { selector: "BinaryExpression[operator='instanceof'][right.name='UserFacingError']", message: "Use `explain(cause) ?? '…'` from src/lib/userFacingError.ts." },
+        { selector: "CallExpression[callee.property.name='showModal']", message: 'Use AppDialog.vue. It keeps messages usable while the dialog is open.' },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.vue'],
+    rules: {
+      'vue/no-restricted-html-elements': ['error', { element: 'dialog', message: 'Use AppDialog.vue. It keeps messages usable while the dialog is open.' }],
+      'vue/no-restricted-static-attribute': ['error',
+        { key: 'role', value: 'alert', message: 'Use `tell` from src/composables/messages.ts, or FieldProblem.vue for one field.' },
+        { key: 'aria-live', value: 'assertive', message: 'Use `tell` from src/composables/messages.ts.' },
+      ],
+    },
+  },
+  {
+    files: ['src/components/AppDialog.vue'],
+    rules: { 'vue/no-restricted-html-elements': 'off', 'no-restricted-syntax': 'off' },
+  },
   // The e2e build has a placeholder client ID: specs without the fixture's fake
   // sign-in would load Google's real script.
   {

@@ -3,6 +3,7 @@ import { openDocument } from '../lib/driveDocuments'
 import { hasDraft } from '../lib/driveDraft'
 import { MissingFile } from '../lib/fileTransfers'
 import { AccessLost } from '../lib/driveResponse'
+import { during } from './messages'
 import { leaseName, LeaseRefused, leasesSupported, requestLease, tryLease, type EditLease } from '../lib/editLease'
 import type { Workspace } from './drive'
 import type { useDriveSync } from './driveSync'
@@ -87,7 +88,9 @@ export function useDriveEditing(sync: Sync, page: Page) {
     if (waiting.value || starting.value) return
     waiting.value = starting.value = true
     try {
-      if (await obtain()) return use()
+      // It can take a while for another tab to save and hand over.
+      const started = await during('Starting to edit…', obtain, { actions: [{ label: 'Cancel', run: () => attempt?.abort() }], signal: page.workspace.value?.accountSignal })
+      if (started) return use()
     } finally {
       // `use` has begun, so the page knows by itself that it needs the lease.
       waiting.value = starting.value = false

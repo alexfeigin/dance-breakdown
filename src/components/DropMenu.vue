@@ -163,7 +163,8 @@ summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .menu-panel {
   position: absolute;
   top: calc(100% + 6px);
-  z-index: 30;
+  /* Above the messages: the user has just opened it. */
+  z-index: 61;
   background: var(--paper);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);

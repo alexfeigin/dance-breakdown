@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from 'vue'
 import type { Move } from '../lib/types'
 import { addMove, state } from '../composables/store'
-import { flash } from '../composables/flash'
+import { tell } from '../composables/messages'
 
 /**
  * Segment name field with a dropdown of moves from the Move Library. Picking one fills
@@ -75,7 +75,7 @@ function onBlur() {
   open.value = false
   if (model.value !== valueAtFocus && isNew.value) {
     const entry = addMove(model.value)
-    if (entry) flash(`Added “${entry.name}” to your Move Library`)
+    if (entry) tell(`Added “${entry.name}” to your Move Library`)
   }
 }
 

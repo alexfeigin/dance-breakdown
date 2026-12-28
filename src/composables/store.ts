@@ -8,7 +8,7 @@ import { copyContent, makeSegment, makeBreakdown } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { DEFAULT_TITLE, isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 import { deleteForever, restoreEntry, trashBreakdown, trashFolder, type TrashedItem } from '../lib/localTrash'
-import { flash } from './flash'
+import { tell } from './messages'
 import { moveLocalVideo, releaseLocalVideo } from './localVideos'
 import { breakdownTitle } from '../lib/wording'
 
@@ -28,9 +28,9 @@ const storage = browserLocalStore({
   applying: update => keepShown(update),
   conflict(copy, from) {
     if (from) moveLocalVideo(from, copy.id)
-    tell(`“${copy.title}” has your edits. Another tab changed the original too, and both were kept.`)
+    tell(`“${copy.title}” has your edits. Another tab changed the original too, and both were kept.`, { tone: 'warning' })
   },
-  moveConflict: move => tell(`“${move.name}” was changed in another tab too. Both names were kept in the Move Library.`),
+  moveConflict: move => tell(`“${move.name}” was changed in another tab too. Both names were kept in the Move Library.`, { tone: 'warning' }),
   cutsReplaced: ids => { cutsReplaced.value = ids },
   removed: id => { if (!undoable.has(id)) void releaseLocalVideo(id) },
   trashed: items => { localTrash.value = items },
@@ -44,12 +44,6 @@ export const pendingSaveRecovery = ref<PendingSaveRecovery>()
 export function discardDamagedPendingSave() {
   const pending = pendingSaveRecovery.value
   if (pending?.raw !== undefined && !pending.data) storage.discardPendingSave(pending.raw)
-}
-
-/** A message about data must be seen, so one from a hidden page waits until it is visible. */
-function tell(message: string) {
-  if (document.visibilityState !== 'hidden') return flash(message, 12_000)
-  document.addEventListener('visibilitychange', () => tell(message), { once: true })
 }
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value)))

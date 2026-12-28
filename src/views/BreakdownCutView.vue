@@ -5,11 +5,11 @@ import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCheck, faPause, faPlay, faRotateLeft, faScissors } from '@fortawesome/free-solid-svg-icons'
 import { cutsReplaced, findBreakdown, routeKey } from '../composables/store'
-import { flash } from '../composables/flash'
+import { tell } from '../composables/messages'
 import { formatTime } from '../lib/time'
 import { addedCount, cut, cutKeyAction, skip, startSession, undo, type CutSession } from '../lib/cutting'
 import VideoPanel from '../components/VideoPanel.vue'
-import { count, segmentTitle } from '../lib/wording'
+import { breakdownTitle, count, segmentTitle } from '../lib/wording'
 
 /*
  * The cut screen: the Video and one big area to cut in, filling the window with nothing to scroll,
@@ -83,8 +83,8 @@ function doUndo() {
 function finish(message?: string) {
   const s = session.value
   const n = s?.adding ? addedCount(s) : 0
-  if (message) flash(message)
-  else if (n) flash(`${count(n, 'Segment')} added. Name them when you're ready`)
+  if (message) tell(message)
+  else if (n) tell(`${count(n, 'Segment')} added. Name them when you're ready`)
   const t = videoPanel.value?.getCurrentTime()
   session.value = null
   if (drive) return drive.navigate('edit', t)
@@ -94,7 +94,8 @@ function finish(message?: string) {
 // Another tab changed the Segments or Cuts. Undo here refers to the earlier ones.
 watch(cutsReplaced, changed => {
   if (drive || !breakdown.value || !changed.has(breakdown.value.id)) return
-  flash('Cuts changed in another tab')
+  tell('Another tab changed the Cuts of “' + breakdownTitle(breakdown.value?.title) + '”, so cutting stopped. Every Cut you made was kept unless the other tab changed it.',
+    { tone: 'warning' })
   back()
 })
 

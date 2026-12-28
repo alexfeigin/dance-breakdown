@@ -42,10 +42,10 @@ reviewer should be able to name the one place where a given write can happen.
 An error says what happened and what the user can do. Missing, denied,
 expired, over quota and transient are different situations. A 404 from Drive
 can mean lost access, so it is not proof that a file is gone. Only
-`UserFacingError` messages reach the screen. A failed read never leads to a
+`UserFacingError` messages reach the screen: `explain(cause) ?? 'what to say otherwise'`. A failed read never leads to a
 write.
 
-## One style for controls and messages
+## One style for controls
 
 Shared styles live in [`styles.css`](src/styles.css). A component adds layout, not
 another kind of button, tile or dialog.
@@ -53,17 +53,30 @@ another kind of button, tile or dialog.
 - **Buttons:** plain, `primary` for the main action of a place, `quiet` beside those,
   with `danger-text` or `destructive` when something is removed. `icon-only` needs an
   `aria-label`, and `link` looks like one.
-- **Messages:** [`AppMessage`](src/components/AppMessage.vue). Its tone follows what
-  happened, never the wording: `error` when it didn't work, `warning` when the user should
-  know or decide, `info` for an outcome, `busy` for progress. An expired connection is none
-  of these, because it happens every day.
-- **One wrong field:** `field-error` beside it.
-- **Stopped by the user:** never an `error`. Say what may be left behind.
-- **A failure with no place on the page:** `tell`, never the browser's own `alert`. The header's
-  short `flash` is for confirmations and for a fallback or a hint that needs no answer.
 - **Nothing to show:** `empty-state`, with the next step if there is one.
 - **No title, or a number of things:** [`wording.ts`](src/lib/wording.ts).
 - **Menus:** every action has an icon. Lists of the user's own names have none.
+
+## Telling the user something
+
+What the user sees is in the [contract](docs/contracts/messages.md). Lint stops other ways.
+
+- **Something happened:** `tell`, as in [`localVideos.ts`](src/composables/localVideos.ts). Its tone follows what
+  happened, never the wording: `error` when it didn't work, `warning` when the user should know, `info` for an outcome.
+  Say what the app does about a problem, or what was kept. An expired connection is none of these, because it happens every day.
+- **It can be undone:** `offerUndo`, as in [`moving.ts`](src/composables/moving.ts).
+- **It names a Drive file:** pass the Workspace's `accountSignal`, or its `signal` if a button needs the connection.
+  Take both the name and the signal before waiting for anything. Afterwards, another account can be connected.
+- **A problem that lasts**, such as a failed save: `tellWhile`, as in [`App.vue`](src/App.vue). It goes when the problem does.
+- **Long work:** `during`, as in [`saveToDrive.ts`](src/composables/saveToDrive.ts).
+- **It outlives its page**, so name what it is about: `about` in [`wording.ts`](src/lib/wording.ts).
+- **A change that was sent to Drive** is told even if the user left the page: `trackWrites` in [`editLease.ts`](src/lib/editLease.ts).
+  A read that nobody waits for any more isn't.
+- **Stopped by the user:** never an `error`. Say what may be left behind.
+- **Saved or not:** [`SaveStatus`](src/components/SaveStatus.vue), beside what it is about.
+- **One wrong field:** [`FieldProblem`](src/components/FieldProblem.vue), as in [`FolderForm`](src/components/FolderForm.vue).
+- **A place without its content:** plain text there, with the next step, as in [`VideoPanel`](src/components/VideoPanel.vue).
+- **A question:** `ask`. Any other dialog: [`AppDialog`](src/components/AppDialog.vue), as in [`SlugDialog`](src/components/SlugDialog.vue).
 
 ## Asynchronous lifetimes
 

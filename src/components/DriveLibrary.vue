@@ -15,7 +15,7 @@ import { matchesSearch } from '../lib/breakdownSearch'
 import { downloadText } from '../lib/browser'
 import { DamagedDocument } from '../lib/driveDocuments'
 import { hasDraft, newDrafts, takeDraft } from '../lib/driveDraft'
-import { leaseName, leasesSupported, tryLease } from '../lib/editLease'
+import { leaseName, leasesSupported, trackWrites, tryLease } from '../lib/editLease'
 import { beginDocument, finishDocument } from '../lib/driveCreate'
 import { fileSlug } from '../lib/markdown'
 import { exportBreakdown } from '../lib/transfer'
@@ -23,11 +23,10 @@ import type { DriveReference } from '../lib/types'
 import { checkDraft, deleteInDrive, itemName } from '../composables/deleting'
 import { moveInDrive } from '../composables/moving'
 import { useTileDrag } from '../composables/tileDrag'
-import { ask, tell } from '../composables/confirmation'
-import { createNotice } from '../composables/createNotice'
+import { ask } from '../composables/confirmation'
+import { tell, tellWhile } from '../composables/messages'
 import { exceedsVideoLimit, videoLimitLabel } from '../lib/videoSize'
-import { UserFacingError } from '../lib/userFacingError'
-import AppMessage from './AppMessage.vue'
+import { explain, UserFacingError } from '../lib/userFacingError'
 import DragPreview from './DragPreview.vue'
 import DriveThumbnail from './DriveThumbnail.vue'
 import DriveRecent from './DriveRecent.vue'
@@ -40,7 +39,7 @@ import DriveShare from './DriveShare.vue'
 import SaveCopy from './SaveCopy.vue'
 import BreakdownMenu from './BreakdownMenu.vue'
 import BreakdownCard from './BreakdownCard.vue'
-import { breakdownTitle } from '../lib/wording'
+import { about, breakdownTitle } from '../lib/wording'
 
 const props = defineProps<{
   workspace: Workspace; selecting?: boolean; search?: string
@@ -69,14 +68,12 @@ const moving = shallowRef<{ item: DriveFile; from: DriveFile[] }>()
 const busy = ref(false)
 const root = ref<HTMLElement>()
 const refreshing = ref(false)
-const message = ref('')
-/** What was asked for happened, but `message` says what didn't go with it. */
-const partly = ref(false)
-watch(message, () => { partly.value = false }, { flush: 'sync' })
-function warn(text: string) {
-  message.value = text
-  partly.value = true
-}
+/** Whether the open folder has been shown, now or when it was last visited. */
+let listed = false
+/** Why the open folder can't be shown. */
+const unread = ref('')
+/** What the user was told about a listing. A later one that works takes it back. */
+let outdated: ReturnType<typeof tell> | undefined
 const creating = ref(false)
 const recent = target.recent
 const locked = computed(() => busy.value || !!props.lapsed)
@@ -88,22 +85,37 @@ const canCreate = computed(() => folder.value.capabilities?.canAddChildren)
 /** What `run` is doing. It never rejects. */
 let running: Promise<void> | undefined
 /** Does nothing while something else is running, which the controls show by being disabled. */
-function run(action: () => Promise<void>, uncertain?: string): Promise<void> {
+function run(action: () => Promise<void>, failure?: Failure): Promise<void> {
   if (busy.value) return Promise.resolve()
-  return running = perform(action, uncertain)
+  return running = perform(action, failure)
+}
+/**
+ * What to say if the reason is unknown, and what it is about. `sent`: whether a change went to Drive. That is
+ * news even if this page was left meanwhile. A read that nobody waits for any more isn't.
+ */
+interface Failure { otherwise: string; about?: string; sent?: () => boolean }
+const failed: Failure = { otherwise: 'Drive request failed. Try again.' }
+/** Change an item in Drive through the workspace that `action` gets. */
+function change(item: DriveFile, action: (through: Workspace) => Promise<void>, start = run) {
+  const { workspace, sent } = trackWrites(target)
+  return start(() => action(workspace), {
+    otherwise: 'The change to “' + itemName(item) + '” is not confirmed. Check Drive before retrying.', about: itemName(item), sent,
+  })
 }
 /** For what the user did while Drive was still answering, such as a drop. */
-async function runNext(action: () => Promise<void>, uncertain?: string) {
+async function runNext(action: () => Promise<void>, failure?: Failure) {
   while (busy.value) await running
-  return run(action, uncertain)
+  return run(action, failure)
 }
-async function perform(action: () => Promise<void>, uncertain = 'Drive request failed. Refresh and try again.') {
+async function perform(action: () => Promise<void>, { otherwise, about: name, sent } = failed) {
   busy.value = true
-  message.value = ''
   try {
     await action()
   } catch (cause) {
-    if (!signal.aborted) message.value = cause instanceof UserFacingError ? cause.message : uncertain
+    if (sent?.() || !signal.aborted) {
+      const text = (!signal.aborted && explain(cause)) || otherwise
+      tell(name ? about(name, text) : text, { tone: 'error', signal: target.accountSignal })
+    }
   } finally {
     busy.value = false
   }
@@ -118,8 +130,23 @@ async function browse(next: DriveFile[]) {
     await load(next, request)
   } catch (cause) {
     // The user is somewhere else by now, so this failure is not news.
-    if (request === latest || signal.aborted) throw cause
+    if (request !== latest || signal.aborted) return
+    const reason = explain(cause) ?? 'Check your connection.'
+    if (!listed) unread.value = reason
+    else if (next.at(-1)!.id !== folder.value.id) {
+      tell('“' + next.at(-1)!.name + '” didn’t open. ' + reason, { tone: 'error', signal: target.accountSignal })
+    } else {
+      outdated = tell('“' + folder.value.name + '” in Google Drive was not refreshed, so what you see may be out of date. ' + reason,
+        { tone: 'warning', signal: target.accountSignal })
+    }
   }
+}
+/** The open folder is on screen, as `items`. */
+function show(next: DriveFile[], items: DriveFile[]) {
+  path.value = next
+  files.value = items
+  listed = true
+  unread.value = ''
 }
 async function load(next: DriveFile[], request: number) {
   const settle = target.asking()
@@ -130,8 +157,8 @@ async function load(next: DriveFile[], request: number) {
   signal.throwIfAborted()
   // A folder that was left still gets its fresh listing remembered for next time.
   if (request !== latest) return target.listed(checked, items)
-  path.value = checked
-  files.value = items
+  outdated?.withdraw()
+  show(checked, items)
   if (props.selecting) target.listed(checked, items)
   else target.browsed(checked, items)
 }
@@ -146,18 +173,12 @@ function navigate(next: DriveFile[]) {
   if (props.lapsed) return showRemembered(remembered ? next : [breakdowns])
   if (!remembered || busy.value || target.returning(next)) return run(() => browse(next))
   creating.value = false
-  message.value = ''
-  path.value = next
-  files.value = remembered
+  show(next, remembered)
   if (!props.selecting) target.browsed(next, remembered, false)
   refreshing.value = true
   const request = browse(next)
   const current = latest
-  request.catch(cause => {
-    if (!signal.aborted && current === latest) {
-      message.value = cause instanceof UserFacingError ? cause.message : 'Drive request failed. Refresh and try again.'
-    }
-  }).finally(() => {
+  void request.finally(() => {
     if (current === latest) refreshing.value = false
   })
 }
@@ -166,8 +187,7 @@ function navigate(next: DriveFile[]) {
 const visited = (next: DriveFile[]) => !props.lapsed || !!target.remembered(next)
 const trail = computed(() => path.value.map((part, i) => ({ name: part.name, place: part.id, disabled: busy.value || !visited(path.value.slice(0, i + 1)) })))
 function showRemembered(next: DriveFile[]) {
-  path.value = next
-  files.value = target.remembered(next) ?? []
+  show(next, target.remembered(next) ?? [])
   // A reconnect returns to this folder.
   target.browsed(next, files.value, false)
 }
@@ -175,7 +195,7 @@ watch(() => props.lapsed, () => {
   // Requests end with the connection, and their failures are not news.
   latest++
   refreshing.value = creating.value = false
-  message.value = sharedMessage.value = recentMessage.value = ''
+  unread.value = sharedMessage.value = recentMessage.value = ''
   sharing.value = copying.value = undefined
   cancelDrag()
   const from = moving.value?.from
@@ -202,15 +222,6 @@ const canStart = computed(() => !props.selecting && !moving.value && !showRecent
 const starting = ref(false)
 /** The Video that the new Breakdown is for. */
 const startingFor = ref<string>()
-const notice = computed(() => !props.selecting && createNotice.value?.account === target.account.permissionId ? createNotice.value.text : '')
-function dropNotice() {
-  if (notice.value) createNotice.value = undefined
-}
-onBeforeUnmount(dropNotice)
-/** Any action in the library answers the notice. */
-function acted(event: MouseEvent) {
-  if ((event.target as Element).closest('a, button, summary')) dropNotice()
-}
 function start() {
   if (canStart.value) begin(path.value)
 }
@@ -221,7 +232,6 @@ function startFor(video: DriveFile) {
 /** Nothing is created in Drive yet. The editor does that, once there is something to save. */
 function begin(place: DriveFile[], video?: DriveFile) {
   if (locked.value) return
-  dropNotice()
   starting.value = true
   startingFor.value = video?.id
   void run(async () => {
@@ -278,25 +288,20 @@ async function discard({ title, doc }: (typeof drafts.value)[number]) {
 }
 defineExpose({ start, canStart, starting, locked })
 
-async function move() {
+function move() {
   const { item, from } = moving.value!
-  if (await moveTo(item, from, path.value)) moving.value = undefined
+  void change(item, async through => {
+    if (await moveTo(through, item, from, path.value)) moving.value = undefined
+  })
 }
 /** Returns whether it moved. The folder on screen stays, whatever the destination is. */
-async function moveTo(item: DriveFile, from: DriveFile[], to: DriveFile[]) {
-  const moved = await moveInDrive(target, item, from, to).catch(cause => {
-    // Nobody would see it on this page any more.
-    if (lifetime.signal.aborted && !target.signal.aborted) {
-      void tell('Couldn’t move “' + itemName(item) + '”', cause instanceof UserFacingError ? cause.message : unconfirmed)
-    }
-    throw cause
-  })
-  if (moved?.problem && lifetime.signal.aborted) void tell('Check who has access', moved.problem)
-  signal.throwIfAborted()
+async function moveTo(through: Workspace, item: DriveFile, from: DriveFile[], to: DriveFile[]) {
+  const moved = await moveInDrive(through, item, from, to)
   if (!moved) return false
+  if (moved.problem) tell(about(itemName(item), moved.problem), { tone: 'warning', signal: target.accountSignal })
+  if (signal.aborted) return true
   // A listing requested before the move was corrected by the Workspace, or will be when it arrives.
   files.value = target.remembered(path.value) ?? files.value
-  if (moved.problem) warn(moved.problem)
   return true
 }
 
@@ -339,19 +344,19 @@ const { dragged, point, bin, overBin, cancel: cancelDrag } = useTileDrag<Held, D
       wanted = undefined
     }
     if (into.at(-1)!.id === from.at(-1)!.id) return
-    void runNext(async () => {
-      if (!await moveTo(item, from, into)) returnTo(from)
-    }, unconfirmed).then(settled)
+    void change(item, async through => {
+      if (!await moveTo(through, item, from, into)) returnTo(from)
+    }, runNext).then(settled)
   },
   deletable: ({ item }) => isDocument(item) ? !hiddenActions(item, true).includes('delete')
     : !!item.capabilities?.canTrash && !(item.mimeType === folderType && props.saving),
   remove({ item, from, seen }) {
     // A folder that is still loading doesn't open any more.
     returnTo(from)
-    void runNext(async () => {
+    void change(item, async through => {
       if (item.mimeType === folderType && props.saving) throw new UserFacingError(staysDuringSave)
-      await (isDocument(item) ? removeDocument(item, seen) : remove(item))
-    }, unconfirmed).then(settled)
+      await (isDocument(item) ? removeDocument(through, item, seen) : remove(through, item))
+    }, runNext).then(settled)
   },
   cancel: ({ from }) => returnTo(from),
 })
@@ -373,7 +378,9 @@ async function pick() {
 }
 
 // The tiles on screen come from this browser until Drive answers. A failed answer leaves them alone.
+/** Told, if there is an older list to look at. Without one, its place on the page says it. */
 const sharedMessage = ref('')
+tellWhile(() => sharedMessage.value && sharedFiles.value.length ? sharedMessage.value : '', () => ({ tone: 'warning', signal: target.accountSignal }), { key: 'shared' })
 let sharedRequest: AbortController | undefined
 async function refreshShared() {
   if (props.lapsed) return
@@ -388,6 +395,7 @@ async function refreshShared() {
 }
 
 const recentMessage = ref('')
+tellWhile(() => showRecent.value && recent.value.length ? recentMessage.value : '', () => ({ tone: 'warning', signal: target.accountSignal }), { key: 'recent' })
 let recentRequest: AbortController | undefined
 async function refreshRecent() {
   if (props.lapsed) return
@@ -403,7 +411,7 @@ async function refreshRecent() {
 
 if (!props.selecting) void refreshRecent()
 if (!props.selecting && documents.value && path.value.length === 1) {
-  files.value = target.files
+  show(path.value, target.files)
   target.documents.show(files.value)
 } else void navigate(path.value)
 // Discovery can confirm a newer root listing after a remembered one was shown.
@@ -454,7 +462,6 @@ const sharing = shallowRef<{ file: DriveFile; video?: DriveReference }>()
 const copying = shallowRef<DriveFile>()
 // A tile has no Picker choice or link to take a Video's key from, only the Breakdown.
 const videoKeys = { picked: [] }
-const alert = ref<InstanceType<typeof AppMessage>>()
 
 /** Rights as last listed. Drive decides again when an action runs. */
 function hiddenActions({ capabilities }: DriveFile, movable: boolean) {
@@ -476,7 +483,7 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
   if (action === 'move') return startMove(listed)
   if (action === 'delete') {
     const seen = shownVersion(file)
-    await run(() => removeDocument(listed, seen), unconfirmed)
+    await change(listed, through => removeDocument(through, listed, seen))
     return settled()
   }
   await run(async () => {
@@ -490,13 +497,13 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
     if (action === 'export') {
       downloadText(fileSlug(current.breakdown.title) + '.json', JSON.stringify(exportBreakdown(current.breakdown), null, 2), 'application/json')
     } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.breakdown, videoKeys) }
-  })
+  }, { ...failed, about: itemName(file) })
   await settled()
 }
 /** What the tile shows. A fresh read replaces it. */
 const shownVersion = (file: DriveFile) => target.documents.revision(file.id) ?? file.sha256Checksum
 /** Delete a Breakdown if Drive still has the version that the user saw. */
-async function removeDocument(listed: DriveFile, seen: string | undefined) {
+async function removeDocument(through: Workspace, listed: DriveFile, seen: string | undefined) {
   const file = withKey(listed, target.known.get(listed.id))
   checkDraft(target, file)
   const current = await target.documents.read(file, true).catch(cause => {
@@ -510,19 +517,17 @@ async function removeDocument(listed: DriveFile, seen: string | undefined) {
       + (found(listed) ? 'Its tile is up to date now. Check it, then delete it again.'
         : 'It no longer matches your search. Clear the search to check it.'))
   }
-  await remove(current?.file ?? { ...file, sha256Checksum: seen })
+  await remove(through, current?.file ?? { ...file, sha256Checksum: seen })
 }
 const staysDuringSave = 'It can’t be deleted while a Breakdown is being saved to Google Drive.'
-const unconfirmed = 'Change unconfirmed. Check Drive before retrying.'
-/** Show what went wrong and, if the focus was on a tile that is gone, keep it in the library. */
+/** If the focus was on a tile that is gone, keep it in the library. */
 async function settled() {
   await nextTick()
-  if (message.value) (alert.value?.$el as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' })
-  else if (document.activeElement === document.body) root.value?.focus({ preventScroll: true })
+  if (document.activeElement === document.body) root.value?.focus({ preventScroll: true })
 }
 
-async function remove(file: DriveFile) {
-  await deleteInDrive(target, file, signal)
+async function remove(through: Workspace, file: DriveFile) {
+  await deleteInDrive(through, file, signal)
   // A listing requested before the deletion must not bring the tile back.
   latest++
   refreshing.value = false
@@ -530,7 +535,7 @@ async function remove(file: DriveFile) {
 }
 /** A folder or a file that isn't a Breakdown. */
 async function removeListed(file: DriveFile) {
-  await run(() => remove(file), unconfirmed)
+  await change(file, through => remove(through, file))
   await settled()
 }
 
@@ -548,7 +553,7 @@ function openLibrary(root: DriveFile) {
 </script>
 
 <template>
-  <div ref="root" class="library" tabindex="-1" @click.capture="acted">
+  <div ref="root" class="library" tabindex="-1">
     <DriveShare v-if="sharing" :workspace="target" :document="sharing.file" :video="sharing.video" :video-keys="videoKeys"
       :replacement="false" @close="sharing = undefined" />
     <SaveCopy v-if="copying" :workspace="target" :document="copying" :video-keys="videoKeys" persist @close="copying = undefined" />
@@ -564,16 +569,14 @@ function openLibrary(root: DriveFile) {
         <FontAwesomeIcon :icon="faClockRotateLeft" /> Recent
       </button>
     </div>
-    <AppMessage v-if="notice" tone="warning" class="notice-row">{{ notice }}</AppMessage>
     <template v-if="showRecent">
-      <AppMessage v-if="recentMessage" tone="warning" role="status" class="notice-row">{{ recentMessage }}</AppMessage>
       <DriveRecent :files="shownRecent" :opening="opening" />
-      <p v-if="!recent.length" class="empty-state">No recent Breakdowns available.</p>
+      <p v-if="!recent.length" class="empty-state">{{ recentMessage ? 'Your recent Breakdowns can’t be shown, because Google Drive didn’t answer. Open this tab again to retry.' : 'No recent Breakdowns available.' }}</p>
       <p v-else-if="!shownRecent.length" class="empty-state" role="status">No recent Breakdowns match “{{ search }}”.</p>
     </template>
     <template v-else>
       <MoveBar v-if="moving" :name="moving.item.name" :busy="busy" :allowed="!!canCreate && moving.from.at(-1)?.id !== folder.id"
-        :notice="moveNotice || undefined" @move="run(move, unconfirmed)" @cancel="moving = undefined" />
+        :notice="moveNotice || undefined" @move="move" @cancel="moving = undefined" />
       <div class="tools">
         <button v-if="!selecting && !moving && documents" :disabled="locked" class="quiet open" @click="run(pick)">
           <FontAwesomeIcon :icon="faFolderOpen" /> Open another Breakdown
@@ -589,7 +592,6 @@ function openLibrary(root: DriveFile) {
       </div>
       <FolderTrail v-if="path.length > 1 || moving" label="Drive folders" :parts="trail" @open="navigate(path.slice(0, $event + 1))" />
       <FolderForm v-if="creating" :busy="busy" @create="run(() => create($event))" @cancel="creating = false" />
-      <AppMessage v-if="message" :tone="partly ? 'warning' : 'error'" ref="alert">{{ message }}</AppMessage>
       <p v-if="searching && !moving" class="muted" role="status">
         {{ shownItems.length + (showShared ? shownShared.length : 0) ? 'Searching' : 'Nothing matches “' + search + '” in' }}
         “{{ folder.name }}”{{ showShared && sharedFiles.length ? ' and Shared with you' : '' }}. Folders inside it aren’t searched.
@@ -645,7 +647,11 @@ function openLibrary(root: DriveFile) {
           </li>
         </template>
       </ul>
-      <p v-else-if="!items.length && !folders.length && !busy && !message && !moving" class="empty-state">
+      <div v-else-if="unread && !busy" class="empty-state">
+        <p>“{{ folder.name }}” can’t be shown right now. {{ unread }}</p>
+        <button :disabled="locked" @click="reload"><FontAwesomeIcon :icon="faRotateRight" /> Retry</button>
+      </div>
+      <p v-else-if="!items.length && !folders.length && !busy && !moving" class="empty-state">
         <template v-if="selecting">No Videos here yet. Upload one or browse Drive.</template>
         <template v-else>
           No files in your Drive folder “{{ folder.name }}” yet.
@@ -655,9 +661,9 @@ function openLibrary(root: DriveFile) {
           </template>
         </template>
       </p>
-      <section v-if="showShared && (shownShared.length || sharedMessage)" class="shared">
+      <section v-if="showShared && (shownShared.length || (sharedMessage && !sharedFiles.length))" class="shared">
         <h3><FontAwesomeIcon :icon="faUserGroup" /> Shared with you</h3>
-        <AppMessage v-if="sharedMessage" tone="warning" role="status">{{ sharedMessage }}</AppMessage>
+        <p v-if="sharedMessage && !sharedFiles.length" class="muted">{{ sharedMessage }}</p>
         <ul class="grid">
           <BreakdownCard v-for="file in shownShared" :key="file.id" :to="address(file, 'shared')" :opening="isOpening(file, 'shared')"
             :file-name="file.name" :breakdown="preview(file)" :detail="sharedDetails.get(file.id)">
@@ -677,7 +683,6 @@ function openLibrary(root: DriveFile) {
 .tabs, .tools, .icons { display: flex; align-items: center; }
 .tabs { gap: 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tabs button { background: transparent; border: 0; }
-.notice-row { margin-top: 12px; }
 .tabs button { padding: 12px 2px; border-radius: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; color: var(--muted); }
 .tabs [aria-pressed="true"] { color: var(--accent-dark); border-color: var(--accent); }
 .tabs button:hover { background: var(--accent-soft); }

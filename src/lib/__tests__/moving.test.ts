@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { confirmation } from '../../composables/confirmation'
 import { createDriveSession } from '../../composables/drive'
 import { moveInDrive } from '../../composables/moving'
-import { undoNow, undoOffer } from '../../composables/undo'
+import { messages, missed, tell, undoLast } from '../../composables/messages'
 import type { DriveFile } from '../drive'
 import { folderHover, openDelay } from '../folderHover'
 import { exportBreakdown } from '../transfer'
@@ -90,15 +90,19 @@ it('says whose access Undo could not take back, and to nobody after Disconnect',
   }
   expect((await move([breakdowns, course], [breakdowns]))!.added).toHaveLength(1)
   drive.deniedShares.add(item.id)
-  const undone = undoNow()
-  await vi.waitFor(() => expect(confirmation.value?.message).toContain('guest@example.test'))
-  confirmation.value!.finish(false)
-  await undone
+  expect(undoLast()).toBe(true)
+  await vi.waitFor(() => expect(messages.at(-1)?.text).toContain('guest@example.test'))
   expect(item.parents).toEqual([course.id])
 
   // The message names a file of this account.
   await move([breakdowns, course], [breakdowns])
-  expect(undoOffer.value?.message).toContain('Turn')
+  expect(messages.at(-1)?.text).toContain('Turn')
+  // After an expiry it is still the same account, but Undo needs the connection.
+  tell('“Turn” was not shared', { tone: 'error', signal: workspace.accountSignal })
+  await vi.advanceTimersByTimeAsync(3_600_000)
+  await session.connect()
+  expect(messages).toEqual([])
+  expect(missed.map(message => message.text)).toContain('“Turn” was not shared')
   await session.disconnect()
-  expect(undoOffer.value).toBeUndefined()
+  expect([...messages, ...missed]).toEqual([])
 })

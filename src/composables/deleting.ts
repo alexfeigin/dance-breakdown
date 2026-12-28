@@ -5,11 +5,11 @@ import { hasDraft, newDrafts } from '../lib/driveDraft'
 import { leasedWorkspace, leaseName, LeaseRefused, leasesSupported, requestLease, type EditLease } from '../lib/editLease'
 import type { FolderPath } from '../lib/folders'
 import type { Breakdown, DriveReference } from '../lib/types'
-import { UserFacingError } from '../lib/userFacingError'
+import { explain, UserFacingError } from '../lib/userFacingError'
 import { fileSize } from '../lib/videoSize'
-import { ask, tell } from './confirmation'
+import { ask } from './confirmation'
 import type { Workspace } from './drive'
-import { flash } from './flash'
+import { tell } from './messages'
 import { restoreLocal, trashLocal } from './store'
 import { offerUndo } from './undo'
 import { breakdownTitle } from '../lib/wording'
@@ -22,7 +22,6 @@ import { breakdownTitle } from '../lib/wording'
 const quoted = (name: string) => '“' + name + '”'
 /** How an item in Drive is called in messages. */
 export const itemName = (file: DriveFile) => isDocument(file) ? file.name.replace(/\.breakdown$/, '') : file.name
-const reason = (cause: unknown, otherwise: string) => cause instanceof UserFacingError ? cause.message : otherwise
 export const restoredMessage = (name: string, moved: boolean) =>
   quoted(name) + ' restored' + (moved ? ' to the top level, because its folder is gone.' : '.')
 
@@ -38,15 +37,15 @@ export async function deleteLocal(item: Breakdown | FolderPath): Promise<boolean
       async undo() {
         try {
           const { moved } = await restoreLocal(deletion.id, true)
-          flash(restoredMessage(name, moved), 4000)
+          tell(restoredMessage(name, moved))
         } catch (cause) {
-          void tell('Couldn’t undo', reason(cause, 'Look for ' + quoted(name) + ' in the Trash.'))
+          tell('Couldn’t restore ' + quoted(name) + '. ' + (explain(cause) ?? 'Look for it in the Trash.'), { tone: 'error' })
         }
       },
     })
     return true
   } catch (cause) {
-    void tell('Couldn’t delete ' + quoted(name), reason(cause, 'Check browser storage and retry.'))
+    tell(quoted(name) + ' was not deleted. ' + (explain(cause) ?? 'Check browser storage and retry.'), { tone: 'error' })
     return false
   }
 }
@@ -107,19 +106,19 @@ export async function deleteInDrive(target: Workspace, file: DriveFile, signal: 
   const name = itemName(file)
   const offer = offerUndo({
     message: quoted(name) + (folder ? ' and everything in it' : '') + ' moved to trash.',
-    // It names a file of this account.
+    // It names a file of this account, and needs the connection.
     signal: target.signal,
     async undo() {
       try {
         const moved = await restoreInDrive(target, file)
-        flash(restoredMessage(name, moved), 4000)
+        tell(restoredMessage(name, moved), { signal: target.accountSignal })
       } catch (cause) {
-        if (!target.signal.aborted) void tell('Couldn’t undo', reason(cause, 'Restoring ' + quoted(name) + ' was not confirmed. Look for it in the Trash.'))
+        tell('Couldn’t restore ' + quoted(name) + '. ' + (explain(cause) ?? 'That is not confirmed. Look for it in the Trash.'), { tone: 'error', signal: target.accountSignal })
       }
     },
   })
   const videos = new Set(inside.filter(item => item.mimeType.startsWith('video/')).map(item => item.id))
-  if (videos.size) offer?.follow(describeUses(target, videos, folder))
+  if (videos.size) void offer.follow(describeUses(target, videos, folder))
 }
 
 /** The Breakdowns keep their Cuts and notes, but can't play it until it is restored. */
