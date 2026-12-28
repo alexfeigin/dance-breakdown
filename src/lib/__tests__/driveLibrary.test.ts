@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { discoverWorkspace, DriveError } from '../drive'
+import { discoverWorkspace } from '../drive'
+import { DriveError } from '../driveErrors'
 import { changeVideo, deleteDocument, deleteItemForever, moveItem, offerVideoTrash, restoreItem, trashItem, videoUses } from '../driveLibrary'
 import { openDocument, saveLocal } from '../driveDocuments'
 import { makeBreakdown, makeSegment } from '../seed'

@@ -7,7 +7,8 @@ import {
   faUserGroup, faFileLines, faFolderOpen,
 } from '@fortawesome/free-solid-svg-icons'
 import type { Workspace } from '../composables/drive'
-import { children, DriveError, folderType, type DriveFile } from '../lib/drive'
+import { children, folderType, type DriveFile } from '../lib/drive'
+import { DriveError } from '../lib/driveErrors'
 import { accessChange, addFolder, checkPath, isDocument, videoReference, withKey } from '../lib/driveLibrary'
 import type { BreakdownAction } from '../lib/breakdownActions'
 import { tellApart } from '../lib/lookalikes'

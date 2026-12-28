@@ -1,4 +1,5 @@
-import { DriveError, folderType } from './driveResponse'
+import { folderType } from './drive'
+import { DriveError } from './driveErrors'
 import type { DriveReference } from './types'
 
 interface Picker { setVisible(visible: boolean): void; dispose(): void }

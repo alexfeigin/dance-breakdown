@@ -1,8 +1,8 @@
-import { fileTransfers, type FileTransfers } from './fileTransfers'
-import { DriveError, fields, FolderUnavailable, folderType, responseError } from './driveResponse'
+import { DriveError, FileUnavailable } from './driveErrors'
 import { drivePrefix } from './storageKeys'
+import type { DriveReference } from './types'
 
-export { DriveError, driveExpiredMessage, folderType, FolderUnavailable } from './driveResponse'
+export const folderType = 'application/vnd.google-apps.folder'
 
 export interface DriveFile {
   id: string
@@ -31,7 +31,34 @@ interface ParentChange { addParents: string; removeParents?: string }
 /** `trashed: false` takes a file out of the trash and, with a move, into another folder in the same step. */
 export type FileChange = { trashed: true } | ({ trashed: false } & (ParentChange | object)) | ParentChange
 
-export interface Drive extends FileTransfers {
+export type Progress = (bytes: number) => void
+export interface Upload extends DriveReference {
+  // Only creates specify a parent. Edits keep the file's location, and its name unless `rename` gives another.
+  create?: { parent: string; name: string }
+  rename?: string
+  data: Blob
+  /** Called right before the content is sent. Throwing sends nothing. */
+  beforeSend?: () => Promise<void>
+}
+
+export interface Permission {
+  id: string
+  type: string
+  role: string
+  emailAddress?: string
+  domain?: string
+  allowFileDiscovery?: boolean
+  expirationTime?: string
+  deleted?: boolean
+  permissionDetails?: { inherited: boolean; role: string }[]
+  pendingOwner?: boolean
+  view?: string
+}
+export type Grant = Pick<Permission, 'type' | 'role' | 'emailAddress' | 'domain' | 'allowFileDiscovery'>
+export type PermissionChange = { create: Grant } | { id: string; role?: string }
+
+/** Everything the app asks of Drive. `driveClient` is the real one. */
+export interface Drive {
   account(): Promise<{ permissionId: string; emailAddress?: string; displayName?: string }>
   list(parent: string, pageToken?: string, attempt?: AbortSignal): Promise<{ files: DriveFile[]; nextPageToken?: string; incompleteSearch?: boolean }>
   /** Files other people own that this account can open and has authorized the app to use. */
@@ -40,9 +67,24 @@ export interface Drive extends FileTransfers {
   listViewed(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
   /** What was moved to the trash itself, among the files this app may use. */
   listTrashed(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>
-  /** Also answers for a file in the trash. */
+  /** Also answers for a file in the trash. `metadata` refuses those. */
   get(id: string): Promise<DriveFile>
-  createFolder(parent: string, name: string, attempt?: AbortSignal): Promise<DriveFile>
+  createFolder(parent: string, name: string, attempt?: AbortSignal, id?: string): Promise<DriveFile>
+  permissions(file: DriveReference, signal: AbortSignal): Promise<Permission[]>
+  /** Returns the ID of a grant it created. */
+  changePermission(file: DriveReference, change: PermissionChange, signal: AbortSignal): Promise<string | undefined>
+  update(file: DriveFile, change: FileChange, signal: AbortSignal): Promise<DriveFile>
+  /** Deletes a file, or a folder with everything in it, at once and without the trash. */
+  deleteForever(file: DriveReference, signal: AbortSignal): Promise<void>
+  /** Records when this account last viewed a file. Only metadata that Drive keeps for this account changes. */
+  view(file: DriveReference, time: string, signal: AbortSignal): Promise<void>
+  reserve(signal: AbortSignal): Promise<string>
+  metadata(file: DriveReference, signal: AbortSignal): Promise<DriveFile>
+  media(file: DriveReference, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>
+  download(file: DriveReference, signal: AbortSignal): Promise<Blob>
+  upload(file: Upload, signal: AbortSignal, progress?: Progress): Promise<DriveFile>
+  /** Drive duplicates the bytes itself. The result uses the reserved ID and none of the source's permissions. */
+  copy(source: DriveReference, create: { id: string; parent: string; name: string }, signal: AbortSignal): Promise<DriveFile>
 }
 
 const folders = { root: 'Dance Breakdown', videos: 'Videos', breakdowns: 'Breakdowns' }
@@ -50,48 +92,6 @@ const folders = { root: 'Dance Breakdown', videos: 'Videos', breakdowns: 'Breakd
 export type ConnectedWorkspace = Awaited<ReturnType<typeof discoverWorkspace>> & {
   drive: Drive
   signal: AbortSignal
-}
-
-/** `rejected` is called when Google no longer accepts the token, before the request fails. */
-export function googleDrive(token: string, signal: AbortSignal, rejected?: () => void): Drive {
-  async function request(path: string, params: Record<string, string>, body?: object, attempt?: AbortSignal) {
-    const response = await fetch('https://www.googleapis.com/drive/v3/' + path + '?' + new URLSearchParams(params), {
-      method: body ? 'POST' : 'GET',
-      signal: attempt ? AbortSignal.any([signal, attempt]) : signal,
-      cache: 'no-store',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    if (response.status === 401) rejected?.()
-    if (!response.ok) throw await responseError(response, path.startsWith('files/'))
-    return response.json()
-  }
-  function list(q: string, fileFields: string, pageToken?: string, attempt?: AbortSignal, orderBy?: string) {
-    return request('files', {
-      q,
-      fields: 'nextPageToken,incompleteSearch,files(' + fileFields + ')',
-      ...(pageToken && { pageToken }),
-      ...(orderBy && { orderBy }),
-    }, undefined, attempt)
-  }
-  return {
-    ...fileTransfers(token, signal, rejected),
-    async account() {
-      return (await request('about', { fields: 'user(permissionId,emailAddress,displayName)' })).user
-    },
-    list: (parent, pageToken, attempt) => list("trashed=false and '" + parent + "' in parents", fields + ',thumbnailLink', pageToken, attempt),
-    // Not `sharedWithMe`: that leaves out files shared only through a folder.
-    listShared: (pageToken, attempt) => list("trashed=false and not 'me' in owners", fields, pageToken, attempt),
-    listViewed: (pageToken, attempt) => list("trashed=false and mimeType != '" + folderType + "' and not mimeType contains 'video/'",
-      fields, pageToken, attempt, 'viewedByMeTime desc'),
-    async listTrashed(pageToken, attempt) {
-      const page = await list('trashed=true', fields, pageToken, attempt)
-      // Drive can't search for this. What is inside a trashed folder comes back with the folder.
-      return { ...page, files: page.files.filter((file: DriveFile) => file.explicitlyTrashed) }
-    },
-    get: id => request('files/' + encodeURIComponent(id), { fields }),
-    createFolder: (parent, name, attempt) => request('files', { fields }, { name, parents: [parent], mimeType: folderType }, attempt),
-  }
 }
 
 export function children(drive: Drive, parent: string, signal: AbortSignal) {
@@ -134,7 +134,7 @@ export async function discoverWorkspace(
           ? 'Restore “' + name + '” from Drive trash to keep using it.'
           : 'The saved “' + name + '” folder is no longer an owned folder.'
       } catch (error) {
-        if (!(error instanceof FolderUnavailable)) throw error
+        if (!(error instanceof FileUnavailable)) throw error
         warning = 'The saved “' + name + '” folder is missing or inaccessible.'
       }
     }

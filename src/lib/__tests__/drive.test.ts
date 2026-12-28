@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDriveSession } from '../../composables/drive'
-import { discoverWorkspace, DriveError, FolderUnavailable } from '../drive'
+import { discoverWorkspace } from '../drive'
+import { DriveError, FileUnavailable } from '../driveErrors'
 import { FakeDrive } from './fakeDrive'
 
 beforeEach(() => {
@@ -91,7 +92,7 @@ it('replaces a missing workspace folder only after a yes', async () => {
     const drive = new FakeDrive(reason)
     const { videos, root } = await discover(drive)
     if (reason === 'denied') {
-      drive.getErrors.set(videos.id, new FolderUnavailable('Denied'))
+      drive.getErrors.set(videos.id, new FileUnavailable('Denied'))
       videos.name = 'Unavailable'
     }
     if (reason === 'trashed') videos.trashed = true

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { discoverWorkspace, DriveError, type DriveFile } from '../drive'
+import { discoverWorkspace, type DriveFile } from '../drive'
+import { DriveError } from '../driveErrors'
 import { openDocument, saveLocal } from '../driveDocuments'
 import { findDestination } from '../driveFolders'
 import { makeBreakdown, makeSegment } from '../seed'
