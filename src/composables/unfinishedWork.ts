@@ -3,7 +3,7 @@ import { useRouter } from 'vue-router'
 import type { DriveFile } from '../lib/drive'
 import { rememberedAccount } from '../lib/rememberedGrant'
 import { breakdownTitle, count } from '../lib/wording'
-import { endWork, fileOf, loadWork, RecordUnavailable, unfinishedWork, type Work } from '../lib/workStore'
+import { endWork, loadWork, RecordUnavailable, unfinishedWork, type Work } from '../lib/workStore'
 import { carryOutCopy } from './copyToDrive'
 import { driveSession, type Workspace } from './drive'
 import { canContinue, isRunning, lockFor, runningNow, whenAnnounced } from './driveWork'
@@ -25,7 +25,7 @@ interface Kind<W extends Work> {
 }
 const kinds: { [K in Work['kind']]: Kind<Extract<Work, { kind: K }>> } = {
   save: {
-    resume: async (target, work) => carryOutSave(target, work, await fileOf(work), true),
+    resume: (target, work) => carryOutSave(target, work, undefined, true),
     unfinished: ({ title }) => ['Saving “' + breakdownTitle(title) + '” to Google Drive', 'It is still on this browser.'],
   },
   copy: {
@@ -33,7 +33,7 @@ const kinds: { [K in Work['kind']]: Kind<Extract<Work, { kind: K }>> } = {
     unfinished: () => ['Saving a copy to Google Drive', 'The original stays as it is.'],
   },
   video: {
-    resume: async (target, work) => carryOutVideo(target, work, await fileOf(work)),
+    resume: (target, work) => carryOutVideo(target, work),
     unfinished: ({ title, fileName }) => ['Uploading “' + fileName + '” for “' + breakdownTitle(title) + '”', 'The Breakdown is unchanged.'],
   },
   // Nothing is given or taken by itself: who should have access can have changed since.

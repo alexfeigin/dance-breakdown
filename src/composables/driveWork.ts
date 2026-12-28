@@ -2,7 +2,7 @@ import { computed, shallowReactive } from 'vue'
 import { isPassing } from '../lib/driveErrors'
 import { newId } from '../lib/ids'
 import { drivePrefix } from '../lib/storageKeys'
-import { dropFile, endWork, keepFile, keepWork, loadWork, stopWork, workKey, type Work } from '../lib/workStore'
+import { dropFile, endWork, fileOf, keepFile, keepWork, loadWork, stopWork, workKey, type Work } from '../lib/workStore'
 import type { Workspace } from './drive'
 import { during, tell } from './messages'
 
@@ -36,10 +36,10 @@ export type Ending<T> = { state: 'done'; value: T } | { state: 'busy' } | { stat
 
 interface Task<T, W extends Work> {
   /** What it says until there is progress. */
-  text: string
+  text: (work: W) => string
   /** On the button that stops it. */
   cancel: string
-  /** Kept in this browser until it is in Drive. */
+  /** Kept in this browser until it is in Drive. Work that is `continued` gets the one that was kept. */
   file?: File
   /** The app goes on with it by itself, so `work` counts only as far as it is still stored. */
   continued?: boolean
@@ -48,7 +48,7 @@ interface Task<T, W extends Work> {
   /** The page's own reason to stop, such as another tab that took over editing. */
   until?: AbortSignal
   /** `keep` stores `work` after a change to it. Done means that nothing at all is left to do. */
-  run: (work: W, tools: { keep: () => Promise<void>; signal: AbortSignal; report: (text: string) => void }) => Promise<T>
+  run: (work: W, tools: { keep: () => Promise<void>; signal: AbortSignal; report: (text: string) => void; file?: File }) => Promise<T>
 }
 
 /** Do it, in this tab only. `work` has the claims of an earlier try, if there was one. */
@@ -69,7 +69,10 @@ async function perform<T, W extends Work>(target: Workspace, work: W, { text, ca
   if (continued) {
     const stored = await loadWork(work)
     if (!stored?.going) return { state: 'gone' }
+    // The user can have begun again while this waited for the lock. Nothing of what was read before that may be left.
+    for (const key in work) delete work[key]
     Object.assign(work, stored)
+    file = await fileOf(work)
   }
   const signal = AbortSignal.any([target.signal, stop.signal, ...until ? [until] : []])
   const keep = () => keepWork(work)
@@ -85,7 +88,7 @@ async function perform<T, W extends Work>(target: Workspace, work: W, { text, ca
     if (before) await dropFile(before)
     // Not waited for: sending it matters more, and it only helps if this tab closes.
     kept = file && keepFile(work, file)
-    const value = await during(text, report => run(work, { keep, signal, report }),
+    const value = await during(text(work), report => run(work, { keep, signal, report, file }),
       { actions: [{ label: cancel, run: () => stop.abort() }], signal: target.accountSignal })
     await kept
     await endWork(work)
@@ -98,7 +101,7 @@ async function perform<T, W extends Work>(target: Workspace, work: W, { text, ca
       return { state: 'waiting' }
     }
     if (!await stopWork(work)) {
-      tell('This browser could not store that this was stopped, so it may start again after a reload. Cancel it again then: ' + text,
+      tell('This browser could not store that this was stopped, so it may start again after a reload. Cancel it again then: ' + text(work),
         { tone: 'warning', signal: target.accountSignal })
     }
     return stopped ? { state: 'stopped' } : { state: 'failed', cause }

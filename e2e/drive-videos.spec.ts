@@ -168,6 +168,42 @@ test('an interrupted upload never goes on with a file that was chosen before', a
   expect((await ana.saved('routine')).video).toBeNull()
 })
 
+test('a tab that was about to go on with an upload uses the file chosen since in another tab', async ({ page }) => {
+  const ana = person('ana')
+  await ana.save('routine', lesson('Routine'))
+  await open(page, ana)
+  const other = await anotherTab(page)
+  await expect(tile(other, 'Routine')).toBeVisible()
+  await tile(page, 'Routine').getByRole('link').click()
+  const allowSaves = await refuseSaves(page)
+  await upload(page, practiceVideo)
+  for (const tab of [page, other]) await expect(message(tab, 'isn’t finished')).toBeVisible()
+  // The other tab begins, and stands still right before it gets the lock.
+  await other.evaluate(() => {
+    const tab = window as unknown as { paused: boolean; go: () => void }
+    const request = navigator.locks.request.bind(navigator.locks) as (...args: unknown[]) => Promise<unknown>
+    const go = new Promise<void>(resolve => { tab.go = resolve })
+    navigator.locks.request = (async (name: string, ...rest: unknown[]) => {
+      if (name.includes('work:') && (rest[0] as LockOptions).ifAvailable) {
+        tab.paused = true
+        await go
+      }
+      return request(name, ...rest)
+    }) as typeof navigator.locks.request
+    window.dispatchEvent(new Event('online'))
+  })
+  await other.waitForFunction(() => (window as unknown as { paused: boolean }).paused)
+  await upload(page, secondVideo)
+  await expect(message(page, 'Uploading “second.webm” for “Routine” isn’t finished.')).toBeVisible()
+  await allowSaves()
+  await page.close()
+  await other.evaluate(() => (window as unknown as { go: () => void }).go())
+  await expect(message(other, 'Video change saved.')).toBeVisible()
+  expect(ana.sent).toEqual(['second.webm', 'Routine.breakdown'])
+  const second = ana.drive.files.find(file => file.name === 'second.webm')!
+  expect(await ana.saved('routine')).toMatchObject({ video: { id: second.id } })
+})
+
 test('work whose file can’t be read waits before the next try, says why, and is told to its own account only', async ({ page }) => {
   const [ana, ben] = [person('ana'), person('ben')]
   await ana.save('routine', lesson('Routine'))
