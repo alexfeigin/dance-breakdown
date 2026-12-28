@@ -56,7 +56,9 @@ broke something, so fix the code.
 - **Fake only what is outside the app**: Google, the clock, and storage when it must fail. The app's own modules
   run for real; `fakeKv` and `fakeViews` stand in for IndexedDB. No fixed waits.
 - **One width, a phone's.** A test about layout sets the other widths itself.
-- **The browser suite stays quick.** After #79 it took 16 seconds with the build. It may take longer as the app grows, but not from waiting.
+- **The suite stays quick.** After #79 the browser tests took 16 seconds with the build. They may take longer as the app grows, but not from
+  waiting. A suite that takes many minutes is unacceptable, unless it runs against real external services (owner decision, 28 December 2026).
+  When you break the app on purpose, run only the tests of that outcome.
 
 ## A test that can fail
 
