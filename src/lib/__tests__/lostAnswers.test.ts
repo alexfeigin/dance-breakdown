@@ -85,9 +85,11 @@ it('an earlier try that was changed, shared or deleted in Drive is left alone', 
     const changed = { ...await content(file.id), description }
     await drive.upload({ id: file.id, data: new Blob([JSON.stringify(exportBreakdown(changed))]) }, target.signal)
   }
-  const cases: [title: string, since: (file: DriveFile) => unknown, told: string | undefined, theirs: string][] = [
-    ['Changed', file => send(file, 'Edited on a phone'), 'was changed there since', 'Edited on a phone'],
-    ['Shared', file => { file.shared = true }, 'now shared', ''],
+  const edit = 'Private edit'
+  const cases: [title: string, since: (file: DriveFile) => unknown, told: string | undefined, theirs: string, mine: string][] = [
+    ['Changed', file => send(file, 'Edited on a phone'), 'was changed there since', 'Edited on a phone', edit],
+    ['Shared', file => { file.shared = true }, 'now shared', '', ''],
+    ['Shared, then edited here', file => { file.shared = true }, 'now shared', '', edit],
     // Private when the app looks for it, and shared right before the newer edit is sent.
     ['Shared at the last moment', file => {
       vi.spyOn(drive, 'metadata').mockImplementation(async ref => {
@@ -95,23 +97,23 @@ it('an earlier try that was changed, shared or deleted in Drive is left alone', 
         if (ref.id === file.id) file.shared = true
         return seen
       })
-    }, 'now shared', ''],
+    }, 'now shared', '', edit],
     // In the trash means that it isn't wanted, so nothing has to be told.
-    ['Deleted', file => { file.trashed = true }, undefined, ''],
+    ['Deleted', file => { file.trashed = true }, undefined, '', edit],
   ]
-  for (const [title, since, told, theirs] of cases) {
+  for (const [title, since, told, theirs, mine] of cases) {
     const breakdown = lesson({ title })
     lose('upload')
     await expect((await reload()).save(target, breakdown), title).rejects.toThrow()
     const earlier = drive.files.find(file => file.name === title + '.breakdown')!
     await since(earlier)
-    breakdown.description = 'Private edit'
+    breakdown.description = mine
     if (told) await expect((await reload()).save(target, breakdown), title).rejects.toThrow(told)
     const { file } = await (await reload()).save(target, breakdown)
     expect(file.id, title).not.toBe(earlier.id)
     expect(file.shared, title).toBe(false)
     expect((await content(earlier.id)).description, title).toBe(theirs)
-    expect((await content(file.id)).description, title).toBe('Private edit')
+    expect((await content(file.id)).description, title).toBe(mine)
     expect(names().filter(name => name === title + '.breakdown'), title).toHaveLength(told ? 2 : 1)
   }
 })
