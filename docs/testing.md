@@ -435,6 +435,7 @@ Level 4 · target 75%
 | 4 | Every main screen fits a small phone, a phone and a desktop | Browser: every main screen fits a small phone, a phone and a desktop |
 | 4 | Text is tidied without changing what was meant | Unit: tidies text without changing names and abbreviations |
 | 4 | Tiles that look the same are told apart | Unit: names what differs between tiles that look the same, or numbers them |
+| 4 | Every menu can be used with the arrow keys: Down opens it and moves on, past what is disabled, Up, Home and End work too, and a field in a menu keeps the keys that move in its text | Browser: a menu is used with the arrow keys |
 | 4 | Recent keeps what can’t be checked and drops what is gone | Unit: Recent drops what Drive no longer finds and keeps what could not be checked |
 
 ### Publishing and docs scripts

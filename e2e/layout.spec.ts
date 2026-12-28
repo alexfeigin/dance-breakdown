@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { connect, hold, person, useDrive } from './fakeGoogle'
-import { expect, place, seedStorage, test, tile } from './fixtures'
+import { expect, expectSegments, place, seedStorage, segment, test, tile } from './fixtures'
 
 const lesson = (title: string) => makeBreakdown({ title, patterns: [makeSegment({ title: 'Whip' })] })
 
@@ -61,4 +61,41 @@ test('every main screen fits a small phone, a phone and a desktop', async ({ pag
       expect(await overflow(page), (address || 'the library') + ' at ' + width).toBe(0)
     }
   }
+})
+
+test('a menu is used with the arrow keys', async ({ page }) => {
+  await seedStorage(page, {
+    plans: [makeBreakdown({ title: 'Routine', patterns: ['Whip', 'Tuck turn'].map(title => makeSegment({ title })) })], library: [{ id: 'pivot', name: 'Pivot' }],
+  })
+  await page.goto('#/breakdown/Routine')
+  const press = async (...keys: string[]) => { for (const key of keys) await page.keyboard.press(key) }
+  const item = (name: string) => page.getByRole('button', { name })
+
+  // The first Segment can't move up, so that is passed over.
+  await (await segment(page, 'Whip')).getByLabel('Segment actions').focus()
+  await press('ArrowDown')
+  await expect(item('Move down')).toBeFocused()
+  await press('End')
+  await expect(item('Delete Segment')).toBeFocused()
+  await press('ArrowDown')
+  await expect(item('Move down')).toBeFocused()
+  await press('ArrowUp', 'Home', 'Enter')
+  await expectSegments(page, ['Tuck turn', 'Whip'])
+
+  // A field in a menu gets the focus, and keeps the keys that move in its text.
+  await page.getByText('+ Add Segment', { exact: true }).focus()
+  await press('ArrowDown')
+  const search = page.getByLabel('Search Move Library')
+  await expect(search).toBeFocused()
+  await search.fill('Piv')
+  await press('Home')
+  await expect(search).toBeFocused()
+  await press('ArrowDown', 'Enter')
+  await expectSegments(page, ['Tuck turn', 'Whip', 'Pivot'])
+
+  // A file to choose and a link are choices too.
+  await page.goto('')
+  await page.getByText('Backup', { exact: true }).focus()
+  await press('ArrowDown')
+  await expect(page.getByLabel('Import a Breakdown or backup')).toBeFocused()
 })
