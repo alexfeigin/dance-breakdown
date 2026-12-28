@@ -71,7 +71,8 @@ async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<stri
       // The page can be gone by now.
       await upload().then(file => put.fulfill({ json: file }), error => refuse(put, error)).catch(() => {})
     }, { times: 1 })
-    await route.fulfill({ status: 200, headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } })
+    // The app tries again by itself, so a test can close a tab in the middle of this.
+    await route.fulfill({ status: 200, headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } }).catch(() => {})
   })
   const refuse = (route: Route, error: unknown) => {
     if (error instanceof FileUnavailable) return route.fulfill({ status: 404, json: {} })
