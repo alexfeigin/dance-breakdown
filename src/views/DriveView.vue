@@ -39,8 +39,8 @@ import { useDriveScreens } from '../composables/driveScreens'
 import { useDriveVideoChange } from '../composables/driveVideoChange'
 import type { DriveFile } from '../lib/drive/drive'
 
-const router = useRouter()
 const props = defineProps<{ fileId: string; screen?: string }>()
+const router = useRouter()
 const { workspace, lapsed, prepare } = driveSession
 prepare()
 const screens = { view: BreakdownWatchView, edit: BreakdownEditorView, cut: BreakdownCutView }
