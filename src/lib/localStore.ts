@@ -2,11 +2,8 @@ import { toRaw } from 'vue'
 import { isInside, type LocalFolder } from './folders'
 import { newId } from './ids'
 import { openKv } from './kv'
-import {
-  breakdownKind, clearRecords, fingerprint, folderKind, importOldLists, isMigrated, keepFolders, libraryKind, nameBreakdowns, noteStored, Records, markSeeded, same, storedFrom,
-  validList,
-  type Change, type Kind, type StoredRecord,
-} from './localRecords'
+import { clearRecords, importOldLists, isMigrated, markSeeded, noteStored, storedFrom, validList } from './localMarker'
+import { breakdownKind, fingerprint, folderKind, keepFolders, libraryKind, nameBreakdowns, Records, same, type Change, type Kind, type StoredRecord } from './localRecords'
 import { clearExpired, lateEdit, takeOut, trashedItems, trashRecords, type TrashedItem } from './localTrash'
 import { databaseName, openFolderKey, pendingKey, settingsKey } from './storageKeys'
 import type { Breakdown, Move } from './types'
