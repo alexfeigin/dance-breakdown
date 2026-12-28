@@ -80,6 +80,9 @@ test('a menu is used with the arrow keys', async ({ page }) => {
     await press(key)
     await expect(item(choice), key).toBeFocused()
   }
+  // Closed and opened again without a pause.
+  await press('Escape', 'ArrowDown')
+  await expect(item('Move down')).toBeFocused()
   await press('Enter')
   await expectSegments(page, ['Tuck turn', 'Whip'])
 
