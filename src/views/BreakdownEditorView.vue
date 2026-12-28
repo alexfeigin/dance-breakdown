@@ -8,22 +8,25 @@ import { makeSegment } from '../lib/breakdown/seed'
 import { formatBreakdown } from '../lib/breakdown/markdown'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
-  faCheck, faCopy, faDownload, faEllipsis, faEye, faFileLines, faFilm, faFloppyDisk, faGear, faMusic, faPlus, faPrint, faScissors, faTrashCan,
+  faCheck, faCopy, faDownload, faEllipsis, faEye, faFileLines, faFilm, faFloppyDisk, faMusic, faPrint, faScissors, faTrashCan,
 } from '@fortawesome/free-solid-svg-icons'
 import { normalizeBpm } from '../lib/breakdown/transfer'
 import { copyText } from '../lib/browser'
-import { addMove, copySegment, segmentFromMove, state } from '../composables/store'
+import { addMove, copySegment } from '../composables/store'
 import { tell } from '../composables/messages'
 import { settings } from '../composables/settings'
+import AddSegmentMenu from '../components/AddSegmentMenu.vue'
 import SegmentCard from '../components/SegmentCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import VideoPanel from '../components/VideoPanel.vue'
 import FieldProblem from '../components/FieldProblem.vue'
 import CopyDialog from '../components/CopyDialog.vue'
 import AutoTextarea from '../components/AutoTextarea.vue'
-import { count, segmentTitle } from '../lib/wording'
+import { count } from '../lib/wording'
 import { downloadBreakdown, downloadMarkdown } from '../lib/breakdown/downloads'
 import { useLifetime } from '../composables/lifetime'
+import { useSegmentList } from '../composables/segmentList'
+import { useSegmentPlayback } from '../composables/segmentPlayback'
 
 const open = useOpenBreakdown()
 const breakdown = computed(() => open.breakdown)
@@ -50,107 +53,36 @@ async function revealDescription() {
   descriptionInput.value?.focus()
 }
 
-/* ---------- Segment list operations ---------- */
+/* ---------- Segments ---------- */
 const cardRefs = new Map<string, InstanceType<typeof SegmentCard>>()
 const compact = ref(false)
-const removed = ref<{ segment: Segment; index: number; prevId?: string; nextId?: string } | null>(null)
-
 async function focusSegment(segment: Segment, select = false) {
   await nextTick()
   cardRefs.get(segment.id)?.show(select)
 }
 
-function addSegment(segment: Segment = makeSegment(), index?: number) {
-  const list = breakdown.value.patterns
-  list.splice(index ?? list.length, 0, segment)
+const { add, move, remove, removed, undoRemove } = useSegmentList(() => breakdown.value.patterns, focusSegment)
+function addSegment(segment?: Segment, index?: number) {
   compact.value = false
-  void focusSegment(segment, true)
-  tell('Segment added')
-}
-function moveSegment(segment: Segment, delta: number) {
-  const list = breakdown.value.patterns
-  const from = list.indexOf(segment)
-  const to = from + delta
-  if (from < 0 || to < 0 || to >= list.length) return
-  list.splice(from, 1)
-  list.splice(to, 0, segment)
-  void focusSegment(segment)
-  tell('Order updated')
+  add(segment, index)
 }
 function removeSegment(segment: Segment) {
-  const list = breakdown.value.patterns
-  const index = list.indexOf(segment)
-  if (index < 0) return
-  removed.value = { segment, index, prevId: list[index - 1]?.id, nextId: list[index + 1]?.id }
-  list.splice(index, 1)
+  remove(segment)
   if (loopingId.value === segment.id) videoPanel.value?.clearLoop()
-  tell('Segment removed')
-}
-function undoRemove() {
-  if (!removed.value) return
-  const list = breakdown.value.patterns
-  const { segment, index, prevId, nextId } = removed.value
-  const nextIndex = list.findIndex(p => p.id === nextId)
-  const prevIndex = list.findIndex(p => p.id === prevId)
-  const target = nextIndex >= 0 ? nextIndex : prevIndex >= 0 ? prevIndex + 1 : Math.min(index, list.length)
-  list.splice(target, 0, segment)
-  removed.value = null
-  void focusSegment(segment)
-  tell('Segment restored')
 }
 function saveToLibrary(segment: Segment) {
   const entry = addMove(segment.title)
   tell(entry ? `“${entry.name}” is in your Move Library` : 'Give the Segment a name first')
 }
 
-/* ---------- add-Segment menu with library search ---------- */
-const librarySearch = ref('')
-const libraryMatches = computed(() => {
-  const q = librarySearch.value.trim().toLowerCase()
-  return state.library.filter(e => !q || e.name.toLowerCase().includes(q))
-})
-function addFromSearch() {
-  const first = libraryMatches.value[0]
-  if (first) addSegment(segmentFromMove(first))
-  else if (librarySearch.value.trim()) addSegment(makeSegment({ title: librarySearch.value.trim() }))
-  librarySearch.value = ''
-  addMenu.value?.close()
-}
-const addMenu = useTemplateRef('addMenu')
-
 /* ---------- Video ---------- */
 const videoPanel = useTemplateRef('videoPanel')
 const hasVideo = computed(() => Boolean(videoPanel.value?.ready))
-const loopingId = ref<string | null>(null)
-
+const { loopingId, play, toggleLoop, loopEnded } = useSegmentPlayback(() => breakdown.value.patterns, videoPanel)
 function chooseVideo() {
   if (open.video.waits) return tell(open.video.waits)
   videoPanel.value?.pause()
   open.video.choose()
-}
-
-/** Seconds a Segment's playback runs past the start of the next Segment. */
-const LOOP_OVERLAP = 1.25
-/** Play a Segment's stretch of the Video, once or on repeat. */
-function playSegment(segment: Segment, repeat: boolean) {
-  if (segment.timestamp == null) return
-  const start = segment.timestamp
-  const later = breakdown.value.patterns.map(p => p.timestamp).filter((t): t is number => t != null && t > start)
-  // Run a little past the next Segment's start so the transition into it is visible.
-  const end = later.length ? Math.min(...later) + LOOP_OVERLAP : null
-  const index = breakdown.value.patterns.indexOf(segment)
-  videoPanel.value?.setLoop(start, end, `${index + 1}. ${segmentTitle(segment.title)}`, !repeat)
-  loopingId.value = repeat ? segment.id : null
-}
-function seekTo(segment: Segment) {
-  // ▶ on the Segment already looping restarts it and keeps looping; otherwise play it once.
-  if (loopingId.value === segment.id && segment.timestamp != null) videoPanel.value?.seek(segment.timestamp)
-  else playSegment(segment, false)
-}
-/** 🔁 toggles: loop this Segment, or stop if it is already looping. */
-function loopSegment(segment: Segment) {
-  if (loopingId.value === segment.id) videoPanel.value?.clearLoop()
-  else playSegment(segment, true)
 }
 
 /* ---------- cut times: on their own screen, so the place to tap never moves ---------- */
@@ -192,8 +124,6 @@ function toggleAutoCapitalize() {
   settings.autoCapitalize = !settings.autoCapitalize
   tell(settings.autoCapitalize ? 'Auto-capitalize on' : 'Auto-capitalize off')
 }
-const vFocus = { mounted: (el: HTMLElement) => el.focus() }
-
 /* Focus the title of a brand-new Breakdown. */
 const titleInput = useTemplateRef('titleInput')
 if (open.startInTitle()) {
@@ -260,22 +190,7 @@ if (open.startInTitle()) {
             <FontAwesomeIcon fixed-width :icon="open.video.waits ? faFloppyDisk : faFilm" /> {{ breakdown.video ? 'Change Video' : 'Add Video' }}
           </button>
           <span v-if="open.video.waits" id="video-waits" hidden>{{ open.video.waits }}</span>
-          <DropMenu ref="addMenu" label="+ Add Segment" align="right">
-            <button type="button" @click="addSegment()"><FontAwesomeIcon :icon="faPlus" fixed-width /> Blank Segment</button>
-            <div class="menu-divider" />
-            <div class="menu-label">From your Move Library</div>
-            <form class="search" @submit.prevent="addFromSearch">
-              <input v-model="librarySearch" type="search" placeholder="Search or type a new name…" aria-label="Search Move Library" v-focus />
-            </form>
-            <button v-for="entry in libraryMatches" :key="entry.id" type="button" @click="addSegment(segmentFromMove(entry))">
-              {{ entry.name }}
-            </button>
-            <button v-if="!libraryMatches.length && librarySearch.trim()" type="button" @click="addFromSearch">
-              + Add “{{ librarySearch.trim() }}”
-            </button>
-            <div class="menu-divider" />
-            <RouterLink class="menu-link" to="/library"><FontAwesomeIcon :icon="faGear" fixed-width /> Manage Move Library</RouterLink>
-          </DropMenu>
+          <AddSegmentMenu @add="addSegment" />
 
           <button type="button" class="view" title="Watch the Video with each Segment's notes following along" @click="open.go('view', videoPanel?.getCurrentTime())">
             <FontAwesomeIcon :icon="faEye" /> View
@@ -309,7 +224,7 @@ if (open.startInTitle()) {
     </div>
 
     <main class="workspace page" :class="{ 'with-video': breakdown.video }">
-      <VideoPanel v-if="breakdown.video" ref="videoPanel" class="video-col" @loop-cleared="loopingId = null">
+      <VideoPanel v-if="breakdown.video" ref="videoPanel" class="video-col" @loop-cleared="loopEnded">
         <template #tools>
           <button
             type="button"
@@ -358,13 +273,13 @@ if (open.startInTitle()) {
             :has-video="hasVideo"
             :looping="loopingId === segment.id"
             @edit="Object.assign(segment, $event)"
-            @move="moveSegment(segment, $event)"
+            @move="move(segment, $event)"
             @insert-below="addSegment(makeSegment(), index + 1)"
             @duplicate="addSegment(copySegment(segment), index + 1)"
             @remove="removeSegment(segment)"
             @save-to-library="saveToLibrary(segment)"
-            @seek="seekTo(segment)"
-            @loop="loopSegment(segment)"
+            @seek="play(segment)"
+            @loop="toggleLoop(segment)"
           />
         </VueDraggable>
         <button type="button" class="dashed add-bottom" @click="addSegment()">+ Add Segment at end</button>
@@ -439,9 +354,6 @@ if (open.startInTitle()) {
 }
 .add-description:hover { color: var(--accent); }
 .actions { justify-content: flex-end; padding-top: 4px; }
-.search { display: flex; gap: 6px; padding: 4px 6px 6px; }
-.search input { flex: 1; min-width: 0; font-size: 14px; }
-
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .workspace.with-video { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); align-items: start; }
 .video-col { position: sticky; top: 72px; }
