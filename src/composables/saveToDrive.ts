@@ -1,4 +1,4 @@
-import { onBeforeUnmount, shallowRef } from 'vue'
+import { shallowRef } from 'vue'
 import { accountName, children, type DriveFile } from '../lib/drive/drive'
 import { findDestination, type Destination } from '../lib/drive/driveFolders'
 import { outcomeOf } from '../lib/drive/driveOnce'
@@ -15,6 +15,8 @@ import { getLocalVideo, releaseLocalVideo } from './localVideos'
 import { during, tell } from './messages'
 import { isShown, removeSavedLocal, state, waitingVersion } from './store'
 import { itemName } from '../lib/drive/driveLibrary'
+import { useLifetime } from './lifetime'
+import { untilAny } from '../lib/signals'
 
 /** It can be deleted from its tile, or in another tab, at any point of a save. */
 const stored = (breakdown: Breakdown) => state.breakdowns.includes(breakdown)
@@ -142,8 +144,7 @@ const gone = (title: string) => '“' + title + '” was deleted, so it was not 
 /** Asks where a Local Breakdown goes in Drive, and saves it there. For the editor and for a tile's menu. */
 export function useSaveToDrive() {
   // The questions belong to the page. The save doesn't.
-  const page = new AbortController()
-  onBeforeUnmount(() => page.abort())
+  const page = useLifetime()
   let asking = false
 
   /** Without a connection this opens Google's window, so call it directly from the click. */
@@ -151,7 +152,7 @@ export function useSaveToDrive() {
     if (waitingVersion(original)) {
       return void tell('“' + breakdownTitle(original.title) + '” was changed in two places. Open it and choose a version, then save it to Google Drive.', { tone: 'warning' })
     }
-    const blocked = () => asking || !!savingNow.value || page.signal.aborted || !stored(original)
+    const blocked = () => asking || !!savingNow.value || page.aborted || !stored(original)
     if (blocked()) return
     const target = driveSession.workspace.value ?? await driveSession.connect()
     // Closed, refused or cancelled, which the session tells. The page can be left meanwhile, or another save begun.
@@ -161,7 +162,7 @@ export function useSaveToDrive() {
     if (original.video?.kind === 'local' && !file) {
       return void tell('“' + title + '” is not saved to Google Drive yet, because its Video isn’t open. Re-open the Video in the editor, then save again.', { tone: 'warning' })
     }
-    const signal = AbortSignal.any([page.signal, target.signal])
+    const signal = untilAny(page, target.signal)
     asking = true
     try {
       const destination = await confirmPlace(target, original, signal)

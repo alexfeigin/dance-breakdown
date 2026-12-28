@@ -10,6 +10,7 @@ import { withoutFolder } from '../breakdown/transfer'
 import type { Breakdown } from '../breakdown/types'
 import { loadWork, videoClaim, type SaveWork } from './workStore'
 import { clone } from '../clone'
+import { untilAny } from '../signals'
 
 /*
  * What a Local Breakdown needs to get to Drive: its Video, its folders and its document, each created once.
@@ -81,7 +82,7 @@ export async function saveLocal(
   workspace: ConnectedWorkspace, work: SaveWork, current: () => Breakdown, file: File | undefined,
   keep: () => Promise<unknown>, signal: AbortSignal, report: Report,
 ) {
-  signal = AbortSignal.any([workspace.signal, signal])
+  signal = untilAny(workspace.signal, signal)
   signal.throwIfAborted()
   const { drive } = workspace
   const localVideo = ({ video }: Breakdown) => video?.kind === 'local' ? video.fileName : undefined

@@ -11,6 +11,7 @@ import { tell, tellWhile } from './messages'
 import { carryOutSave } from './saveToDrive'
 import { readFailed, state } from './store'
 import { carryOutVideo } from './uploadVideo'
+import { useEventListener } from '@vueuse/core'
 
 /*
  * Goes on with work that a closed tab, a lost connection or an expiry interrupted: for the same account, in one tab,
@@ -144,13 +145,11 @@ export function useUnfinishedWork() {
   watch([driveSession.workspace, () => driveSession.lapsed.value?.account, () => state.loaded, readFailed], () => look(true), { immediate: true })
   watch(runningNow, () => show().catch(() => look()))
   const leave = whenAnnounced(() => void look())
-  window.addEventListener('online', back)
-  document.addEventListener('visibilitychange', back)
+  useEventListener(window, 'online', back)
+  useEventListener(document, 'visibilitychange', back)
   onScopeDispose(() => {
     clearTimeout(timer)
     leave()
-    window.removeEventListener('online', back)
-    document.removeEventListener('visibilitychange', back)
   })
 
   /** Whose work the message is about. It must not outlast that account, also while nothing can be read. */

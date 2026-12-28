@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolderPlus, faLaptop } from '@fortawesome/free-solid-svg-icons'
 import { deleteLocal } from '../composables/deleting'
@@ -91,7 +91,7 @@ function act(action: BreakdownAction, breakdown: Breakdown) {
   else if (action === 'delete') void remove(breakdown)
   else emit('choose', action, breakdown)
 }
-const heading = ref<HTMLElement>()
+const heading = useTemplateRef('heading')
 async function remove(item: Breakdown | FolderPath) {
   if (await deleteLocal(item)) await catchFocus(() => heading.value)
 }
@@ -101,8 +101,9 @@ const saving = (path: FolderPath) => state.breakdowns.some(item => item.folder &
 const exists = (item: Breakdown | FolderPath) => isFolder(item) ? samePath(existingFolder(item), item) : state.breakdowns.includes(item)
 watch(() => moving.value && !exists(moving.value.item), now => { if (now) moving.value = undefined })
 
-const root = ref<HTMLElement>()
-const { dragged, point, bin, overBin, cancel } = useTileDrag<Moving, FolderPath>(root, {
+const root = useTemplateRef('root')
+const dragPreview = useTemplateRef<InstanceType<typeof DragPreview>>('dragPreview')
+const { dragged, point, bin, overBin, cancel } = useTileDrag<Moving, FolderPath>(root, dragPreview, {
   item(id) {
     if (moving.value || searching.value) return
     const folder = folders.value.find(path => place(path) === id)
@@ -180,7 +181,7 @@ watch(() => {
         </BreakdownCard>
       </ul>
     </template>
-    <DragPreview :name="dragged?.name" :point="point" :bin="bin" :over-bin="overBin" />
+    <DragPreview ref="dragPreview" :name="dragged?.name" :point="point" :bin="bin" :over-bin="overBin" />
   </section>
 </template>
 

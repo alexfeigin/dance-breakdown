@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { useOpenBreakdown } from '../composables/openBreakdown'
 import { formatTime } from '../lib/video/time'
 import VideoFileInput from './VideoFileInput.vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faBackward, faFilm, faForward, faPlay, faRepeat, faRightLeft } from '@fortawesome/free-solid-svg-icons'
+import { useEventListener } from '@vueuse/core'
 
 const emit = defineEmits<{ loopCleared: [] }>()
 
@@ -21,7 +22,7 @@ const ready = computed(() => Boolean(source.value))
 /** Whether the Video is playing (buffering counts as playing, so it doesn't flicker). */
 const playing = ref(false)
 
-const videoEl = ref<HTMLVideoElement>()
+const videoEl = useTemplateRef('videoEl')
 
 /* ---------- controls ---------- */
 function getCurrentTime(): number | null {
@@ -55,7 +56,7 @@ function onSpace(event: KeyboardEvent) {
   event.preventDefault()
   if (!event.repeat) togglePlay()
 }
-window.addEventListener('keydown', onSpace)
+useEventListener(window, 'keydown', onSpace)
 function nudge(delta: number) {
   const now = getCurrentTime()
   if (now == null) return
@@ -107,10 +108,7 @@ function clearLoop() {
 }
 
 watch(() => open.breakdown.video, now => { if (!now) clearLoop() })
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onSpace)
-  clearInterval(loopTimer)
-})
+onBeforeUnmount(() => clearInterval(loopTimer))
 
 defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoop, ready, playing, loop })
 </script>

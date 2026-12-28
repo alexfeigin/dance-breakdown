@@ -2,6 +2,7 @@ import type { Drive } from './drive'
 import { newId } from '../ids'
 import { timings } from '../timings'
 import { UserFacingError } from '../userFacingError'
+import { untilAny } from '../signals'
 
 /**
  * One tab at a time edits a Drive Breakdown. The tab holds a Web Lock, which the
@@ -178,7 +179,7 @@ export async function requestLease(name: string, asked: Asked, signal: AbortSign
 
 /** Drive with a check right before every change to a file is sent. */
 function beforeWrites(drive: Drive, check: () => unknown, signal?: AbortSignal): Drive {
-  const until = (attempt: AbortSignal) => signal ? AbortSignal.any([attempt, signal]) : attempt
+  const until = (attempt: AbortSignal) => untilAny(attempt, signal)
   return Object.create(drive, {
     upload: {
       value: (...[file, attempt, progress]: Parameters<Drive['upload']>) => drive.upload({

@@ -427,7 +427,7 @@ Level 3 · target 80%
 
 Level 4 · target 75%
 
-**Files**: `components/DriveRecent.vue` `lib/drive/driveViewCache.ts` `components/DriveThumbnail.vue` `lib/breakdown/lookalikes.ts` `lib/breakdown/autocap.ts` `components/SlugDialog.vue` `lib/breakdown/slug.ts` `composables/settings.ts` `lib/objectKey.ts`
+**Files**: `components/DriveRecent.vue` `lib/drive/driveViewCache.ts` `components/DriveThumbnail.vue` `lib/breakdown/lookalikes.ts` `lib/breakdown/autocap.ts` `components/SlugDialog.vue` `lib/breakdown/slug.ts` `composables/settings.ts` `lib/objectKey.ts` `lib/signals.ts` `composables/lifetime.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |

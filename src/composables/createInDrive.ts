@@ -10,6 +10,7 @@ import { about } from '../lib/wording'
 import { ask } from './confirmation'
 import type { Workspace } from './drive'
 import { during, tell } from './messages'
+import { untilAny } from '../lib/signals'
 
 /* What the user is asked and told when a new Breakdown goes into a folder in Drive, and Duplicate there. */
 
@@ -46,7 +47,7 @@ export function duplicateInDrive(target: Workspace, file: DriveFile, page: Abort
     const { drive, account, signal, breakdowns } = target
     const breakdown = duplicateContent(shown ?? await latest(target, file))
     const path = created?.path ?? await foldersOf(target, await drive.metadata(file, signal), signal) ?? [breakdowns]
-    const confirm = confirmShared(AbortSignal.any([page, signal]))
+    const confirm = confirmShared(untilAny(page, signal))
     const doc = await reserveDocument(target, path, confirm)
     if (!doc) return false
     // Nobody else knows this ID yet, so the lease is free. It keeps other tabs from saving the draft too.

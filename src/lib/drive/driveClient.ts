@@ -1,6 +1,7 @@
 import { folderType, type Drive, type DriveFile, type FileChange, type Permission, type Progress } from './drive'
 import { AccessLost, ConnectionLost, DriveError, InvitationRejected, responseError, TrashedFile } from './driveErrors'
 import type { DriveReference } from '../breakdown/types'
+import { untilAny } from '../signals'
 
 /*
  * The one way to talk to Drive: every request, and what its answer means. Lint stops requests from anywhere else.
@@ -28,7 +29,7 @@ export function googleDrive(token: () => string, grant: AbortSignal, rejected?: 
     const used = token()
     headers.set('Authorization', 'Bearer ' + used)
     if (file?.resourceKey) headers.set('X-Goog-Drive-Resource-Keys', file.id + '/' + file.resourceKey)
-    const until = signal ? AbortSignal.any([grant, signal]) : grant
+    const until = untilAny(grant, signal)
     const response = await fetch(origin + path, { ...init, headers, signal: until, cache: 'no-store' }).catch(cause => {
       until.throwIfAborted()
       throw new ConnectionLost('No answer from Drive', { cause })
@@ -162,7 +163,7 @@ export function googleDrive(token: () => string, grant: AbortSignal, rejected?: 
       const session = new URL(response.headers.get('Location') ?? '')
       if (session.origin !== origin) throw new DriveError('Unexpected upload location. Reconnect and retry.')
       await file.beforeSend?.()
-      const uploaded = await (await check(await put(session, data, AbortSignal.any([grant, signal]), progress), used)).json()
+      const uploaded = await (await check(await put(session, data, untilAny(grant, signal), progress), used)).json()
       return { ...uploaded, resourceKey: uploaded.resourceKey ?? file.resourceKey }
     },
     async copy(source, create, signal) {

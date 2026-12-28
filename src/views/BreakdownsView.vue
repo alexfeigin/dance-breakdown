@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { BreakdownAction } from '../lib/breakdown/breakdownActions'
 import type { Breakdown } from '../lib/breakdown/types'
@@ -36,7 +36,7 @@ const driveTiles = ref(0)
 const library = computed(() => workspace.value ?? lapsed.value?.view)
 const email = computed(() => workspace.value ? accountName(workspace.value.account) : lapsed.value?.email)
 const showRecent = ref(false)
-const driveLibrary = ref<InstanceType<typeof DriveLibrary>>()
+const driveLibrary = useTemplateRef('driveLibrary')
 watch(library, (next, previous) => {
   driveTiles.value = 0
   if (next?.account.permissionId !== previous?.account.permissionId) showRecent.value = false

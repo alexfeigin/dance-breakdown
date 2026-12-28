@@ -13,6 +13,7 @@ import { timings } from '../lib/timings'
 import type { Breakdown } from '../lib/breakdown/types'
 import type { Workspace } from './drive'
 import { clone } from '../lib/clone'
+import { untilAny } from '../lib/signals'
 
 type Snapshot = { file: DriveFile; breakdown: Breakdown }
 type Target = Pick<Workspace, 'drive' | 'account' | 'signal' | 'documents' | 'breakdowns'>
@@ -220,7 +221,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     owned.value = true
     session = {
       target: { ...target, account: target.account, documents: target.documents, breakdowns: target.breakdowns, drive: leasedDrive(target.drive, lease) },
-      signal: AbortSignal.any([signal, lease.signal]),
+      signal: untilAny(signal, lease.signal),
     }
     // Edits that storage refused earlier need an entry again before anything is done with them.
     if (dirty.value && !durable.value) durable.value = persist(breakdown.value)

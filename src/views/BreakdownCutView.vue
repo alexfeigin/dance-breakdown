@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useOpenBreakdown } from '../composables/openBreakdown'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCheck, faPause, faPlay, faRotateLeft, faScissors } from '@fortawesome/free-solid-svg-icons'
 import { tell } from '../composables/messages'
@@ -8,6 +8,7 @@ import { formatTime } from '../lib/video/time'
 import { addedCount, cut, cutKeyAction, skip, startSession, undo, type CutSession } from '../lib/video/cutting'
 import VideoPanel from '../components/VideoPanel.vue'
 import { count, segmentTitle } from '../lib/wording'
+import { useEventListener } from '@vueuse/core'
 
 /*
  * The cut screen: the Video and one big area to cut in, filling the window with nothing to scroll,
@@ -18,10 +19,10 @@ const open = useOpenBreakdown()
 const breakdown = computed(() => open.breakdown)
 const segments = computed(() => breakdown.value.patterns)
 
-const videoPanel = ref<InstanceType<typeof VideoPanel>>()
+const videoPanel = useTemplateRef('videoPanel')
 const ready = computed(() => Boolean(videoPanel.value?.ready))
 const playing = computed(() => Boolean(videoPanel.value?.playing))
-const zone = ref<HTMLElement>()
+const zone = useTemplateRef('zone')
 
 const session = ref<CutSession | null>(null)
 watch(
@@ -120,13 +121,8 @@ function onClickCapture(event: MouseEvent) {
   if ((event.target as HTMLElement).closest('button')) void nextTick(focusZone)
 }
 
-onMounted(() => {
-  focusZone()
-  window.addEventListener('keydown', onKey)
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onKey)
-})
+onMounted(focusZone)
+useEventListener(window, 'keydown', onKey)
 </script>
 
 <template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
@@ -43,6 +43,9 @@ import BreakdownMenu from './BreakdownMenu.vue'
 import BreakdownCard from './BreakdownCard.vue'
 import { about, breakdownTitle } from '../lib/wording'
 import { catchFocus } from '../composables/focus'
+import { useLifetime } from '../composables/lifetime'
+import { useEventListener } from '@vueuse/core'
+import { untilAny, newestOnly } from '../lib/signals'
 
 const props = defineProps<{
   workspace: Workspace; selecting?: boolean; search?: string
@@ -59,9 +62,7 @@ const emit = defineEmits<{ select: [file: DriveFile]; tiles: [count: number] }>(
 const router = useRouter()
 const target = props.workspace
 const { drive, videos, breakdowns } = target
-const lifetime = new AbortController()
-const signal = AbortSignal.any([target.signal, lifetime.signal])
-onBeforeUnmount(() => lifetime.abort())
+const signal = untilAny(target.signal, useLifetime())
 const path = shallowRef(props.selecting ? [videos] : [...target.path])
 const folder = computed(() => path.value.at(-1)!)
 const documents = computed(() => path.value[0].id === breakdowns.id)
@@ -69,7 +70,8 @@ const files = shallowRef<DriveFile[]>([])
 const folders = computed(() => files.value.filter(file => file.mimeType === folderType))
 const moving = shallowRef<{ item: DriveFile; from: DriveFile[] }>()
 const busy = ref(false)
-const root = ref<HTMLElement>()
+const root = useTemplateRef('root')
+const dragPreview = useTemplateRef<InstanceType<typeof DragPreview>>('dragPreview')
 const refreshing = ref(false)
 /** Whether the open folder has been shown, now or when it was last visited. */
 let listed = false
@@ -259,8 +261,7 @@ const waitingEdits = (file: DriveFile) => drafted.value.has(file.id) ? 'Has chan
 readDrafts()
 // Edits are still being saved after their page was left.
 watch(editsAt, readDrafts)
-window.addEventListener('storage', readDrafts)
-onBeforeUnmount(() => window.removeEventListener('storage', readDrafts))
+useEventListener(window, 'storage', readDrafts)
 const unfinished = computed(() => moving.value || showRecent.value || !documents.value ? []
   : drafts.value.filter(draft => !files.value.some(file => file.id === draft.doc.id)))
 async function discard(id: string): Promise<void> {
@@ -332,7 +333,7 @@ function returnTo(from: DriveFile[]) {
 }
 /** `seen`: the version that the tile showed when it was picked up. */
 interface Held { item: DriveFile; from: DriveFile[]; seen?: string }
-const { dragged, point, bin, overBin, cancel: cancelDrag } = useTileDrag<Held, DriveFile[]>(root, {
+const { dragged, point, bin, overBin, cancel: cancelDrag } = useTileDrag<Held, DriveFile[]>(root, dragPreview, {
   item(id) {
     if (locked.value || props.selecting || moving.value || searching.value) return
     const item = files.value.find(file => file.id === id)
@@ -396,31 +397,29 @@ async function pick() {
 /** Told, if there is an older list to look at. Without one, its place on the page says it. */
 const sharedMessage = ref('')
 tellWhile(() => sharedMessage.value && sharedFiles.value.length ? sharedMessage.value : '', () => ({ tone: 'warning', signal: target.accountSignal }), { key: 'shared' })
-let sharedRequest: AbortController | undefined
+const sharedRequest = newestOnly()
 async function refreshShared() {
   if (props.lapsed) return
-  sharedRequest?.abort()
-  const request = sharedRequest = new AbortController()
+  const attempt = sharedRequest.begin(signal)
   sharedMessage.value = ''
   try {
-    await target.refreshShared(AbortSignal.any([signal, request.signal]))
+    await target.refreshShared(attempt)
   } catch {
-    if (!signal.aborted && !request.signal.aborted) sharedMessage.value = 'Could not check which Breakdowns are shared with you. Refresh to try again.'
+    if (!attempt.aborted) sharedMessage.value = 'Could not check which Breakdowns are shared with you. Refresh to try again.'
   }
 }
 
 const recentMessage = ref('')
 tellWhile(() => showRecent.value && recent.value.length ? recentMessage.value : '', () => ({ tone: 'warning', signal: target.accountSignal }), { key: 'recent' })
-let recentRequest: AbortController | undefined
+const recentRequest = newestOnly()
 async function refreshRecent() {
   if (props.lapsed) return
-  recentRequest?.abort()
-  const request = recentRequest = new AbortController()
+  const attempt = recentRequest.begin(signal)
   recentMessage.value = ''
   try {
-    await target.refreshRecent(AbortSignal.any([signal, request.signal]))
+    await target.refreshRecent(attempt)
   } catch {
-    if (!signal.aborted && !request.signal.aborted) recentMessage.value = 'Could not check your recent Breakdowns in Drive. This list may be out of date.'
+    if (!attempt.aborted) recentMessage.value = 'Could not check your recent Breakdowns in Drive. This list may be out of date.'
   }
 }
 
@@ -438,7 +437,7 @@ watch(target.listing, () => {
 const showShared = computed(() => !props.selecting && !moving.value && !showRecent.value && documents.value && path.value.length === 1)
 watch(showShared, visible => {
   if (visible) void refreshShared()
-  else sharedRequest?.abort()
+  else sharedRequest.end()
 }, { immediate: true })
 // A Breakdown someone else keeps in this folder already has a tile above.
 const sharedFiles = computed(() => target.shared.value.filter(file => !files.value.some(item => item.id === file.id))
@@ -688,7 +687,7 @@ function openLibrary(root: DriveFile) {
         </ul>
       </section>
     </template>
-    <DragPreview :name="dragged?.name" :point="point" :bin="bin" :over-bin="overBin" />
+    <DragPreview ref="dragPreview" :name="dragged?.name" :point="point" :bin="bin" :over-bin="overBin" />
   </div>
 </template>
 

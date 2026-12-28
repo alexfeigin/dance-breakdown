@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faLink } from '@fortawesome/free-solid-svg-icons'
@@ -128,7 +128,7 @@ const { connecting, prepare } = driveSession
 onMounted(prepare)
 
 /* ---------- URL: made from the title the first time it is named, then kept ---------- */
-const slugDialog = ref<InstanceType<typeof SlugDialog>>()
+const slugDialog = useTemplateRef('slugDialog')
 
 provide(openBreakdownKey, {
   get breakdown() { return breakdown.value! },

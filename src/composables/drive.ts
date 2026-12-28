@@ -13,6 +13,7 @@ import { forgetSession, forgetToken, rememberedAccount, rememberedHint, remember
 import { timings } from '../lib/timings'
 import type { DriveReference } from '../lib/breakdown/types'
 import { driveViewWriter, loadDriveView, newestFirst, readRecent, readShared, wipeDriveViews, type CachedDocument, type CachedFolder, type CachedRecent, type CachedShared } from '../lib/drive/driveViewCache'
+import { untilAny } from '../lib/signals'
 
 /**
  * A connected grant and the library state it holds. The methods below are the
@@ -275,7 +276,7 @@ function library(
       state.known.set(file.id, file)
     },
     async refreshShared(attempt: AbortSignal) {
-      const signal = AbortSignal.any([connected.signal, attempt])
+      const signal = untilAny(connected.signal, attempt)
       const listed = await sharedDocuments(connected.drive, signal)
       signal.throwIfAborted()
       // Drive's list lags behind approvals and removals by a minute or more. The
@@ -317,7 +318,7 @@ function library(
       if (cannotOpen(cause)) withoutRecent(id)
     },
     async refreshRecent(attempt: AbortSignal) {
-      const signal = AbortSignal.any([connected.signal, attempt])
+      const signal = untilAny(connected.signal, attempt)
       const since = Date.now()
       const before = recent.value
       const asked = listedUntil()
@@ -442,7 +443,7 @@ function library(
       touched.add(id)
     },
     async trash(attempt: AbortSignal) {
-      const signal = AbortSignal.any([connected.signal, attempt])
+      const signal = untilAny(connected.signal, attempt)
       const { drive } = connected
       const files = new Map((await everyPage((token, attempt) => drive.listTrashed(token, attempt), signal)).map(file => [file.id, file]))
       for (const id of touched) {
@@ -756,8 +757,8 @@ export function createDriveSession(login = authorize, api = googleDrive) {
         if (attempt !== controller && used === current.token) expire(controller)
       })
       const extra = {
-        pick: (attempt: AbortSignal, linkedIds?: readonly string[]) => pickFiles(current.token, AbortSignal.any([signal, attempt]), linkedIds),
-        pickFolder: (attempt: AbortSignal, parent: string) => pickFolder(current.token, AbortSignal.any([signal, attempt]), parent),
+        pick: (attempt: AbortSignal, linkedIds?: readonly string[]) => pickFiles(current.token, untilAny(signal, attempt), linkedIds),
+        pickFolder: (attempt: AbortSignal, parent: string) => pickFolder(current.token, untilAny(signal, attempt), parent),
       }
       const writer = (account: string) => driveViewWriter(account, () => !signal.aborted && active === controller)
       if (got.account) {
