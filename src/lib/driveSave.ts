@@ -108,7 +108,7 @@ export async function saveLocal(
       await keep()
     },
     async before() {
-      folders = await openDestination(workspace, work.destination, work.folders, keep, signal)
+      folders = await openDestination(workspace, work.destination, signal)
       await checkFolder(drive, folders.at(-1)!, signal)
     },
     create: id => drive.upload({ id, create: { name, parent: folders!.at(-1)!.id }, data }, signal),

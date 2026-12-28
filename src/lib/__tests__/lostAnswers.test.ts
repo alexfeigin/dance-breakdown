@@ -1,5 +1,4 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { discoverWorkspace } from '../drive'
 import * as errors from '../driveErrors'
 import { makeBreakdown, makeSegment } from '../seed'
 import { exportBreakdown } from '../transfer'
@@ -18,6 +17,8 @@ async function reload() {
   return import('./work')
 }
 async function connect() {
+  await reload()
+  const { discoverWorkspace } = await import('../drive')
   const drive = new FakeDrive(crypto.randomUUID())
   const { signal } = new AbortController()
   const target = { ...await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal), drive, signal }
@@ -79,17 +80,54 @@ it('what the user did in Drive with an earlier try is left alone', async () => {
   expect(names().filter(name => name === 'Whip.breakdown')).toHaveLength(1)
 })
 
-it('a copy whose answers were lost makes one Breakdown and one Video, also after a reload', async () => {
+it('a new folder whose answer was lost isn’t made twice, also after a reload', async () => {
   const { drive, target, lose, names } = await connect()
+  const add = async () => {
+    await reload()
+    return (await import('../driveLibrary')).addFolder(target, [target.breakdowns], 'Lessons', target.signal)
+  }
+  lose('createFolder')
+  await expect(add()).rejects.toThrow()
+  await add()
+  expect(names()).toEqual(['Lessons'])
+  // Asked for again after that worked, or after the first was deleted, it is a new one.
+  drive.files.find(file => file.name === 'Lessons')!.trashed = true
+  await add()
+  expect(names()).toEqual(['Lessons'])
+})
+
+/** A teacher's Breakdown with a Video, to copy. */
+async function teachersLesson({ drive, target }: Awaited<ReturnType<typeof connect>>) {
   const { readCopySource } = await import('../driveCopy')
   await drive.upload({ id: 'clip', create: { parent: 'teacher', name: 'Class.mp4' }, data: clip }, target.signal)
-  await drive.upload({ id: 'doc', create: { parent: 'teacher', name: 'Lesson.breakdown' },
-    data: new Blob([JSON.stringify(exportBreakdown(lesson({ video: { kind: 'drive', id: 'clip' } })))], { type: 'application/json' }) }, target.signal)
-  const source = () => readCopySource(drive, { id: 'doc' }, target.signal)
+  const original = lesson({ video: { kind: 'drive', id: 'clip' } })
+  const data = (changes = {}) => new Blob([JSON.stringify(exportBreakdown({ ...original, ...changes }))], { type: 'application/json' })
+  await drive.upload({ id: 'doc', create: { parent: 'teacher', name: 'Lesson.breakdown' }, data: data() }, target.signal)
+  return {
+    source: () => readCopySource(drive, { id: 'doc' }, target.signal),
+    edit: () => drive.upload({ id: 'doc', data: data({ description: 'Changed' }) }, target.signal),
+  }
+}
+
+it('a copy whose answers were lost makes one Breakdown and one Video, also after a reload', async () => {
+  const mine = await connect()
+  const { target, lose, names } = mine
+  const { source } = await teachersLesson(mine)
   lose('copy')
   await expect((await reload()).copy(target, await source(), 'copy')).rejects.toThrow()
   lose('upload')
   await expect((await reload()).copy(target, await source(), 'copy')).rejects.toThrow()
-  await (await reload()).copy(target, await source(), 'copy')
+  await (await reload()).resumeCopy(target, 'doc')
   expect([names().length, names(target.videos).length]).toEqual([1, 1])
+})
+
+it('a copy that goes on after a reload stops if its source changed since', async () => {
+  const mine = await connect()
+  const { target, lose, names } = mine
+  const { source, edit } = await teachersLesson(mine)
+  lose('copy')
+  await expect((await reload()).copy(target, await source(), 'copy')).rejects.toThrow()
+  await edit()
+  await expect((await reload()).resumeCopy(target, 'doc')).rejects.toThrow('changed in Drive')
+  expect([names().length, names(target.videos).length]).toEqual([0, 1])
 })

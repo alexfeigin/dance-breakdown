@@ -89,6 +89,10 @@ export async function confirmCopySource(drive: Drive, source: CopySource, choice
   return current
 }
 
+/** What a copy is made from. Everything else about the source can change without making it another copy. */
+export const copyRevision = ({ breakdown, video }: CopySource, choice: VideoChoice) => checksum(new Blob([JSON.stringify([
+  breakdown, choice, choice === 'reuse' && [video?.id, video?.resourceKey], choice === 'copy' && video && recording(video)])]))
+
 /** The copy that `work` stands for. Every try gives the same content, so a retry sends the same document. */
 function copyOf(source: Breakdown, { ids, at }: CopyWork): Breakdown {
   const copy = copyContent(source, { title: breakdownTitle(source.title) + ' (copy)' })
@@ -104,7 +108,8 @@ function copyOf(source: Breakdown, { ids, at }: CopyWork): Breakdown {
  * reached Drive unnoticed is either exactly the requested copy, or it is named to the user. It is never quietly
  * followed by another. What `work` still has afterwards can be used again.
  */
-async function settle(drive: Drive, work: CopyWork, revision: string, signal: AbortSignal, keep: () => Promise<unknown>) {
+async function settle(drive: Drive, work: CopyWork, current: CopySource, signal: AbortSignal, keep: () => Promise<unknown>) {
+  const revision = await copyRevision(current, work.choice)
   const [document, video] = [await outcomeOf(drive, work.document, signal), await outcomeOf(drive, work.video, signal)]
   const shared = [document, video].some(({ file }) => file && file.shared !== false)
   const same = work.revision === revision
@@ -118,6 +123,8 @@ async function settle(drive: Drive, work: CopyWork, revision: string, signal: Ab
     const problem = video.state === 'changed' ? 'was changed' : video.file && video.file.shared !== false ? 'is now shared' : !usable && 'is missing'
     throw new EarlierFileFound(document.file, document.state === 'changed', problem ? ' Its Video ' + problem + '.' : '')
   }
+  // Another version than the user agreed to, such as when the app goes on with it later.
+  if (work.agreed !== revision) throw new CopySourceChanged(current)
   // One that never arrived is asked for again, unless the document already pointed to it.
   if (!same || document.state === 'trashed' || video.state === 'trashed' || (video.state === 'missing' && work.document)) startOver()
   work.revision = revision
@@ -137,10 +144,8 @@ export async function copyToDrive(
   const denied = restriction(current, 'drive')
   if (denied) throw new DriveError(denied)
   const original = current.video
-  const revision = await checksum(new Blob([JSON.stringify([current.breakdown, choice,
-    choice === 'reuse' && [original?.id, original?.resourceKey], choice === 'copy' && original && recording(original)])]))
   const elsewhere = (file: DriveFile | undefined, folder: DriveFile) => !!file && !file.parents?.includes(folder.id)
-  const earlier = await settle(drive, work, revision, signal, keep)
+  const earlier = await settle(drive, work, current, signal, keep)
   const copy = copyOf(current.breakdown, work)
   if (earlier) {
     const { breakdown } = await openDocument(drive, earlier.document, signal)

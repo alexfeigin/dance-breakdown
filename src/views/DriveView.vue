@@ -578,12 +578,12 @@ async function authorize(kind: 'video' | 'document', browse = false) {
       else mediaStatus.value = message
     }
   } finally {
-    managing.value = false
+    changed()
   }
 }
 
 type Management = NewVideo | 'picker'
-/** Changing the Video goes on without this page, which keeps the lease until that is over. */
+/** What the page was `managing` is over. It can outlast the page, which keeps the lease until then. */
 function changed() {
   managing.value = false
   if (lifetime.signal.aborted) editing.release()
@@ -652,7 +652,7 @@ async function remove() {
     tell(about(itemName(file), (!signal.aborted && explain(cause)) || 'The deletion is not confirmed. Check Drive before retrying.'),
       { tone: 'error', signal: target.accountSignal })
   } finally {
-    managing.value = false
+    changed()
   }
 }
 const manage = (action: Management) => editing.claim(() => change(action))

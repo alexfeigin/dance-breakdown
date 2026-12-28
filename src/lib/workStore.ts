@@ -36,15 +36,17 @@ export interface SaveWork extends Common {
   document?: Claim
   /** Its title when the document was last sent, which named the file. */
   sentTitle?: string
-  /** IDs reserved for folders on the way, by `folderKey`. */
-  folders: Record<string, string>
 }
 /** A copy of a Drive Breakdown. It holds none of the content, which can be someone else's. */
 export interface CopyWork extends Common {
   kind: 'copy'
   source: DriveReference
   choice: VideoChoice
-  /** Checksum of the source and the choice that the claims are for. */
+  /** The Video of the source, with the key that opened it. */
+  linked?: DriveReference
+  /** Checksum of the source and the choice, as the user saw them. */
+  agreed: string
+  /** The same for what the claims are for. */
   revision?: string
   /** New Breakdown and Segment IDs, by those in the source. */
   ids: Record<string, string>
@@ -137,15 +139,17 @@ export interface VideoClaim extends Claim {
   /** It arrived. Drive's listings can miss it for a moment. */
   done?: boolean
 }
-const claimKey = (account: string, folder: string, hash: string) => claimPrefix + JSON.stringify([account, folder, hash])
-export function videoClaim(account: string, folder: string, hash: string) {
-  const key = claimKey(account, folder, hash)
+function claimAt<C extends Claim>(...what: string[]) {
+  const key = claimPrefix + JSON.stringify(what)
   return {
     key,
-    load: async () => (await readAll()).get(key) as VideoClaim | undefined,
-    keep: (claim: VideoClaim | undefined) => write(key, claim && { ...plain(claim), at: Date.now() }),
+    load: async () => (await readAll()).get(key) as C | undefined,
+    keep: (claim: C | undefined) => write(key, claim && { ...plain(claim), at: Date.now() }),
   }
 }
+export const videoClaim = (account: string, folder: string, hash: string) => claimAt<VideoClaim>('video', account, folder, hash)
+/** A folder that was asked for, until Drive confirms it. */
+export const folderClaim = (account: string, parent: string, name: string) => claimAt<Claim>('folder', account, parent, name)
 
 /** Reset removes everything about work with Drive. What is in Drive stays there. */
 export async function clearWork() {

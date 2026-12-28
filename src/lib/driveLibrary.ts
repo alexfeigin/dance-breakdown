@@ -3,6 +3,7 @@ import { type Permission, children, everyPage, folderType, type ConnectedWorkspa
 import { DriveError, FileUnavailable, cannotOpen } from './driveErrors'
 import { checkVideoSize } from './videoSize'
 import { DamagedDocument, openDocument, saveEdits } from './driveDocuments'
+import { createFolderOnce } from './driveFolderOnce'
 import { uploadVideo } from './driveSave'
 import type { Breakdown, DriveReference } from './types'
 
@@ -61,11 +62,11 @@ export async function checkPath(drive: Drive, path: readonly DriveReference[], s
 }
 
 /** Folders inside a library. Workspace folders belong to `discoverWorkspace`. */
-export async function addFolder(drive: Drive, path: DriveFile[], name: string, signal: AbortSignal) {
+export async function addFolder({ drive, account }: Pick<ConnectedWorkspace, 'drive' | 'account'>, path: DriveFile[], name: string, signal: AbortSignal) {
   const parent = (await checkPath(drive, path, signal)).at(-1)!
   if (!parent.capabilities?.canAddChildren) throw new DriveError('Folder creation denied. Refresh Drive.')
   signal.throwIfAborted()
-  return drive.createFolder(parent.id, name, signal)
+  return createFolderOnce(drive, account.permissionId, parent.id, name, signal)
 }
 
 /**
