@@ -36,6 +36,7 @@ connection only expires, it stays, because the account is the same. An offer to 
 
 It has a message for as long as it goes on, with its progress and a way to stop it where there is one. Work that takes less than a moment shows none.
 Screen readers hear what is being done, not every percentage. When it worked, the message goes shortly after. What came of it is a message of its own.
+[Work with Drive](drive-documents.md#when-something-interrupts-drive-work) goes on without its page. While it waits for a connection, a message says so.
 
 ## What is not a message
 

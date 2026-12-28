@@ -33,6 +33,8 @@ every saved Breakdown, so a change here is a migration.
   `wcs-sequence-planner:drive:…` (Drive folder IDs, see
   [Drive Workspace](drive-workspace.md)). The prefixes live in
   [`storageKeys.ts`](../../src/lib/storageKeys.ts).
+- IndexedDB databases `dance-breakdown-work` and `dance-breakdown-work-files`: [unfinished work with Drive](drive-documents.md#when-something-interrupts-drive-work)
+  and the video files it still has to send. A reset empties both.
 - Backups (`transfer.ts`) keep the `app: 'wcs-sequence-planner'` envelope and
   `plans` field so that every backup ever exported still imports. `folders` lists the paths of all
   Local Folders, and each Breakdown has its own `folder`.
@@ -105,8 +107,8 @@ every saved Breakdown, so a change here is a migration.
   is gone, and the player asks for that file like any other local recording.
 
 **Reset**
-- Reset deletes Local Breakdowns, Local Folders, this browser's [Trash](trash.md), the Move Library, the Pending Save and
-  preferences. It keeps Drive folder IDs and ends the Drive session, like
+- Reset deletes Local Breakdowns, Local Folders, this browser's [Trash](trash.md), the Move Library, the Pending Save,
+  preferences and unfinished work with Drive. It keeps Drive folder IDs and ends the Drive session, like
   Disconnect: the remembered connection, listings and previews are forgotten
   before the page reloads. Local players release cached Drive recordings first,
   so those are cleared as well.

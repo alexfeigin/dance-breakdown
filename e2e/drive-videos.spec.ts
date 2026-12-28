@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
-import { connect, person, useDrive, type Person } from './fakeGoogle'
-import { choose, expect, openFolder, place, practiceVideo, secondVideo, test, tile, undo } from './fixtures'
+import { connect, interrupt, person, reader, useDrive, type Person } from './fakeGoogle'
+import { anotherTab, choose, expect, message, openFolder, place, practiceVideo, secondVideo, test, tile, undo } from './fixtures'
 
 const lesson = (title: string, video?: string) => makeBreakdown({
   title, video: video ? { kind: 'drive', id: video } : null,
@@ -89,6 +89,60 @@ test('an uploaded Video replaces the old one and starts a Breakdown of its own',
   await expect.poll(ana.names).toContain('Sunday class.breakdown')
   const created = ana.drive.files.find(file => file.name === 'Sunday class.breakdown')!
   expect((await ana.saved(created.id)).video).toMatchObject({ kind: 'drive', id: second.id })
+})
+
+test('a Video upload and a copy go on after leaving the page and after a closed tab', async ({ page }) => {
+  const ana = person('ana')
+  await ana.save('routine', lesson('Routine'))
+  await ana.save('other', lesson('Other'))
+  await ana.saveVideo('class')
+  await ana.save('shared', lesson('Shared', 'class'))
+  for (const id of ['class', 'shared']) Object.assign(ana.file(id), reader)
+  await open(page, ana)
+  const upload = async (tab: Page, title: string, video: typeof practiceVideo) => {
+    await tile(tab, title).getByRole('link').click()
+    await tab.getByRole('button', { name: 'Add Video' }).click()
+    await tab.getByLabel('Upload Video').setInputFiles(video)
+    await dialog(tab, 'Save Video?').getByRole('button', { name: 'Save Video' }).click()
+  }
+  const id = (name: string) => ana.drive.files.find(file => file.name === name)?.id
+  // Only its page is left.
+  let arrive = () => {}
+  const sent = new Promise<void>(resolve => {
+    ana.receive = async () => {
+      ana.receive = undefined
+      resolve()
+      await new Promise<void>(go => { arrive = go })
+      return false
+    }
+  })
+  await upload(page, 'Routine', practiceVideo)
+  await sent
+  await home(page)
+  arrive()
+  await expect(message(page, 'Video change saved.')).toBeVisible()
+  expect(await ana.saved('routine')).toMatchObject({ video: { kind: 'drive', id: id('practice.webm') } })
+
+  const lost = interrupt(ana, 'second.webm', false)
+  await upload(page, 'Other', secondVideo)
+  await lost
+  const second = await anotherTab(page, '#/library')
+  await page.close()
+  await expect(message(second, 'Video change saved.')).toBeVisible()
+  expect(await ana.saved('other')).toMatchObject({ video: { kind: 'drive', id: id('second.webm') } })
+
+  // Drive has all of the copy, but its last answer was lost.
+  await second.goto('#/drive/shared')
+  await second.getByRole('button', { name: 'Save a copy' }).click()
+  await second.getByRole('dialog').getByLabel('Copy the Video too').check()
+  const copied = interrupt(ana, 'Shared (copy).breakdown', true)
+  await second.getByRole('dialog').getByRole('button', { name: 'Save a copy to my Drive' }).click()
+  await copied
+  const third = await anotherTab(second, '#/library')
+  await second.close()
+  await expect(message(third, 'Copy saved to ana@example.test. Its own Video is in your Videos folder.')).toBeVisible()
+  expect(ana.names().filter(name => name === 'Shared (copy).breakdown')).toHaveLength(1)
+  expect(ana.drive.files.filter(file => file.parents?.includes(ana.videos.id))).toHaveLength(3)
 })
 
 test('a Video is downloaded once, plays again after a reload and stops when access ends', async ({ page }) => {
