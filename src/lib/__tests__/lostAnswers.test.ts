@@ -49,8 +49,8 @@ it('a save whose answers were lost makes one of each file, also after a reload a
   const [lessons] = drive.files.filter(file => file.name === 'Lessons')
   expect(names(lessons)).toEqual(['Turn.breakdown'])
 
-  // Edited since. The recording is in Drive, so it isn't needed again.
-  Object.assign(breakdown, { title: 'Turn 2', description: 'Edited' })
+  // Edited and moved to another folder since. The recording is in Drive, so it isn't needed again.
+  Object.assign(breakdown, { title: 'Turn 2', description: 'Edited', folder: ['Elsewhere'] })
   const { file, saved } = await (await reload()).save(target, breakdown)
   expect([names(target.videos), names(), names(lessons)]).toEqual([['practice.mp4'], ['Lessons'], ['Turn 2.breakdown']])
   expect(await content(file.id)).toMatchObject({ title: 'Turn 2', description: 'Edited', video: { kind: 'drive' } })
