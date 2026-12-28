@@ -267,7 +267,7 @@ Level 2 · target 85%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 2 | Folders on this browser: make, move, undo a move, open, and all of it after a reload. A new Breakdown without input isn’t kept | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
+| 2 | Folders on this browser: make, move, undo a move, open, and all of it after a reload. A new Breakdown is kept with input or a URL of its own, and not without | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
 | 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access. A move that was cut off before access was settled is told | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
 | 1 | On this browser, a tile is dragged through folders and out again, a cancelled drag changes nothing, Undo works, and pressing a tile still opens it. Dropping on the bin deletes that item only, never by letting go where the bin appeared, and Undo puts it back in its folder | Browser: tiles on this browser are dragged through folders and stay there after a reload |
 | 1 | In Drive, a drag that changes who has access moves only after a yes, by the sharing at that moment. A drop in an opened folder goes there, and an expiry ends the drag. Dropping on the bin deletes that item only, in the version the user saw, and Undo puts it back in its folder | Browser: a tile dragged into a shared Drive folder moves only after a yes |
@@ -277,7 +277,7 @@ Level 2 · target 85%
 | 1 | A dropped item goes where it was dropped, even if a listing arrives late | Unit: a dropped item goes where it was dropped, even if a listing arrives late |
 | 3 | A resting pointer opens one folder, not a chain | Unit: a resting pointer opens one folder, not a chain |
 | 2 | Search covers this browser, the open Drive folder and shared Breakdowns | Browser: one search finds Breakdowns on this browser, in Drive and shared by others |
-| 1 | A tile’s menu acts on that Breakdown only, and never deletes a version the user hasn’t seen or edits that another tab has. A duplicate in Drive is made in the original’s folder with unsaved edits in it | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
+| 1 | A tile’s menu acts on that Breakdown only, and never deletes a version the user hasn’t seen or edits that another tab has. A duplicate in Drive is made in the original’s folder with unsaved edits in it, and the original keeps them. If Drive doesn’t get the duplicate, it waits in the library and becomes one file later | Browser: the menu of a tile acts on that Breakdown, and deletes only the version on screen |
 | 2 | Search looks at every part of a Breakdown | Unit: finds a word in any part of a Breakdown, or in the name of one that is not loaded |
 | 1 | A move, a deletion or a new Video checks the item and the rights again | Unit: refuses to move, trash or give a new Video to an item that changed |
 | 1 | Moving a folder takes everything in it along | Unit: moves a folder with everything in it, and refuses a name that is taken |
