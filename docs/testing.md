@@ -131,7 +131,7 @@ A file belongs to the highest-level flow that relies on it.
 
 Level 1 · target 90%
 
-**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts` `lib/clone.ts` `components/AddSegmentMenu.vue` `composables/segmentList.ts`
+**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts` `lib/clone.ts` `components/AddSegmentMenu.vue` `composables/segmentList.ts` `composables/localState.ts` `composables/localBreakdowns.ts` `composables/localUrls.ts` `composables/moveLibrary.ts` `lib/local/pendingSaves.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -264,7 +264,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/localFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue` `composables/focus.ts` `lib/drive/driveMove.ts` `composables/driveRecent.ts` `lib/drive/driveListings.ts` `composables/driveFolder.ts` `composables/driveRequests.ts` `composables/driveListRefresh.ts` `composables/driveMoving.ts` `composables/driveTileActions.ts`
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/openFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue` `composables/focus.ts` `lib/drive/driveMove.ts` `composables/driveRecent.ts` `lib/drive/driveListings.ts` `composables/driveFolder.ts` `composables/driveRequests.ts` `composables/driveListRefresh.ts` `composables/driveMoving.ts` `composables/driveTileActions.ts` `composables/localFolders.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -355,7 +355,7 @@ Level 2 · target 85%
 
 Level 3 · target 80%
 
-**Files**: `composables/driveEditing.ts` `lib/drive/editLease.ts` `components/TwoVersions.vue` `lib/breakdown/versions.ts`
+**Files**: `composables/driveEditing.ts` `lib/drive/editLease.ts` `components/TwoVersions.vue` `lib/breakdown/versions.ts` `lib/local/localCollection.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |

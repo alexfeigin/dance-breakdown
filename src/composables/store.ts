@@ -1,13 +1,11 @@
-import { computed, reactive, ref, shallowRef, toRaw, watch } from 'vue'
-import { browserLocalStore, PendingSaveRecovery, type ExtraChange, type LocalData } from '../lib/local/localStore'
-import { childFolders, existingPart, isInside, samePath, spelled, type FolderPath } from '../lib/breakdown/folders'
-import type { Move, Segment, Breakdown } from '../lib/breakdown/types'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { browserLocalStore, type ExtraChange } from '../lib/local/localStore'
+import { PendingSaveRecovery } from '../lib/local/pendingSaves'
+import { isInside, spelled, type FolderPath } from '../lib/breakdown/folders'
+import type { Breakdown } from '../lib/breakdown/types'
 import { newId } from '../lib/ids'
 import { timings } from '../lib/timings'
 import { UserFacingError } from '../lib/userFacingError'
-import { duplicateContent, hasInput, makeSegment, makeBreakdown } from '../lib/breakdown/seed'
-import type { ImportResult } from '../lib/breakdown/transfer'
-import { DEFAULT_TITLE, isNamed, sameSlug, slugify, uniqueSlug } from '../lib/breakdown/slug'
 import { isUnsaved, next, saved, type EditEvent, type EditState } from '../lib/breakdown/editState'
 import { retryDelay } from '../lib/retry'
 import { asBreakdowns, choose, type Choice } from '../lib/local/localChoices'
@@ -15,15 +13,12 @@ import { deleteForever, restoreEntry, trashBreakdown, trashFolder, type TrashedI
 import { clearWork } from '../lib/drive/workStore'
 import { tell } from './messages'
 import { releaseLocalVideo } from './localVideos'
-import { clone } from '../lib/clone'
+import { state } from './localState'
+import { keepShown, nameSlug } from './localUrls'
+import { folderPaths } from './localFolders'
 
 export type SaveStatus = 'loading' | 'saving' | 'saved' | 'error'
 
-interface State extends LocalData {
-  loaded: boolean
-}
-
-export const state = reactive<State>({ loaded: false, breakdowns: [], library: [], folders: [] })
 /** The edits of this tab, all Breakdowns and the Move Library together. A version that competes waits in `waitingVersions`. */
 const edits = shallowRef<EditState>(saved)
 const happened = (event: EditEvent) => { edits.value = next(edits.value, event) }
@@ -36,7 +31,7 @@ export const keptAside = ref(false)
 export const cutsReplaced = shallowRef<ReadonlySet<string>>(new Set())
 
 const storage = browserLocalStore({
-  applying: update => keepShown(update),
+  applying: update => { keepShown(update); followed = true },
   waiting: list => { waitingVersions.value = list },
   moveConflict: move => tell(`“${move.name}” was changed in another tab too. Both names were kept in the Move Library.`, { tone: 'warning' }),
   cutsReplaced: ids => { cutsReplaced.value = ids },
@@ -150,143 +145,8 @@ export function loadStore(): Promise<void> {
   return loading
 }
 
-/* ---------- Breakdowns ---------- */
-
-/** Slugs a Breakdown had earlier in this session, so a URL that was just replaced still resolves. */
-const formerSlugs = new Map<string, string>()
-
-/** The key in the address bar, and the Breakdown it stands for if that was decided by what is on screen. */
-let shownKey: string | undefined
-const shown = shallowRef<{ key: string; id: string }>()
-
-/** Tell the store which key the page shows. */
-export function showBreakdown(key: string | undefined) {
-  if (key === shownKey) return
-  shownKey = key
-  shown.value = undefined
-}
-
-/**
- * Another tab's change can give the URL on screen to a different Breakdown, one that
- * took the same name first. Stay with the one the user was looking at until the
- * address bar has its new URL.
- */
-function keepShown(update: () => void) {
-  const open = shownKey === undefined ? undefined : findBreakdown(shownKey)
-  update()
-  followed = true
-  if (open && state.breakdowns.includes(open) && findBreakdown(shownKey!) !== open) shown.value = { key: shownKey!, id: open.id }
-}
-
 /** Whether this Breakdown is exactly as stored, so a change on screen came from storage and is not an edit. */
 export const isStored = (breakdown: Breakdown) => storage.isStored(breakdown)
-
-/** The Breakdown a URL points at: by its slug (ignoring case), its id, or a slug it had before. */
-export function findBreakdown(key: string): Breakdown | undefined {
-  return (
-    (shown.value?.key === key ? state.breakdowns.find(p => p.id === shown.value!.id) : undefined) ??
-    state.breakdowns.find(p => p.slug && sameSlug(p.slug, key)) ??
-    state.breakdowns.find(p => p.id === key) ??
-    state.breakdowns.find(p => p.id === formerSlugs.get(key.toLowerCase()))
-  )
-}
-
-/** Whether the page on screen is about this Breakdown. */
-export const isShown = (breakdown: Breakdown) => shownKey !== undefined && findBreakdown(shownKey) === breakdown
-
-/** Change a Breakdown's URL by hand. The caller checks `slugInUse` first. */
-export function setSlug(breakdown: Breakdown, slug: string): void {
-  if (breakdown.slug) formerSlugs.set(breakdown.slug.toLowerCase(), breakdown.id)
-  breakdown.slug = slug
-}
-
-/** What goes in the URL for a Breakdown. */
-export const routeKey = (breakdown: Breakdown): string => breakdown.slug ?? breakdown.id
-
-/** Whether another Breakdown already uses this slug (ignoring case). */
-export function slugInUse(slug: string, except?: Breakdown): boolean {
-  return state.breakdowns.some(p => p !== except && p.slug != null && sameSlug(p.slug, slug))
-}
-
-const otherSlugs = (breakdown: Breakdown) => state.breakdowns.filter(p => p !== breakdown && p.slug).map(p => p.slug!)
-
-/** Give a Breakdown its URL from its title, the first time it has a real name. Returns whether it got one. */
-export function nameSlug(breakdown: Breakdown): boolean {
-  if (breakdown.slug || !isNamed(breakdown.title)) return false
-  breakdown.slug = uniqueSlug(slugify(breakdown.title), otherSlugs(breakdown))
-  return true
-}
-
-export function createBreakdown(fields: Parameters<typeof makeBreakdown>[0] = {}): Breakdown {
-  const breakdown = makeBreakdown({ title: DEFAULT_TITLE, ...fields })
-  state.breakdowns.unshift(breakdown)
-  begun.add(breakdown)
-  return state.breakdowns[0]
-}
-/** Those that this page created. After a reload they are ordinary ones. */
-const begun = new WeakSet<Breakdown>()
-export const begunHere = (breakdown: Breakdown) => begun.has(toRaw(breakdown))
-/** Nothing of the user's is in it. A URL counts, because only a title or the user gives it one. */
-export const isEmpty = (breakdown: Breakdown) => !hasInput(breakdown) && !breakdown.slug
-/** There is nothing to bring back, so it doesn't go to the trash. */
-export function dropEmpty(breakdown: Breakdown) {
-  if (isEmpty(breakdown) && state.breakdowns.includes(breakdown)) state.breakdowns.splice(state.breakdowns.indexOf(breakdown), 1)
-}
-
-export function duplicateBreakdown(breakdown: Breakdown): Breakdown {
-  const copy = duplicateContent(breakdown, breakdown.folder)
-  state.breakdowns.splice(state.breakdowns.indexOf(breakdown) + 1, 0, copy)
-  nameSlug(copy)
-  return copy
-}
-
-export function copySegment(segment: Segment): Segment {
-  return { ...clone(segment), id: newId() }
-}
-
-/* ---------- folders ---------- */
-
-/** Every folder in use. A new path can come from a Breakdown alone. Storage adds the folder's own record. */
-const folderPaths = () => [...state.folders.map(folder => folder.path), ...state.breakdowns.flatMap(item => item.folder ? [item.folder] : [])]
-export const foldersIn = (parent: FolderPath) => childFolders(parent, folderPaths())
-/** `path` as far as its folders exist. Another tab can have moved the rest. */
-export const existingFolder = (path: FolderPath) => existingPart(path, folderPaths())
-
-/** Make sure these folders exist, reusing those that do. Returns the path as they are spelled. */
-function ensureFolder(path: FolderPath): string[] {
-  const result = spelled(path, folderPaths())
-  for (let length = 1; length <= result.length; length++) {
-    const part = result.slice(0, length)
-    if (!state.folders.some(folder => samePath(folder.path, part))) state.folders.push({ id: newId(), path: part })
-  }
-  return result
-}
-
-const nameTaken = (name: string) => new UserFacingError('There is already a folder named “' + name + '” here.')
-
-export function createFolder(parent: FolderPath, name: string): void {
-  const path = [...parent, name.trim()]
-  if (samePath(existingFolder(path), path)) throw nameTaken(name.trim())
-  ensureFolder(path)
-}
-
-/** Put a Breakdown in a folder. Its content and the time it was edited stay as they are. */
-export function moveBreakdown(breakdown: Breakdown, to: FolderPath): void {
-  if (to.length) breakdown.folder = ensureFolder(to)
-  else delete breakdown.folder
-}
-
-/** Move a folder with everything in it. Returns its new path. */
-export function moveFolder(from: FolderPath, to: FolderPath): string[] {
-  const name = from.at(-1)!
-  if (isInside(to, from)) throw new UserFacingError('Choose a folder outside “' + name + '”.')
-  if (foldersIn(to).some(path => samePath(path, [...to, name]))) throw nameTaken(name)
-  const target = [...ensureFolder(to), name]
-  const moved = (path: FolderPath) => [...target, ...path.slice(from.length)]
-  for (const folder of state.folders) if (isInside(folder.path, from)) folder.path = moved(folder.path)
-  for (const item of state.breakdowns) if (item.folder && isInside(item.folder, from)) item.folder = moved(item.folder)
-  return target
-}
 
 /* ---------- trash, and choosing between two versions ---------- */
 
@@ -356,22 +216,6 @@ export async function restoreLocal(id: string, undo = false): Promise<{ folder: 
 
 export const deleteLocalForever = (id: string) => changeStored(values => { deleteForever(values, id) })
 
-/* ---------- library ---------- */
-
-export function addMove(name: string): Move | null {
-  const trimmed = name.trim()
-  if (!trimmed) return null
-  const existing = state.library.find(e => e.name.trim().toLowerCase() === trimmed.toLowerCase())
-  if (existing) return existing
-  const entry = { id: newId(), name: trimmed }
-  state.library.push(entry)
-  return entry
-}
-
-export function segmentFromMove(entry: Move): Segment {
-  return makeSegment({ title: entry.name })
-}
-
 /* ---------- reset ---------- */
 
 /** Set once everything is deleted, so nothing still in memory gets saved back before the reload. */
@@ -395,23 +239,7 @@ export async function wipeAllData(): Promise<void> {
   }
 }
 
-/* ---------- import ---------- */
-
-export function applyImport(result: ImportResult): { breakdowns: number; library: number } {
-  state.breakdowns.unshift(...result.breakdowns)
-  // Keep an imported URL if it is free, otherwise number it; unnamed ones get one from the title.
-  result.breakdowns.forEach(breakdown => {
-    if (breakdown.slug) breakdown.slug = uniqueSlug(breakdown.slug, otherSlugs(breakdown))
-    else nameSlug(breakdown)
-  })
-  result.breakdowns.forEach(({ id, folder }) => {
-    if (folder) state.breakdowns.find(item => item.id === id)!.folder = ensureFolder(folder)
-  })
-  result.folders.forEach(ensureFolder)
-  const before = state.library.length
-  result.library.forEach(e => addMove(e.name))
-  return { breakdowns: result.breakdowns.length, library: state.library.length - before }
-}
+/* ---------- whole Breakdowns that arrive or leave ---------- */
 
 /**
  * Store a finished copy, then show it. Until the write succeeds it stays out of

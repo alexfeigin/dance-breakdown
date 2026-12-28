@@ -28,7 +28,11 @@ async function open() {
   vi.resetModules()
   vi.doMock('../kv', () => kv)
   const page = kv.fakePage()
-  const store = await import('../../composables/store')
+  const store = {
+    ...await import('../../composables/store'), ...await import('../../composables/localState'),
+    ...await import('../../composables/localBreakdowns'), ...await import('../../composables/localFolders'),
+    ...await import('../../composables/localUrls'),
+  }
   await store.loadStore()
   return {
     ...store, page,

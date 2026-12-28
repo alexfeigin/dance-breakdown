@@ -24,6 +24,8 @@ async function setup() {
   vi.resetModules()
   vi.doMock('../kv', () => kv)
   const store = await import('../../composables/store')
+  const { state } = await import('../../composables/localState')
+  const { createBreakdown } = await import('../../composables/localBreakdowns')
   const { saveLocally } = await import('../../composables/localCopy')
   const { readCopySource } = await import('../drive/driveCopy')
   await store.loadStore()
@@ -42,7 +44,7 @@ async function setup() {
   // The teacher's, in a folder this account can't see.
   drive.files.find(file => file.id === 'doc')!.ownedByMe = false
   const read = () => readCopySource(drive, { id: 'doc' }, signal)
-  return { ...store, saveLocally, drive, controller, signal, target, read }
+  return { state, createBreakdown, saveLocally, drive, controller, signal, target, read }
 }
 
 async function reload() {
@@ -50,8 +52,9 @@ async function reload() {
   vi.resetModules()
   vi.doMock('../kv', () => kv)
   const store = await import('../../composables/store')
+  const { state } = await import('../../composables/localState')
   await store.loadStore()
-  return store.state.breakdowns.map(item => item.title).sort()
+  return state.breakdowns.map(item => item.title).sort()
 }
 
 it('a local copy that fails or is cancelled leaves nothing behind', async () => {
