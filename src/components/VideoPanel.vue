@@ -5,10 +5,6 @@ import { formatTime } from '../lib/time'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faBackward, faFilm, faForward, faPlay, faRepeat, faRightLeft } from '@fortawesome/free-solid-svg-icons'
 
-defineProps<{
-  /** Hide controls that change the breakdown (Remove Video), for the view mode. */
-  readOnly?: boolean
-}>()
 const emit = defineEmits<{ loopCleared: [] }>()
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5]
@@ -114,11 +110,6 @@ function clearLoop() {
   emit('loopCleared')
 }
 
-function removeVideo() {
-  clearLoop()
-  video.remove?.()
-}
-// Another tab can remove it too.
 watch(() => open.breakdown.video, now => { if (!now) clearLoop() })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onSpace)
@@ -162,7 +153,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
         </template>
       </div>
     </div>
-    <div v-if="ready || (!readOnly && video.remove) || $slots.tools" class="tools">
+    <div v-if="ready || $slots.tools" class="tools">
       <template v-if="ready">
         <button type="button" class="small" aria-label="Back 5 seconds" @click="nudge(-5)"><FontAwesomeIcon :icon="faBackward" /> 5s</button>
         <button type="button" class="small" aria-label="Forward 5 seconds" @click="nudge(5)">5s <FontAwesomeIcon :icon="faForward" /></button>
@@ -177,7 +168,6 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
           <FontAwesomeIcon :icon="faRightLeft" /> Mirror
         </button>
       </template>
-      <button v-if="!readOnly && video.remove" type="button" class="small" @click="removeVideo">Remove Video</button>
       <slot name="tools" />
     </div>
     <slot />

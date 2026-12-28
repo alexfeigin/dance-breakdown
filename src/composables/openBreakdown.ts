@@ -50,8 +50,10 @@ export interface OpenBreakdown {
     readonly problem?: { text: string; ways: VideoWay[] }
     /** The player couldn't play this source. */
     failed(url: string): void
-    /** Take it out of the Breakdown, where that needs no question. */
-    remove?(): void
+    /** Why it can't be changed right now. */
+    readonly waits?: string
+    /** Ask for another one, or for none. */
+    choose(): void
   }
 }
 

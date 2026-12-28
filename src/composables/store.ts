@@ -5,7 +5,7 @@ import type { Move, Segment, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
 import { timings } from '../lib/timings'
 import { UserFacingError } from '../lib/userFacingError'
-import { duplicateContent, makeSegment, makeBreakdown } from '../lib/seed'
+import { duplicateContent, hasInput, makeSegment, makeBreakdown } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { DEFAULT_TITLE, isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 import { deleteForever, restoreEntry, trashBreakdown, trashFolder, type TrashedItem } from '../lib/localTrash'
@@ -206,7 +206,15 @@ export function nameSlug(breakdown: Breakdown): boolean {
 export function createBreakdown(fields: Parameters<typeof makeBreakdown>[0] = {}): Breakdown {
   const breakdown = makeBreakdown({ title: DEFAULT_TITLE, ...fields })
   state.breakdowns.unshift(breakdown)
+  begun.add(breakdown)
   return state.breakdowns[0]
+}
+/** Those that this page created. After a reload they are ordinary ones. */
+const begun = new WeakSet<Breakdown>()
+export const begunHere = (breakdown: Breakdown) => begun.has(toRaw(breakdown))
+/** Drop one that the user never put anything in. There is nothing to bring back, so it doesn't go to the trash. */
+export function dropEmpty(breakdown: Breakdown) {
+  if (!hasInput(breakdown) && state.breakdowns.includes(breakdown)) state.breakdowns.splice(state.breakdowns.indexOf(breakdown), 1)
 }
 
 export function duplicateBreakdown(breakdown: Breakdown): Breakdown {

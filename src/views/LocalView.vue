@@ -1,19 +1,20 @@
 <script setup lang="ts">
-import { computed, onMounted, provide, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { faLink, faUpload } from '@fortawesome/free-solid-svg-icons'
-import DropMenu from '../components/DropMenu.vue'
+import { faLink } from '@fortawesome/free-solid-svg-icons'
 import LocalSaveStatus from '../components/LocalSaveStatus.vue'
 import SlugDialog from '../components/SlugDialog.vue'
+import VideoDialog from '../components/VideoDialog.vue'
 import { deleteLocal } from '../composables/deleting'
 import { driveSession } from '../composables/drive'
 import { getLocalVideo, releaseLocalVideo, setLocalVideo } from '../composables/localVideos'
 import { tell } from '../composables/messages'
 import { openBreakdownKey, type OpenBreakdown, type Screen } from '../composables/openBreakdown'
 import { useSaveToDrive } from '../composables/saveToDrive'
-import { cutsReplaced, duplicateBreakdown, findBreakdown, isStored, nameSlug, routeKey, saveStatus } from '../composables/store'
+import { begunHere, cutsReplaced, dropEmpty, duplicateBreakdown, findBreakdown, isStored, nameSlug, routeKey, saveStatus } from '../composables/store'
 import { objectKey } from '../lib/objectKey'
+import { hasInput } from '../lib/seed'
 import { breakdownTitle } from '../lib/wording'
 import BreakdownCutView from './BreakdownCutView.vue'
 import BreakdownEditorView from './BreakdownEditorView.vue'
@@ -45,14 +46,33 @@ watch(cutsReplaced, changed => {
   void router.replace(address('edit'))
 })
 
+/* ---------- a new one is kept once the user puts something in it, as in Drive ---------- */
+/** The address says so too, for a reload. */
+const isNew = ref(!!route.query.new)
+let titleRequested = isNew.value
+watch(() => !!breakdown.value && hasInput(breakdown.value), kept => {
+  if (!kept || !isNew.value) return
+  isNew.value = false
+  void router.replace({ query: { ...route.query, new: undefined } })
+}, { immediate: true })
+onMounted(() => {
+  if (!isNew.value || !breakdown.value || begunHere(breakdown.value)) return
+  dropEmpty(breakdown.value)
+  void router.replace({ name: 'breakdowns' })
+})
+onBeforeUnmount(() => { if (isNew.value && breakdown.value && !saving.value) dropEmpty(breakdown.value) })
+
 /* ---------- screens ---------- */
-const address = (to: Screen) => ({ name: 'breakdown', params: { id: breakdown.value ? routeKey(breakdown.value) : props.id, screen: to === 'edit' ? undefined : to } })
+const address = (to: Screen) => ({
+  name: 'breakdown', params: { id: breakdown.value ? routeKey(breakdown.value) : props.id, screen: to === 'edit' ? undefined : to },
+  query: isNew.value ? { new: '1' } : {},
+})
 /** Links from before the page kept the position have it as ?t=seconds. */
 let position = Number(route.query.t) || 0
 if (route.query.t) void router.replace({ query: { ...route.query, t: undefined } })
 
 /* ---------- the Video: a file of this device, for as long as the page isn't reloaded ---------- */
-const videoMenu = ref<InstanceType<typeof DropMenu>>()
+const choosing = ref(false)
 const file = computed(() => breakdown.value?.video?.kind === 'local' ? getLocalVideo(breakdown.value.id) : null)
 /** This browser can't play the file. */
 const unplayable = ref(false)
@@ -60,13 +80,16 @@ watch(file, () => { unplayable.value = false })
 function useFile(chosen: File) {
   if (breakdown.value && setLocalVideo(breakdown.value.id, chosen)) breakdown.value.video = { kind: 'local', fileName: chosen.name }
 }
-function openLocal(event: Event) {
-  const input = event.target as HTMLInputElement
-  if (input.files?.[0]) useFile(input.files[0])
-  input.value = ''
-  videoMenu.value?.close()
+function openFile(chosen: File) {
+  choosing.value = false
+  useFile(chosen)
 }
-const videoLabel = computed(() => !breakdown.value?.video ? 'Add Video' : file.value ? 'Video: local file' : 'Video: re-open file')
+function detach() {
+  choosing.value = false
+  if (!breakdown.value) return
+  void releaseLocalVideo(breakdown.value.id)
+  breakdown.value.video = null
+}
 const video: OpenBreakdown['video'] = {
   get source() { return file.value && !unplayable.value ? { url: file.value.url, name: file.value.name, note: 'local playback' } : undefined },
   get problem() {
@@ -79,11 +102,7 @@ const video: OpenBreakdown['video'] = {
     }
   },
   failed(url) { if (url === file.value?.url) unplayable.value = true },
-  remove() {
-    if (!breakdown.value) return
-    void releaseLocalVideo(breakdown.value.id)
-    breakdown.value.video = null
-  },
+  choose() { choosing.value = true },
 }
 
 /* ---------- Drive ---------- */
@@ -109,8 +128,8 @@ provide(openBreakdownKey, {
   startAt: () => position,
   back: 'edit',
   startInTitle() {
-    const start = !!route.query.new
-    if (start) void router.replace({ query: {} })
+    const start = titleRequested
+    titleRequested = false
     return start
   },
   /** The URL then switches over (see App.vue). */
@@ -140,16 +159,12 @@ provide(openBreakdownKey, {
     <template #actions>
       <button type="button" :disabled="!!saving || connecting || saveStatus === 'saving'" @click="save(breakdown)">Save to Google Drive</button>
       <button v-if="connecting" type="button" @click="driveSession.cancel">Cancel sign-in</button>
-      <DropMenu ref="videoMenu" :label="videoLabel" align="right">
-        <label class="btn">
-          <FontAwesomeIcon :icon="faUpload" fixed-width /> Open a Video from this device…
-          <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="openLocal" />
-        </label>
-      </DropMenu>
     </template>
     <template #more>
       <button type="button" @click="slugDialog?.show()"><FontAwesomeIcon :icon="faLink" fixed-width /> Edit URL…</button>
     </template>
   </component>
+  <VideoDialog v-if="choosing && breakdown && screen === 'edit'" :replacing="!!breakdown.video" file="Open a Video from this device" hint="It stays on this device"
+    @cancel="choosing = false" @open="openFile" @detach="detach" />
   <SlugDialog v-if="breakdown" ref="slugDialog" :breakdown="breakdown" />
 </template>
