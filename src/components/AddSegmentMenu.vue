@@ -3,7 +3,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faGear, faPlus } from '@fortawesome/free-solid-svg-icons'
 import { makeSegment, segmentFromMove } from '../lib/breakdown/seed'
-import { state } from '../composables/localState'
+import { moves } from '../composables/moveLibrary'
 import type { Segment } from '../lib/breakdown/types'
 import DropMenu from './DropMenu.vue'
 
@@ -14,7 +14,7 @@ const addMenu = useTemplateRef('addMenu')
 const librarySearch = ref('')
 const libraryMatches = computed(() => {
   const q = librarySearch.value.trim().toLowerCase()
-  return state.library.filter(e => !q || e.name.toLowerCase().includes(q))
+  return moves().filter(e => !q || e.name.toLowerCase().includes(q))
 })
 function addFromSearch() {
   const first = libraryMatches.value[0]

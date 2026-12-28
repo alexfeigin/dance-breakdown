@@ -4,8 +4,6 @@ import { newId } from '../lib/ids'
 import { UserFacingError } from '../lib/userFacingError'
 import { state } from './localState'
 
-/* ---------- folders ---------- */
-
 /** Every folder in use. A new path can come from a Breakdown alone. Storage adds the folder's own record. */
 export const folderPaths = () => [...state.folders.map(folder => folder.path), ...state.breakdowns.flatMap(item => item.folder ? [item.folder] : [])]
 export const foldersIn = (parent: FolderPath) => childFolders(parent, folderPaths())

@@ -107,7 +107,10 @@ export default tseslint.config(
   },
   // One way to use the open Breakdown. See "The open Breakdown" in CODING_STANDARDS.md.
   {
-    files: ['src/views/Breakdown{Editor,Watch,Cut,Print}View.vue', 'src/components/{VideoPanel,HandoutSheet,SegmentCard}.vue'],
+    files: [
+      'src/views/Breakdown{Editor,Watch,Cut,Print}View.vue', 'src/composables/segment{List,Playback}.ts',
+      'src/components/{VideoPanel,VideoFileInput,HandoutSheet,HandoutStage,HandoutParts,SegmentCard,SegmentTitleInput,AddSegmentMenu}.vue',
+    ],
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', {
         paths: [

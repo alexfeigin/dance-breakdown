@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
 import type { Move } from '../lib/breakdown/types'
-import { addMove } from '../composables/moveLibrary'
-import { state } from '../composables/localState'
+import { addMove, moves } from '../composables/moveLibrary'
 import { tell } from '../composables/messages'
 
 /**
@@ -27,11 +26,11 @@ const typed = ref(false)
 
 const matches = computed(() => {
   const q = typed.value ? norm(model.value) : ''
-  return state.library.filter(e => !q || norm(e.name).includes(q)).slice(0, 50)
+  return moves().filter(e => !q || norm(e.name).includes(q)).slice(0, 50)
 })
 const isNew = computed(() => {
   const name = norm(model.value)
-  return Boolean(name) && !PLACEHOLDERS.has(name) && !state.library.some(e => norm(e.name) === name)
+  return Boolean(name) && !PLACEHOLDERS.has(name) && !moves().some(e => norm(e.name) === name)
 })
 
 function onFocus() {
