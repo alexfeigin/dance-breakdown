@@ -1,7 +1,7 @@
 # Drive Workspace
 
 Finding or creating the Drive Workspace folders for an account. Code:
-`discoverWorkspace` and the Drive adapter in [`lib/drive.ts`](../../src/lib/drive/drive.ts).
+`discoverWorkspace` and the Drive adapter in [`drive.ts`](../../src/lib/drive/drive.ts).
 The [in-memory fake](../../src/lib/__tests__/fakeDrive.ts) implements the same
 operations as the network adapter. Extend both when adding Drive operations.
 

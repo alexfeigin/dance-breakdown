@@ -18,16 +18,16 @@ glossary drift took two passes.
 
 Each kind of write has one owner:
 - Local Breakdowns, Local Folders, the Move Library, this browser's Trash and the Pending Save: `localStore`, by the
-  rules in `localRecords`, `localChoices` and `localTrash`
+  rules in `localRecords`, `localChoices` and `localTrash`. The app changes `localState`, and `store` has it saved
 - drafts of Drive Breakdowns: `driveDraft`, called by `driveSync` while its tab holds
   the lease from `driveEditing`. `driveEdits` keeps both going when the page is left
 - preferences: `settings`
 - Drive Workspace folders and their cached IDs: `discoverWorkspace`
 - new Drive Breakdowns from **Create** and **Duplicate**: `driveCreate`, called by `driveSync` for the first save and by `createInDrive` for a duplicate,
   which also stores the duplicate's draft
-- folders created or moved inside a library: `driveLibrary`, and those a private save needs: `driveFolders`
+- folders created inside a library: `driveLibrary`, and those a private save needs: `driveFolders`
 - what this browser remembers of unfinished work with Drive: `workStore`, written by `driveWork`
-- moves within a library, and their Undo: `moving`, through `store` or `driveMove`
+- moves within a library, and their Undo: `moving`, through `localFolders` or `driveMove`
 - what goes to a trash: `deleting`, and what leaves it: `TrashView` and Undo, both through `store` or `driveTrash`
 - the Google grant: the Drive session
 - the grant's library state (shared Breakdowns, known documents, Recent
@@ -47,6 +47,39 @@ can mean lost access, so it is not proof that a file is gone. Only
 `UserFacingError` messages reach the screen: `explain(cause) ?? 'what to say otherwise'`. A failed read never leads to a
 write.
 
+## Where code goes
+
+A file has one job, and its name says which. Length isn't the measure: [`driveSync.ts`](src/composables/driveSync.ts) is long, but
+all of it is the one state of an open Drive document. A second job is something that could change, or be read, without the first.
+
+- **[`src/lib`](src/lib)** works without the app's state or screens, and lint keeps it so. `breakdown` is what a Breakdown is, `local` and
+  `drive` are the two places it is kept, and `video` is about playing and cutting. What serves all of them is at the top.
+- **`src/composables`** has state that the app shares, such as [`localState.ts`](src/composables/localState.ts), and what a component does. A page or
+  component with several jobs gets a composable for each, as in [`DriveLibrary`](src/components/DriveLibrary.vue). Pass it what it needs from
+  the page as an object of named members, like [`driveMoving.ts`](src/composables/driveMoving.ts).
+- **A component with a mode that switches half of it off** is two components, like the library and
+  [`DriveVideoFolder`](src/components/DriveVideoFolder.vue).
+
+## Vue
+
+Lint asks for `<script setup>`, typed props and events, `useTemplateRef` and more, and says what to do instead.
+
+- **Data goes down, events go up.** A component never changes its props, also not inside an object. It says what should change, as
+  [`SegmentCard`](src/components/SegmentCard.vue) does with `edit`, and the owner does it.
+- **An element belongs to its component.** Others ask through `defineExpose` for something to happen, such as `show` in the same card.
+- **Listeners:** `@event` in the template, otherwise VueUse's `useEventListener`, as in [`AppMessages`](src/components/AppMessages.vue).
+  One gesture with several listeners ends them all with one `signal`, as in [`tileDrag.ts`](src/composables/tileDrag.ts).
+- **VueUse** is there for what the browser makes tedious. Look there before writing such a composable, and import single functions.
+
+## One home for a decision
+
+What is easy to write again has one place. Lint finds some of the copies.
+
+- **A copy of data:** `clone` in [`clone.ts`](src/lib/clone.ts).
+- **A file for the user:** [`downloads.ts`](src/lib/breakdown/downloads.ts).
+- **How something is called:** `accountName` in [`drive.ts`](src/lib/drive/drive.ts), `itemName` in [`driveLibrary.ts`](src/lib/drive/driveLibrary.ts).
+- **Keeping the keyboard's place** when the focused thing goes: `catchFocus` in [`focus.ts`](src/composables/focus.ts).
+
 ## One style for controls
 
 Shared styles live in [`styles.css`](src/styles.css). A component adds layout, not
@@ -57,7 +90,7 @@ another kind of button, tile or dialog.
   `aria-label`, and `link` looks like one.
 - **Nothing to show:** `empty-state`, with the next step if there is one.
 - **No title, or a number of things:** [`wording.ts`](src/lib/wording.ts).
-- **Menus:** every action has an icon. Lists of the user's own names have none.
+- **Menus:** [`DropMenu`](src/components/DropMenu.vue), which also handles the keyboard. Every action has an icon. Lists of the user's own names have none.
 
 ## Telling the user something
 
@@ -95,6 +128,11 @@ A Breakdown works the same on this browser and in Drive. Where it is kept is the
 
 Each asynchronous result belongs to the lifetime that started it: an attempt,
 a grant or a load. It is applied only if that lifetime is still current.
+
+- **As long as the component:** `useLifetime` in [`lifetime.ts`](src/composables/lifetime.ts).
+- **Whichever ends first:** `untilAny` in [`signals.ts`](src/lib/signals.ts), as in [`DriveLibrary`](src/components/DriveLibrary.vue).
+- **Only the newest try counts:** `newestOnly` there, as in [`driveListRefresh.ts`](src/composables/driveListRefresh.ts).
+
 Changing who owns a lifetime, or how long it lasts, is a contract change
 (see [the bar](docs/agents/bar.md)), including when a reviewer suggests it.
 
