@@ -53,8 +53,8 @@ Open <http://localhost:5174/>. This loads the settings for development. Choose
 **Google Drive** and select a test account. Allow pop-ups for this
 origin. The app uses `drive.file` to find or create **Dance Breakdown** in
 My Drive and its **Videos** and **Breakdowns** folders. **Disconnect** leaves the Google grant
-and Drive files intact. What the app does is in the [contracts](contracts/), and [how to check it against live Drive](drive-probe.md)
-with the live checks. The OAuth login
+and Drive files intact. What the app does is in the [contracts](contracts/). Before checking it on live Drive, read the
+[live checks](drive-probe.md). The OAuth login
 inside the app is separate from the CLI login. If port 5174 is busy, check
 whether this app is already running there. Switching to 5173
 or `127.0.0.1` changes the origin and the browser storage you see.
@@ -97,7 +97,7 @@ of an existing key. It does not contact Google to check whether that key is stil
 
 Create a Google Cloud project, enable Drive, Picker and API Keys APIs, and set up
 Google Auth Platform for the `drive.file` scope. For an external app in Testing,
-add both creator and recipient as test users. Create a web OAuth client for the
+add both creator and recipient as test users. Their approval ends [after seven days](https://support.google.com/cloud/answer/15549945?hl=en). Create a web OAuth client for the
 development origin and a browser key restricted to the required sites and APIs.
 Use the project ID, numeric project number, web client ID and key ID from the
 project in the configuration. Keep the key value out of that file.

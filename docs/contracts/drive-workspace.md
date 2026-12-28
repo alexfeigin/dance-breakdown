@@ -96,7 +96,7 @@ This browser adds **Save to Google Drive**. Folders, **New folder**, moving and 
   [Save a copy](drive-documents.md#saving-a-copy) dialog.
 - **Unsent edits.** If this browser holds a [draft](drive-documents.md#autosave-and-recovery) of
   the Breakdown for this account, Export, Share and Delete stop and say so. They would
-  leave the edits out, or orphan them, and the tile doesn't show them. The editor does, so its Delete saves them first. **Duplicate** has them in it. Draft storage
+  leave the edits out, or orphan them, and the tile doesn't show them. The editor does, so its Delete saves them first. **Duplicate** has them in it. Delete checks again after it took editing over. Draft storage
   that can't be read counts as a draft.
 - **Another tab is editing.** Clicking the tile, **Open** and **Delete** take
   [editing](drive-documents.md#one-editing-tab) from that tab, which saves first. If it can't
@@ -104,6 +104,7 @@ This browser adds **Save to Google Drive**. Folders, **New folder**, moving and 
 - **Delete** goes ahead only if Drive still has the revision that the tile shows. Otherwise it
   updates the tile and asks the user to check it first. One that is damaged can be deleted too, if Drive still has the listed checksum.
 - **Save to Google Drive** is a [private save](drive-documents.md#saving). A local Video that must be re-opened is re-opened in the editor.
+  Deleting the Breakdown, here or in another tab, ends a save that hasn't started uploading.
   During the save, the tile can't delete or move the Breakdown, and its folder can't be moved or deleted. Neither can any folder in Drive.
   The document and every folder on its way appear in the Drive tiles at once, also a folder just chosen in Picker.
 
