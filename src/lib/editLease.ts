@@ -1,5 +1,6 @@
 import type { Drive } from './drive'
 import { newId } from './ids'
+import { timings } from './timings'
 import { UserFacingError } from './userFacingError'
 
 /**
@@ -23,8 +24,6 @@ export type Refusal = 'busy' | 'unsaved'
 type Asked = () => Promise<Refusal | undefined>
 
 type Message = { type: 'ask' | 'working' | Refusal; id: string } | { type: 'owned' }
-
-const silence = 1500
 
 export class LeaseRefused extends UserFacingError {
   constructor(reason: Refusal) {
@@ -139,7 +138,7 @@ export async function requestLease(name: string, asked: Asked, signal: AbortSign
             if (now !== owner) return void ask()
             got(await acquire(name, asked, { steal: true }))
           }).catch(failed)
-        }, silence)
+        }, timings.silentTab)
       }
       channel.onmessage = ({ data }: MessageEvent<Message>) => {
         if (done) return

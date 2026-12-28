@@ -44,38 +44,43 @@ const lesson = (fields: Partial<Breakdown> = {}) => ({ ...makeBreakdown({ title:
 const clip = new File(['recording'], 'practice.mp4', { type: 'video/mp4' })
 
 it('lost answers make nothing twice, also after a reload and an edit', async () => {
-  const { drive, target, lose, names, content } = await connect()
-  const breakdown = lesson({ folder: ['Lessons'], video: { kind: 'local', fileName: clip.name } })
-  for (const request of ['upload', 'createFolder'] as const) {
-    lose(request)
-    await expect((await reload()).save(target, breakdown, clip)).rejects.toThrow()
+  for (const again of ['the user saves again', 'the app goes on']) {
+    const { drive, target, lose, names, content } = await connect()
+    const breakdown = lesson({ folder: ['Lessons'], video: { kind: 'local', fileName: clip.name } })
+    for (const request of ['upload', 'createFolder'] as const) {
+      lose(request)
+      await expect((await reload()).save(target, breakdown, clip), again).rejects.toThrow()
+    }
+    // Everything else is in Drive already, so this is the document.
+    lose('upload')
+    await expect((await reload()).save(target, breakdown, clip), again).rejects.toThrow()
+    const [lessons] = drive.files.filter(file => file.name === 'Lessons')
+    expect(names(lessons), again).toEqual(['Turn.breakdown'])
+
+    // Edited and moved to another folder since.
+    Object.assign(breakdown, { title: 'Turn 2', description: 'Edited', folder: ['Elsewhere'] })
+    const app = await reload()
+    // The recording is in Drive, so the app doesn't need it again.
+    const { file, saved } = await (again === 'the app goes on' ? app.resumeSave(target, breakdown) : app.save(target, breakdown, clip))
+    expect([names(target.videos), names(), names(lessons)], again).toEqual([['practice.mp4'], ['Lessons'], ['Turn 2.breakdown']])
+    const recording = drive.files.find(item => item.name === 'practice.mp4')!
+    expect(await content(file.id), again).toMatchObject({ title: 'Turn 2', description: 'Edited', video: { kind: 'drive', id: recording.id } })
+    expect(saved.title, again).toBe('Turn 2')
   }
-  // Everything else is in Drive already, so this is the document.
-  lose('upload')
-  await expect((await reload()).save(target, breakdown, clip)).rejects.toThrow()
-  const [lessons] = drive.files.filter(file => file.name === 'Lessons')
-  expect(names(lessons)).toEqual(['Turn.breakdown'])
 
-  // Edited and moved to another folder since. The recording is in Drive, so it isn't needed again.
-  Object.assign(breakdown, { title: 'Turn 2', description: 'Edited', folder: ['Elsewhere'] })
-  const { file, saved } = await (await reload()).save(target, breakdown)
-  expect([names(target.videos), names(), names(lessons)]).toEqual([['practice.mp4'], ['Lessons'], ['Turn 2.breakdown']])
-  const recording = drive.files.find(item => item.name === 'practice.mp4')!
-  expect(await content(file.id)).toMatchObject({ title: 'Turn 2', description: 'Edited', video: { kind: 'drive', id: recording.id } })
-  expect(saved.title).toBe('Turn 2')
-
+  const { drive, target, lose, names } = await connect()
   // A new folder. Asked for again after the first was deleted, it is made again.
   const add = async () => {
     await reload()
-    return (await import('../driveLibrary')).addFolder(target, [target.videos], 'Practice', target.signal)
+    return (await import('../driveLibrary')).addFolder(target, [target.breakdowns], 'Practice', target.signal)
   }
   lose('createFolder')
   await expect(add()).rejects.toThrow()
   await add()
-  expect(names(target.videos)).toEqual(['practice.mp4', 'Practice'])
+  expect(names()).toEqual(['Practice'])
   drive.files.find(file => file.name === 'Practice')!.trashed = true
   await add()
-  expect(names(target.videos)).toEqual(['practice.mp4', 'Practice'])
+  expect(names()).toEqual(['Practice'])
 })
 
 it('an earlier try that was changed, shared or deleted in Drive is left alone', async () => {
@@ -136,10 +141,10 @@ it('while the browser can’t read or store what was done, nothing is sent and n
 
   // Stopped by the user, until they ask for it again.
   commit.mockImplementation(async () => {})
-  const { saveWork } = await reload()
+  await reload()
   const store = await import('../workStore')
-  const work = await saveWork(target, lesson())
-  const going = async () => (await (await reload(), import('../workStore'))).unfinishedWork(work.account).then(all => all.filter(({ of }) => of === work.of))
+  const work = (await store.loadWork({ kind: 'save', account: target.account.permissionId, of: breakdown.id }))!
+  const going = async () => (await (await reload(), import('../workStore'))).unfinishedWork(work.account)
   await store.keepWork(work)
   expect(await going()).toHaveLength(1)
   commit.mockRejectedValue(new Error('Full'))
@@ -164,17 +169,14 @@ it('a save doesn’t go on with another Video than the user agreed to', async ()
   const count = names().length
   const recording = drive.files.find(file => file.name === clip.name)!
   await drive.upload({ id: recording.id, data: new Blob(['another recording']) }, target.signal)
-  await expect((await reload()).save(target, replaced)).rejects.toThrow('changed or deleted')
+  await expect((await reload()).resumeSave(target, replaced)).rejects.toThrow('changed or deleted')
   // With the file opened again, it goes there once more.
   const { file } = await (await reload()).save(target, replaced, clip)
   expect((await content(file.id)).video).not.toMatchObject({ id: recording.id })
   expect(names()).toHaveLength(count)
 
   // Removed from the Breakdown here.
-  const { loadWork } = await import('../workStore')
   const removed = await start()
-  const work = (await loadWork({ kind: 'save', account: target.account.permissionId, of: removed.id }))!
-  const { saveLocal } = await import('../driveSave')
   removed.video = null
-  await expect(saveLocal(target, work, () => removed, undefined, async () => {}, target.signal, vi.fn())).rejects.toThrow('Video was changed')
+  await expect((await reload()).resumeSave(target, removed)).rejects.toThrow('Video was changed')
 })

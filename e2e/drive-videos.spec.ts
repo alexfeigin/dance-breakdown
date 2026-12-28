@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, interrupt, person, refuseSaves, useDrive, type Person } from './fakeGoogle'
-import { anotherTab, choose, expect, message, openFolder, place, practiceVideo, secondVideo, test, tile, undo } from './fixtures'
+import { anotherTab, choose, dismissAll, expect, message, openFolder, place, practiceVideo, secondVideo, test, tile, undo } from './fixtures'
 
 const lesson = (title: string, video?: string) => makeBreakdown({
   title, video: video ? { kind: 'drive', id: video } : null,
@@ -258,8 +258,8 @@ test('what is deleted in Drive comes back from the trash', async ({ page }) => {
   const course = ana.drive.seedFolder(ana.breakdowns.id, 'Course', true)
   await ana.save('routine', lesson('Routine', 'class'))
   await ana.save('turn', lesson('Turn', 'class'), course.id)
-  // Longer than Drive's listings were late, so that every step below meets an old one.
-  ana.drive.lag = 1500
+  // Drive's listings are late for most of the time that the app allows for, so that the steps below meet an old one.
+  ana.drive.lag = 200
   await open(page, ana)
   const drive = place(page, 'Google Drive')
   const trash = page.getByRole('region', { name: 'Google Drive' })
@@ -333,6 +333,7 @@ test('what is deleted in Drive comes back from the trash', async ({ page }) => {
   await choose(drive, 'Actions for Course', 'Delete')
   await expect(drive.getByRole('button', { name: 'Course', exact: true })).toHaveCount(0)
   await page.getByRole('link', { name: 'Trash' }).click()
+  await dismissAll(page)
   await trash.getByRole('button', { name: 'Restore Turn' }).click()
   await expect(trash.getByRole('button', { name: 'Restore Turn' })).toHaveCount(0)
   expect(ana.names()).toContain('Turn.breakdown')

@@ -2,13 +2,13 @@ import { checkVideoSize } from './videoSize'
 import { children, type ConnectedWorkspace, type DriveFile } from './drive'
 import { checksum, documentFile, saveEdits } from './driveDocuments'
 import { DriveError } from './driveErrors'
-import { checkFolder, confirmDestination, openDestination } from './driveFolders'
+import { checkFolder, confirmDestination, openDestination, type Destination } from './driveFolders'
 import { confirmed, createOnce, EarlierFileFound, outcomeOf } from './driveOnce'
 import { exclusively } from './locks'
 import { drivePrefix } from './storageKeys'
 import { withoutFolder } from './transfer'
 import type { Breakdown } from './types'
-import { videoClaim, type SaveWork } from './workStore'
+import { loadWork, videoClaim, type SaveWork } from './workStore'
 
 /*
  * What a Local Breakdown needs to get to Drive: its Video, its folders and its document, each created once.
@@ -53,6 +53,17 @@ export async function uploadVideo(workspace: ConnectedWorkspace, file: File, sig
     await keep({ id: uploaded.id, hashes: [hash], done: true }).catch(() => {})
     return uploaded
   })
+}
+
+/** The record for a save that the user asks for now. It goes on with the document of an earlier try. */
+export async function saveWork({ account }: ConnectedWorkspace, { id, title }: Breakdown, destination: Destination, file?: File): Promise<SaveWork> {
+  const which = { kind: 'save', account: account.permissionId, of: id } as const
+  const earlier = await loadWork(which)
+  return {
+    ...which, going: true, at: Date.now(), title, destination,
+    file: file && { name: file.name, size: file.size, lastModified: file.lastModified },
+    document: earlier?.document, sentTitle: earlier?.sentTitle,
+  }
 }
 
 /** The recording is needed again, and this browser doesn't have it any more. */

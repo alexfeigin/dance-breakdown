@@ -10,6 +10,7 @@ import { authorize, prepareGoogle, SignInClosed } from '../lib/googleAuth'
 import { explain } from '../lib/userFacingError'
 import { pickFiles, pickFolder } from '../lib/googlePicker'
 import { forgetSession, forgetToken, rememberedAccount, rememberedHint, rememberedSession, rememberedToken, rememberGrant, watchRemembered } from '../lib/rememberedGrant'
+import { timings } from '../lib/timings'
 import type { DriveReference } from '../lib/types'
 import { driveViewWriter, loadDriveView, newestFirst, readRecent, readShared, wipeDriveViews, type CachedDocument, type CachedFolder, type CachedRecent, type CachedShared } from '../lib/driveViewCache'
 
@@ -94,8 +95,6 @@ export type Workspace = ConnectedWorkspace & {
 const recentLimit = 6
 /** Drive's listings were late by one to two seconds after a change. A listing requested within this time doesn't undo one. */
 const listingLag = 10_000
-/** How long the contents of a restored folder are left alone, because Drive still answers that they are trashed. */
-const returnTime = 3000
 
 /**
  * The account this tab belongs to, while it has no connection. `view` is its library as last seen. Its
@@ -245,7 +244,7 @@ function library(
       return (folder: DriveFile, files: DriveFile[]) => upToDate(folder.id, files, since)
     },
     returning(path: readonly DriveFile[]) {
-      const wait = Math.max(0, ...path.map(({ id }) => (returned.get(id) ?? 0) + returnTime - Date.now()))
+      const wait = Math.max(0, ...path.map(({ id }) => (returned.get(id) ?? 0) + timings.returnToListing - Date.now()))
       return wait ? new Promise<void>(resolve => setTimeout(resolve, wait)) : undefined
     },
     remembered(path: readonly DriveFile[]) {

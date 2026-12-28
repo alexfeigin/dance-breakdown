@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { CopySourceChanged, readCopySource, restriction } from '../driveCopy'
 import { discoverWorkspace, type DriveFile } from '../drive'
-import { DriveError, MissingFile } from '../driveErrors'
+import { ConnectionLost, DriveError, MissingFile } from '../driveErrors'
 import { makeBreakdown, makeSegment } from '../seed'
 import { exportBreakdown } from '../transfer'
 import { FakeDrive } from './fakeDrive'
@@ -71,12 +71,19 @@ it('asks again when either file changed since the choice, but ignores a Video be
   expect(documents()).toHaveLength(1)
 
   // Also when the app goes on with an interrupted copy by itself.
-  const later = await setup()
-  vi.spyOn(later.drive, 'upload').mockRejectedValueOnce(new Error('Lost'))
-  await expect(copy(later.workspace, await later.read(), 'copy', later.signal)).rejects.toThrow('Lost')
-  later.clip.size = '900'
-  await expect(resumeCopy(later.workspace, 'doc')).rejects.toThrow('changed in Drive')
-  expect(later.documents()).toEqual([])
+  for (const changed of ['clip', 'doc'] as const) {
+    const later = await setup()
+    vi.spyOn(later.drive, 'upload').mockRejectedValueOnce(new Error('Lost'))
+    await expect(copy(later.workspace, await later.read(), 'copy', later.signal), changed).rejects.toThrow('Lost')
+    if (changed === 'clip') later.clip.size = '900'
+    else {
+      later.doc.capabilities!.canEdit = true
+      const edited = { ...later.breakdown, description: 'Changed' }
+      await later.drive.upload({ id: 'doc', resourceKey: 'doc-key', data: new Blob([JSON.stringify(exportBreakdown(edited))]) }, later.signal)
+    }
+    await expect(resumeCopy(later.workspace, 'doc'), changed).rejects.toThrow('changed in Drive')
+    expect(later.documents(), changed).toEqual([])
+  }
 })
 
 it('continues the same copy after a lost answer, never in another account', async () => {
@@ -94,22 +101,25 @@ it('continues the same copy after a lost answer, never in another account', asyn
   expect(first.documents()).toHaveLength(1)
   expect(second.documents()).toHaveLength(1)
 
-  // A Video that was copied before the user cancelled is used too, also after reconnecting.
-  const { drive, workspace, signal, read, videos, documents } = await setup()
-  const cancel = new AbortController()
-  const copyFile = drive.copy.bind(drive)
-  const spy = vi.spyOn(drive, 'copy').mockImplementationOnce(async (...args) => {
-    const file = await copyFile(...args)
-    cancel.abort()
-    return file
-  })
-  await expect(copy(workspace, await read(), 'copy', cancel.signal)).rejects.toThrow('Video copy finished')
-  expect(documents()).toEqual([])
-  const grant = new AbortController()
-  const finished = await copy({ ...workspace, signal: grant.signal }, await read(), 'copy', signal)
-  expect(spy).toHaveBeenCalledTimes(1)
-  expect(finished.breakdown.video).toMatchObject({ id: videos()[0].id })
-  expect(documents()).toHaveLength(1)
+  // A Video that Drive did copy is used too, also after reconnecting.
+  for (const cut of ['the user cancelled', 'the answer was lost']) {
+    const { drive, workspace, signal, read, videos, documents } = await setup()
+    const cancel = new AbortController()
+    const copyFile = drive.copy.bind(drive)
+    const spy = vi.spyOn(drive, 'copy').mockImplementationOnce(async (...args) => {
+      const file = await copyFile(...args)
+      if (cut === 'the answer was lost') throw new ConnectionLost()
+      cancel.abort()
+      return file
+    })
+    await expect(copy(workspace, await read(), 'copy', cancel.signal), cut).rejects.toThrow()
+    expect(documents(), cut).toEqual([])
+    const grant = new AbortController()
+    const finished = await copy({ ...workspace, signal: grant.signal }, await read(), 'copy', signal)
+    expect(spy, cut).toHaveBeenCalledTimes(1)
+    expect(finished.breakdown.video, cut).toMatchObject({ id: videos()[0].id })
+    expect([videos().length, documents().length], cut).toEqual([1, 1])
+  }
 
   // An unfinished copy that others can see by now is named, and the next one is private.
   const shared = await setup()

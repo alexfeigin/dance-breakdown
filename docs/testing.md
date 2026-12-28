@@ -59,6 +59,9 @@ broke something, so fix the code.
 - **The suite stays quick.** After #79 the browser tests took 16 seconds with the build. They may take longer as the app grows, but not from
   waiting. A suite that takes many minutes is unacceptable, unless it runs against real external services (owner decision, 28 December 2026).
   When you break the app on purpose, run only the tests of that outcome.
+- **No test sits through a wait that it doesn't check.** The app's deliberate waits are in [`timings.ts`](../src/lib/timings.ts), and the browser
+  tests load next to nothing for them. A new wait goes there too. A test about a wait uses the fake clock, or sets its own `timings`.
+  A message keeps its real time, because one that leaves at once can't be seen. If it is in the way, the test closes it like a user.
 
 ## A test that can fail
 
@@ -128,7 +131,7 @@ A file belongs to the highest-level flow that relies on it.
 
 Level 1 · target 90%
 
-**Files**: `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
+**Files**: `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/localStore.ts` `lib/localRecords.ts` `lib/kv.ts` `lib/seed.ts` `lib/ids.ts` `lib/types.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
