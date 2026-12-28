@@ -9,6 +9,7 @@ import type { Workspace } from './drive'
 import { flash } from './flash'
 import { existingFolder, moveBreakdown, moveFolder, state } from './store'
 import { offerUndo } from './undo'
+import { breakdownTitle } from '../lib/wording'
 
 /*
  * The one move of the app, for the menu and for a dropped tile, on this browser and in Drive.
@@ -21,7 +22,7 @@ const movedBack = (name: string) => flash(quoted(name) + ' moved back.', 4000)
 /** Move a Breakdown, or a folder with everything in it, on this browser. Throws if it can't go there. */
 export function moveLocal(item: Breakdown | FolderPath, to: FolderPath) {
   const folder = 'length' in item
-  const name = folder ? item.at(-1)! : item.title || 'Untitled Breakdown'
+  const name = folder ? item.at(-1)! : breakdownTitle(item.title)
   const from = folder ? item.slice(0, -1) : item.folder ?? []
   let undo: () => void
   if (folder) {

@@ -7,19 +7,20 @@ import { faChevronLeft, faChevronRight, faPause, faPen, faPlay } from '@fortawes
 import { findBreakdown, routeKey } from '../composables/store'
 import { songLine } from '../lib/markdown'
 import { formatTime } from '../lib/time'
-import { nextStartAfter, patternAt } from '../lib/playhead'
+import { nextStartAfter, segmentAt } from '../lib/playhead'
 import VideoPanel from '../components/VideoPanel.vue'
+import { breakdownTitle, segmentTitle } from '../lib/wording'
 
 /*
- * View mode: the video with the current pattern's card under it. While the video plays the card
- * follows the playhead; once it is paused, the viewer can step through every pattern's notes.
+ * View mode: the video with the current Segment's card under it. While the video plays the card
+ * follows the playhead; once it is paused, the viewer can step through every Segment's notes.
  */
 const props = defineProps<{ id: string }>()
 const route = useRoute()
 const router = useRouter()
 const drive = useDriveView()
 const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
-const patterns = computed(() => breakdown.value?.patterns ?? [])
+const segments = computed(() => breakdown.value?.patterns ?? [])
 
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
 const ready = computed(() => Boolean(videoPanel.value?.ready))
@@ -36,27 +37,27 @@ watch(ready, isReady => {
   if (isReady && startAt > 0) videoPanel.value?.seek(startAt, false)
 }, { once: true })
 
-/** The pattern the video is in, following the playhead. */
-const active = computed(() => (now.value == null ? null : patternAt(patterns.value, now.value)))
-/** A pattern picked while paused; null means follow the video. */
+/** The Segment the video is in, following the playhead. */
+const active = computed(() => (now.value == null ? null : segmentAt(segments.value, now.value)))
+/** A Segment picked while paused; null means follow the video. */
 const browsed = ref<number | null>(null)
 const canBrowse = computed(() => !playing.value || !ready.value)
 watch(playing, isPlaying => isPlaying && (browsed.value = null))
 
 const shownIndex = computed(() => {
-  const n = patterns.value.length
+  const n = segments.value.length
   if (!n) return null
   if (browsed.value != null && browsed.value < n) return browsed.value
   return active.value?.index ?? 0
 })
-const shown = computed(() => (shownIndex.value == null ? null : patterns.value[shownIndex.value]))
+const shown = computed(() => (shownIndex.value == null ? null : segments.value[shownIndex.value]))
 const following = computed(() => browsed.value == null || browsed.value === active.value?.index)
 const upcoming = computed(() => following.value && Boolean(active.value?.upcoming))
 
 function browse(delta: number) {
   if (shownIndex.value == null || !canBrowse.value) return
   const to = shownIndex.value + delta
-  if (to >= 0 && to < patterns.value.length) browsed.value = to
+  if (to >= 0 && to < segments.value.length) browsed.value = to
 }
 function pick(index: number) {
   if (canBrowse.value) browsed.value = index
@@ -65,17 +66,17 @@ function playShown() {
   if (shown.value?.timestamp != null) videoPanel.value?.seek(shown.value.timestamp)
 }
 
-/* Progress through the current pattern, up to the next one's start. */
-const nextStart = computed(() => (now.value == null ? null : nextStartAfter(patterns.value, now.value)))
+/* Progress through the current Segment, up to the next one's start. */
+const nextStart = computed(() => (now.value == null ? null : nextStartAfter(segments.value, now.value)))
 const progress = computed(() => {
-  const start = active.value && !active.value.upcoming ? patterns.value[active.value.index].timestamp : null
+  const start = active.value && !active.value.upcoming ? segments.value[active.value.index].timestamp : null
   if (now.value == null || start == null || nextStart.value == null) return null
   return Math.min(1, Math.max(0, (now.value - start) / (nextStart.value - start)))
 })
-const nextPattern = computed(() => {
+const nextSegment = computed(() => {
   if (nextStart.value == null) return null
-  const i = patterns.value.findIndex(p => p.timestamp === nextStart.value)
-  return i >= 0 ? { index: i, pattern: patterns.value[i] } : null
+  const i = segments.value.findIndex(p => p.timestamp === nextStart.value)
+  return i >= 0 ? { index: i, segment: segments.value[i] } : null
 })
 
 const lines = (text: string) =>
@@ -83,9 +84,9 @@ const lines = (text: string) =>
     .split(/\r?\n/)
     .map(l => l.trim().replace(/^[-*]\s+/, ''))
     .filter(Boolean)
-const title = (i: number) => patterns.value[i]?.title.trim() || 'Untitled pattern'
+const title = (i: number) => segmentTitle(segments.value[i]?.title)
 
-/* Arrow keys step through patterns while paused (unless a control or the player has focus). */
+/* Arrow keys step through Segments while paused (unless a control or the player has focus). */
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
   if ((event.target as HTMLElement).closest('input, textarea, select, video, [contenteditable]')) return
@@ -112,7 +113,7 @@ function edit() {
 
   <main v-else class="watch page">
     <header class="watch-head">
-      <h1>{{ breakdown.title || 'Untitled Breakdown' }}</h1>
+      <h1>{{ breakdownTitle(breakdown.title) }}</h1>
       <button v-if="!drive || drive.editable" type="button" class="small" @click="edit"><FontAwesomeIcon :icon="faPen" /> Edit Breakdown</button>
       <div v-if="songLine(breakdown) || breakdown.description" class="about">
         <p v-if="songLine(breakdown)" class="song">{{ songLine(breakdown) }}</p>
@@ -123,10 +124,10 @@ function edit() {
     <VideoPanel v-if="breakdown.video" ref="videoPanel" :breakdown="breakdown" read-only class="watch-video" />
     <div v-else class="empty-state no-video">
       This Breakdown has no video. {{ !drive || drive.editable ? 'Add one in the editor and the notes follow along.' : '' }}
-      {{ !patterns.length ? '' : !drive || drive.editable ? 'Until then, step through the patterns below.' : 'Step through the patterns below.' }}
+      {{ !segments.length ? '' : !drive || drive.editable ? 'Until then, step through the Segments below.' : 'Step through the Segments below.' }}
     </div>
 
-    <div v-if="!patterns.length" class="empty-state">This Breakdown has no patterns yet.</div>
+    <div v-if="!segments.length" class="empty-state">This Breakdown has no Segments yet.</div>
 
     <template v-else-if="shown && shownIndex != null">
       <div class="status-row" aria-live="polite">
@@ -136,8 +137,8 @@ function edit() {
             type="button"
             class="small icon-btn"
             :disabled="!canBrowse || shownIndex === 0"
-            :title="canBrowse ? 'Previous pattern (←)' : 'Pause the video to browse'"
-            aria-label="Previous pattern"
+            :title="canBrowse ? 'Previous Segment (←)' : 'Pause the video to browse'"
+            aria-label="Previous Segment"
             @click="browse(-1)"
           >
             <FontAwesomeIcon :icon="faChevronLeft" />
@@ -145,9 +146,9 @@ function edit() {
           <button
             type="button"
             class="small icon-btn"
-            :disabled="!canBrowse || shownIndex === patterns.length - 1"
-            :title="canBrowse ? 'Next pattern (→)' : 'Pause the video to browse'"
-            aria-label="Next pattern"
+            :disabled="!canBrowse || shownIndex === segments.length - 1"
+            :title="canBrowse ? 'Next Segment (→)' : 'Pause the video to browse'"
+            aria-label="Next Segment"
             @click="browse(1)"
           >
             <FontAwesomeIcon :icon="faChevronRight" />
@@ -162,15 +163,15 @@ function edit() {
             <FontAwesomeIcon :icon="faPause" class="state-icon" />
             {{ following ? (upcoming ? 'Paused · up next' : 'Paused') : 'Browsing' }}
           </template>
-          <template v-else>Pattern</template>
-          <span class="muted">· {{ shownIndex + 1 }} of {{ patterns.length }}</span>
+          <template v-else>Segment</template>
+          <span class="muted">· {{ shownIndex + 1 }} of {{ segments.length }}</span>
         </span>
         <span v-if="ready && !following" class="nav browsing-actions">
           <button
             v-if="shown.timestamp != null"
             type="button"
             class="small"
-            title="Play the video from this pattern"
+            title="Play the video from this Segment"
             @click="playShown"
           >
             <FontAwesomeIcon :icon="faPlay" /> Play from here
@@ -202,19 +203,19 @@ function edit() {
             <div v-if="shown.followers.trim()" class="role"><strong>Followers</strong><p>{{ shown.followers.trim() }}</p></div>
           </div>
           <p v-if="!lines(shown.notes).length && !shown.leaders.trim() && !shown.followers.trim()" class="muted blank">
-            No notes for this pattern.
+            No notes for this Segment.
           </p>
         </article>
       </Transition>
 
-      <p v-if="ready && playing && nextPattern" class="muted up-next">
-        Next: {{ nextPattern.index + 1 }}. {{ title(nextPattern.index) }} at {{ formatTime(nextPattern.pattern.timestamp!, false) }}
+      <p v-if="ready && playing && nextSegment" class="muted up-next">
+        Next: {{ nextSegment.index + 1 }}. {{ title(nextSegment.index) }} at {{ formatTime(nextSegment.segment.timestamp!, false) }}
       </p>
-      <p v-else-if="ready && playing" class="muted up-next">Pause the video to look through every pattern.</p>
+      <p v-else-if="ready && playing" class="muted up-next">Pause the video to look through every Segment.</p>
 
-      <nav class="strip" aria-label="All patterns">
+      <nav class="strip" aria-label="All Segments">
         <button
-          v-for="(p, i) in patterns"
+          v-for="(p, i) in segments"
           :key="p.id"
           type="button"
           class="chip"

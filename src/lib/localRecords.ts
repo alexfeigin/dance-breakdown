@@ -4,7 +4,8 @@ import { samePath, validPath, type LocalFolder } from './folders'
 import { newId } from './ids'
 import { seedLibrary } from './seed'
 import { isNamed, sameSlug, slugify, uniqueSlug } from './slug'
-import type { Breakdown, LibraryEntry } from './types'
+import type { Breakdown, Move } from './types'
+import { breakdownTitle } from './wording'
 
 /*
  * The format of Local Breakdowns, their folders and Move Library entries in IndexedDB, and
@@ -70,7 +71,7 @@ const digest = (value: unknown) => bytesToHex(sha256(utf8ToBytes(fingerprint(val
 
 const suffix = ' (conflicting copy)'
 /** The title of a version that was kept beside another one. */
-export const conflictTitle = (title: string) => title.endsWith(suffix) ? title : (title || 'Untitled') + suffix
+export const conflictTitle = (title: string) => title.endsWith(suffix) ? title : breakdownTitle(title) + suffix
 
 const text = (value: unknown) => typeof value === 'string'
 /** Where an item is found: its URL and folder. They change independently of its content. */
@@ -140,11 +141,11 @@ export const breakdownKind: Kind<Breakdown> = {
   updatedAt: value => value.updatedAt ?? 0,
 }
 
-export const libraryKind: Kind<LibraryEntry> = {
+export const libraryKind: Kind<Move> = {
   prefix: 'move:',
   newestFirst: false,
-  valid(value): value is LibraryEntry {
-    return text((value as LibraryEntry)?.id) && text((value as LibraryEntry).name)
+  valid(value): value is Move {
+    return text((value as Move)?.id) && text((value as Move).name)
   },
   // Entries once carried default notes.
   normalize: ({ id, name }) => ({ id, name }),
@@ -300,7 +301,7 @@ export const markerKey = 'records'
 const breakdownsKey = 'plans'
 const libraryKey = 'library'
 
-export interface OldLists { breakdowns: Breakdown[]; library: LibraryEntry[] }
+export interface OldLists { breakdowns: Breakdown[]; library: Move[] }
 
 export const validList = <T extends Item>(kind: Kind<T>, list: unknown): list is T[] => Array.isArray(list) && list.every(kind.valid)
 

@@ -4,20 +4,20 @@ import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faArrowDown, faArrowUp, faBookmark, faClock, faCopy, faEllipsis, faGripVertical, faPen, faPlay, faPlus, faRepeat, faTrashCan, faXmark,
 } from '@fortawesome/free-solid-svg-icons'
-import type { Pattern } from '../lib/types'
+import type { Segment } from '../lib/types'
 import { formatTime, parseTime } from '../lib/time'
 import AutoTextarea from './AutoTextarea.vue'
 import DropMenu from './DropMenu.vue'
-import PatternTitleInput from './PatternTitleInput.vue'
+import SegmentTitleInput from './SegmentTitleInput.vue'
 
 type FieldKey = 'notes' | 'leaders' | 'followers'
 
 const props = defineProps<{
-  pattern: Pattern
+  segment: Segment
   index: number
   total: number
   hasVideo: boolean
-  /** This pattern is on repeat in the video. */
+  /** This Segment is on repeat in the video. */
   looping: boolean
 }>()
 const emit = defineEmits<{
@@ -33,7 +33,7 @@ const emit = defineEmits<{
 /* Blank fields stay out of the way until requested (mockup behaviour). */
 const opened = reactive<Record<FieldKey, boolean>>({ notes: false, leaders: false, followers: false })
 const inputs = reactive<Partial<Record<FieldKey, InstanceType<typeof AutoTextarea>>>>({})
-const visible = (key: FieldKey) => opened[key] || Boolean(props.pattern[key].trim())
+const visible = (key: FieldKey) => opened[key] || Boolean(props.segment[key].trim())
 
 async function reveal(key: FieldKey) {
   opened[key] = true
@@ -41,14 +41,14 @@ async function reveal(key: FieldKey) {
   inputs[key]?.focus()
 }
 function collapseIfEmpty(key: FieldKey) {
-  if (!props.pattern[key].trim()) {
-    props.pattern[key] = ''
+  if (!props.segment[key].trim()) {
+    props.segment[key] = ''
     opened[key] = false
   }
 }
 
 const fields: { key: FieldKey; label: string; placeholder: string; add: string }[] = [
-  { key: 'notes', label: 'Pattern notes', placeholder: 'Add shared details…', add: '+ Notes' },
+  { key: 'notes', label: 'Segment notes', placeholder: 'Add shared details…', add: '+ Notes' },
   { key: 'leaders', label: 'Leaders', placeholder: 'Add leader remarks…', add: '+ Leader remarks' },
   { key: 'followers', label: 'Followers', placeholder: 'Add follower remarks…', add: '+ Follower remarks' },
 ]
@@ -60,7 +60,7 @@ const editingTime = ref(false)
 const timeDraft = ref('')
 const timeInput = ref<HTMLInputElement>()
 async function editTime() {
-  timeDraft.value = props.pattern.timestamp != null ? formatTime(props.pattern.timestamp) : ''
+  timeDraft.value = props.segment.timestamp != null ? formatTime(props.segment.timestamp) : ''
   editingTime.value = true
   await nextTick()
   timeInput.value?.select()
@@ -69,15 +69,15 @@ function commitTime() {
   if (!editingTime.value) return
   editingTime.value = false
   const text = timeDraft.value.trim()
-  if (!text) props.pattern.timestamp = null
+  if (!text) props.segment.timestamp = null
   else {
     const parsed = parseTime(text)
-    if (parsed != null) props.pattern.timestamp = parsed
+    if (parsed != null) props.segment.timestamp = parsed
   }
 }
 
 
-const titleInput = ref<InstanceType<typeof PatternTitleInput>>()
+const titleInput = ref<InstanceType<typeof SegmentTitleInput>>()
 defineExpose({
   focusTitle(select = false) {
     titleInput.value?.focus(select)
@@ -86,14 +86,14 @@ defineExpose({
 </script>
 
 <template>
-  <article class="pattern panel" :class="{ looping }" :data-pattern-id="pattern.id">
-    <div class="pattern-heading">
+  <article class="segment panel" :class="{ looping }" :data-segment-id="segment.id">
+    <div class="segment-heading">
       <span class="drag-handle" title="Drag to reorder" aria-hidden="true"><FontAwesomeIcon :icon="faGripVertical" /></span>
       <span class="num">{{ index + 1 }}</span>
-      <PatternTitleInput
+      <SegmentTitleInput
         ref="titleInput"
-        v-model="pattern.title"
-        :label="`Pattern ${index + 1} name`"
+        v-model="segment.title"
+        :label="`Segment ${index + 1} name`"
       />
       <input
         v-if="editingTime"
@@ -107,67 +107,67 @@ defineExpose({
         @keydown.esc.prevent="editingTime = false"
         @blur="commitTime"
       />
-      <span v-else class="time-tools" :class="{ timed: pattern.timestamp != null }">
+      <span v-else class="time-tools" :class="{ timed: segment.timestamp != null }">
         <button
-          v-if="hasVideo && pattern.timestamp != null"
+          v-if="hasVideo && segment.timestamp != null"
           type="button"
           class="icon"
           :aria-pressed="looping"
-          :title="looping ? 'Stop looping this pattern' : 'Loop this pattern'"
-          :aria-label="looping ? 'Stop looping this pattern' : 'Loop this pattern'"
+          :title="looping ? 'Stop looping this Segment' : 'Loop this Segment'"
+          :aria-label="looping ? 'Stop looping this Segment' : 'Loop this Segment'"
           @click="emit('loop')"
         >
           <FontAwesomeIcon :icon="faRepeat" />
         </button>
         <button
-          v-if="pattern.timestamp != null"
+          v-if="segment.timestamp != null"
           type="button"
           class="time-chip"
           :disabled="!hasVideo"
-          :title="hasVideo ? 'Play this pattern once' : 'Open the video to play from here'"
+          :title="hasVideo ? 'Play this Segment once' : 'Open the video to play from here'"
           @click="emit('seek')"
         >
-          <FontAwesomeIcon :icon="faPlay" class="play" /> {{ formatTime(pattern.timestamp) }}
+          <FontAwesomeIcon :icon="faPlay" class="play" /> {{ formatTime(segment.timestamp) }}
         </button>
         <button
           type="button"
           class="icon"
-          :title="pattern.timestamp != null ? 'Edit time' : 'Add a video time'"
-          :aria-label="pattern.timestamp != null ? 'Edit time' : 'Add a video time'"
+          :title="segment.timestamp != null ? 'Edit time' : 'Add a video time'"
+          :aria-label="segment.timestamp != null ? 'Edit time' : 'Add a video time'"
           @click="editTime"
         >
-          <FontAwesomeIcon :icon="pattern.timestamp != null ? faPen : faClock" />
+          <FontAwesomeIcon :icon="segment.timestamp != null ? faPen : faClock" />
         </button>
         <button
-          v-if="pattern.timestamp != null"
+          v-if="segment.timestamp != null"
           type="button"
           class="icon"
           title="Clear time"
           aria-label="Clear time"
-          @click="pattern.timestamp = null"
+          @click="segment.timestamp = null"
         >
           <FontAwesomeIcon :icon="faXmark" />
         </button>
       </span>
-      <DropMenu compact quiet title="Pattern actions">
+      <DropMenu compact quiet title="Segment actions">
         <template #label><FontAwesomeIcon :icon="faEllipsis" /></template>
         <button type="button" :disabled="index === 0" @click="emit('move', -1)"><FontAwesomeIcon :icon="faArrowUp" fixed-width /> Move up</button>
         <button type="button" :disabled="index === total - 1" @click="emit('move', 1)"><FontAwesomeIcon :icon="faArrowDown" fixed-width /> Move down</button>
         <button type="button" @click="emit('insertBelow')"><FontAwesomeIcon :icon="faPlus" fixed-width /> Insert blank below</button>
-        <button type="button" @click="emit('duplicate')"><FontAwesomeIcon :icon="faCopy" fixed-width /> Duplicate pattern</button>
+        <button type="button" @click="emit('duplicate')"><FontAwesomeIcon :icon="faCopy" fixed-width /> Duplicate Segment</button>
         <button type="button" @click="emit('saveToLibrary')"><FontAwesomeIcon :icon="faBookmark" fixed-width /> Save to Move Library</button>
         <div class="menu-divider" />
-        <button type="button" class="danger" @click="emit('remove')"><FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete pattern</button>
+        <button type="button" class="danger" @click="emit('remove')"><FontAwesomeIcon :icon="faTrashCan" fixed-width /> Delete Segment</button>
       </DropMenu>
     </div>
 
-    <div class="pattern-body">
+    <div class="segment-body">
       <div v-if="visible('notes')">
-        <label class="field" :for="`notes-${pattern.id}`">Pattern notes</label>
+        <label class="field" :for="`notes-${segment.id}`">Segment notes</label>
         <AutoTextarea
-          :id="`notes-${pattern.id}`"
+          :id="`notes-${segment.id}`"
           :ref="el => (inputs.notes = el as InstanceType<typeof AutoTextarea>)"
-          v-model="pattern.notes"
+          v-model="segment.notes"
           :min-height="70"
           tidy
           placeholder="Add shared details…"
@@ -177,11 +177,11 @@ defineExpose({
       <div v-if="roleCount" class="roles" :class="{ two: roleCount === 2, spaced: visible('notes') }">
         <template v-for="f in fields.slice(1)" :key="f.key">
           <div v-if="visible(f.key)" class="role">
-            <label class="field" :for="`${f.key}-${pattern.id}`">{{ f.label }}</label>
+            <label class="field" :for="`${f.key}-${segment.id}`">{{ f.label }}</label>
             <AutoTextarea
-              :id="`${f.key}-${pattern.id}`"
+              :id="`${f.key}-${segment.id}`"
               :ref="el => (inputs[f.key] = el as InstanceType<typeof AutoTextarea>)"
-              v-model="pattern[f.key]"
+              v-model="segment[f.key]"
               :min-height="85"
               tidy
               :placeholder="f.placeholder"
@@ -204,9 +204,9 @@ defineExpose({
 </template>
 
 <style scoped>
-.pattern { padding: 18px; position: relative; scroll-margin-top: 150px; transition: box-shadow 0.12s; }
-.pattern.looping { box-shadow: 0 0 0 2px var(--focus); }
-.pattern-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; }
+.segment { padding: 18px; position: relative; scroll-margin-top: 150px; transition: box-shadow 0.12s; }
+.segment.looping { box-shadow: 0 0 0 2px var(--focus); }
+.segment-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; }
 .drag-handle {
   display: grid;
   place-items: center;
@@ -272,12 +272,12 @@ defineExpose({
 .optional-actions.no-fields { margin-top: 0; }
 
 @media (max-width: 600px) {
-  .pattern { padding: 14px; }
-  .pattern-heading { gap: 5px; }
+  .segment { padding: 14px; }
+  .segment-heading { gap: 5px; }
   .drag-handle { width: 19px; flex-basis: 19px; }
   .num { width: 26px; height: 26px; flex-basis: 26px; }
   /* The time controls take their own line under the name, lined up with it. */
-  .pattern-heading { flex-wrap: wrap; }
+  .segment-heading { flex-wrap: wrap; }
   .time-tools.timed { order: 1; flex-basis: 100%; padding-left: 55px; }
   .time-input { order: 1; margin-left: 55px; margin-right: calc(100% - 147px); }
   .roles.two { grid-template-columns: 1fr; }
@@ -286,9 +286,9 @@ defineExpose({
 
 <style>
 /* Compact view, toggled on the parent list (unscoped on purpose). */
-.cards.compact .pattern { padding: 10px 12px; }
-.cards.compact .pattern-heading { margin: 0; }
-.cards.compact .pattern-body { display: none; }
+.cards.compact .segment { padding: 10px 12px; }
+.cards.compact .segment-heading { margin: 0; }
+.cards.compact .segment-body { display: none; }
 .cards .sortable-ghost { opacity: 0.4; }
 .cards .sortable-chosen { box-shadow: 0 8px 24px #25312e25; }
 </style>

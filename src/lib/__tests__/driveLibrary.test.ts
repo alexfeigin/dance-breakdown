@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { discoverWorkspace, DriveError } from '../drive'
 import { changeVideo, deleteDocument, deleteItemForever, moveItem, offerVideoTrash, restoreItem, trashItem, videoUses } from '../driveLibrary'
 import { openDocument, saveLocal } from '../driveDocuments'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 import { FakeDrive } from './fakeDrive'
 
 const clip = new File(['first'], 'dance.mp4', { type: 'video/mp4' })
@@ -13,7 +13,7 @@ async function setup() {
   const target = { ...folders, drive, signal }
   const sample = makeBreakdown({
     title: 'First', video: { kind: 'local', fileName: clip.name },
-    patterns: [makePattern({ title: 'Spin', timestamp: 2, notes: 'Step', leaders: 'Left', followers: 'Right' })],
+    patterns: [makeSegment({ title: 'Spin', timestamp: 2, notes: 'Step', leaders: 'Left', followers: 'Right' })],
   })
   const { file } = await saveLocal(target, sample, clip, signal, vi.fn())
   const { breakdown } = await openDocument(drive, file, signal)

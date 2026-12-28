@@ -26,7 +26,7 @@ import SaveCopy from '../components/SaveCopy.vue'
 import DriveShare from '../components/DriveShare.vue'
 import { driveUrl, linkedFiles } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
-import { changeVideo, checkPath, chosenVideo, videoReference, type VideoChoice, type VideoKeys } from '../lib/driveLibrary'
+import { changeVideo, checkPath, chosenVideo, videoReference, type NewVideo, type VideoKeys } from '../lib/driveLibrary'
 import { deleteInDrive, offerUnusedVideo } from '../composables/deleting'
 import type { Breakdown, DriveReference } from '../lib/types'
 import { VideoTooLarge } from '../lib/videoSize'
@@ -559,7 +559,7 @@ async function authorize(kind: 'video' | 'document', browse = false) {
   }
 }
 
-type Management = VideoChoice | 'picker'
+type Management = NewVideo | 'picker'
 /** The Video of a new Breakdown is an edit like any other, so the first save has it. */
 async function changeNew(action: Management) {
   const target = workspace.value

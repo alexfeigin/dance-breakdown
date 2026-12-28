@@ -12,6 +12,7 @@ import type { Workspace } from './drive'
 import { flash } from './flash'
 import { restoreLocal, trashLocal } from './store'
 import { offerUndo } from './undo'
+import { breakdownTitle } from '../lib/wording'
 
 /*
  * The one Delete of the app, for the editor and every tile. It never asks: the item goes to the trash of
@@ -28,7 +29,7 @@ export const restoredMessage = (name: string, moved: boolean) =>
 /** Delete a Breakdown, or a folder with everything in it, on this browser. Says itself what went wrong. Returns whether it is gone. */
 export async function deleteLocal(item: Breakdown | FolderPath): Promise<boolean> {
   const folder = 'length' in item
-  const name = folder ? item.at(-1)! : item.title || 'Untitled Breakdown'
+  const name = folder ? item.at(-1)! : breakdownTitle(item.title)
   try {
     const deletion = await trashLocal(item)
     offerUndo({
@@ -60,7 +61,7 @@ export function checkDraft(target: Workspace, file: DriveFile) {
 function checkDrafts(target: Workspace, item: DriveFile, documents: DriveFile[]) {
   for (const file of documents) checkDraft(target, file)
   const begun = newDrafts(target.account.permissionId).find(({ doc }) => doc.path.some(folder => folder.id === item.id))
-  if (begun) throw new UserFacingError(quoted(begun.title || 'Untitled') + ' in this folder isn’t in Google Drive yet. Open or discard it first.')
+  if (begun) throw new UserFacingError(quoted(breakdownTitle(begun.title)) + ' in this folder isn’t in Google Drive yet. Open or discard it first.')
 }
 
 /** A tab that is editing saves and hands over first, or refuses. */

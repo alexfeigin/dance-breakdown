@@ -4,7 +4,7 @@ import { createDocumentCache } from '../../composables/documentCache'
 import { useDriveSync } from '../../composables/driveSync'
 import { discoverWorkspace } from '../drive'
 import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 import type { Breakdown } from '../types'
 import { FakeDrive } from './fakeDrive'
 import { fakeStorage } from './fakeKv'
@@ -27,7 +27,7 @@ async function conflicted() {
   const folders = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, forever)
   const { file } = await saveLocal({ drive, signal: forever, ...folders }, makeBreakdown({
     title: 'Lesson', song: 'Song', bpm: 90, video: { kind: 'drive', id: 'missing-clip', resourceKey: 'key' },
-    patterns: [makePattern({ title: 'A', timestamp: 1 }), makePattern({ title: 'B' })],
+    patterns: [makeSegment({ title: 'A', timestamp: 1 }), makeSegment({ title: 'B' })],
   }), undefined, forever, vi.fn())
   async function open() {
     const workspace = { drive, signal: forever, ...folders }
@@ -78,13 +78,13 @@ it('a retried Keep both finishes the same private copy', async () => {
   expect(editor.failure.value).toContain('Browser storage is full')
   expect(await editor.keepBoth(forever)).toBeUndefined()
   expect(editor.failure.value).toContain('Your draft is kept.')
-  editor.breakdown.value!.patterns.push(makePattern({ title: 'C' }))
+  editor.breakdown.value!.patterns.push(makeSegment({ title: 'C' }))
   await nextTick()
   editor.stop()
   const reloaded = await open()
   expect(reloaded.conflict.value).toBe(true)
   expect(await reloaded.keepBoth(forever)).toBeTruthy()
-  await expectKept({ ...draft, updatedAt: expect.any(Number) as never, patterns: [...draft.patterns, makePattern({ title: 'C' })] })
+  await expectKept({ ...draft, updatedAt: expect.any(Number) as never, patterns: [...draft.patterns, makeSegment({ title: 'C' })] })
 
   // A copy that others can see by now gets no newer edits. They go to a new one.
   const second = await conflicted()

@@ -90,8 +90,8 @@ export function newDocument(account: string, id: string) {
 export const finishDocument = (account: string, id: string) => { begun.delete(keyOf(account, id)) }
 
 /** Whether the user entered anything. The title it starts with and the Video it began with don't count. */
-export function hasInput({ title, description, song, bpm, video, patterns }: Breakdown, doc: NewDocument) {
-  return isNamed(title) || !!description.trim() || !!song.trim() || bpm !== null || !!patterns.length
+export function hasInput({ title, description, song, bpm, video, patterns: segments }: Breakdown, doc: NewDocument) {
+  return isNamed(title) || !!description.trim() || !!song.trim() || bpm !== null || !!segments.length
     || (video?.kind === 'drive' ? video.id : undefined) !== doc.video
 }
 

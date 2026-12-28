@@ -40,14 +40,14 @@ router.afterEach((_to, _from, failure) => {
 
 watch(() => route.params.id, key => showBreakdown(typeof key === 'string' ? key : undefined), { immediate: true, flush: 'sync' })
 
-/** The breakdown in the URL, if any. */
+/** The Breakdown in the URL, if any. */
 const routeBreakdown = computed(() => {
   const key = route.params.id
   return typeof key === 'string' && state.loaded ? findBreakdown(key) : undefined
 })
 /*
- * Keep the address bar on the breakdown's current URL: old uuid links, a breakdown that was
- * just named, or one whose URL was edited. The page is keyed on the breakdown itself, so this
+ * Keep the address bar on the Breakdown's current URL: old uuid links, a Breakdown that was
+ * just named, or one whose URL was edited. The page is keyed on the Breakdown itself, so this
  * doesn't reload it (the video keeps playing).
  */
 watchEffect(() => {

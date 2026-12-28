@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { discoverWorkspace, DriveError, type DriveFile } from '../drive'
 import { openDocument, saveLocal } from '../driveDocuments'
 import { findDestination } from '../driveFolders'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 import type { Breakdown } from '../types'
 import { FakeDrive } from './fakeDrive'
 
@@ -20,7 +20,7 @@ async function connect() {
     saveLocal(target, breakdown, undefined, attempt, vi.fn(), await find(breakdown.folder ?? []))
   return { drive, signal, target, folder, named, find, save }
 }
-const lesson = (folder: string[], title = 'Turn') => makeBreakdown({ title, folder, patterns: [makePattern({ title: 'A', timestamp: 1 })] })
+const lesson = (folder: string[], title = 'Turn') => makeBreakdown({ title, folder, patterns: [makeSegment({ title: 'A', timestamp: 1 })] })
 
 it('reuses the folders of a path in Drive and creates each missing one once', async () => {
   const { drive, target, folder, named, find, save, signal } = await connect()

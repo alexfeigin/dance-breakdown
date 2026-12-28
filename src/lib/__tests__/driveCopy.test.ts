@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { CopySourceChanged, copyToDrive, readCopySource, restriction } from '../driveCopy'
 import { discoverWorkspace, DriveError, type DriveFile } from '../drive'
 import { MissingFile } from '../fileTransfers'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 import { exportBreakdown } from '../transfer'
 import { FakeDrive } from './fakeDrive'
 
@@ -11,7 +11,7 @@ const report = vi.fn()
 /** A student's own workspace that can also read the teacher's files. */
 async function setup(breakdown = makeBreakdown({
   title: 'Feedback', video: { kind: 'drive', id: 'clip', resourceKey: 'video-key' },
-  patterns: [makePattern({ title: 'Turn', notes: 'Step', timestamp: 0 }), makePattern({ title: 'Untimed' })],
+  patterns: [makeSegment({ title: 'Turn', notes: 'Step', timestamp: 0 }), makeSegment({ title: 'Untimed' })],
 })) {
   const drive = new FakeDrive(crypto.randomUUID())
   const { signal } = new AbortController()

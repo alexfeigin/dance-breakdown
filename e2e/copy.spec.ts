@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, expectSynced, person, reader, useDrive } from './fakeGoogle'
 import { choose, downloadFrom, expect, practiceVideo, test, tile } from './fixtures'
 import { readFile } from 'node:fs/promises'
 
 const breakdown = makeBreakdown({
-  title: 'Feedback', video: { kind: 'drive', id: 'class' }, patterns: [makePattern({ title: 'Turn', leaders: 'Lead left', timestamp: 1 })],
+  title: 'Feedback', video: { kind: 'drive', id: 'class' }, patterns: [makeSegment({ title: 'Turn', leaders: 'Lead left', timestamp: 1 })],
 })
 
 /** Ben reads a teacher's Breakdown and video, which are shared with them. */

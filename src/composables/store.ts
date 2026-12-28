@@ -1,15 +1,16 @@
 import { reactive, ref, shallowRef, toRaw, watch } from 'vue'
 import { browserLocalStore, PendingSaveRecovery, type LocalData, type TrashChange } from '../lib/localStore'
 import { childFolders, existingPart, isInside, samePath, spelled, type FolderPath } from '../lib/folders'
-import type { LibraryEntry, Pattern, Breakdown } from '../lib/types'
+import type { Move, Segment, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
 import { UserFacingError } from '../lib/userFacingError'
-import { copyContent, makePattern, makeBreakdown } from '../lib/seed'
+import { copyContent, makeSegment, makeBreakdown } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { DEFAULT_TITLE, isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 import { deleteForever, restoreEntry, trashBreakdown, trashFolder, type TrashedItem } from '../lib/localTrash'
 import { flash } from './flash'
 import { moveLocalVideo, releaseLocalVideo } from './localVideos'
+import { breakdownTitle } from '../lib/wording'
 
 export type SaveStatus = 'loading' | 'saving' | 'saved' | 'error'
 
@@ -140,9 +141,9 @@ export function loadStore(): Promise<void> {
   return loading
 }
 
-/* ---------- breakdowns ---------- */
+/* ---------- Breakdowns ---------- */
 
-/** Slugs a breakdown had earlier in this session, so a URL that was just replaced still resolves. */
+/** Slugs a Breakdown had earlier in this session, so a URL that was just replaced still resolves. */
 const formerSlugs = new Map<string, string>()
 
 /** The key in the address bar, and the Breakdown it stands for if that was decided by what is on screen. */
@@ -171,7 +172,7 @@ function keepShown(update: () => void) {
 /** Whether this Breakdown is exactly as stored, so a change on screen came from storage and is not an edit. */
 export const isStored = (breakdown: Breakdown) => storage.isStored(breakdown)
 
-/** The breakdown a URL points at: by its slug (ignoring case), its id, or a slug it had before. */
+/** The Breakdown a URL points at: by its slug (ignoring case), its id, or a slug it had before. */
 export function findBreakdown(key: string): Breakdown | undefined {
   return (
     (shown.value?.key === key ? state.breakdowns.find(p => p.id === shown.value!.id) : undefined) ??
@@ -181,23 +182,23 @@ export function findBreakdown(key: string): Breakdown | undefined {
   )
 }
 
-/** Change a breakdown's URL by hand. The caller checks `slugInUse` first. */
+/** Change a Breakdown's URL by hand. The caller checks `slugInUse` first. */
 export function setSlug(breakdown: Breakdown, slug: string): void {
   if (breakdown.slug) formerSlugs.set(breakdown.slug.toLowerCase(), breakdown.id)
   breakdown.slug = slug
 }
 
-/** What goes in the URL for a breakdown. */
+/** What goes in the URL for a Breakdown. */
 export const routeKey = (breakdown: Breakdown): string => breakdown.slug ?? breakdown.id
 
-/** Whether another breakdown already uses this slug (ignoring case). */
+/** Whether another Breakdown already uses this slug (ignoring case). */
 export function slugInUse(slug: string, except?: Breakdown): boolean {
   return state.breakdowns.some(p => p !== except && p.slug != null && sameSlug(p.slug, slug))
 }
 
 const otherSlugs = (breakdown: Breakdown) => state.breakdowns.filter(p => p !== breakdown && p.slug).map(p => p.slug!)
 
-/** Give a breakdown its URL from its title, the first time it has a real name. Returns whether it got one. */
+/** Give a Breakdown its URL from its title, the first time it has a real name. Returns whether it got one. */
 export function nameSlug(breakdown: Breakdown): boolean {
   if (breakdown.slug || !isNamed(breakdown.title)) return false
   breakdown.slug = uniqueSlug(slugify(breakdown.title), otherSlugs(breakdown))
@@ -211,14 +212,14 @@ export function createBreakdown(fields: Parameters<typeof makeBreakdown>[0] = {}
 }
 
 export function duplicateBreakdown(breakdown: Breakdown): Breakdown {
-  const copy = copyContent(breakdown, { title: breakdown.title + ' (copy)', folder: breakdown.folder })
+  const copy = copyContent(breakdown, { title: breakdownTitle(breakdown.title) + ' (copy)', folder: breakdown.folder })
   state.breakdowns.splice(state.breakdowns.indexOf(breakdown) + 1, 0, copy)
   nameSlug(copy)
   return copy
 }
 
-export function copyPattern(pattern: Pattern): Pattern {
-  return { ...clone(pattern), id: newId() }
+export function copySegment(segment: Segment): Segment {
+  return { ...clone(segment), id: newId() }
 }
 
 /* ---------- folders ---------- */
@@ -326,7 +327,7 @@ export const deleteLocalForever = (id: string) => changeTrash(values => { delete
 
 /* ---------- library ---------- */
 
-export function addLibraryEntry(name: string): LibraryEntry | null {
+export function addMove(name: string): Move | null {
   const trimmed = name.trim()
   if (!trimmed) return null
   const existing = state.library.find(e => e.name.trim().toLowerCase() === trimmed.toLowerCase())
@@ -336,8 +337,8 @@ export function addLibraryEntry(name: string): LibraryEntry | null {
   return entry
 }
 
-export function patternFromLibrary(entry: LibraryEntry): Pattern {
-  return makePattern({ title: entry.name })
+export function segmentFromMove(entry: Move): Segment {
+  return makeSegment({ title: entry.name })
 }
 
 /* ---------- reset ---------- */
@@ -375,7 +376,7 @@ export function applyImport(result: ImportResult): { breakdowns: number; library
   })
   result.folders.forEach(ensureFolder)
   const before = state.library.length
-  result.library.forEach(e => addLibraryEntry(e.name))
+  result.library.forEach(e => addMove(e.name))
   return { breakdowns: result.breakdowns.length, library: state.library.length - before }
 }
 

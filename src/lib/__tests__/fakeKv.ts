@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import type { Transact } from '../kv'
 import type { StoredRecord } from '../localRecords'
-import type { Breakdown, LibraryEntry } from '../types'
+import type { Breakdown, Move } from '../types'
 
 /**
  * `openKv` over a Map that every module instance shares, like tabs share a
@@ -56,7 +56,7 @@ function records<T>(prefix: string) {
     .sort((a, b) => a.position - b.position).map(record => record.value)
 }
 export const storedBreakdowns = () => records<Breakdown>('breakdown:')
-export const storedEntries = () => records<LibraryEntry>('move:')
+export const storedEntries = () => records<Move>('move:')
 
 /** localStorage backed by a Map that tests can read and change directly. */
 export function fakeStorage(items = new Map<string, string>()) {

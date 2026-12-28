@@ -13,6 +13,7 @@ import { copyContent } from './seed'
 import type { PlayingVideo } from './driveVideo'
 import type { Breakdown, DriveReference } from './types'
 import { exceedsVideoLimit, videoLimitLabel } from './videoSize'
+import { breakdownTitle } from './wording'
 
 /** What happens to a linked Drive Video. The user picks one, and a failure never falls back to another. */
 export type VideoChoice = 'reuse' | 'copy' | 'download' | 'none'
@@ -97,14 +98,14 @@ export class EarlierCopyFound extends DriveError {
   }
 }
 
-type Created = { id: string; hash: string }
+type RequestedFile = { id: string; hash: string }
 interface Unfinished {
   /** The source, recording and choice this copy was started for. */
   revision: string
   copy: Breakdown
   /** Files this copy asked Drive to create. Their IDs are kept before each request is sent. */
-  video?: Created
-  document?: Created & { breakdown: Breakdown }
+  video?: RequestedFile
+  document?: RequestedFile & { breakdown: Breakdown }
 }
 
 // One unfinished copy per account and source document. This record alone decides
@@ -113,7 +114,7 @@ interface Unfinished {
 const unfinished = new Map<string, Unfinished>()
 
 /** Compare a file with what this copy created. Expired or uncertain access is an error, and the record stays. */
-async function find(drive: Drive, created: Created | undefined, signal: AbortSignal) {
+async function find(drive: Drive, created: RequestedFile | undefined, signal: AbortSignal) {
   if (!created) return { state: 'none' } as const
   try {
     const file = await drive.metadata({ id: created.id }, signal)
@@ -163,7 +164,7 @@ async function resume(workspace: ConnectedWorkspace, slot: string, revision: str
 }
 
 /** Create one file of a copy, under an ID that is recorded before Drive is asked. */
-async function create(drive: Drive, created: Created, folder: DriveFile, signal: AbortSignal, request: () => Promise<DriveFile>) {
+async function create(drive: Drive, created: RequestedFile, folder: DriveFile, signal: AbortSignal, request: () => Promise<DriveFile>) {
   await checkFolder(drive, folder, signal)
   signal.throwIfAborted()
   return checkPrivate(confirmed(await request(), created.id, created.hash))
@@ -186,7 +187,7 @@ export async function copyToDrive(
     choice === 'reuse' && [original?.id, original?.resourceKey], choice === 'copy' && original && recording(original)])
   const earlier = await resume(workspace, slot, revision, signal)
   const entry: Unfinished = earlier?.entry
-    ?? { revision, copy: copyContent(current.breakdown, { title: (current.breakdown.title || 'Untitled') + ' (copy)' }) }
+    ?? { revision, copy: copyContent(current.breakdown, { title: breakdownTitle(current.breakdown.title) + ' (copy)' }) }
   // A copied video the user moved stays where it is. Only the messages change.
   const videoElsewhere = !!earlier?.video && !earlier.video.parents?.includes(videos.id)
   if (earlier?.document) {

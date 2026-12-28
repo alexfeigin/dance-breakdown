@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { discoverWorkspace } from '../drive'
 import { openDocument, readDocument, saveLocal } from '../driveDocuments'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 import { exportBreakdown } from '../transfer'
 import { FakeDrive } from './fakeDrive'
 
@@ -11,8 +11,8 @@ function sample() {
     title: 'Practice', description: 'Review', song: 'Song', bpm: 88,
     video: { kind: 'local', fileName: file.name },
     patterns: [
-      makePattern({ title: 'Free form', timestamp: 0, notes: 'Step', leaders: 'Lead', followers: 'Follow' }),
-      makePattern({ title: 'Sugar push', timestamp: 3.5 }), makePattern({ title: 'Untimed' }),
+      makeSegment({ title: 'Free form', timestamp: 0, notes: 'Step', leaders: 'Lead', followers: 'Follow' }),
+      makeSegment({ title: 'Sugar push', timestamp: 3.5 }), makeSegment({ title: 'Untimed' }),
     ],
   })
 }

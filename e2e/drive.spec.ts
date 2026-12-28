@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, expectSynced, loseConnection, person, useDrive } from './fakeGoogle'
-import { anotherTab, choose, expect, expectPatterns, newFolder, openFolder, place, test, tile } from './fixtures'
+import { anotherTab, choose, expect, expectSegments, newFolder, openFolder, place, test, tile } from './fixtures'
 
 const title = (page: Page) => page.getByLabel('Breakdown title')
 const create = (page: Page) => page.getByRole('button', { name: 'Create in Google Drive' })
@@ -16,7 +16,7 @@ async function name(page: Page, text: string) {
 /** Ana's Drive with one Breakdown, open in the editor. */
 async function openRoutine(page: Page) {
   const ana = person('ana')
-  const breakdown = makeBreakdown({ title: 'Routine', patterns: [makePattern({ title: 'Whip' })] })
+  const breakdown = makeBreakdown({ title: 'Routine', patterns: [makeSegment({ title: 'Whip' })] })
   await ana.save('routine', breakdown)
   await useDrive(page, ana)
   await page.goto('')
@@ -43,7 +43,7 @@ test('a new Breakdown becomes one file in Drive and opens in another browser', a
 
   await name(page, 'Sugar push')
   await page.getByLabel('Song').fill('Lucy')
-  await choose(page, '+ Add pattern', 'Blank pattern')
+  await choose(page, '+ Add Segment', 'Blank Segment')
   await page.keyboard.type('Anchor')
   await page.keyboard.press('Enter')
   await expectSynced(page)
@@ -55,7 +55,7 @@ test('a new Breakdown becomes one file in Drive and opens in another browser', a
   await connect(phone, ana)
   await tile(phone, 'Sugar push').getByRole('link').click()
   await expect(phone.getByLabel('Song')).toHaveValue('Lucy')
-  await expectPatterns(phone, ['Anchor'])
+  await expectSegments(phone, ['Anchor'])
   await name(phone, 'Sugar push, slower')
   await expectSynced(phone)
   // The first browser looks for changes every few seconds.

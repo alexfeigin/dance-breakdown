@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { FakeDrive } from './fakeDrive'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 import { exportBreakdown } from '../transfer'
 
 vi.mock('../kv', () => import('./fakeKv'))
@@ -34,7 +34,7 @@ async function setup() {
   const target = { drive, account: await drive.account(), signal, breakdowns }
   const breakdown = makeBreakdown({
     title: 'Feedback', video: { kind: 'drive', id: 'clip' },
-    patterns: [makePattern({ title: 'Turn', timestamp: 1.5 })],
+    patterns: [makeSegment({ title: 'Turn', timestamp: 1.5 })],
   })
   await drive.upload({ id: 'clip', create: { parent: 'teacher', name: 'Class.mp4' }, data: new Blob(['recording'], { type: 'video/mp4' }) }, signal)
   await drive.upload({ id: 'doc', create: { parent: 'teacher', name: 'Feedback.breakdown' },
