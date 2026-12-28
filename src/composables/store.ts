@@ -3,6 +3,7 @@ import { browserLocalStore, PendingSaveRecovery, type LocalData, type TrashChang
 import { childFolders, existingPart, isInside, samePath, spelled, type FolderPath } from '../lib/folders'
 import type { Move, Segment, Breakdown } from '../lib/types'
 import { newId } from '../lib/ids'
+import { timings } from '../lib/timings'
 import { UserFacingError } from '../lib/userFacingError'
 import { copyContent, makeSegment, makeBreakdown } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
@@ -93,7 +94,7 @@ function scheduleSave() {
   pending = true
   saveStatus.value = 'saving'
   clearTimeout(saveTimer)
-  saveTimer = setTimeout(flush, 350)
+  saveTimer = setTimeout(flush, timings.saveHere)
 }
 
 let loading: Promise<void> | null = null

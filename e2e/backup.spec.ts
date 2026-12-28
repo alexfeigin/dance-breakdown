@@ -2,7 +2,7 @@ import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import type { Page, Route } from '@playwright/test'
 import { answerSignIn, connect, expectSynced, hold, interrupt, refuseSaves, person, useDrive, type Person } from './fakeGoogle'
 import {
-  anotherTab, breakIndexedDB, choose, downloadFrom, expect, expectSegments, expectSaved, importFile, newFolder, openFolder, openMenu, openWith,
+  anotherTab, breakIndexedDB, choose, downloadFrom, dismissAll, expect, expectSegments, expectSaved, importFile, newFolder, openFolder, openMenu, openWith,
   place, practiceVideo, readDownload, seedStorage, test, tile, message,
 } from './fixtures'
 
@@ -73,6 +73,7 @@ test('a Breakdown moves to Drive with its folder and Video, and stays here if th
   await expect(tile(page, 'Deleted meanwhile')).toHaveCount(0)
   await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
   await expect(message(page, '“Deleted meanwhile” was deleted, so it was not saved to Google Drive.')).toBeVisible()
+  await dismissAll(page)
 
   await openFolder(local, 'Lessons')
   const saveToDrive = async (answer: string, before = () => {}) => {
@@ -94,6 +95,7 @@ test('a Breakdown moves to Drive with its folder and Video, and stays here if th
   await saveToDrive('Save to Drive')
   await expect(message(page, 'Saving “Turn” to Google Drive isn’t finished. It is still on this browser. Drive doesn’t answer right now.')).toBeVisible()
   await expect(tile(page, 'Turn')).toBeVisible()
+  await dismissAll(page)
   await allowSaves()
   let release = () => {}
   await saveToDrive('Save to Drive', () => { release = hold(ana) })

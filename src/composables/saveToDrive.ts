@@ -2,12 +2,12 @@ import { onBeforeUnmount, shallowRef } from 'vue'
 import { children, type DriveFile } from '../lib/drive'
 import { findDestination, type Destination } from '../lib/driveFolders'
 import { outcomeOf } from '../lib/driveOnce'
-import { saveLocal, VideoNeeded } from '../lib/driveSave'
+import { saveLocal, saveWork, VideoNeeded } from '../lib/driveSave'
 import { pathLabel } from '../lib/folders'
 import type { Breakdown, DriveReference } from '../lib/types'
 import { explain } from '../lib/userFacingError'
 import { about, breakdownTitle } from '../lib/wording'
-import { dropFile, loadWork, type SaveWork } from '../lib/workStore'
+import { dropFile, type SaveWork } from '../lib/workStore'
 import { askChoice } from './confirmation'
 import { driveSession, type Workspace } from './drive'
 import * as driveWork from './driveWork'
@@ -163,14 +163,7 @@ export function useSaveToDrive() {
       const destination = await confirmPlace(target, original, signal)
       if (!destination || signal.aborted) return
       if (!stored(original)) return void tell(gone(title), { tone: 'warning' })
-      const which = { kind: 'save', account: target.account.permissionId, of: original.id } as const
-      const earlier = await loadWork(which)
-      const work: SaveWork = {
-        ...which, going: true, at: Date.now(), title: original.title, destination,
-        file: file && { name: file.name, size: file.size, lastModified: file.lastModified },
-        document: earlier?.document, sentTitle: earlier?.sentTitle,
-      }
-      void carryOutSave(target, work, file)
+      void carryOutSave(target, await saveWork(target, original, destination, file), file)
     } catch (cause) {
       if (signal.aborted) return
       tell(about(title, (explain(cause) ?? 'Could not check your folders in Drive. Try again.') + copyKept), { tone: 'error', signal: target.accountSignal })

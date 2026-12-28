@@ -8,6 +8,7 @@ import { EditingDenied, openDocument, RevisionChanged, saveEdits } from '../lib/
 import { createDocument, hasInput, type ConfirmShared, type Created } from '../lib/driveCreate'
 import type { NewDocument } from '../lib/driveDraft'
 import { explain, UserFacingError } from '../lib/userFacingError'
+import { timings } from '../lib/timings'
 import type { Breakdown } from '../lib/types'
 import type { Workspace } from './drive'
 
@@ -98,7 +99,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   function schedule() {
     clearTimeout(timer)
     if (!owned.value || paused) return
-    timer = setTimeout(autosave, 700)
+    timer = setTimeout(autosave, timings.saveInDrive)
   }
 
   function pause() {
