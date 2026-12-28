@@ -1,6 +1,6 @@
 # Dance Breakdown
 
-People use Breakdowns to study a Video, plan a lesson, give feedback and track what they want to improve. The app began with partner dances, and is becoming one for any sport or craft.
+People use Breakdowns to study a Video, plan a lesson, give feedback and track what they want to improve.
 
 ## Language
 

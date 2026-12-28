@@ -19,7 +19,7 @@ The Drive file ID identifies a document. The file is JSON, named by its [title](
 - **The new files are private.** The target folder must be the user's own and private, and a file that turns out to be shared stops the
   save. Nothing is shared or trashed, and the source file isn't changed.
 - **A Video that isn't open** has to be opened again first. The save never leaves it out by itself. If Videos already has the same
-  recording, by checksum, that one is used, whoever can see it.
+  recording, by checksum and not in a folder inside it, that one is used, whoever can see it.
 - **A retry never makes a second file.** What an earlier try sent is [found again](#when-something-interrupts-drive-work),
   also after a reload, an edit or another choice of folder. If the Breakdown was edited since, the same document is brought
   up to date, unless others can see it by now.
@@ -27,7 +27,7 @@ The Drive file ID identifies a document. The file is JSON, named by its [title](
   choosing or removing its Video, stops the save. So does a Video that was changed in Drive before the document was sent, unless the
   file is still here to send again.
 - **The browser copy is removed last**, in one transaction, once Drive has confirmed the document's ID and checksum, and only if the copy, its
-  Video and the account are still the same. Otherwise it stays, independent of the Drive one, and saving it again makes a new
+  Video and the account are still the same and there is no [Pending Save](local-persistence.md#desired-behaviour). Otherwise, also if the transaction fails, it stays, independent of the Drive one, and saving it again makes a new
   document. When it is removed while on screen, its page becomes that of the Drive Breakdown.
 - **Cancel** stops the save without disconnecting the account.
 
@@ -124,7 +124,7 @@ Other browsers and devices aren't coordinated, and nothing is ever merged.
 - **Every edit, also a Cut, goes into a draft in this browser first.** It belongs to the account and the file, and knows which revision in
   Drive it is based on and what was sent. It survives closing the page, an expiry, Disconnect and a reset.
 - **It is saved** shortly after the last edit, when [the title is left](#the-title-and-the-filename), or at once with **Save changes**, one revision at a time. Before each upload the app
-  checks the rights and that Drive still has the revision that the draft is based on. If not, the user [chooses](#two-versions). A change in Drive between that check and the upload
+  checks the rights and that Drive still has the revision that the draft is based on. If not, or if the draft doesn't know its revision, the user [chooses](#two-versions). A change in Drive between that check and the upload
   goes unnoticed ([#116](https://github.com/alexfeigin/dance-breakdown/issues/116)).
 - **The draft goes only** when Drive confirmed exactly its content, or the user discards it. If an answer was lost, a later read that finds what was sent
   confirms that upload, and the newer edits are saved after it.

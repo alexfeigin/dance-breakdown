@@ -2,7 +2,7 @@
 
 A small web app for breaking down a Video: an ordered sequence of Segments with notes, beside the recording.
 A teacher can turn a recording into a lesson or critique a student with it, and anyone can review their own.
-It began with partner dances, so a Segment can also have remarks for leaders and followers, and is becoming an app for any sport or craft.
+It began with partner dances, so a Segment can also have remarks for leaders and followers.
 
 The app runs at <https://alexfeigin.github.io/dance-breakdown/>.
 

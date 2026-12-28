@@ -6,7 +6,7 @@ Code: [`driveSharing.ts`](../../src/lib/drive/driveSharing.ts) and [`DriveShare.
 
 ## Share and manage access
 
-**Share** works on what is saved. The dialog reads the current files, rights and permissions from Drive, and each write checks them again.
+**Share** works on what is saved. The dialog reads the current files, rights and permissions from Drive, and each write checks them again. A change in Drive between that check and the write goes unnoticed.
 An editor's draft isn't touched, and the document's refresh waits while the dialog is open.
 
 - **Inviting:** the Breakdown as Viewer or Editor, and its Video as Viewer if **Include Video** is checked. It starts checked, but not for a
@@ -81,7 +81,8 @@ Moving an item [asks first](drive-workspace.md#moving) if that changes who can o
 - **Out of a shared folder**, the owner's move gives people who had access through that folder a direct grant with the same role, without an email. It covers every
   shared folder that the item leaves.
 - **Only confirmed access is restored.** The item's own permissions are read before the move, twice if someone from the folder is missing there, and again after it. The folder alone proves nothing. Whoever can't be
-  confirmed is named, and so is anyone whose grant can't be made again exactly, such as one that expires.
+  confirmed is named, and so is anyone whose grant can't be made again exactly, such as one that expires. A role that may be outdated is read again, and left alone if it still can't be confirmed.
+- **Link sharing** that came from the folder is restored with the same setting for whether people can find the item by searching.
 - **If the permissions can't be read**, the item still moves, nothing is written, and the message says so.
 - **The move and the grants are separate requests.** If they are interrupted, [a message asks to check Drive](drive-documents.md#when-something-interrupts-drive-work).
 
@@ -92,6 +93,6 @@ access that the move added: a grant is removed, and a raised role gets its old v
 - Access that someone changed since stays, and so does all other access.
 - Nothing changes if the item was moved again, or if anyone can now do more in its old folder than at the move, or for longer, because they would get
   access to the item unasked. The same holds if either can't be read. The message suggests **Move to folder**, which asks.
-- Access that can't be taken back is reported.
+- Access that can't be taken back is reported. So was a grant that Drive didn't confirm during the move, which Undo doesn't know of.
 
 Tests: [Share, and open a shared Breakdown](../testing.md#share-and-open-a-shared-breakdown).

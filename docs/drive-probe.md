@@ -70,7 +70,7 @@ The token was asked for with a hint and an empty `prompt`, for an account that h
 - A file's `version` went up several times after an upload without any edit, so it can't tell whether the content changed.
 - A file of 0 bytes has no checksum. The app never writes one, and doesn't delete one.
 
-## Signed-out viewing
+## Signed-out viewing · 2026-12-24
 
 A Breakdown and its Video in a fresh browser without a Google session. The API was asked from a page on localhost with the browser key and without a token.
 
