@@ -1,12 +1,11 @@
 import { expect, it, vi } from 'vitest'
-import { CopySourceChanged, copyToDrive, readCopySource, restriction } from '../driveCopy'
-import { discoverWorkspace, DriveError, type DriveFile } from '../drive'
-import { MissingFile } from '../fileTransfers'
+import { CopySourceChanged, readCopySource, restriction } from '../driveCopy'
+import { discoverWorkspace, type DriveFile } from '../drive'
+import { DriveError, MissingFile } from '../driveErrors'
 import { makeBreakdown, makeSegment } from '../seed'
 import { exportBreakdown } from '../transfer'
 import { FakeDrive } from './fakeDrive'
-
-const report = vi.fn()
+import { copy } from './work'
 
 /** A student's own workspace that can also read the teacher's files. */
 async function setup(breakdown = makeBreakdown({
@@ -38,14 +37,14 @@ it('reads the two sets of rights separately and never picks another choice', asy
   expect(await allowed()).toEqual(['drive', 'reuse', 'copy', 'download', 'none'])
   clip.capabilities = { canDownload: true }
   expect(await allowed()).toEqual(['drive', 'reuse', 'download', 'none'])
-  await expect(copyToDrive(workspace, await read(), 'copy', signal, report)).rejects.toThrow('copy this Video')
+  await expect(copy(workspace, await read(), 'copy', signal)).rejects.toThrow('copy this Video')
   clip.capabilities = {}
   expect(await allowed()).toEqual(['drive', 'none'])
-  await expect(copyToDrive(workspace, await read(), 'reuse', signal, report)).rejects.toThrow('download this Video')
+  await expect(copy(workspace, await read(), 'reuse', signal)).rejects.toThrow('download this Video')
   clip.capabilities = { canCopy: true, canDownload: true }
   doc.capabilities = { canDownload: true }
   expect(await allowed()).toEqual(['reuse', 'copy', 'download', 'none'])
-  await expect(copyToDrive(workspace, await read(), 'reuse', signal, report)).rejects.toThrow('copy this Breakdown')
+  await expect(copy(workspace, await read(), 'reuse', signal)).rejects.toThrow('copy this Breakdown')
   doc.capabilities = { canCopy: true, canDownload: true }
   clip.size = '250000001'
   expect(await allowed()).toEqual(['drive', 'reuse', 'none'])
@@ -61,14 +60,14 @@ it('asks again when either file changed since the choice, but ignores a Video be
   let source = await read()
   await drive.upload({ id: 'clip', resourceKey: 'video-key', data: new Blob(['a much longer recording']) }, signal).catch(() => {})
   clip.size = '900'
-  const failure = await copyToDrive(workspace, source, 'copy', signal, report).catch(error => error)
+  const failure = await copy(workspace, source, 'copy', signal).catch(error => error)
   expect(failure).toBeInstanceOf(CopySourceChanged)
   expect(failure.current.video.size).toBe('900')
   source = await read()
   drive.getErrors.set('clip', new MissingFile('Gone'))
-  await expect(copyToDrive(workspace, source, 'reuse', signal, report)).rejects.toThrow('changed in Drive')
+  await expect(copy(workspace, source, 'reuse', signal)).rejects.toThrow('changed in Drive')
   expect(documents()).toEqual([])
-  await copyToDrive(workspace, source, 'none', signal, report)
+  await copy(workspace, source, 'none', signal)
   expect(documents()).toHaveLength(1)
 })
 
@@ -78,10 +77,10 @@ it('continues the same copy after a lost answer, never in another account', asyn
   const second = await setup(first.breakdown)
   const source = await first.read()
   const upload = vi.spyOn(first.drive, 'upload').mockRejectedValueOnce(new Error('Lost'))
-  await expect(copyToDrive(first.workspace, source, 'reuse', first.signal, report)).rejects.toThrow('Lost')
+  await expect(copy(first.workspace, source, 'reuse', first.signal)).rejects.toThrow('Lost')
   const attempted = JSON.parse(await upload.mock.calls[0][0].data.text()).plans[0].id
-  const { breakdown } = await copyToDrive(second.workspace, await second.read(), 'reuse', second.signal, report)
-  const retried = await copyToDrive(first.workspace, source, 'reuse', first.signal, report)
+  const { breakdown } = await copy(second.workspace, await second.read(), 'reuse', second.signal)
+  const retried = await copy(first.workspace, source, 'reuse', first.signal)
   expect(breakdown.id).not.toBe(attempted)
   expect(retried.breakdown.id).toBe(attempted)
   expect(first.documents()).toHaveLength(1)
@@ -90,16 +89,16 @@ it('continues the same copy after a lost answer, never in another account', asyn
   // A Video that was copied before the user cancelled is used too, also after reconnecting.
   const { drive, workspace, signal, read, videos, documents } = await setup()
   const cancel = new AbortController()
-  const copy = drive.copy.bind(drive)
+  const copyFile = drive.copy.bind(drive)
   const spy = vi.spyOn(drive, 'copy').mockImplementationOnce(async (...args) => {
-    const file = await copy(...args)
+    const file = await copyFile(...args)
     cancel.abort()
     return file
   })
-  await expect(copyToDrive(workspace, await read(), 'copy', cancel.signal, report)).rejects.toThrow('Video copy finished')
+  await expect(copy(workspace, await read(), 'copy', cancel.signal)).rejects.toThrow('Video copy finished')
   expect(documents()).toEqual([])
   const grant = new AbortController()
-  const finished = await copyToDrive({ ...workspace, signal: grant.signal }, await read(), 'copy', signal, report)
+  const finished = await copy({ ...workspace, signal: grant.signal }, await read(), 'copy', signal)
   expect(spy).toHaveBeenCalledTimes(1)
   expect(finished.breakdown.video).toMatchObject({ id: videos()[0].id })
   expect(documents()).toHaveLength(1)
@@ -112,7 +111,7 @@ it('continues the same copy after a lost answer, never in another account', asyn
     if (args[0].create?.parent === shared.workspace.breakdowns.id && shared.documents().length === 1) throw new Error('Lost')
     return file
   })
-  const save = async () => copyToDrive(shared.workspace, await shared.read(), 'copy', shared.signal, report)
+  const save = async () => copy(shared.workspace, await shared.read(), 'copy', shared.signal)
   await expect(save()).rejects.toThrow('Video copy finished')
   shared.videos()[0].shared = true
   const failure = await save().catch(error => error)

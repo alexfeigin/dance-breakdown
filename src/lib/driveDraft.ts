@@ -1,4 +1,5 @@
 import { readDocument } from './driveDocuments'
+import type { Claim } from './driveOnce'
 import { newId } from './ids'
 import { drivePrefix } from './storageKeys'
 import { exportBreakdown } from './transfer'
@@ -9,25 +10,17 @@ import { UserFacingError } from './userFacingError'
  * A new document this draft is being saved to with **Keep both**. It stays with the
  * draft, so a retry continues the same document, even after a reload.
  */
-export interface DraftCopy {
-  /** The Drive file ID reserved for it. */
-  id: string
-  /** Checksums of everything sent to that file. */
-  hashes: string[]
+export interface DraftCopy extends Claim {
   /** New Breakdown and Segment IDs, by the ones in the draft. */
   ids: Record<string, string>
 }
 
 /** A Breakdown that is written here before Drive has a file for it. */
-export interface NewDocument {
-  /** The Drive file ID reserved for it. */
-  id: string
+export interface NewDocument extends Claim {
   /** The folder it goes to, from Breakdowns down. */
   path: Array<DriveReference & { name: string }>
   /** Shared folders the user agreed to. */
   agreed: string[]
-  /** Checksums of everything sent. If one arrived, the file is this Breakdown. */
-  hashes: string[]
   /** The Video it began with. */
   video?: string
 }

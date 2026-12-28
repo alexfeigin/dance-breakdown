@@ -169,7 +169,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `views/DriveView.vue` `lib/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `lib/driveDraft.ts` `lib/driveDocuments.ts` `lib/driveCreate.ts` `lib/driveResponse.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
+**Files**: `views/DriveView.vue` `lib/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `lib/driveDraft.ts` `lib/driveDocuments.ts` `lib/driveCreate.ts` `lib/driveClient.ts` `lib/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -261,6 +261,7 @@ Level 2 · target 85%
 | --- | --- | --- |
 | 2 | Folders on this browser: make, move, undo a move, open, and all of it after a reload | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
 | 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
+| 2 | A move that was cut off before access was settled is told | Browser: a move that was cut off before access was settled is told |
 | 1 | On this browser, a tile is dragged through folders and out again, a cancelled drag changes nothing, Undo works, and pressing a tile still opens it. Dropping on the bin deletes that item only, never by letting go where the bin appeared, and Undo puts it back in its folder | Browser: tiles on this browser are dragged through folders and stay there after a reload |
 | 1 | In Drive, a drag that changes who has access moves only after a yes, by the sharing at that moment. A drop in an opened folder goes there, and an expiry ends the drag. Dropping on the bin deletes that item only, in the version the user saw, and Undo puts it back in its folder | Browser: a tile dragged into a shared Drive folder moves only after a yes |
 | 1 | A move asks again if the sharing changes while it asks, and not if the same people have access | Unit: a move asks only about other people, by the sharing at that moment |
@@ -303,10 +304,14 @@ real Drive restores into a missing folder. That is in the [live checks](drive-pr
 
 Level 2 · target 85%
 
-**Files**: `lib/driveVideo.ts` `lib/videoCache.ts` `lib/fileTransfers.ts` `components/DriveVideoDialog.vue` `lib/videoSize.ts` `lib/videoChecksum.ts` `lib/videoChecksum.worker.ts`
+**Files**: `composables/uploadVideo.ts` `lib/driveVideo.ts` `lib/videoCache.ts` `components/DriveVideoDialog.vue` `lib/videoSize.ts` `lib/videoChecksum.ts` `lib/videoChecksum.worker.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
+| 1 | An interrupted upload goes on with the file chosen last, or asks for it | Browser: an interrupted upload never goes on with a file that was chosen before |
+| 1 | The file chosen last counts, also in a tab that was about to go on with an earlier one | Browser: a tab that was about to go on with an upload uses the file chosen since in another tab |
+| 1 | While storage can’t be read, work waits between tries, and its message never reaches another account | Browser: work whose file can’t be read waits before the next try, says why, and is told to its own account only |
+| 1 | An upload and a copy with a Video go on on another page and after a closed tab | Browser: a Video upload and a copy go on after leaving the page and after a closed tab |
 | 1 | A Video is attached, replaced and detached with all Cuts and notes kept, and only a yes detaches or trashes anything | Browser: a Drive Video is attached, detached and trashed only after a yes |
 | 2 | An uploaded Video replaces another, and a failed clean-up is told apart from the change | Browser: an uploaded Video replaces the old one and starts a Breakdown of its own |
 | 2 | A Video is downloaded once and plays again after a reload | Browser: a Video is downloaded once, plays again after a reload and stops when access ends |
@@ -322,12 +327,21 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `lib/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts`
+**Files**: `lib/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/driveSave.ts` `lib/driveOnce.ts` `lib/driveFolderOnce.ts` `lib/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A reset happens only after a yes and keeps unsent edits of Drive Breakdowns, and a backup adds everything else again | Browser: a backup restores everything after a reset |
-| 1 | Saving to Drive needs a yes, takes the folder and Video along, and removes the local copy only when Drive has it | Browser: a Breakdown moves to Drive with its folder and Video, and stays here if that fails |
+| 1 | Saving to Drive needs a yes, takes the folder and Video along, and removes the local copy only when Drive has it. It goes on while the user is on another page | Browser: a Breakdown moves to Drive with its folder and Video, and stays here if that fails |
+| 1 | After a closed tab, a save to Drive ends with everything there once and the Video linked, also in a tab that was open before | Browser: a save to Drive that was interrupted loses nothing and makes nothing twice |
+| 1 | Only the same account, and only one tab, goes on with a save, and never after Cancel | Browser: only the same account goes on with an interrupted save, in one tab, and not after Cancel |
+| 1 | A save whose answers were lost makes no second file or folder, also after a reload and an edit | Unit: a save whose answers were lost makes one of each file, also after a reload and an edit |
+| 2 | A new folder whose answer was lost isn’t made twice | Unit: a new folder whose answer was lost isn’t made twice, also after a reload |
+| 1 | Newer private edits never go into a document that others can see by now | Unit: newer private edits never follow a document that was shared meanwhile |
+| 1 | Nothing is sent while what was sent before can’t be read or stored | Unit: nothing is sent while the browser can’t read or store what was sent before |
+| 1 | What the user stopped stays stopped, also if the database refuses to store that | Unit: a stopped save stays stopped after a reload, also if the database refuses that, until it is asked for again |
+| 1 | A save goes on only with the Video that the user agreed to | Unit: a save doesn’t go on with another Video than the user agreed to |
+| 1 | What the user did in Drive with a file from an earlier try stays | Unit: what the user did in Drive with an earlier try is left alone |
 | 1 | With the browser’s database broken, the latest edits can be downloaded, and importing them elsewhere adds to what is there | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |
 | 1 | Import and export keep every field, with new identities | Unit: round-trips a backup and a single Breakdown with fresh IDs |
 | 2 | Old and incomplete files open, and other files are refused | Unit: opens old and incomplete files and rejects junk |
@@ -359,12 +373,14 @@ Level 3 · target 80%
 
 Level 3 · target 80%
 
-**Files**: `components/SaveCopy.vue` `lib/driveCopy.ts` `composables/localCopy.ts`
+**Files**: `components/SaveCopy.vue` `composables/copyToDrive.ts` `lib/driveCopy.ts` `composables/localCopy.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A reader’s copy is their own, with the Video chosen for it | Browser: a reader makes a copy of their own, with the original Video, a copy of it or none |
 | 2 | A copy on this browser plays after Disconnect | Browser: a copy saved on this browser plays after Disconnect |
+| 1 | A copy whose answers were lost isn’t made twice, also after a reload | Unit: a copy whose answers were lost makes one Breakdown and one Video, also after a reload |
+| 1 | The app doesn’t go on with a copy whose source changed since the user agreed | Unit: a copy that goes on after a reload stops if its source changed since |
 | 1 | A retry finishes the same copy, for its own account, and never one that others see | Unit: continues the same copy after a lost answer, never in another account |
 | 2 | Rights decide which choices are offered | Unit: reads the two sets of rights separately and never picks another choice |
 | 1 | A source that changed since the choice is asked about again | Unit: asks again when either file changed since the choice, but ignores a Video being left out |

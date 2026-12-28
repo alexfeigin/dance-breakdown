@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import type { Transact } from '../kv'
 import type { StoredRecord } from '../localRecords'
+import { workDatabase } from '../storageKeys'
 import type { Breakdown, Move } from '../types'
 
 /**
@@ -9,6 +10,8 @@ import type { Breakdown, Move } from '../types'
  * after it was computed, and `read` to fail before anything is seen.
  */
 export const db = new Map<string, unknown>()
+/** The records of unfinished work, which the app keeps in a database of their own. */
+export const workDb = new Map<string, unknown>()
 export const read = vi.fn(async () => {})
 export const commit = vi.fn(async () => {})
 let queue: Promise<unknown> = Promise.resolve()
@@ -24,10 +27,12 @@ export function crash() {
 
 export function resetKv() {
   db.clear()
+  workDb.clear()
   crash()
 }
 
-export function openKv(): Transact {
+export function openKv(database?: string): Transact {
+  const stored = database === workDatabase ? workDb : db
   const page = pages
   const alive = () => page === pages ? undefined : new Promise<never>(() => {})
   return <T>(change: (values: Map<string, unknown>) => T) => {
@@ -35,15 +40,15 @@ export function openKv(): Transact {
     const turn = queue.then(async () => {
       await read()
       await alive()
-      const before = new Map([...db].map(([key, value]) => [key, structuredClone(value)]))
+      const before = new Map([...stored].map(([key, value]) => [key, structuredClone(value)]))
       const values = new Map(before)
       const result = structuredClone(change(values))
       const changed = [...values].filter(([key, value]) => before.get(key) !== value)
       const deleted = [...before.keys()].filter(key => !values.has(key))
       if (changed.length || deleted.length) await commit()
       await alive()
-      changed.forEach(([key, value]) => db.set(key, structuredClone(value)))
-      deleted.forEach(key => db.delete(key))
+      changed.forEach(([key, value]) => stored.set(key, structuredClone(value)))
+      deleted.forEach(key => stored.delete(key))
       return { result, wrote: !!(changed.length || deleted.length) }
     })
     queue = turn.catch(() => {})

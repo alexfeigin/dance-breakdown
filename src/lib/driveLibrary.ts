@@ -1,9 +1,10 @@
 import { audience, inherited, removeAccess, restoreAccess, sameAudience, widened, type AddedAccess } from './driveSharing'
-import type { Permission } from './fileTransfers'
+import { type Permission, children, everyPage, folderType, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
+import { DriveError, FileUnavailable, cannotOpen } from './driveErrors'
 import { checkVideoSize } from './videoSize'
-import { children, DriveError, everyPage, folderType, FolderUnavailable, type ConnectedWorkspace, type Drive, type DriveFile } from './drive'
-import { cannotOpen } from './fileTransfers'
-import { DamagedDocument, forgetTrashedFile, openDocument, saveEdits, uploadVideo } from './driveDocuments'
+import { DamagedDocument, openDocument, saveEdits } from './driveDocuments'
+import { createFolderOnce } from './driveFolderOnce'
+import { uploadVideo } from './driveSave'
 import type { Breakdown, DriveReference } from './types'
 
 export function isDocument(file: DriveFile) {
@@ -61,11 +62,11 @@ export async function checkPath(drive: Drive, path: readonly DriveReference[], s
 }
 
 /** Folders inside a library. Workspace folders belong to `discoverWorkspace`. */
-export async function addFolder(drive: Drive, path: DriveFile[], name: string, signal: AbortSignal) {
+export async function addFolder({ drive, account }: Pick<ConnectedWorkspace, 'drive' | 'account'>, path: DriveFile[], name: string, signal: AbortSignal) {
   const parent = (await checkPath(drive, path, signal)).at(-1)!
   if (!parent.capabilities?.canAddChildren) throw new DriveError('Folder creation denied. Refresh Drive.')
   signal.throwIfAborted()
-  return drive.createFolder(parent.id, name, signal)
+  return createFolderOnce(drive, account.permissionId, parent.id, name, signal)
 }
 
 /**
@@ -105,6 +106,8 @@ export interface Moved {
 export async function moveItem(
   drive: Drive, source: readonly DriveFile[], item: DriveFile, destination: readonly DriveFile[], signal: AbortSignal,
   confirm: (change: string) => Promise<boolean>,
+  /** Called before a move that also has to keep people's access. If it is cut off, the user must hear of that. */
+  begin: () => Promise<unknown> = async () => {},
 ): Promise<Moved | undefined> {
   let agreed = ''
   for (;;) {
@@ -131,6 +134,7 @@ export async function moveItem(
     const leaving = same ? [] : from.filter(({ id, shared }) => shared && !to.some(next => next.id === id))
     if (!current.ownedByMe || !leaving.length) return { ...await move(), added: [] }
     const previous = await inherited(drive, leaving, current, signal).catch(() => undefined)
+    await begin()
     signal.throwIfAborted()
     const moved = await move()
     if (!previous) return { ...moved, added: [], problem: 'Moved. Could not check inherited access. Review permissions in Drive.' }
@@ -209,7 +213,6 @@ export async function deleteDocument(drive: Drive, file: DriveFile, signal: Abor
   if (!current.capabilities?.canTrash || !current.capabilities.canEdit) throw new DriveError('Cannot trash this Breakdown. Check Drive permissions.')
   signal.throwIfAborted()
   await drive.update(current, { trashed: true }, signal)
-  forgetTrashedFile(current.id)
 }
 
 /** Move a folder, a Video or another file to Drive's trash, if it is still what the tile shows. A Breakdown uses `deleteDocument`. */
@@ -222,13 +225,12 @@ export async function trashItem(drive: Drive, listed: DriveFile, signal: AbortSi
   if (!current.capabilities?.canTrash) throw new DriveError('Cannot trash “' + listed.name + '”. Check Drive permissions.')
   signal.throwIfAborted()
   await drive.update(current, { trashed: true }, signal)
-  forgetTrashedFile(current.id)
 }
 
 /** A file in the trash. Drive's `metadata` refuses those. */
 async function trashedFile(drive: Drive, id: string, signal: AbortSignal) {
   const file = await drive.get(id).catch(cause => {
-    if (cause instanceof FolderUnavailable) throw new DriveError('It was deleted forever, or you no longer have access to it.')
+    if (cause instanceof FileUnavailable) throw new DriveError('It was deleted forever, or you no longer have access to it.')
     throw cause
   })
   signal.throwIfAborted()
@@ -258,7 +260,7 @@ export async function restoreItem(
       folder = await drive.get(next)
     } catch (cause) {
       // Outside what this app can see. The item goes back there.
-      if (cause instanceof FolderUnavailable) break
+      if (cause instanceof FileUnavailable) break
       throw cause
     }
     signal.throwIfAborted()
@@ -389,7 +391,6 @@ export async function offerVideoTrash(
   signal.throwIfAborted()
   try {
     await workspace.drive.update(latest, { trashed: true }, signal)
-    forgetTrashedFile(latest.id)
     return latest
   } catch {
     throw new VideoCleanupError('Could not confirm moving the Video to trash. Check Drive.')

@@ -6,6 +6,7 @@ import { explain, UserFacingError } from '../lib/userFacingError'
 import { ask } from './confirmation'
 import { itemName } from './deleting'
 import type { Workspace } from './drive'
+import { watchOver } from './driveWork'
 import { tell } from './messages'
 import { existingFolder, moveBreakdown, moveFolder, state } from './store'
 import { offerUndo } from './undo'
@@ -63,9 +64,12 @@ export async function moveInDrive(target: Workspace, item: DriveFile, from: read
   const { drive, signal, accountSignal } = target
   const name = itemName(item)
   const folder = to.at(-1)!
-  const moved = await moveItem(drive, from, item, to, signal, change => ask({
+  /** After the move come requests about who has access. If the tab closes in between, the user hears of it later. */
+  const watched = <T>(step: Parameters<typeof watchOver<T>>[1]) =>
+    watchOver({ kind: 'move', account: target.account.permissionId, of: item.id, name, going: true, at: Date.now() }, step)
+  const moved = await watched(begin => moveItem(drive, from, item, to, signal, change => ask({
     title: 'Move ' + quoted(name) + ' to ' + quoted(folder.name) + '?', message: change, action: 'Move',
-  }, signal))
+  }, signal), begin))
   if (!moved || signal.aborted) return moved
   // The answer to a change has no thumbnail.
   target.moved({ ...item, ...moved.file }, moved.from.at(-1)!, moved.to)
@@ -75,7 +79,10 @@ export async function moveInDrive(target: Workspace, item: DriveFile, from: read
     signal,
     async undo() {
       try {
-        const { file, problem } = await undoMove(drive, moved, signal)
+        const { file, problem } = await watched(async begin => {
+          if (moved.added.length) await begin()
+          return undoMove(drive, moved, signal)
+        })
         target.moved({ ...item, ...file }, moved.to.at(-1)!, moved.from)
         tell(movedBack(name) + (problem ? ' ' + problem : ''), { tone: problem ? 'warning' : 'info', signal: accountSignal })
       } catch (cause) {

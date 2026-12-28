@@ -3,12 +3,11 @@ import { computed, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ask } from '../composables/confirmation'
 import { during, tell, tellWhile } from '../composables/messages'
-import { driveSession } from '../composables/drive'
+import { driveSession, type Workspace } from '../composables/drive'
 import { driveViewKey, type DriveView, type Mode } from '../composables/driveView'
-import { AccessLost } from '../lib/driveResponse'
+import { AccessLost, MissingFile } from '../lib/driveErrors'
 import { openDocument } from '../lib/driveDocuments'
 import { finishDocument, newDocument, type Created } from '../lib/driveCreate'
-import { MissingFile } from '../lib/fileTransfers'
 import { restriction } from '../lib/driveCopy'
 import { checkVideo, downloadVideo, recordingChanged, type PlayingVideo } from '../lib/driveVideo'
 import { useDriveEditing } from '../composables/driveEditing'
@@ -26,8 +25,11 @@ import DriveShare from '../components/DriveShare.vue'
 import { driveUrl, linkedFiles } from '../lib/driveSharing'
 import DriveVideoDialog from '../components/DriveVideoDialog.vue'
 import { changeVideo, checkPath, chosenVideo, videoReference, type NewVideo, type VideoKeys } from '../lib/driveLibrary'
+import { carryOut, type Ending } from '../composables/driveWork'
+import { tellVideoWaits, videoWork } from '../composables/uploadVideo'
 import { deleteInDrive, itemName, offerUnusedVideo } from '../composables/deleting'
 import type { Breakdown, DriveReference } from '../lib/types'
+import type { VideoWork } from '../lib/workStore'
 import { VideoTooLarge } from '../lib/videoSize'
 import { about } from '../lib/wording'
 import { explain, UserFacingError } from '../lib/userFacingError'
@@ -576,11 +578,25 @@ async function authorize(kind: 'video' | 'document', browse = false) {
       else mediaStatus.value = message
     }
   } finally {
-    managing.value = false
+    changed()
   }
 }
 
 type Management = NewVideo | 'picker'
+/** What the page was `managing` is over. It can outlast the page, which keeps the lease until then. */
+function changed() {
+  managing.value = false
+  if (lifetime.signal.aborted) editing.release()
+}
+/** A file takes long to upload, so that also goes on after a reload. */
+async function uploading<T>(target: Workspace, id: string, from: Breakdown, file: File, run: Parameters<typeof carryOut<T, VideoWork>>[2]['run']): Promise<Ending<T>> {
+  const ending = await carryOut(target, videoWork(target, { id, resourceKey: documentFile.value?.resourceKey }, from, file),
+    { text: () => 'Uploading Video…', cancel: 'Cancel upload', file, until: lease.value?.signal, run })
+  const say = (text: string) => tell(about(from.title || file.name, text), { tone: 'warning', signal: target.accountSignal })
+  if (ending.state === 'busy') say('A Video is already being uploaded for this Breakdown. Wait for it, or cancel it first.')
+  if (ending.state === 'stopped') say('The Video change was stopped. If its upload had finished, the Video is in your Videos folder.')
+  return ending
+}
 /** The Video of a new Breakdown is an edit like any other, so the first save has it. */
 async function changeNew(action: Management) {
   const target = workspace.value
@@ -591,7 +607,15 @@ async function changeNew(action: Management) {
   try {
     const choice = action === 'picker' ? (await target.pick(signal))[0] : action
     if (action === 'picker' && !choice) return
-    const video = await during('Adding the Video…', report => chosenVideo(target, choice, signal, report), { signal: target.accountSignal })
+    let video: Breakdown['video']
+    if (choice instanceof File) {
+      const ending = await uploading(target, props.fileId, breakdown.value!, choice, (_, tools) => chosenVideo(target, choice, tools.signal, tools.report))
+      if (ending.state === 'failed') throw ending.cause
+      if (ending.state !== 'done') return
+      // Without its page, the unsaved Breakdown can't take the Video.
+      if (lifetime.signal.aborted) return tellVideoWaits(target, videoWork(target, { id: props.fileId }, breakdown.value!, choice))
+      video = ending.value
+    } else video = await during('Adding the Video…', report => chosenVideo(target, choice, signal, report), { signal: target.accountSignal })
     signal.throwIfAborted()
     release()
     breakdown.value!.video = video
@@ -600,8 +624,9 @@ async function changeNew(action: Management) {
     void loadVideo()
   } catch (cause) {
     if (!signal.aborted) fail(explain(cause) ?? 'Could not add the Video. Try again.')
+    else if (!target.signal.aborted) tell('The Video was not added. ' + (explain(cause) ?? 'Try again.'), { tone: 'error', signal: target.accountSignal })
   } finally {
-    managing.value = false
+    changed()
   }
 }
 async function remove() {
@@ -627,7 +652,7 @@ async function remove() {
     tell(about(itemName(file), (!signal.aborted && explain(cause)) || 'The deletion is not confirmed. Check Drive before retrying.'),
       { tone: 'error', signal: target.accountSignal })
   } finally {
-    managing.value = false
+    changed()
   }
 }
 const manage = (action: Management) => editing.claim(() => change(action))
@@ -636,7 +661,8 @@ async function change(action: Management) {
   const target = workspace.value && leasedWorkspace(workspace.value, lease.value)
   if (absent.value) return changeNew(action)
   if (!target || !file || !editable.value || dirty.value || saving.value || managing.value || wrongAccount.value) return
-  const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
+  const page = leased(AbortSignal.any([target.signal, lifetime.signal]))
+  const signal = leased(target.signal)
   sync.invalidateRead()
   const original: Breakdown = JSON.parse(JSON.stringify(breakdown.value))
   const old = original.video
@@ -645,15 +671,22 @@ async function change(action: Management) {
   const { workspace: through, sent } = trackWrites(target)
   let saved = false
   try {
-    const choice = action === 'picker' ? (await target.pick(signal))[0] : action
+    const choice = action === 'picker' ? (await target.pick(page))[0] : action
     if (action === 'picker' && !choice) return
     const label = choice ? 'Save Video' : 'Detach Video'
     const description = 'Save this change to “' + file.name + '”? Cuts and notes stay in place. Video access is unchanged.'
-    if (!await ask({ title: label + '?', message: description, action: label }, signal)) return
-    const result = await during('Updating Breakdown…', report => changeVideo(through, file, original, choice, signal, report), { signal: target.accountSignal })
+    if (!await ask({ title: label + '?', message: description, action: label }, page)) return
+    let result
+    if (choice instanceof File) {
+      const ending = await uploading(target, file.id, original, choice, (_, tools) => changeVideo(through, file, original, choice, tools.signal, tools.report))
+      if (ending.state === 'failed') throw ending.cause
+      if (ending.state !== 'done') return
+      result = ending.value
+    } else result = await during('Updating Breakdown…', report => changeVideo(through, file, original, choice, signal, report), { signal: target.accountSignal })
     saved = true
     signal.throwIfAborted()
     target.documents.remember(result.file, result.breakdown)
+    if (lifetime.signal.aborted) return void tell(about(itemName(file), 'Video change saved.'), { signal: target.accountSignal })
     release()
     position = 0
     videoRevision.value++
@@ -669,7 +702,7 @@ async function change(action: Management) {
     tell(about(itemName(file), (!signal.aborted && explain(cause)) || 'The Video change is not confirmed. Check Drive before retrying.'),
       { tone: 'error', signal: target.accountSignal })
   } finally {
-    managing.value = false
+    changed()
   }
 }
 </script>

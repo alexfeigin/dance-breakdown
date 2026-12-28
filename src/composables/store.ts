@@ -8,6 +8,7 @@ import { copyContent, makeSegment, makeBreakdown } from '../lib/seed'
 import type { ImportResult } from '../lib/transfer'
 import { DEFAULT_TITLE, isNamed, sameSlug, slugify, uniqueSlug } from '../lib/slug'
 import { deleteForever, restoreEntry, trashBreakdown, trashFolder, type TrashedItem } from '../lib/localTrash'
+import { clearWork } from '../lib/workStore'
 import { tell } from './messages'
 import { moveLocalVideo, releaseLocalVideo } from './localVideos'
 import { breakdownTitle } from '../lib/wording'
@@ -175,6 +176,9 @@ export function findBreakdown(key: string): Breakdown | undefined {
     state.breakdowns.find(p => p.id === formerSlugs.get(key.toLowerCase()))
   )
 }
+
+/** Whether the page on screen is about this Breakdown. */
+export const isShown = (breakdown: Breakdown) => shownKey !== undefined && findBreakdown(shownKey) === breakdown
 
 /** Change a Breakdown's URL by hand. The caller checks `slugInUse` first. */
 export function setSlug(breakdown: Breakdown, slug: string): void {
@@ -347,6 +351,8 @@ export async function wipeAllData(): Promise<void> {
   clearTimeout(saveTimer)
   try {
     await inTurn(() => storage.reset())
+    // Its Breakdowns are gone, and so are the video files it kept.
+    await clearWork().catch(() => {})
     pending = false
     announce()
   } catch (error) {

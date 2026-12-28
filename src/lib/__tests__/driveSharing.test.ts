@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { changeRole, share } from '../driveSharing'
 import { moveItem, undoMove } from '../driveLibrary'
-import { DriveError, type DriveFile } from '../drive'
+import type { DriveFile } from '../drive'
+import { DriveError } from '../driveErrors'
 import { FakeDrive } from './fakeDrive'
 
 const email = 'dancer@example.test'

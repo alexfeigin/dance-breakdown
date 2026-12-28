@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, type BrowserContext, type Page, type Route } from '@playwright/test'
-import { DriveError, FolderUnavailable, type DriveFile } from '../src/lib/drive'
+import type { DriveFile } from '../src/lib/drive'
+import { AlreadyCreated, DriveError, FileUnavailable } from '../src/lib/driveErrors'
 import { readDocument } from '../src/lib/driveDocuments'
 import { exportBreakdown } from '../src/lib/transfer'
 import type { Breakdown } from '../src/lib/types'
@@ -8,6 +9,10 @@ import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 
 interface Account {
   drive: FakeDrive; email: string; gate?: Promise<void>
+  /** Decides what becomes of an upload. See `interrupt`. */
+  receive?: (name: string, arrive: () => Promise<unknown>) => Promise<boolean>
+  /** The name of every file sent, in order. */
+  sent: string[]
 }
 
 /**
@@ -49,18 +54,28 @@ async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<stri
   await target.route('https://www.googleapis.com/upload/drive/v3/**', async route => {
     const request = route.request()
     const token = request.headers().authorization?.replace('Bearer ', '') ?? ''
-    const { drive } = accounts[token]
+    const account = accounts[token]
+    const { drive } = account
     const metadata = request.postDataJSON()
     const id = metadata.id ?? new URL(request.url()).pathname.split('/').pop()
     const session = 'https://www.googleapis.com/session/' + id
     await target.route(session, async put => {
       const data = new Blob([new Uint8Array(put.request().postDataBuffer()!)], { type: put.request().headers()['content-type'] })
       const create = metadata.parents && { parent: metadata.parents[0], name: metadata.name }
-      const file = await drive.upload({ id, create, rename: create ? undefined : metadata.name, data }, new AbortController().signal)
-      return put.fulfill({ json: file })
+      const upload = () => drive.upload({ id, create, rename: create ? undefined : metadata.name, data }, new AbortController().signal)
+      account.sent.push(metadata.name ?? drive.files.find(file => file.id === id)?.name)
+      if (await account.receive?.(metadata.name, upload)) return
+      // The page can be gone by now.
+      await upload().then(file => put.fulfill({ json: file }), error => refuse(put, error)).catch(() => {})
     }, { times: 1 })
     await route.fulfill({ status: 200, headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } })
   })
+  const refuse = (route: Route, error: unknown) => {
+    if (error instanceof FileUnavailable) return route.fulfill({ status: 404, json: {} })
+    if (error instanceof AlreadyCreated) return route.fulfill({ status: 409, json: {} })
+    if (error instanceof DriveError) return route.fulfill({ status: 403, json: { error: { errors: [{ reason: 'forbidden' }] } } })
+    throw error
+  }
   const respond = async (route: Route) => {
     const request = route.request()
     const token = request.headers().authorization?.replace('Bearer ', '') ?? ''
@@ -85,8 +100,8 @@ async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<stri
         return route.fulfill({ json: await drive.copy({ id: copied[1] }, { id, name, parent: parents[0] }, new AbortController().signal) })
       }
       if (path === 'files' && request.method() === 'POST') {
-        const { name, parents } = request.postDataJSON()
-        return route.fulfill({ json: await drive.createFolder(parents[0], name) })
+        const { id, name, parents } = request.postDataJSON()
+        return route.fulfill({ json: await drive.createFolder(parents[0], name, undefined, id) })
       }
       if (path === 'files') {
         const q = url.searchParams.get('q') ?? ''
@@ -130,9 +145,7 @@ async function fakeDriveApi(target: Page | BrowserContext, accounts: Record<stri
       if (path.startsWith('files/')) return route.fulfill({ json: drive.withView(await drive.get(decodeURIComponent(path.slice(6)))) })
       return route.fulfill({ status: 400 })
     } catch (error) {
-      if (error instanceof FolderUnavailable) return route.fulfill({ status: 404, json: {} })
-      if (error instanceof DriveError) return route.fulfill({ status: 403, json: { error: { errors: [{ reason: 'forbidden' }] } } })
-      throw error
+      return refuse(route, error)
     }
   }
   // A request the app aborted (a superseded attempt) can no longer be answered.
@@ -189,6 +202,22 @@ export function hold(target: Account) {
   return () => { target.gate = undefined; release() }
 }
 
+/**
+ * The next upload of a file with this name gets no answer. Resolves when it was sent. `arrives`: Drive has the
+ * file, and only the answer is lost.
+ */
+export function interrupt(target: Account, name: string, arrives: boolean) {
+  return new Promise<void>(resolve => {
+    target.receive = async (sent, arrive) => {
+      if (sent !== name) return false
+      target.receive = undefined
+      if (arrives) await arrive()
+      resolve()
+      return true
+    }
+  })
+}
+
 const { signal } = new AbortController()
 
 /**
@@ -197,7 +226,7 @@ const { signal } = new AbortController()
  */
 export function person(name: string) {
   const drive = new FakeDrive(name, 2)
-  const me: Account = { drive, email: name + '@example.test' }
+  const me: Account = { drive, email: name + '@example.test', sent: [] }
   const workspace = drive.seedFolder('root', 'Dance Breakdown', true)
   const breakdowns = drive.seedFolder(workspace.id, 'Breakdowns', true)
   const videos = drive.seedFolder(workspace.id, 'Videos', true)
