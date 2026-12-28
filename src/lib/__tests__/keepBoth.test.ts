@@ -40,9 +40,9 @@ async function conflicted() {
   const phone = await text(file.id)
   phone.patterns[0].notes = 'From the phone'
   const editor = await open()
-  editor.plan.value!.patterns[1].notes = 'From the laptop'
+  editor.breakdown.value!.patterns[1].notes = 'From the laptop'
   await nextTick()
-  const draft: Breakdown = JSON.parse(JSON.stringify(editor.plan.value))
+  const draft: Breakdown = JSON.parse(JSON.stringify(editor.breakdown.value))
   await saveEdits(drive, file, phone, forever)
   await editor.refresh()
   expect(editor.conflict.value).toBe(true)
@@ -78,7 +78,7 @@ it('a retried Keep both finishes the same private copy', async () => {
   expect(editor.failure.value).toContain('Browser storage is full')
   expect(await editor.keepBoth(forever)).toBeUndefined()
   expect(editor.failure.value).toContain('Your draft is kept.')
-  editor.plan.value!.patterns.push(makePattern({ title: 'C' }))
+  editor.breakdown.value!.patterns.push(makePattern({ title: 'C' }))
   await nextTick()
   editor.stop()
   const reloaded = await open()
@@ -92,7 +92,7 @@ it('a retried Keep both finishes the same private copy', async () => {
   second.loseResponse()
   await second.editor.keepBoth(forever)
   const copy = copies()[0]
-  second.editor.plan.value!.description = 'Private update'
+  second.editor.breakdown.value!.description = 'Private update'
   await nextTick()
   second.upload.mockClear()
   const metadata = drive.metadata.bind(drive)

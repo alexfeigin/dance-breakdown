@@ -18,7 +18,7 @@ const props = defineProps<{ id: string }>()
 const route = useRoute()
 const router = useRouter()
 const drive = useDriveView()
-const breakdown = computed(() => drive?.plan ?? findBreakdown(props.id))
+const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
 const patterns = computed(() => breakdown.value?.patterns ?? [])
 
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()

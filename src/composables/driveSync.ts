@@ -11,7 +11,7 @@ import { UserFacingError } from '../lib/userFacingError'
 import type { Breakdown } from '../lib/types'
 import type { Workspace } from './drive'
 
-type Snapshot = { file: DriveFile; plan: Breakdown }
+type Snapshot = { file: DriveFile; breakdown: Breakdown }
 type Target = Pick<Workspace, 'drive' | 'account' | 'signal' | 'documents' | 'breakdowns'>
 /** A Breakdown that Drive has no file for yet. The first save with input creates it. */
 export interface Creation { doc: NewDocument; confirmShared: ConfirmShared; created: (result: Created) => void }
@@ -19,7 +19,7 @@ type Session = { target: Target; signal: AbortSignal }
 
 /** With `exclusive`, only a tab that was given a lease reads the stored draft, edits and saves. */
 export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdown) => void, exclusive = false) {
-  const plan = ref<Breakdown>()
+  const breakdown = ref<Breakdown>()
   const file = shallowRef<DriveFile>()
   const draft = shallowRef<DriveDraft>()
   const unavailableDraft = ref(false)
@@ -74,7 +74,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     failure.value = refreshError.value = ''
     if (!dirty.value) {
       conflict.value = false
-      plan.value = undefined
+      breakdown.value = undefined
       owner.value = warning.value = ''
       draft.value = undefined
     }
@@ -113,12 +113,12 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
 
   // Replacing the whole model is hydration. Only in-place changes are edits.
   const content = (of?: Breakdown) => JSON.stringify({ ...of, updatedAt: 0 })
-  const model = () => [plan.value, content(plan.value)] as const
+  const model = () => [breakdown.value, content(breakdown.value)] as const
   watch(model, ([next, content], [before, previous]) => {
     if (!next || next !== before || content === previous || !session) return
     if (!owned.value) {
       // Something started while this tab was editing finished too late. View shows what is in Drive.
-      if (!dirty.value && confirmed) plan.value = structuredClone(confirmed.plan)
+      if (!dirty.value && confirmed) breakdown.value = structuredClone(confirmed.breakdown)
       return
     }
     if (!editable.value) return
@@ -146,7 +146,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   function accept(snapshot: Snapshot) {
     confirmed = snapshot
     file.value = snapshot.file
-    plan.value = structuredClone(snapshot.plan)
+    breakdown.value = structuredClone(snapshot.breakdown)
   }
 
   // An earlier upload may have landed without its response. Only that exact
@@ -159,7 +159,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     conflict.value = false
     // An unconfirmed second document belonged to the conflict that this upload ended.
     if (draft.value) draft.value.copy = undefined
-    durable.value = persist(plan.value)
+    durable.value = persist(breakdown.value)
     return true
   }
 
@@ -184,7 +184,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       signal: AbortSignal.any([signal, lease.signal]),
     }
     // Edits that storage refused earlier need an entry again before anything is done with them.
-    if (dirty.value && !durable.value) durable.value = persist(plan.value)
+    if (dirty.value && !durable.value) durable.value = persist(breakdown.value)
   }
 
   /** Start editing with a lease, from what Drive and this browser hold now. Without `remote`, Drive couldn't be read. */
@@ -194,9 +194,9 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     own(lease)
     // Another tab created it meanwhile.
     if (remote) absent.value = undefined
-    const before = plan.value
+    const before = breakdown.value
     reconcile(remote ?? confirmed)
-    if (before && plan.value && JSON.stringify(before) !== JSON.stringify(plan.value)) onRemoteChange(before, plan.value)
+    if (before && breakdown.value && JSON.stringify(before) !== JSON.stringify(breakdown.value)) onRemoteChange(before, breakdown.value)
   }
 
   /**
@@ -212,7 +212,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     held = undefined
     owned.value = saving.value = keeping.value = deciding.value = retryRequested = false
     if (dirty.value && !durable.value) {
-      durable.value = persist(plan.value)
+      durable.value = persist(breakdown.value)
       if (!durable.value) {
         warning.value = 'These edits are only in this tab, because the browser could not store them. Choose Edit here to save them.'
         return
@@ -224,10 +224,10 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     if (!unreadable) warning.value = ''
     if (!dirty.value) return
     conflict.value = dirty.value = false
-    const before = plan.value
-    plan.value = session && confirmed && structuredClone(confirmed.plan)
+    const before = breakdown.value
+    breakdown.value = session && confirmed && structuredClone(confirmed.breakdown)
     if (!session) owner.value = ''
-    if (before && plan.value) onRemoteChange(before, plan.value)
+    if (before && breakdown.value) onRemoteChange(before, breakdown.value)
   }
 
   /** Finish the save that is running, or try one. Gives up after `limit`. */
@@ -256,10 +256,10 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       unreadable = false
       try {
         draft.value = held ? takeDraft(account, remote.file.id, held.id, remote.file.sha256Checksum) : driveDraft(account, remote.file.id)
-        if (draft.value.plan) {
+        if (draft.value.breakdown) {
           baseHash = draft.value.baseHash
           sentHash = late = draft.value.sentHash
-          plan.value = draft.value.plan
+          breakdown.value = draft.value.breakdown
           dirty.value = durable.value = true
         }
       } catch (cause) {
@@ -273,7 +273,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     else if (draft.value) draft.value.create = undefined
     file.value = remote.file
     if (late === remote.file.sha256Checksum) late = undefined
-    if (!dirty.value || JSON.stringify(plan.value) === JSON.stringify(remote.plan)) {
+    if (!dirty.value || JSON.stringify(breakdown.value) === JSON.stringify(remote.breakdown)) {
       if (dirty.value) persist()
       conflict.value = dirty.value = false
       accept(remote)
@@ -317,7 +317,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     let readBack = false
     let behind = false
     const sent = revision
-    const snapshot: Breakdown = JSON.parse(JSON.stringify(plan.value))
+    const snapshot: Breakdown = JSON.parse(JSON.stringify(breakdown.value))
     const creation = absent.value
     failure.value = ''
     if (creation && !creation.doc.hashes.length && !hasInput(snapshot, creation.doc)) {
@@ -327,8 +327,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     }
     // Changed and changed back. Drive has exactly this, so there is nothing to send.
     if (!creation && confirmed && !sentHash && baseHash && expectedHash === baseHash && confirmed.file.sha256Checksum === baseHash
-      && content(confirmed.plan) === content(snapshot)) {
-      plan.value!.updatedAt = confirmed.plan.updatedAt
+      && content(confirmed.breakdown) === content(snapshot)) {
+      breakdown.value!.updatedAt = confirmed.breakdown.updatedAt
       conflict.value = dirty.value = false
       persist()
       return
@@ -344,7 +344,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         sentHash = hash
         creation?.doc.hashes.push(hash)
         // The originating tab may close before Drive accepts the upload.
-        durable.value = persist(plan.value)
+        durable.value = persist(breakdown.value)
       }
       let result: DriveFile
       let landed = snapshot
@@ -355,25 +355,25 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         declined = !made
         if (!made) throw new UserFacingError('Not saved to Drive, because others can see the folder. Save changes asks again.')
         result = made.file
-        landed = made.plan
+        landed = made.breakdown
         absent.value = draft.value.create = undefined
         creation.created(made)
         if (made.changed) {
-          confirmed = { file: result, plan: landed }
+          confirmed = { file: result, breakdown: landed }
           file.value = result
           baseHash = sentHash = undefined
           conflict.value = true
-          durable.value = persist(plan.value)
+          durable.value = persist(breakdown.value)
           return
         }
       } else {
-        result = await saveEdits(active.target.drive, ref, snapshot, active.signal, expectedHash, sending, confirmed?.plan.title)
+        result = await saveEdits(active.target.drive, ref, snapshot, active.signal, expectedHash, sending, confirmed?.breakdown.title)
         if (session !== active || active.signal.aborted) return
       }
       // An earlier try can have landed with less than there is now.
       behind = landed !== snapshot && JSON.stringify(landed) !== JSON.stringify(snapshot)
       active.target.documents.remember(result, landed)
-      confirmed = { file: result, plan: landed }
+      confirmed = { file: result, breakdown: landed }
       file.value = result
       refreshError.value = ''
       conflict.value = false
@@ -385,7 +385,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         dirty.value = false
         persist()
       } else {
-        durable.value = persist(plan.value)
+        durable.value = persist(breakdown.value)
       }
     } catch (cause) {
       if (session !== active || active.signal.aborted) return
@@ -426,29 +426,29 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       let result, sent
       do {
         sent = revision
-        const snapshot: Breakdown = JSON.parse(JSON.stringify(plan.value))
+        const snapshot: Breakdown = JSON.parse(JSON.stringify(breakdown.value))
         result = await copyDraft(active.target, original, snapshot, entry.copy, AbortSignal.any([active.signal, cancel]), copy => {
           if (stopped()) throw new Error('Save cancelled')
           if (!entry.current()) throw new UserFacingError('Draft changed in another tab. Check that tab before retrying.')
           const before = entry.copy
           entry.copy = copy
-          durable.value = persist(plan.value)
+          durable.value = persist(breakdown.value)
           if (durable.value || !copy) return
           // Without a stored reservation, a reload would make a second document.
           entry.copy = before
-          durable.value = persist(plan.value)
+          durable.value = persist(breakdown.value)
           throw new UserFacingError('Browser storage is full, so this could not start safely. Free some space, then choose Keep both again.')
         })
         if (stopped()) return
       } while (sent !== revision)
-      active.target.documents.remember(result.file, result.plan)
+      active.target.documents.remember(result.file, result.breakdown)
       entry.copy = undefined
       conflict.value = dirty.value = false
       persist()
-      const before = plan.value
+      const before = breakdown.value
       if (confirmed) {
-        plan.value = structuredClone(confirmed.plan)
-        if (before) onRemoteChange(before, confirmed.plan)
+        breakdown.value = structuredClone(confirmed.breakdown)
+        if (before) onRemoteChange(before, confirmed.breakdown)
       }
       return result
     } catch (cause) {
@@ -471,7 +471,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     try {
       // Without a lease this only finds out whether there is one.
       const stored = lease ? takeDraft(account, id, lease.id) : exclusive ? peekDraft(account, id) : driveDraft(account, id)
-      if (stored.plan) {
+      if (stored.breakdown) {
         draft.value = stored
         unavailableDraft.value = true
       }
@@ -512,12 +512,12 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     conflict.value = dirty.value = false
     if (active && confirmed) {
       failure.value = ''
-      const before = plan.value
-      plan.value = structuredClone(confirmed.plan)
-      if (before) onRemoteChange(before, confirmed.plan)
+      const before = breakdown.value
+      breakdown.value = structuredClone(confirmed.breakdown)
+      if (before) onRemoteChange(before, confirmed.breakdown)
       await refresh()
     } else {
-      plan.value = undefined
+      breakdown.value = undefined
       owner.value = ''
     }
   }
@@ -536,7 +536,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   function overwritten(newer: Snapshot) {
     if (!session) return
     try {
-      storeDraft(owner.value, newer.file.id, newer.plan, newer.file.sha256Checksum)
+      storeDraft(owner.value, newer.file.id, newer.breakdown, newer.file.sha256Checksum)
       rescued.value++
       warning.value = 'A late save from another tab replaced your newer version in Drive. Yours is kept as a draft.'
     } catch {
@@ -560,7 +560,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       file.value = remote.file
       refreshError.value = ''
       // A lost response can be confirmed by reading the exact revision back.
-      if (dirty.value && JSON.stringify(remote.plan) === JSON.stringify(plan.value)) {
+      if (dirty.value && JSON.stringify(remote.breakdown) === JSON.stringify(breakdown.value)) {
         clearTimeout(timer)
         conflict.value = dirty.value = false
         failure.value = ''
@@ -570,12 +570,12 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         if (editable.value) schedule()
       } else if (dirty.value && baseHash && baseHash !== remote.file.sha256Checksum) conflict.value = true
       const newer = replacedByLateSave(remote)
-      if (remote.plan !== confirmed?.plan) {
-        active.target.documents.remember(remote.file, remote.plan)
-        if (!dirty.value && JSON.stringify(remote.plan) !== JSON.stringify(plan.value)) {
-          const before = plan.value
+      if (remote.breakdown !== confirmed?.breakdown) {
+        active.target.documents.remember(remote.file, remote.breakdown)
+        if (!dirty.value && JSON.stringify(remote.breakdown) !== JSON.stringify(breakdown.value)) {
+          const before = breakdown.value
           accept(remote)
-          if (before) onRemoteChange(before, remote.plan)
+          if (before) onRemoteChange(before, remote.breakdown)
         }
       }
       confirmed = remote
@@ -590,6 +590,6 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     }
   }
 
-  return { plan, file, editable, owner, dirty, durable, saving, failure, warning, refreshError,
+  return { breakdown, file, editable, owner, dirty, durable, saving, failure, warning, refreshError,
     absent, pause, resume, owned, rescued, start, claim, relinquish, settle, stop, accept, snapshot: () => confirmed, save, refresh, reconnect, invalidateRead, conflict, deciding, resolveDraft, keepBoth, keeping, unavailable, unavailableDraft }
 }

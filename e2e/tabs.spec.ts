@@ -10,12 +10,12 @@ async function rename(page: Page, text: string) {
   await title(page).fill(text)
   await title(page).press('Enter')
 }
-const plan = makeBreakdown({ title: 'Routine', patterns: [makePattern({ title: 'Whip' }), makePattern({ title: 'Anchor' })] })
+const breakdown = makeBreakdown({ title: 'Routine', patterns: [makePattern({ title: 'Whip' }), makePattern({ title: 'Anchor' })] })
 
 /** Ana's Breakdown in Drive, open in the editor of one tab. */
 async function openRoutine(page: Page) {
   const ana = person('ana')
-  await ana.save('routine', plan)
+  await ana.save('routine', breakdown)
   await useDrive(page, ana)
   await page.goto('')
   await connect(page, ana)
@@ -25,7 +25,7 @@ async function openRoutine(page: Page) {
 }
 
 test('two tabs follow each other, and competing edits leave both versions', async ({ page }) => {
-  await openWith(page, [plan], '#/breakdown/Routine')
+  await openWith(page, [breakdown], '#/breakdown/Routine')
   await openMenu(page, 'Add video')
   await page.getByLabel('Open a video from this device…').setInputFiles(practiceVideo)
   await expectSaved(page)
@@ -148,7 +148,7 @@ test('Keep both saves the draft beside the changed original', async ({ page }) =
   const reconnect = await loseConnection(page)
   await rename(page, 'Mine')
   await expect(page.getByText('Unsaved edits')).toBeVisible()
-  await ana.save('routine', { ...plan, description: 'From the phone' })
+  await ana.save('routine', { ...breakdown, description: 'From the phone' })
   await reconnect()
   await page.getByRole('button', { name: 'Keep both' }).click()
   await expect(page.getByText('Both versions are saved. This is the one from Drive.')).toBeVisible()

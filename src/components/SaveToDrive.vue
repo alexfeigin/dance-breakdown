@@ -118,7 +118,7 @@ async function save(original = props.breakdown) {
     sending = true
     const result = await saveLocal(target, snapshot, file, signal, text => { message.value = text }, destination)
     signal.throwIfAborted()
-    target.documents.remember(result.file, result.plan)
+    target.documents.remember(result.file, result.breakdown)
     // The tiles can miss any folder on the way: made now, by an earlier try, or by hand and just chosen.
     result.folders.forEach((folder, i) => { if (i) target.added(folder, result.folders.slice(0, i)) })
     target.added(result.file, result.folders)

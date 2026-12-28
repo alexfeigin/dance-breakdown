@@ -17,9 +17,9 @@ async function connect(drive = new FakeDrive(crypto.randomUUID())) {
 /** Choose Create and enter a title. `save` is what leaving the title does. */
 async function begin(target: Awaited<ReturnType<typeof connect>>, path: DriveFile[]) {
   const id = (await beginDocument(target, path, async () => true))!
-  const { doc, plan } = newDocument(target.account.permissionId, id)!
-  plan.title = 'Sugar push'
-  return { id, save: (confirm: ConfirmShared) => createDocument(target, doc, plan, confirm, hash => { doc.hashes.push(hash) }) }
+  const { doc, breakdown } = newDocument(target.account.permissionId, id)!
+  breakdown.title = 'Sugar push'
+  return { id, save: (confirm: ConfirmShared) => createDocument(target, doc, breakdown, confirm, hash => { doc.hashes.push(hash) }) }
 }
 
 it('creates nothing without a yes when the folder was shared since the start', async () => {

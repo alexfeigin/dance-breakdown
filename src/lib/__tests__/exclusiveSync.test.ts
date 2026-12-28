@@ -51,7 +51,7 @@ async function setup() {
     await nextTick()
     return Object.assign(sync, {
       async type(title: string) {
-        sync.plan.value!.title = title
+        sync.breakdown.value!.title = title
         await nextTick()
       },
       async take(...args: Parameters<typeof sync.claim>) {
@@ -87,7 +87,7 @@ it('edits the browser cannot store stay in their tab, unsaved, until editing ret
   expect(a.durable.value).toBe(false)
   a.relinquish()
   await pass(5000)
-  expect([a.dirty.value, a.plan.value!.title, await saved()]).toEqual([true, 'Only here', 'Initial'])
+  expect([a.dirty.value, a.breakdown.value!.title, await saved()]).toEqual([true, 'Only here', 'Initial'])
   expect(a.warning.value).toContain('only in this tab')
   vi.mocked(localStorage.setItem).mockImplementation(write)
   // Another tab saved meanwhile. The edits come back as a conflict, never on top.
@@ -97,7 +97,7 @@ it('edits the browser cannot store stay in their tab, unsaved, until editing ret
   b.relinquish()
   await a.take(fakeLease(), undefined)
   await a.save()
-  expect([a.conflict.value, a.plan.value!.title, await saved()]).toEqual([true, 'Only here', 'Newer'])
+  expect([a.conflict.value, a.breakdown.value!.title, await saved()]).toEqual([true, 'Only here', 'Newer'])
 })
 
 it('a tab that wakes up after losing the lease cannot write to its successor’s draft or to Drive', async () => {
@@ -126,7 +126,7 @@ it('a tab that wakes up after losing the lease cannot write to its successor’s
   const c = await open()
   await c.take(fakeLease())
   await pass(5000)
-  expect([c.conflict.value, c.plan.value!.title, await saved()]).toEqual([true, 'After waking', 'Successor'])
+  expect([c.conflict.value, c.breakdown.value!.title, await saved()]).toEqual([true, 'After waking', 'Successor'])
   expect(upload.mock.calls.length).toBe(2)
 })
 
@@ -152,5 +152,5 @@ it('brings a newer version back when the previous tab’s upload lands on top of
   expect(b.warning.value).toContain('Yours is kept as a draft.')
   await b.take(fakeLease())
   await pass(5000)
-  expect([b.conflict.value, b.plan.value!.title, await saved()]).toEqual([true, 'Second', 'First'])
+  expect([b.conflict.value, b.breakdown.value!.title, await saved()]).toEqual([true, 'Second', 'First'])
 })

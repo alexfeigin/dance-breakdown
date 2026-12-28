@@ -26,41 +26,41 @@ export function readDocument(text: string): Breakdown {
   if (envelope?.app !== 'wcs-sequence-planner' || envelope.kind !== 'plan'
     || envelope.schemaVersion !== SCHEMA_VERSION || !Array.isArray(envelope.plans)
     || envelope.plans.length !== 1) throw damaged()
-  const plan: Breakdown = envelope.plans[0]
-  if (!identifier(plan?.id) || typeof plan.title !== 'string'
-    || typeof plan.description !== 'string' || typeof plan.song !== 'string'
-    || (plan.slug !== null && typeof plan.slug !== 'string') || normalizeBpm(plan.bpm) !== plan.bpm
-    || !Number.isFinite(plan.createdAt) || !Number.isFinite(plan.updatedAt)
-    || !Number.isFinite(new Date(plan.updatedAt).getTime())
-    || !validVideo(plan.video) || !Array.isArray(plan.patterns)) throw damaged()
+  const breakdown: Breakdown = envelope.plans[0]
+  if (!identifier(breakdown?.id) || typeof breakdown.title !== 'string'
+    || typeof breakdown.description !== 'string' || typeof breakdown.song !== 'string'
+    || (breakdown.slug !== null && typeof breakdown.slug !== 'string') || normalizeBpm(breakdown.bpm) !== breakdown.bpm
+    || !Number.isFinite(breakdown.createdAt) || !Number.isFinite(breakdown.updatedAt)
+    || !Number.isFinite(new Date(breakdown.updatedAt).getTime())
+    || !validVideo(breakdown.video) || !Array.isArray(breakdown.patterns)) throw damaged()
   const ids = new Set<string>()
-  for (const p of plan.patterns) {
+  for (const p of breakdown.patterns) {
     if (!identifier(p?.id) || ids.has(p.id)
       || ![p.title, p.notes, p.leaders, p.followers].every(value => typeof value === 'string')
       || (p.timestamp !== null && (!Number.isFinite(p.timestamp) || p.timestamp < 0))) throw damaged()
     ids.add(p.id)
   }
-  return plan
+  return breakdown
 }
 
-function documentData(plan: Breakdown) {
-  const text = JSON.stringify({ ...exportBreakdown(plan), exportedAt: new Date(plan.updatedAt).toISOString() })
+function documentData(breakdown: Breakdown) {
+  const text = JSON.stringify({ ...exportBreakdown(breakdown), exportedAt: new Date(breakdown.updatedAt).toISOString() })
   readDocument(text)
   return new Blob([text], { type: 'application/json' })
 }
 
 export async function openDocument(
-  drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: { file: DriveFile; plan: Breakdown },
+  drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: { file: DriveFile; breakdown: Breakdown },
 ) {
   if (!identifier(ref.id)) throw damaged()
   const file = await drive.metadata(ref, signal)
   if (!file.capabilities?.canDownload) throw new DownloadDenied('Download denied. Ask the owner for access.')
   // Check current rights even on a cache hit. Only reuse identical content.
   if (cached && cached.file.id === file.id && file.sha256Checksum && file.sha256Checksum === cached.file.sha256Checksum) {
-    return { file, plan: cached.plan }
+    return { file, breakdown: cached.breakdown }
   }
   const data = await drive.download(file, signal)
-  return { file, plan: readDocument(await data.text()) }
+  return { file, breakdown: readDocument(await data.text()) }
 }
 
 type Report = (message: string) => void
@@ -96,12 +96,12 @@ function newName(current: string, before: string | undefined, title: string) {
 }
 
 export async function saveEdits(
-  drive: Drive, ref: DriveReference, plan: Breakdown, signal: AbortSignal,
+  drive: Drive, ref: DriveReference, breakdown: Breakdown, signal: AbortSignal,
   expectedHash?: string, beforeUpload?: (hash: string, current: DriveFile) => void,
   /** The title in Drive before this save. A file named by it follows the new one. */
   before?: string,
 ) {
-  const data = documentData(plan)
+  const data = documentData(breakdown)
   const hash = await checksum(data)
   const current = await drive.metadata(ref, signal)
   if (!current.capabilities?.canDownload) throw new DownloadDenied('Download denied. Ask the owner for access.')
@@ -111,7 +111,7 @@ export async function saveEdits(
   }
   signal.throwIfAborted()
   beforeUpload?.(hash, current)
-  const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data, rename: newName(current.name, before, plan.title) }, signal)
+  const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data, rename: newName(current.name, before, breakdown.title) }, signal)
   return confirmed(file, ref.id, hash)
 }
 
@@ -177,19 +177,19 @@ function createPrivate(
 }
 
 /** Create a private document. The same Breakdown produces the same bytes, so a retry cannot create a second file. */
-async function createDocument(workspace: ConnectedWorkspace, folder: DriveFile, plan: Breakdown, signal: AbortSignal) {
-  const { data, hash, name } = await documentFile(plan)
-  return { file: await createPrivate(workspace, folder, name, data, hash, signal), plan }
+async function createDocument(workspace: ConnectedWorkspace, folder: DriveFile, breakdown: Breakdown, signal: AbortSignal) {
+  const { data, hash, name } = await documentFile(breakdown)
+  return { file: await createPrivate(workspace, folder, name, data, hash, signal), breakdown }
 }
 
-export async function documentFile(plan: Breakdown) {
-  const data = documentData(plan)
-  return { data, hash: await checksum(data), name: fileName(plan.title) }
+export async function documentFile(breakdown: Breakdown) {
+  const data = documentData(breakdown)
+  return { data, hash: await checksum(data), name: fileName(breakdown.title) }
 }
 
 /** Fail on unusable annotations or destination before creating or copying a video. */
-export async function checkDestination(workspace: ConnectedWorkspace, plan: Breakdown, signal: AbortSignal, folder = workspace.breakdowns) {
-  documentData({ ...plan, video: null })
+export async function checkDestination(workspace: ConnectedWorkspace, breakdown: Breakdown, signal: AbortSignal, folder = workspace.breakdowns) {
+  documentData({ ...breakdown, video: null })
   await checkFolder(workspace.drive, folder, signal)
 }
 
@@ -218,19 +218,19 @@ export async function saveLocal(
 ) {
   signal = AbortSignal.any([workspace.signal, signal])
   signal.throwIfAborted()
-  const plan = withoutFolder(snapshot)
-  if (plan.video?.kind === 'local') {
-    if (!file || file.name !== plan.video.fileName) throw new DriveError('Re-open your video before saving, or cancel.')
+  const breakdown = withoutFolder(snapshot)
+  if (breakdown.video?.kind === 'local') {
+    if (!file || file.name !== breakdown.video.fileName) throw new DriveError('Re-open your video before saving, or cancel.')
     // Check annotations and the document destination before uploading any bytes.
     const { found } = await confirmDestination(workspace, destination, signal)
-    await checkDestination(workspace, plan, signal, found.at(-1))
+    await checkDestination(workspace, breakdown, signal, found.at(-1))
     const video = await uploadVideo(workspace, file, signal, report)
-    plan.video = { kind: 'drive', id: video.id, resourceKey: video.resourceKey }
+    breakdown.video = { kind: 'drive', id: video.id, resourceKey: video.resourceKey }
   }
   signal.throwIfAborted()
   report('Saving Breakdown…')
   // Before any folder is created for it.
-  documentData(plan)
+  documentData(breakdown)
   const folders = await openDestination(workspace, destination, signal)
-  return { ...await createDocument(workspace, folders.at(-1)!, plan, signal), folders }
+  return { ...await createDocument(workspace, folders.at(-1)!, breakdown, signal), folders }
 }

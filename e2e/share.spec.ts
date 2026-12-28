@@ -4,13 +4,13 @@ import { makeBreakdown, makePattern } from '../src/lib/seed'
 import { connect, hold, installFakePicker, person, pickerWindows, reader, useDrive, type Person } from './fakeGoogle'
 import { choose, expect, secondVideo, test, tile } from './fixtures'
 
-const plan = makeBreakdown({ title: 'Feedback', patterns: [makePattern({ title: 'Turn' })], video: { kind: 'drive', id: 'clip' } })
+const breakdown = makeBreakdown({ title: 'Feedback', patterns: [makePattern({ title: 'Turn' })], video: { kind: 'drive', id: 'clip' } })
 
 /** Someone whose Drive has a Breakdown with a video. */
 async function teacher() {
   const ana = person('ana')
   await ana.saveVideo('clip')
-  await ana.save('feedback', plan)
+  await ana.save('feedback', breakdown)
   return ana
 }
 /** Who can open a file besides its owner, and how. */
@@ -30,7 +30,7 @@ async function openShare(page: Page, ana: Person) {
 async function recipient() {
   const ben = person('ben')
   await ben.saveVideo('clip')
-  await ben.save('feedback', plan)
+  await ben.save('feedback', breakdown)
   const files = ['feedback', 'clip'].map(id => Object.assign(ben.file(id), reader) as DriveFile)
   const revoke = () => { ben.drive.files = ben.drive.files.filter(file => !files.includes(file)) }
   return { ben, revoke, approve: () => { ben.drive.files.push(...files) } }
@@ -89,7 +89,7 @@ test('sharing without the video leaves its access alone', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Refresh' }).click()
   await dialog.getByRole('checkbox', { name: /Include video/ }).check()
   await ana.saveVideo('newer')
-  await ana.save('feedback', { ...plan, video: { kind: 'drive', id: 'newer' } })
+  await ana.save('feedback', { ...breakdown, video: { kind: 'drive', id: 'newer' } })
   await dialog.getByRole('button', { name: 'Refresh' }).click()
   await expect(dialog.getByRole('link', { name: 'newer.webm' })).toBeVisible()
   await expect(dialog.getByRole('checkbox', { name: /Include video/ })).not.toBeChecked()

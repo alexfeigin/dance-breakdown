@@ -42,7 +42,7 @@ const halted = ref(false)
 const persist = ref(props.persist)
 const done = shallowRef<{ message: string; route: RouteLocationRaw; localId?: string }>()
 
-const hasVideo = computed(() => source.value?.plan.video?.kind === 'drive')
+const hasVideo = computed(() => source.value?.breakdown.video?.kind === 'drive')
 const driveDenied = computed(() => source.value && restriction(source.value, 'drive'))
 const size = computed(() => source.value?.video?.size ? fileSize(Number(source.value.video.size)) : '')
 const sized = (label: string) => size.value ? label + ' (' + size.value + ')' : label
@@ -110,9 +110,9 @@ async function save() {
   halted.value = false
   try {
     if (destination.value === 'drive') {
-      const { file, plan, videoElsewhere } = await copyToDrive(target, from, policy, signal, report)
+      const { file, breakdown, videoElsewhere } = await copyToDrive(target, from, policy, signal, report)
       if (!target.signal.aborted) {
-        target.documents.remember(file, plan)
+        target.documents.remember(file, breakdown)
         target.added(file)
       }
       const shared = policy === 'reuse' && !from.video?.ownedByMe

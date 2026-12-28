@@ -69,9 +69,9 @@ function validChanges(changes: unknown): changes is Change<never>[] {
 function parsePendingSave(key: string, raw: string): PendingSave | undefined {
   try {
     // Pending Saves from before there were folders have none.
-    const { plans, library, folders = [], changes, kept } = JSON.parse(raw)
-    if (!validList(breakdownKind, plans) || !validList(libraryKind, library) || !validList(folderKind, folders)) return undefined
-    const data = { breakdowns: plans, library, folders }
+    const { plans: breakdowns, library, folders = [], changes, kept } = JSON.parse(raw)
+    if (!validList(breakdownKind, breakdowns) || !validList(libraryKind, library) || !validList(folderKind, folders)) return undefined
+    const data = { breakdowns, library, folders }
     if (key === pendingKey) return { key, raw, data }
     const folderChanges = changes?.folders ?? []
     if (!validChanges(changes?.breakdowns) || !validChanges(changes.library) || !validChanges(folderChanges)) return undefined
@@ -80,7 +80,7 @@ function parsePendingSave(key: string, raw: string): PendingSave | undefined {
       list.map(change => ({ ...change, value: items.find(item => item.id === change.id) }))
     return {
       key, raw, data, kept: kept && { folders: {}, ...kept },
-      changes: { breakdowns: values(plans, changes.breakdowns), library: values(library, changes.library), folders: values(folders, folderChanges) },
+      changes: { breakdowns: values(breakdowns, changes.breakdowns), library: values(library, changes.library), folders: values(folders, folderChanges) },
     }
   } catch {
     // Preserve the original bytes for manual recovery, including truncated JSON.

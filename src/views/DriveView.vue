@@ -69,7 +69,7 @@ const approved = shallowRef<{ account?: string; files: DriveReference[] }>({ fil
 const approvedHere = () => approved.value.account === workspace.value?.account.permissionId ? approved.value.files : []
 const videoKeys = computed<VideoKeys>(() => ({ picked: approvedHere(), link: link.value.video }))
 /** The Video this Breakdown uses now, with the key every request for it needs. */
-const linked = computed(() => plan.value && videoReference(plan.value, videoKeys.value))
+const linked = computed(() => breakdown.value && videoReference(breakdown.value, videoKeys.value))
 const videoRevision = ref(0)
 const opening = ref(false)
 const managing = ref(false)
@@ -87,7 +87,7 @@ const sync = useDriveSync((before, after) => {
   }
 }, leasesSupported())
 const { absent, conflict, deciding, keeping, unavailableDraft } = sync
-const { plan, file: documentFile, editable, dirty, owner, durable, saving, save, failure, warning, refreshError } = sync
+const { breakdown, file: documentFile, editable, dirty, owner, durable, saving, save, failure, warning, refreshError } = sync
 const recovery = computed(() => !documentFile.value && !opening.value && !dirty.value && !unavailableDraft.value)
 watch(documentFile, file => {
   if (!file) {
@@ -129,7 +129,7 @@ const wrongAccount = computed(() => dirty.value && owner.value !== (workspace.va
 const storedDraft = computed(() => {
   if (workspace.value || !lapsed.value) return false
   try {
-    return !!peekDraft(lapsed.value.account, props.fileId).plan
+    return !!peekDraft(lapsed.value.account, props.fileId).breakdown
   } catch {
     // Unreadable storage is no reason to promise anything.
     return false
@@ -181,7 +181,7 @@ function edit(next: Mode, time?: number | null) {
 }
 
 const view: DriveView = {
-  get plan() { return plan.value! },
+  get breakdown() { return breakdown.value! },
   get editable() { return editable.value },
   get canDelete() { return !!documentFile.value?.capabilities?.canTrash },
   get needsSave() { return dirty.value || saving.value || !!absent.value },
@@ -360,7 +360,7 @@ const viewedBy = new Set<string>()
 /** Accounts that had this Breakdown in their library before Drive stopped finding it. */
 const lostBy = new Set<string>()
 /** A Breakdown that Drive has no file for yet. The first save with input creates it, from this page. */
-async function openNew(target: NonNullable<typeof workspace.value>, { doc, file, plan: initial }: NonNullable<ReturnType<typeof newDocument>>, signal: AbortSignal) {
+async function openNew(target: NonNullable<typeof workspace.value>, { doc, file, breakdown: initial }: NonNullable<ReturnType<typeof newDocument>>, signal: AbortSignal) {
   opening.value = true
   status.value = ''
   mode.value = 'view'
@@ -377,7 +377,7 @@ async function openNew(target: NonNullable<typeof workspace.value>, { doc, file,
       return
     }
     doc = now.doc
-    sync.start(target, signal, { file, plan: initial }, got, {
+    sync.start(target, signal, { file, breakdown: initial }, got, {
       doc, created,
       confirmShared: folder => ask({
         title: 'Create in a shared folder?', action: 'Create',
@@ -420,7 +420,7 @@ async function open(selection?: DriveReference) {
     || ['recent', 'shared'].includes(String(router.currentRoute.value.query.from))
   const cached = !requireLive && target.documents.preview(props.fileId)
   const showCached = cached && !dirty.value
-  if (showCached) plan.value = structuredClone(cached)
+  if (showCached) breakdown.value = structuredClone(cached)
   status.value = showCached ? 'Checking for updates…' : 'Opening Breakdown…'
   if (showCached && cached.video?.kind === 'drive') status.value += ' Preparing video…'
   documentFile.value = undefined
@@ -511,8 +511,8 @@ function askToResolve(target: NonNullable<typeof workspace.value>, action: 'disc
   }, signal))
 }
 
-const keepDenied = computed(() => documentFile.value && plan.value
-  && restriction({ file: documentFile.value, plan: plan.value }, 'drive'))
+const keepDenied = computed(() => documentFile.value && breakdown.value
+  && restriction({ file: documentFile.value, breakdown: breakdown.value }, 'drive'))
 let keepAttempt: AbortController | undefined
 const keepBoth = () => editing.claim(saveBoth)
 async function saveBoth() {
@@ -524,7 +524,7 @@ async function saveBoth() {
   if (!result || target.signal.aborted) return
   if (result.file.parents?.includes(target.breakdowns.id)) target.added(result.file)
   else target.selected(result.file)
-  kept.value = { id: result.file.id, title: result.plan.title }
+  kept.value = { id: result.file.id, title: result.breakdown.title }
 }
 
 const driveLink = computed(() => linked.value && driveUrl(linked.value))
@@ -579,7 +579,7 @@ async function changeNew(action: Management) {
     })
     signal.throwIfAborted()
     release()
-    plan.value!.video = video
+    breakdown.value!.video = video
     position = 0
     videoRevision.value++
     status.value = ''
@@ -605,7 +605,7 @@ async function remove() {
   try {
     await deleteInDrive(target, file, signal, lease.value)
     documentFile.value = undefined
-    plan.value = undefined
+    breakdown.value = undefined
     release()
     if (!signal.aborted) await router.replace('/')
   } catch (cause) {
@@ -622,7 +622,7 @@ async function change(action: Management) {
   if (!target || !file || !editable.value || dirty.value || saving.value || managing.value || wrongAccount.value) return
   const signal = leased(AbortSignal.any([target.signal, lifetime.signal]))
   sync.invalidateRead()
-  const original: Breakdown = JSON.parse(JSON.stringify(plan.value))
+  const original: Breakdown = JSON.parse(JSON.stringify(breakdown.value))
   const old = original.video
   managing.value = true
   choosing.value = false
@@ -641,7 +641,7 @@ async function change(action: Management) {
       if (!signal.aborted) status.value = text
     })
     signal.throwIfAborted()
-    target.documents.remember(result.file, result.plan)
+    target.documents.remember(result.file, result.breakdown)
     release()
     position = 0
     videoRevision.value++
@@ -778,13 +778,13 @@ async function change(action: Management) {
   </div>
   <DriveShare v-if="sharing && workspace && documentFile && !wrongAccount" :workspace="workspace"
     :document="documentFile" :video="linked" :video-keys="videoKeys" :replacement="sharing === 'replacement'" @close="sharing = undefined; refresh()" />
-  <SaveCopy v-if="copying && workspace && documentFile && plan && !wrongAccount" :workspace="workspace"
+  <SaveCopy v-if="copying && workspace && documentFile && breakdown && !wrongAccount" :workspace="workspace"
     :document="documentFile" :video-keys="videoKeys" :persist="persisted" @close="copying = false; refresh()" />
   <DriveVideoDialog v-if="choosing && workspace && editable && (!dirty || absent) && !wrongAccount"
-    :workspace="workspace" :replacing="!!plan?.video" @cancel="choosing = false" @choose="manage" />
+    :workspace="workspace" :replacing="!!breakdown?.video" @cancel="choosing = false" @choose="manage" />
   <div :inert="managing || keeping || frozen" style="display: contents" @error.capture="playbackError">
     <component :is="printing ? BreakdownPrintView : screens[mode]" :key="videoRevision"
-      v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty && !printing)) && plan" :id="fileId" />
+      v-if="workspace && !wrongAccount && (documentFile || (opening && !dirty && !printing)) && breakdown" :id="fileId" />
   </div>
 </template>
 

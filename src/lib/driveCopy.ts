@@ -20,7 +20,7 @@ export type VideoChoice = 'reuse' | 'copy' | 'download' | 'none'
 /** A Breakdown and its Video, checked separately because their Drive rights can differ. */
 export interface CopySource {
   file: DriveFile
-  plan: Breakdown
+  breakdown: Breakdown
   video?: DriveFile
   /** Why the linked Video could not be read. */
   problem?: string
@@ -29,11 +29,11 @@ export interface CopySource {
 }
 
 export async function readCopySource(
-  drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: { file: DriveFile; plan: Breakdown }, keys?: VideoKeys,
+  drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: { file: DriveFile; breakdown: Breakdown }, keys?: VideoKeys,
 ): Promise<CopySource> {
-  const { file, plan } = await openDocument(drive, ref, signal, cached)
-  const source = { file: { ...file }, plan, keys }
-  const linked = videoReference(plan, keys ?? { picked: [] })
+  const { file, breakdown } = await openDocument(drive, ref, signal, cached)
+  const source = { file: { ...file }, breakdown, keys }
+  const linked = videoReference(breakdown, keys ?? { picked: [] })
   if (!linked) return source
   try {
     return { ...source, video: { ...await drive.metadata(linked, signal) } }
@@ -80,10 +80,10 @@ export function isRecording(video: DriveFile, { size, checksum, revision }: Play
 /** Read both files again right before writing. The user confirmed a specific revision, size and set of rights. */
 export async function confirmCopySource(drive: Drive, source: CopySource, choice: VideoChoice, signal: AbortSignal) {
   const current = await readCopySource(drive, source.file, signal, source, source.keys)
-  const revision = ({ plan, video }: CopySource) =>
-    JSON.stringify([plan, choice !== 'none' && video && [recording(video), video.ownedByMe]])
+  const revision = ({ breakdown, video }: CopySource) =>
+    JSON.stringify([breakdown, choice !== 'none' && video && [recording(video), video.ownedByMe]])
   if (revision(source) !== revision(current)) throw new CopySourceChanged(current)
-  const denied = current.plan.video?.kind === 'drive' && restriction(current, choice)
+  const denied = current.breakdown.video?.kind === 'drive' && restriction(current, choice)
   if (denied) throw new DriveError(denied)
   return current
 }
@@ -104,7 +104,7 @@ interface Unfinished {
   copy: Breakdown
   /** Files this copy asked Drive to create. Their IDs are kept before each request is sent. */
   video?: Created
-  document?: Created & { plan: Breakdown }
+  document?: Created & { breakdown: Breakdown }
 }
 
 // One unfinished copy per account and source document. This record alone decides
@@ -182,16 +182,16 @@ export async function copyToDrive(
   if (denied) throw new DriveError(denied)
   const original = current.video
   const slot = JSON.stringify([account.permissionId, source.file.id])
-  const revision = JSON.stringify([current.plan, choice,
+  const revision = JSON.stringify([current.breakdown, choice,
     choice === 'reuse' && [original?.id, original?.resourceKey], choice === 'copy' && original && recording(original)])
   const earlier = await resume(workspace, slot, revision, signal)
   const entry: Unfinished = earlier?.entry
-    ?? { revision, copy: copyContent(current.plan, { title: (current.plan.title || 'Untitled') + ' (copy)' }) }
+    ?? { revision, copy: copyContent(current.breakdown, { title: (current.breakdown.title || 'Untitled') + ' (copy)' }) }
   // A copied video the user moved stays where it is. Only the messages change.
   const videoElsewhere = !!earlier?.video && !earlier.video.parents?.includes(videos.id)
   if (earlier?.document) {
     unfinished.delete(slot)
-    return { file: earlier.document, plan: entry.document!.plan, videoElsewhere }
+    return { file: earlier.document, breakdown: entry.document!.breakdown, videoElsewhere }
   }
   unfinished.set(slot, entry)
   await checkDestination(workspace, entry.copy, signal)
@@ -212,13 +212,13 @@ export async function copyToDrive(
     }
     signal.throwIfAborted()
     report('Saving Breakdown…')
-    const plan = { ...entry.copy, video }
-    const { data, hash, name } = await documentFile(plan)
-    const created = entry.document = { id: entry.document?.id ?? await drive.reserve(signal), hash, plan }
+    const breakdown = { ...entry.copy, video }
+    const { data, hash, name } = await documentFile(breakdown)
+    const created = entry.document = { id: entry.document?.id ?? await drive.reserve(signal), hash, breakdown }
     const file = await create(drive, created, breakdowns, signal, () =>
       drive.upload({ id: created.id, create: { name, parent: breakdowns.id }, data }, signal))
     unfinished.delete(slot)
-    return { file, plan, videoElsewhere }
+    return { file, breakdown, videoElsewhere }
   } catch (cause) {
     if (cause instanceof CreatedFileShared) {
       unfinished.delete(slot)
@@ -242,7 +242,7 @@ export async function copyDraft(
   signal: AbortSignal, record: (copy: DraftCopy | undefined) => void,
 ) {
   signal = AbortSignal.any([grant, signal])
-  const denied = restriction({ file: await drive.metadata(original, signal), plan: draft }, 'drive')
+  const denied = restriction({ file: await drive.metadata(original, signal), breakdown: draft }, 'drive')
   if (denied) throw new DriveError(denied)
 
   /** The earlier document is no longer this draft's private copy. Leave it, and let the next try make a new one. */
@@ -266,23 +266,23 @@ export async function copyDraft(
 
   const ids = { ...earlier?.ids }
   for (const { id } of [draft, ...draft.patterns]) if (!Object.hasOwn(ids, id)) ids[id] = newId()
-  const plan: Breakdown = {
+  const breakdown: Breakdown = {
     ...draft, id: ids[draft.id], title: conflictTitle(draft.title),
     patterns: draft.patterns.map(segment => ({ ...segment, id: ids[segment.id] })),
   }
-  const { data, hash, name } = await documentFile(plan)
-  if (landed?.sha256Checksum === hash) return { file: landed, plan }
+  const { data, hash, name } = await documentFile(breakdown)
+  if (landed?.sha256Checksum === hash) return { file: landed, breakdown }
   await checkFolder(drive, breakdowns, signal)
   const id = earlier?.id ?? await drive.reserve(signal)
   signal.throwIfAborted()
   record({ id, hashes: [...earlier?.hashes ?? [], hash], ids })
-  const file = landed ? await saveEdits(drive, landed, plan, signal, landed.sha256Checksum, (_, current) => {
+  const file = landed ? await saveEdits(drive, landed, breakdown, signal, landed.sha256Checksum, (_, current) => {
     // It can be shared after the first check. Newer private edits must not follow.
     if (current.shared !== false) abandon(current)
   })
     : confirmed(await drive.upload({ id, create: { name, parent: breakdowns.id }, data }, signal), id, hash)
   try {
-    return { file: checkPrivate(file), plan }
+    return { file: checkPrivate(file), breakdown }
   } catch (cause) {
     record(undefined)
     throw cause

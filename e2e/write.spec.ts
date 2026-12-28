@@ -129,8 +129,8 @@ test('damaged unsaved edits can be downloaded, then discarded to reach the saved
 })
 
 test('a deleted Breakdown comes back with Undo or from the trash', async ({ page }) => {
-  const plan = makeBreakdown({ title: 'Turn', folder: ['Lessons'], patterns: [makePattern({ title: 'Whip' })] })
-  await openWith(page, [plan, makeBreakdown({ title: 'Keep' }), makeBreakdown({ title: 'Drop' })])
+  const breakdown = makeBreakdown({ title: 'Turn', folder: ['Lessons'], patterns: [makePattern({ title: 'Whip' })] })
+  await openWith(page, [breakdown, makeBreakdown({ title: 'Keep' }), makeBreakdown({ title: 'Drop' })])
   const undo = page.getByRole('button', { name: 'Undo' })
   await tile(page, 'Drop').getByRole('link').click()
   await choose(page, 'More', 'Delete Breakdown')

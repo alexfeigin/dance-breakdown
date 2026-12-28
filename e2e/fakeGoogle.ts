@@ -204,9 +204,9 @@ export function person(name: string) {
   return Object.assign(me, {
     name, breakdowns, videos,
     /** Puts a Breakdown in their Drive, or a newer version of it, as another device would. Its ID is `id`. */
-    async save(id: string, plan: Breakdown, folder = breakdowns.id) {
-      const data = new Blob([JSON.stringify(exportBreakdown(plan))], { type: 'application/json' })
-      const create = drive.contents.has(id) ? undefined : { parent: folder, name: plan.title + '.breakdown' }
+    async save(id: string, breakdown: Breakdown, folder = breakdowns.id) {
+      const data = new Blob([JSON.stringify(exportBreakdown(breakdown))], { type: 'application/json' })
+      const create = drive.contents.has(id) ? undefined : { parent: folder, name: breakdown.title + '.breakdown' }
       return drive.upload({ id, create, data }, signal)
     },
     /** Puts the six-second practice video in their Drive. */

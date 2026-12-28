@@ -18,7 +18,9 @@ export interface CachedListing {
   /** The folder last shown in the library, so a reload returns to it. */
   path?: DriveFile[]
 }
-export interface CachedDocument { file: DriveFile; plan: Breakdown }
+export interface CachedDocument { file: DriveFile; breakdown: Breakdown }
+/** As it is stored: `plan` is the old name for a Breakdown, kept so that stored previews stay readable. */
+interface StoredDocument { file: DriveFile; plan: Breakdown }
 /** A visited folder: its checked path from the library root and its children. */
 export interface CachedFolder { path: DriveFile[]; files: DriveFile[] }
 /** A shared document opened or listed here. Before #17 only its ID and key were stored. */
@@ -78,7 +80,10 @@ export async function loadDriveView(account: string) {
     let listing: CachedListing | undefined
     for (const [key, value] of all) {
       if (key === listingKey(account)) listing = value as CachedListing
-      else if (key.startsWith(documentPrefix(account))) documents.push(value as CachedDocument)
+      else if (key.startsWith(documentPrefix(account))) {
+        const { file, plan: breakdown } = value as StoredDocument
+        documents.push({ file, breakdown })
+      }
       else if (key.startsWith(sharedPrefix(account))) shared.push(value as CachedShared)
       else if (key.startsWith(recentPrefix(account))) recent.push(value as CachedRecent)
       else if (key.startsWith(folderPrefix(account))) folders.push(value as CachedFolder)
@@ -92,7 +97,7 @@ export async function loadDriveView(account: string) {
 /** Writes for one account, ignored once `live` turns false (grant ended). */
 export function driveViewWriter(account: string, live: () => boolean) {
   const write = (task: () => Promise<unknown>) => enqueue(() => live() ? task() : Promise.resolve())
-  // Plans can arrive as reactive proxies, which IndexedDB cannot clone. They are plain JSON.
+  // Breakdowns can arrive as reactive proxies, which IndexedDB cannot clone. They are plain JSON.
   const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
   const keep = (key: string, value: DriveFile) => write(() => set(key, { ...plain(value), storedAt: Date.now() }, db()))
   /** Removes an entry, unless a tab stored it again at or after `since`. One transaction, so no tab can write in between. */
@@ -130,7 +135,8 @@ export function driveViewWriter(account: string, live: () => boolean) {
     })),
     dropRecent: (id: string, since: number) => dropBefore(recentPrefix(account) + id, since),
     listing: (value: CachedListing) => write(() => set(listingKey(account), plain(value), db())),
-    document: (value: CachedDocument) => write(() => set(documentPrefix(account) + value.file.id, plain(value), db())),
+    document: ({ file, breakdown }: CachedDocument) =>
+      write(() => set(documentPrefix(account) + file.id, plain<StoredDocument>({ file, plan: breakdown }), db())),
     drop: (id: string) => write(() => del(documentPrefix(account) + id, db())),
     folder: (value: CachedFolder) => write(() => set(folderPrefix(account) + value.path.at(-1)!.id, plain(value), db())),
   }

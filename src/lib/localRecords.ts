@@ -87,13 +87,13 @@ const slugs = (values: Breakdown[]) => values.flatMap(value => value.slug ? [val
 export const breakdownKind: Kind<Breakdown> = {
   prefix: 'breakdown:',
   newestFirst: true,
-  // Legacy plans predate song, bpm and slug. Their IDs and annotations are required.
+  // Old Breakdowns predate song, bpm and slug. Their IDs and annotations are required.
   valid(value): value is Breakdown {
-    const plan = value as Breakdown
-    return text(plan?.id) && text(plan.title) && text(plan.description)
-      && (plan.folder === undefined || validPath(plan.folder))
-      && (plan.slug == null || text(plan.slug)) && (plan.song == null || text(plan.song))
-      && Array.isArray(plan.patterns) && plan.patterns.every(segment =>
+    const breakdown = value as Breakdown
+    return text(breakdown?.id) && text(breakdown.title) && text(breakdown.description)
+      && (breakdown.folder === undefined || validPath(breakdown.folder))
+      && (breakdown.slug == null || text(breakdown.slug)) && (breakdown.song == null || text(breakdown.song))
+      && Array.isArray(breakdown.patterns) && breakdown.patterns.every(segment =>
         text(segment?.id) && text(segment.title) && text(segment.notes) && text(segment.leaders)
         && text(segment.followers) && (segment.timestamp === null || Number.isFinite(segment.timestamp)))
   },
@@ -297,7 +297,7 @@ interface Marker {
 }
 export const markerKey = 'records'
 // Keep the names older versions use, so their data stays readable to them too.
-const plansKey = 'plans'
+const breakdownsKey = 'plans'
 const libraryKey = 'library'
 
 export interface OldLists { breakdowns: Breakdown[]; library: LibraryEntry[] }
@@ -370,13 +370,13 @@ export function importOldLists(values: Map<string, unknown>, { pending, seed }: 
   const library = new Records(libraryKind, values)
   breakdowns.all()
   library.all()
-  const plans = values.get(plansKey) ?? []
+  const oldBreakdowns = values.get(breakdownsKey) ?? []
   const entries = values.get(libraryKey)
-  if (!validList(breakdownKind, plans) || !(entries === undefined || validList(libraryKind, entries))) throw Error('Invalid local data')
+  if (!validList(breakdownKind, oldBreakdowns) || !(entries === undefined || validList(libraryKind, entries))) throw Error('Invalid local data')
   const marker: Marker = existing ?? { version: 1, seeded: !seed, imported: { breakdowns: {}, library: {} } }
   const next = { ...marker, imported: { ...marker.imported } }
   const copies: string[] = []
-  for (const list of [{ breakdowns: plans, library: entries ?? [] }, ...pending ? [pending] : []]) {
+  for (const list of [{ breakdowns: oldBreakdowns, library: entries ?? [] }, ...pending ? [pending] : []]) {
     const first = importList(breakdowns, list.breakdowns, next.imported.breakdowns)
     const second = importList(library, list.library, next.imported.library)
     next.imported = { breakdowns: first.imported, library: second.imported }
