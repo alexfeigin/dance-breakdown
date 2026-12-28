@@ -3,30 +3,30 @@
 [Issue #8](https://github.com/alexfeigin/dance-breakdown/issues/8) covers
 individual invitations through Drive. No recipient list goes into a Breakdown.
 The app uses the permissions API for the paired operation because the document
-and video have separate roles and can fail independently. Open either file
+and Video have separate roles and can fail independently. Open either file
 in Drive for other audiences and advanced permission settings.
 
 ## Share and manage access
 
 **Share** works on a saved revision. The dialog reads live capabilities and
 all pages of permissions. It checks the files again before writing. Share the
-Breakdown as Viewer or Editor and optionally include its video as Viewer.
-**Include video** starts checked for the original shareable recording.
-Clearing it leaves video access unchanged. If Drive cannot share the linked
-video, a warning appears and the button reads **Share without video**. New grants suppress
+Breakdown as Viewer or Editor and optionally include its Video as Viewer.
+**Include Video** starts checked for the original shareable recording.
+Clearing it leaves Video access unchanged. If Drive cannot share the linked
+Video, a warning appears and the button reads **Share without Video**. New grants suppress
 notification email. Send the copied link separately. If Drive rejects a silent
 invitation because the address has no Google Account, use a Google Account
 address or enable **Notify people** in Drive. The app never enables email
 automatically. A rejected invitation is distinct from a lost response.
 
-**Refresh** reads the current saved Breakdown and its linked video.
-A changed video starts unchecked. Refreshing permissions leaves any editor
+**Refresh** reads the current saved Breakdown and its linked Video.
+A changed Video starts unchecked. Refreshing permissions leaves any editor
 draft alone. Closing the dialog resumes the document refresh.
 
 The document goes first. A failed or uncertain first grant stops the operation.
 If a new document grant is missing from the next listing, check again once.
-If still missing, skip the video and tell the sender it was never attempted.
-If only the video fails, the document grant stands. A result that leaves part of the request
+If still missing, skip the Video and tell the sender it was never attempted.
+If only the Video fails, the document grant stands. A result that leaves part of the request
 undone or unconfirmed is shown as a warning, not as a success. An invitation that Drive refused, with nothing
 shared, is shown as an error. Retry reads both grant
 lists and skips sufficient direct rights. The app matches the supplied email
@@ -38,10 +38,10 @@ change between the final read and write remains possible.
 Owners select a recipient’s role on the relevant file to see its actions.
 Only one row expands at a time. Refreshing access closes the controls.
 Owners can change a document role or remove a grant on either file. The app
-can reduce video Editor to Viewer but never offers to promote a video Viewer.
+can reduce Video Editor to Viewer but never offers to promote a Video Viewer.
 Grants identified as inherited only are managed in Drive. Inherited access
 may still apply after removing a direct grant. Changing the recording offers a Viewer grant to each
-visible individual recipient who lacks a matching video grant. Closing the
+visible individual recipient who lacks a matching Video grant. Closing the
 dialog makes no new grants. Closing during a request cannot undo a write
 Drive already received. Reopen sharing to check the result.
 
@@ -53,7 +53,7 @@ in the link. Each Drive request uses the corresponding file's key. Sign-in
 is required in the app, also for files that anyone with the link can open.
 Such a file still needs the user's approval in Picker first. Signed-out visitors
 can try Drive directly, which shows a public Breakdown as raw JSON and opens a
-public video in Drive's player. Showing them in the app instead is undecided: [#69](https://github.com/alexfeigin/dance-breakdown/issues/69).
+public Video in Drive's player. Showing them in the app instead is undecided: [#69](https://github.com/alexfeigin/dance-breakdown/issues/69).
 See the [live checks](../drive-probe.md#signed-out-viewing--2026-12-24).
 
 **Links that need a resource key** are not part of the MVP (owner decision,
@@ -70,7 +70,7 @@ carries the Video's ID and optional resource key (`video`, `videokey`), and
 the targeted Picker offers both files. The user has to select both. A plain click selects
 one, so a hint explains how. Google shows only the files the recipient can open. Any part of the selection counts:
 
-- Only the Breakdown: it opens, and the Video keeps its own **Authorize video** step.
+- Only the Breakdown: it opens, and the Video keeps its own **Authorize Video** step.
 - Only the Video: the screen says so and still asks for the Breakdown.
 - A Video that isn't shared with the recipient is missing from the window. The
   Breakdown can still be approved.
@@ -85,7 +85,7 @@ the Video follows that order with the latest saved Breakdown: playback, the chec
 returning to the tab, retries, **Share** and **Save a copy**. A key from Picker
 stays with the account that chose it. Opening or sharing never writes a key into the Breakdown.
 
-Open in View mode and retain annotations and Cuts if the video fails.
+Open in View mode and retain annotations and Cuts if the Video fails.
 [Video cache checks](drive-documents.md) still apply on every open.
 
 ## Shared library and moves
@@ -104,7 +104,7 @@ on any browser.
   opens by ID, also after a reload. One the list still holds after
   access was removed isn't shown.
 - **Lost access** means Drive answers 404 or trash for that file. The tile,
-  its preview, its Recent entry and its video cleanup reference go. Nothing
+  its preview, its Recent entry and its Video cleanup reference go. Nothing
   needs forgetting by hand.
 - **Anything else is not lost access.** A failed or incomplete list keeps every
   tile and says it could not be checked. A denied, limited or failed check of one
@@ -112,20 +112,20 @@ on any browser.
 - **Accounts.** The remembered list is stored per account, one entry per file, so
   tabs don't erase each other's. A 404 removes an entry only if no tab stored it
   since that check began. A Breakdown whose ownership moves to this account
-  loses its tile but keeps its entry, because it can still use a video. A late answer after
+  loses its tile but keeps its entry, because it can still use a Video. A late answer after
   a switch, expiry or Disconnect changes nothing. Disconnect clears the
   browser's copy, and reconnecting lists the files again.
 - **Opened before #17.** Older versions remembered only the ID and key of each
-  opened Breakdown. Those still count for video cleanup and are checked with
+  opened Breakdown. Those still count for Video cleanup and are checked with
   the list. Drive's answer turns each into a tile or drops it. A failed check keeps it for next time.
 - **Video cleanup** reads the complete list from Drive itself before it offers
-  to trash a video, and again after the user agrees. If that fails, the video is kept.
+  to trash a Video, and again after the user agrees. If that fails, the Video is kept.
   Drive can leave out an approved Breakdown without calling the list incomplete.
   Breakdowns this browser has remembered, from any tab, count anyway.
   They are read again for each check, also after the user agrees. If they can't be
-  read, the video is kept. A shared Breakdown this browser hasn't remembered, or
+  read, the Video is kept. A shared Breakdown this browser hasn't remembered, or
   forgot on Disconnect, can't be counted if the list misses it. The question warns
-  that others may still use the video, and the trash can be undone. The account's
+  that others may still use the Video, and the trash can be undone. The account's
   own Breakdowns outside the workspace folders are [#47](https://github.com/alexfeigin/dance-breakdown/issues/47).
 
 Known limits:

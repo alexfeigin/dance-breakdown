@@ -27,10 +27,10 @@ export function splitIntoParts(opts: {
   return parts
 }
 
-/** "patterns 1–4", "pattern 5" */
+/** "Segments 1–4", "Segment 5" */
 export function partRange(indices: number[]): string {
   if (!indices.length) return 'title only'
   const first = indices[0] + 1
   const last = indices[indices.length - 1] + 1
-  return first === last ? `pattern ${first}` : `patterns ${first}–${last}`
+  return first === last ? `Segment ${first}` : `Segments ${first}–${last}`
 }

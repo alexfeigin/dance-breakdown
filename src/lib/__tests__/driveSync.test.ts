@@ -6,7 +6,7 @@ import { discoverWorkspace } from '../drive'
 import { beginDocument, finishDocument, newDocument } from '../driveCreate'
 import { newDrafts } from '../driveDraft'
 import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 import { FakeDrive } from './fakeDrive'
 
 const entries = new Map<string, string>()
@@ -32,7 +32,7 @@ async function setup() {
   const folders = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, signal)
   const workspace = { drive, signal, ...folders }
   const { file } = await saveLocal(workspace, makeBreakdown({
-    title: 'Initial', patterns: [makePattern({ title: 'A' }), makePattern({ title: 'B' })],
+    title: 'Initial', patterns: [makeSegment({ title: 'A' }), makeSegment({ title: 'B' })],
   }), undefined, signal, vi.fn())
   const upload = vi.spyOn(drive, 'upload')
   async function open(account = 'owner') {
@@ -59,11 +59,11 @@ it('serializes edits during a held acknowledgement and refreshes an idle editor 
     await gate
     return FakeDrive.prototype.upload.call(drive, ...args)
   })
-  editor.plan.value!.title = 'First'
+  editor.breakdown.value!.title = 'First'
   await nextTick()
   const first = editor.save()
-  editor.plan.value!.patterns.reverse()
-  Object.assign(editor.plan.value!.patterns[0], { timestamp: 3, leaders: 'Step', followers: 'Turn' })
+  editor.breakdown.value!.patterns.reverse()
+  Object.assign(editor.breakdown.value!.patterns[0], { timestamp: 3, leaders: 'Step', followers: 'Turn' })
   await vi.advanceTimersByTimeAsync(1000)
   expect(editor.saving.value).toBe(true)
   release()
@@ -76,7 +76,7 @@ it('serializes edits during a held acknowledgement and refreshes an idle editor 
   expect((await saved()).patterns[0]).toMatchObject({ title: 'B', timestamp: 3, leaders: 'Step', followers: 'Turn' })
   await reader.refresh()
   await vi.advanceTimersByTimeAsync(5000)
-  expect(reader.plan.value).toEqual(await saved())
+  expect(reader.breakdown.value).toEqual(await saved())
   expect(reader.dirty.value).toBe(false)
   expect(upload).toHaveBeenCalledTimes(2)
 })
@@ -85,14 +85,14 @@ it('retains failed drafts through a different account, a failed retry and loss o
   const { open, file, upload, drive, saved } = await setup()
   const editor = await open()
   drive.writable = false
-  editor.plan.value!.title = 'Recover'
+  editor.breakdown.value!.title = 'Recover'
   await nextTick()
   await editor.save()
   expect(editor.failure.value).toContain('Quota')
   editor.stop()
   const other = await open('other')
   await vi.advanceTimersByTimeAsync(2000)
-  expect(other.plan.value!.title).toBe('Initial')
+  expect(other.breakdown.value!.title).toBe('Initial')
   expect(upload).toHaveBeenCalledTimes(1)
   const retry = await open()
   await retry.save()
@@ -114,7 +114,7 @@ it('retains failed drafts through a different account, a failed retry and loss o
   const { id, open: create } = await begun()
   expect(newDocument('other', id)).toBeUndefined()
   const creating = await create()
-  creating.plan.value!.title = 'Not in Drive'
+  creating.breakdown.value!.title = 'Not in Drive'
   await nextTick()
   creating.stop()
   finishDocument('owner', id)
@@ -127,7 +127,7 @@ it('warns on quota failure and still saves the current revision to Drive', async
   const { open, saved } = await setup()
   const editor = await open()
   vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('Quota') })
-  editor.plan.value!.title = 'In memory'
+  editor.breakdown.value!.title = 'In memory'
   await nextTick()
   expect(editor.durable.value).toBe(false)
   expect(editor.warning.value).toContain('Keep this tab open')
@@ -146,17 +146,17 @@ it('does not route a late save into a reopened document or clear its newer draft
     await gate
     return result
   })
-  old.plan.value!.title = 'Earlier'
+  old.breakdown.value!.title = 'Earlier'
   await nextTick()
   const saving = old.save()
   await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce())
   old.stop()
   const current = await open()
-  current.plan.value!.title = 'Later'
+  current.breakdown.value!.title = 'Later'
   await nextTick()
   release()
   await saving
-  expect(current.plan.value!.title).toBe('Later')
+  expect(current.breakdown.value!.title).toBe('Later')
   expect([...entries.values()][0]).toContain('Later')
   expect(current.dirty.value).toBe(true)
 })
@@ -165,7 +165,7 @@ it('protects phone notes when a laptop reopens an older offline draft', async ()
   const { open, file, drive, upload, saved } = await setup()
   const laptop = await open()
   drive.writable = false
-  laptop.plan.value!.title = 'Laptop title'
+  laptop.breakdown.value!.title = 'Laptop title'
   await nextTick()
   await laptop.save()
   laptop.stop()
@@ -178,7 +178,7 @@ it('protects phone notes when a laptop reopens an older offline draft', async ()
   await vi.waitFor(() => expect(reopened.saving.value).toBe(false))
   expect((await saved()).patterns[0].leaders).toBe('Phone notes')
   expect(upload).toHaveBeenCalledTimes(2)
-  expect(reopened.plan.value!.title).toBe('Laptop title')
+  expect(reopened.breakdown.value!.title).toBe('Laptop title')
   expect(reopened.conflict.value).toBe(true)
   reopened.reconnect()
   await reopened.resolveDraft('overwrite', async () => false)
@@ -192,7 +192,7 @@ it('protects phone notes when a laptop reopens an older offline draft', async ()
 it('checks the draft base again when Drive changes between reopen and retry', async () => {
   const { open, file, drive, saved, upload } = await setup()
   const editor = await open()
-  editor.plan.value!.title = 'Draft'
+  editor.breakdown.value!.title = 'Draft'
   await nextTick()
   editor.stop()
   const recovered = await open()
@@ -203,17 +203,17 @@ it('checks the draft base again when Drive changes between reopen and retry', as
   expect(recovered.conflict.value).toBe(true)
   expect(upload).toHaveBeenCalledTimes(1)
   await recovered.refresh()
-  recovered.plan.value!.description = 'More edits'
+  recovered.breakdown.value!.description = 'More edits'
   await nextTick()
   recovered.stop()
   const again = await open()
   expect(again.conflict.value).toBe(true)
   await again.resolveDraft('discard', async () => true)
-  expect(again.plan.value!.title).toBe('Newer')
+  expect(again.breakdown.value!.title).toBe('Newer')
   expect(entries.size).toBe(0)
 
   // A draft that doesn't say which version it is based on needs a choice too.
-  again.plan.value!.title = 'Legacy'
+  again.breakdown.value!.title = 'Legacy'
   await nextTick()
   again.stop()
   const [[key, text]] = [...entries]
@@ -221,7 +221,7 @@ it('checks the draft base again when Drive changes between reopen and retry', as
   const legacy = await open()
   await vi.advanceTimersByTimeAsync(2000)
   expect(legacy.conflict.value).toBe(true)
-  expect(legacy.plan.value!.title).toBe('Legacy')
+  expect(legacy.breakdown.value!.title).toBe('Legacy')
   expect((await saved()).title).toBe('Newer')
 })
 
@@ -232,10 +232,10 @@ it('recognizes a lost acknowledgement while newer edits still need saving', asyn
     await FakeDrive.prototype.upload.call(drive, ...args)
     throw new Error('Lost response')
   })
-  editor.plan.value!.title = 'Mine'
+  editor.breakdown.value!.title = 'Mine'
   await nextTick()
   await editor.save()
-  editor.plan.value!.description = 'Still typing'
+  editor.breakdown.value!.description = 'Still typing'
   await nextTick()
   await editor.refresh()
   expect((await saved()).title).toBe('Mine')
@@ -257,11 +257,11 @@ it('recognizes a lost acknowledgement while newer edits still need saving', asyn
   })
   editor.stop()
   const undoing = await open()
-  undoing.plan.value!.title = 'Landed'
+  undoing.breakdown.value!.title = 'Landed'
   await nextTick()
   await undoing.save()
   expect((await saved()).title).toBe('Landed')
-  undoing.plan.value!.title = 'Mine'
+  undoing.breakdown.value!.title = 'Mine'
   await nextTick()
   await undoing.save()
   await vi.advanceTimersByTimeAsync(2000)
@@ -277,9 +277,9 @@ async function begun() {
   const id = (await beginDocument(workspace, [folders.breakdowns], async () => false))!
   const created = vi.fn()
   async function open() {
-    const { doc, file, plan } = newDocument('owner', id)!
+    const { doc, file, breakdown } = newDocument('owner', id)!
     const sync = useDriveSync(vi.fn())
-    sync.start({ ...workspace, documents: createDocumentCache(workspace) }, signal, { file, plan }, undefined,
+    sync.start({ ...workspace, documents: createDocumentCache(workspace) }, signal, { file, breakdown }, undefined,
       { doc, created, confirmShared: async () => false })
     await nextTick()
     return sync
@@ -295,7 +295,7 @@ it('a new Breakdown that landed and was then changed elsewhere is a conflict, no
     await FakeDrive.prototype.upload.call(drive, ...args)
     throw new TypeError('Failed to fetch')
   })
-  editor.plan.value!.title = 'Mine'
+  editor.breakdown.value!.title = 'Mine'
   await nextTick()
   await editor.save()
   const signal = new AbortController().signal
@@ -304,7 +304,7 @@ it('a new Breakdown that landed and was then changed elsewhere is a conflict, no
   await editor.save()
   expect(editor.conflict.value).toBe(true)
   expect(editor.dirty.value).toBe(true)
-  expect(editor.plan.value!.title).toBe('Mine')
+  expect(editor.breakdown.value!.title).toBe('Mine')
   expect(created).toHaveBeenCalledTimes(1)
   await vi.advanceTimersByTimeAsync(5000)
   expect(upload).toHaveBeenCalledTimes(writes)
@@ -316,7 +316,7 @@ it('a new Breakdown that landed and was then changed elsewhere is a conflict, no
 it('discards only the draft that the question was about', async () => {
   const { open, file, upload } = await setup()
   const editor = await open()
-  editor.plan.value!.title = 'Unsaved'
+  editor.breakdown.value!.title = 'Unsaved'
   await nextTick()
   const key = [...entries.keys()][0]
   await editor.resolveDraft('discard', async () => {
@@ -327,25 +327,25 @@ it('discards only the draft that the question was about', async () => {
   expect(upload).not.toHaveBeenCalled()
   expect(entries.get(key)).toBe('replacement')
   expect(editor.warning.value).toContain('Another tab')
-  expect(editor.plan.value!.title).toBe('Initial')
+  expect(editor.breakdown.value!.title).toBe('Initial')
   expect(editor.editable.value).toBe(false)
 
   // If it can't be removed, nothing is dropped.
   entries.clear()
   const kept = await open()
-  kept.plan.value!.title = 'Keep'
+  kept.breakdown.value!.title = 'Keep'
   await nextTick()
   vi.spyOn(localStorage, 'removeItem').mockImplementationOnce(() => { throw new Error('Unavailable') })
   await kept.resolveDraft('discard', async () => true)
   expect(kept.warning.value).toContain('Could not discard')
-  expect(kept.plan.value!.title).toBe('Keep')
+  expect(kept.breakdown.value!.title).toBe('Keep')
   expect(entries.size).toBe(1)
   kept.stop()
 
   // One account's failed page can't discard the draft of another.
   entries.clear()
   const mine = await open()
-  mine.plan.value!.title = 'Private'
+  mine.breakdown.value!.title = 'Private'
   await nextTick()
   mine.stop()
   const failed = useDriveSync(vi.fn())
@@ -353,7 +353,7 @@ it('discards only the draft that the question was about', async () => {
   await failed.resolveDraft('discard', async () => true)
   expect(entries.size).toBe(1)
   failed.unavailable('owner', file.id)
-  expect(failed.plan.value).toBeUndefined()
+  expect(failed.breakdown.value).toBeUndefined()
   await failed.resolveDraft('discard', async () => false)
   expect(entries.size).toBe(1)
   await failed.resolveDraft('discard', async () => true)
@@ -370,12 +370,12 @@ it('renames a file with its title, unless it was renamed in Drive', async () => 
     const { open, file } = await setup()
     file.name = name
     const editor = await open()
-    editor.plan.value!.title = title
+    editor.breakdown.value!.title = title
     await nextTick()
     await editor.save()
     expect(editor.dirty.value).toBe(false)
     expect(file.name).toBe(expected)
-    editor.plan.value!.title = 'Tuck'
+    editor.breakdown.value!.title = 'Tuck'
     await nextTick()
     await editor.save()
     expect(file.name).toBe(next)
@@ -391,18 +391,18 @@ it('a new Breakdown whose answer was lost becomes one file with the latest edits
       if (landed) await FakeDrive.prototype.upload.call(drive, ...args)
       throw new TypeError('Failed to fetch')
     })
-    editor.plan.value!.title = 'Whip'
+    editor.breakdown.value!.title = 'Whip'
     await nextTick()
     await editor.save()
     expect(editor.failure.value).toContain('unconfirmed')
     expect(editor.file.value).toBeDefined()
     editor.pause()
-    editor.plan.value!.title = 'Tuck'
+    editor.breakdown.value!.title = 'Tuck'
     await nextTick()
     editor.stop()
 
     const reopened = await open()
-    expect(reopened.plan.value!.title).toBe('Tuck')
+    expect(reopened.breakdown.value!.title).toBe('Tuck')
     await vi.advanceTimersByTimeAsync(700)
     await vi.waitFor(() => expect(reopened.saving.value).toBe(false))
     await vi.advanceTimersByTimeAsync(700)

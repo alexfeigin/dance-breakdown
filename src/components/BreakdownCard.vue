@@ -3,7 +3,8 @@ import type { RouteLocationRaw } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolder, faMusic, faPlay } from '@fortawesome/free-solid-svg-icons'
 import type { Breakdown, VideoRef } from '../lib/types'
-import { differentFileName, listedPatterns } from '../lib/lookalikes'
+import { differentFileName, listedSegments, tileTitle } from '../lib/lookalikes'
+import { count, segmentTitle } from '../lib/wording'
 
 defineProps<{
   to: RouteLocationRaw
@@ -18,7 +19,7 @@ defineProps<{
   opening?: boolean
 }>()
 
-const source: Record<VideoRef['kind'], string> = { drive: 'Drive video', local: 'Local video' }
+const source: Record<VideoRef['kind'], string> = { drive: 'Drive Video', local: 'Local Video' }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 function relative(ts: number): string {
@@ -34,7 +35,7 @@ function relative(ts: number): string {
 <template>
   <li class="breakdown-card panel footer-tile">
     <RouterLink :to="to" class="card-link" :aria-busy="opening || breakdown === undefined">
-      <h2>{{ breakdown?.title || fileName || 'Untitled Breakdown' }}</h2>
+      <h2>{{ tileTitle(breakdown?.title, fileName) }}</h2>
       <p v-if="folder" class="filename"><FontAwesomeIcon :icon="faFolder" /> {{ folder }}</p>
       <template v-if="breakdown">
         <p v-if="differentFileName(fileName, breakdown.title)" class="filename">{{ fileName }}</p>
@@ -44,15 +45,15 @@ function relative(ts: number): string {
         </p>
         <p v-if="breakdown.description" class="desc">{{ breakdown.description }}</p>
         <ol class="preview">
-          <li v-for="p in breakdown.patterns.slice(0, listedPatterns)" :key="p.id">{{ p.title || 'Untitled pattern' }}</li>
-          <li v-if="breakdown.patterns.length > listedPatterns" class="more">+ {{ breakdown.patterns.length - listedPatterns }} more</li>
+          <li v-for="p in breakdown.patterns.slice(0, listedSegments)" :key="p.id">{{ segmentTitle(p.title) }}</li>
+          <li v-if="breakdown.patterns.length > listedSegments" class="more">+ {{ breakdown.patterns.length - listedSegments }} more</li>
         </ol>
       </template>
     </RouterLink>
     <div v-if="breakdown" class="meta">
       <span v-if="opening" role="status">Opening…</span>
       <span v-else>
-        {{ breakdown.patterns.length }} {{ breakdown.patterns.length === 1 ? 'pattern' : 'patterns' }}
+        {{ count(breakdown.patterns.length, 'Segment') }}
         <template v-if="breakdown.video"> · <span class="part"><FontAwesomeIcon :icon="faPlay" /> {{ source[breakdown.video.kind] }}</span></template>
         · <span class="part">{{ relative(breakdown.updatedAt) }}</span>
       </span>

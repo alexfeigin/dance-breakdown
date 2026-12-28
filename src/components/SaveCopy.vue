@@ -42,7 +42,7 @@ const halted = ref(false)
 const persist = ref(props.persist)
 const done = shallowRef<{ message: string; route: RouteLocationRaw; localId?: string }>()
 
-const hasVideo = computed(() => source.value?.plan.video?.kind === 'drive')
+const hasVideo = computed(() => source.value?.breakdown.video?.kind === 'drive')
 const driveDenied = computed(() => source.value && restriction(source.value, 'drive'))
 const size = computed(() => source.value?.video?.size ? fileSize(Number(source.value.video.size)) : '')
 const sized = (label: string) => size.value ? label + ' (' + size.value + ')' : label
@@ -51,20 +51,20 @@ const choices = computed(() => {
   const current = source.value
   if (!current) return []
   const options: { value: VideoChoice; label: string; detail: string }[] = destination.value === 'drive' ? [
-    { value: 'reuse', label: 'Use the original video', detail: 'Uses no extra storage. ' + (current.video?.ownedByMe
+    { value: 'reuse', label: 'Use the original Video', detail: 'Uses no extra storage. ' + (current.video?.ownedByMe
       ? 'Both Breakdowns depend on this one recording.'
-      : 'It belongs to someone else. Your copy loses the video if they delete it or remove your access.') },
-    { value: 'copy', label: sized('Copy the video too'),
+      : 'It belongs to someone else. Your copy loses the Video if they delete it or remove your access.') },
+    { value: 'copy', label: sized('Copy the Video too'),
       detail: 'Uses ' + size.value + ' of Drive storage in ' + account + '. Your copy won’t depend on the original.' },
   ] : [
-    { value: 'download', label: sized('Download the video'),
+    { value: 'download', label: sized('Download the Video'),
       detail: 'Plays here now and is saved to your downloads, so you can re-open it after a reload.' },
   ]
-  options.push({ value: 'none', label: 'Save without the video', detail: 'Keeps the notes and Cuts.' })
+  options.push({ value: 'none', label: 'Save without the Video', detail: 'Keeps the notes and Cuts.' })
   return options.map(option => ({ ...option, denied: restriction(current, option.value) }))
 })
 
-/** Preselect only what keeps the video. Going without it is always the user's decision. */
+/** Preselect only what keeps the Video. Going without it is always the user's decision. */
 function choose(to: 'drive' | 'local') {
   destination.value = to
   choice.value = choices.value.find(option => option.value !== 'none' && !option.denied)?.value
@@ -110,15 +110,15 @@ async function save() {
   halted.value = false
   try {
     if (destination.value === 'drive') {
-      const { file, plan, videoElsewhere } = await copyToDrive(target, from, policy, signal, report)
+      const { file, breakdown, videoElsewhere } = await copyToDrive(target, from, policy, signal, report)
       if (!target.signal.aborted) {
-        target.documents.remember(file, plan)
+        target.documents.remember(file, breakdown)
         target.added(file)
       }
       const shared = policy === 'reuse' && !from.video?.ownedByMe
       finish({
-        message: 'Copy saved to ' + account + '.' + (shared ? ' It still depends on someone else’s video.'
-          : policy === 'copy' ? ' Its own video is in ' + (videoElsewhere ? 'another folder in your Drive.' : 'your Videos folder.') : ''),
+        message: 'Copy saved to ' + account + '.' + (shared ? ' It still depends on someone else’s Video.'
+          : policy === 'copy' ? ' Its own Video is in ' + (videoElsewhere ? 'another folder in your Drive.' : 'your Videos folder.') : ''),
         route: { name: 'drive', params: { fileId: file.id } },
       })
     } else {
@@ -127,7 +127,7 @@ async function save() {
       if (video) downloadUrl(video.name, video.url)
       finish({
         message: 'Copy saved in this browser.' + (video
-          ? ' The video was sent to your downloads. Keep that file: after a reload you’ll need to re-open it.' : ''),
+          ? ' The Video was sent to your downloads. Keep that file: after a reload you’ll need to re-open it.' : ''),
         route: { name: 'breakdown', params: { id: routeKey(copy) } }, localId: video ? copy.id : undefined,
       })
     }
@@ -195,7 +195,7 @@ onBeforeUnmount(() => {
     <template v-if="done">
       <p role="status">{{ done.message }}</p>
       <div class="dialog-actions">
-        <button v-if="done.localId" class="quiet" @click="downloadAgain"><FontAwesomeIcon :icon="faDownload" /> Download video again</button>
+        <button v-if="done.localId" class="quiet" @click="downloadAgain"><FontAwesomeIcon :icon="faDownload" /> Download Video again</button>
         <button class="primary" @click="openCopy">Open copy</button>
       </div>
     </template>

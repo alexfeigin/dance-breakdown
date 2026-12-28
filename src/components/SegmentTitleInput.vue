@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import type { LibraryEntry } from '../lib/types'
-import { addLibraryEntry, state } from '../composables/store'
+import type { Move } from '../lib/types'
+import { addMove, state } from '../composables/store'
 import { flash } from '../composables/flash'
 
 /**
- * Pattern name field with a dropdown of library patterns. Picking one fills
+ * Segment name field with a dropdown of moves from the Move Library. Picking one fills
  * the name; a name typed by hand is added to the library when the field loses
- * focus, so breakdown patterns and the library stay in step.
+ * focus, so Segments and the Move Library stay in step.
  */
 const model = defineModel<string>({ required: true })
 defineProps<{ label: string }>()
 
-/** Names that are placeholders, not real patterns, and never go into the library. */
-const PLACEHOLDERS = new Set(['new pattern', 'untitled pattern'])
 const norm = (s: string) => s.trim().toLowerCase()
+/** Names a Segment starts with, which never go into the Move Library. Stored Segments still have the old ones. */
+const PLACEHOLDERS = new Set(['new segment', 'untitled segment', 'new pattern', 'untitled pattern'])
 
 const input = ref<HTMLInputElement>()
 const open = ref(false)
@@ -44,7 +44,7 @@ function onInput() {
   active.value = -1
   open.value = true
 }
-function pick(entry: LibraryEntry) {
+function pick(entry: Move) {
   model.value = entry.name
   open.value = false
   typed.value = false
@@ -74,7 +74,7 @@ function onKeydown(event: KeyboardEvent) {
 function onBlur() {
   open.value = false
   if (model.value !== valueAtFocus && isNew.value) {
-    const entry = addLibraryEntry(model.value)
+    const entry = addMove(model.value)
     if (entry) flash(`Added “${entry.name}” to your Move Library`)
   }
 }
@@ -100,7 +100,7 @@ defineExpose({
       :aria-expanded="open"
       :aria-controls="listId"
       :aria-activedescendant="active >= 0 ? `${listId}-${active}` : undefined"
-      placeholder="Pattern name"
+      placeholder="Segment name"
       @focus="onFocus"
       @input="onInput"
       @keydown="onKeydown"

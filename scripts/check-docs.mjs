@@ -1,5 +1,6 @@
 // Mechanical documentation rules, run by `npm run verify`:
 // - terms that GLOSSARY.md lists after _Avoid_ stay out of UI, accessibility text and docs;
+// - "pattern" and "plan", the old names of a Segment and a Breakdown, stay out of code, tests and file names too;
 // - relative Markdown links and their #anchors resolve;
 // - each repo skill is named dance-breakdown-*, has valid frontmatter and is reachable
 //   by both Claude Code (.claude/skills/<name>/) and Codex (.agents/skills/<name>, a symlink to it);
@@ -20,7 +21,7 @@ export function avoidedTerms(glossary) {
     .filter(Boolean)
 }
 
-function termPattern(term) {
+function termExpression(term) {
   const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
   return new RegExp(`\\b${escaped}s?\\b`, 'gi')
 }
@@ -28,13 +29,52 @@ function termPattern(term) {
 export function findAvoidedTerms(files, terms) {
   const problems = []
   for (const { path, text } of files) {
-    if (glossaryExempt.some(pattern => pattern.test(path))) continue
+    if (glossaryExempt.some(exempt => exempt.test(path))) continue
     for (const term of terms) {
-      for (const match of text.matchAll(termPattern(term))) {
+      for (const match of text.matchAll(termExpression(term))) {
         const line = text.slice(0, match.index).split('\n').length
         problems.push(`${path}:${line}: “${match[0]}” is listed under _Avoid_ in GLOSSARY.md`)
       }
     }
+  }
+  return problems
+}
+
+const oldWords = /[Pp]atterns?|PATTERNS?|(?<![Ee]x)[Pp]lans?(?![a-z])/g
+// The mockup is what the app grew out of, and these two files are about the words themselves.
+const oldWordsExempt = /^docs\/mockup\.html$|^GLOSSARY\.md$|^scripts\/check-docs(\.test)?\.mjs$/
+const oldWordsAllowed = [
+  // Keys and values in stored data and exported files. Taking them apart needs a current name: `{ patterns: segments }`.
+  /\.(patterns|plans)\b/g, /(?<![\w$])(patterns|plans)\??:|\"(patterns|plans)\":/g, /`(patterns|plans?)`/g,
+  // Titles that stored Segments still have.
+  /'(new|untitled) pattern'/g,
+  // Old links.
+  /\/plan\//g,
+  // Everyday words, and a name that ESLint chose.
+  /strategy pattern|patterns to follow|plan classes|IgnorePattern/gi,
+]
+/** Stored keys and values in a form that would hide an old name elsewhere, such as in `'Segment' : 'patterns'`. */
+const oldWordsAllowedIn = {
+  'src/lib/localStore.ts': /'patterns'/g,
+  'src/lib/localRecords.ts': /'plans'/g,
+  'src/lib/__tests__/localStore.test.ts': /'plans'/g,
+  'src/lib/transfer.ts': /'plan'/g,
+  'src/lib/driveDocuments.ts': /'plan'/g,
+  'src/lib/driveViewCache.ts': /\bplan:|`plan`/g,
+  'e2e/fixtures.ts': /\bplans\b/g,
+  'docs/contracts/local-persistence.md': /\{ plans,/g,
+  'docs/contracts/drive-workspace.md': /\{ file, plan \}/g,
+}
+
+export function findOldWords(files) {
+  const problems = []
+  const report = (where, word) => problems.push(`${where}: “${word}” is an old name. Say Segment for pattern, move for an entry of the Move Library, and Breakdown for plan. Exceptions are in scripts/check-docs.mjs`)
+  for (const { path, text } of files) {
+    if (oldWordsExempt.test(path)) continue
+    for (const [word] of path.matchAll(oldWords)) report(path, word)
+    const allowed = [...oldWordsAllowed, ...oldWordsAllowedIn[path] ? [oldWordsAllowedIn[path]] : []]
+    const rest = allowed.reduce((left, expression) => left.replace(expression, found => ' '.repeat(found.length)), text)
+    for (const match of rest.matchAll(oldWords)) report(`${path}:${rest.slice(0, match.index).split('\n').length}`, match[0])
   }
   return problems
 }
@@ -103,8 +143,8 @@ export function findSkillProblems(root, paths) {
 }
 
 const suites = [
-  { suite: 'Browser', pattern: /^e2e\/.*\.spec\.ts$/ },
-  { suite: 'Unit', pattern: /\.test\.(ts|mjs)$/ },
+  { suite: 'Browser', files: /^e2e\/.*\.spec\.ts$/ },
+  { suite: 'Unit', files: /\.test\.(ts|mjs)$/ },
 ]
 
 export function findFlowProblems(root, paths) {
@@ -120,10 +160,10 @@ export function findFlowProblems(root, paths) {
     }
   }
   compare('file', flows.flatMap(flow => flow.files), paths.filter(path => /^src\/.*\.(ts|vue)$/.test(path) && !path.includes('__tests__')))
-  for (const { suite, pattern } of suites) {
+  for (const { suite, files } of suites) {
     const kind = suite.toLowerCase()
     const titles = []
-    for (const path of paths.filter(path => pattern.test(path))) {
+    for (const path of paths.filter(path => files.test(path))) {
       const text = readFileSync(join(root, path), 'utf8')
       if (/\bdescribe(\.\w+)*\.(each|for)\b/.test(text)) problems.push(`${path}: put examples of one rule in a loop inside one test, not in describe.each`)
       for (const [, each, title] of text.matchAll(/^\s*(?:it|test)(\.(?:each|for|only|skip|fixme|fails|todo))?\((?:'([^'\n]*)')?/gm)) {
@@ -158,7 +198,8 @@ export function checkDocs(root) {
   const read = path => ({ path, text: readFileSync(join(root, path), 'utf8') })
   const userFacing = paths.filter(path => /\.md$|^index\.html$|^src\/.*\.(vue|ts)$/.test(path)).map(read)
   const terms = avoidedTerms(readFileSync(join(root, 'GLOSSARY.md'), 'utf8'))
-  return [...findAvoidedTerms(userFacing, terms), ...findBrokenLinks(root, userFacing), ...findSkillProblems(root, paths), ...findFlowProblems(root, paths)]
+  const written = paths.filter(path => /\.(md|html|css|vue|ts|js|mjs|json)$/.test(path) && path !== 'package-lock.json').map(read)
+  return [...findAvoidedTerms(userFacing, terms), ...findOldWords(written), ...findBrokenLinks(root, userFacing), ...findSkillProblems(root, paths), ...findFlowProblems(root, paths)]
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

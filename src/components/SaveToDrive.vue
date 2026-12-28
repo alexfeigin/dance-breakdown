@@ -49,7 +49,7 @@ function describe({ path, found, missing, shared }: Destination, title: string, 
     : missing.length ? [(missing.length > 1 ? 'The folders ' + quoted(missing) + ' will be created.' : 'The folder ' + quoted(missing) + ' will be created.')
       + ' If you made ' + quoted(missing.slice(0, 1)) + ' in Google Drive yourself, choose it below, because this app can’t see it yet.'] : []
   return ['Save “' + title + '” to “' + place + '” in ' + account + '?', ...notes,
-    'The browser copy will be removed only after the save succeeds. Your source video stays on this device.'].join('\n\n')
+    'The browser copy will be removed only after the save succeeds. Your source Video stays on this device.'].join('\n\n')
 }
 
 /** Shows where the save goes, until the user agrees. Undefined when it is cancelled. */
@@ -99,8 +99,8 @@ async function save(original = props.breakdown) {
   const file = getLocalVideo(original.id)?.file
   if (snapshot.video?.kind === 'local' && !file) {
     missingVideo.value = true
-    message.value = props.listed ? 'Open this Breakdown and re-open its video first, so the video is saved too.'
-      : 'Re-open video below to include your video, or cancel.'
+    message.value = props.listed ? 'Open this Breakdown and re-open its Video first, so the Video is saved too.'
+      : 'Re-open Video below to include your Video, or cancel.'
     return
   }
   missingVideo.value = false
@@ -118,7 +118,7 @@ async function save(original = props.breakdown) {
     sending = true
     const result = await saveLocal(target, snapshot, file, signal, text => { message.value = text }, destination)
     signal.throwIfAborted()
-    target.documents.remember(result.file, result.plan)
+    target.documents.remember(result.file, result.breakdown)
     // The tiles can miss any folder on the way: made now, by an earlier try, or by hand and just chosen.
     result.folders.forEach((folder, i) => { if (i) target.added(folder, result.folders.slice(0, i)) })
     target.added(result.file, result.folders)

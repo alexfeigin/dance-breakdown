@@ -4,7 +4,7 @@ import { createDocumentCache } from '../../composables/documentCache'
 import { useDriveSync } from '../../composables/driveSync'
 import { discoverWorkspace } from '../drive'
 import { openDocument, readDocument, saveEdits, saveLocal } from '../driveDocuments'
-import { makeBreakdown, makePattern } from '../seed'
+import { makeBreakdown, makeSegment } from '../seed'
 import type { Breakdown } from '../types'
 import { FakeDrive } from './fakeDrive'
 import { fakeStorage } from './fakeKv'
@@ -27,7 +27,7 @@ async function conflicted() {
   const folders = await discoverWorkspace(drive, { getItem: () => null, setItem: vi.fn() }, forever)
   const { file } = await saveLocal({ drive, signal: forever, ...folders }, makeBreakdown({
     title: 'Lesson', song: 'Song', bpm: 90, video: { kind: 'drive', id: 'missing-clip', resourceKey: 'key' },
-    patterns: [makePattern({ title: 'A', timestamp: 1 }), makePattern({ title: 'B' })],
+    patterns: [makeSegment({ title: 'A', timestamp: 1 }), makeSegment({ title: 'B' })],
   }), undefined, forever, vi.fn())
   async function open() {
     const workspace = { drive, signal: forever, ...folders }
@@ -40,9 +40,9 @@ async function conflicted() {
   const phone = await text(file.id)
   phone.patterns[0].notes = 'From the phone'
   const editor = await open()
-  editor.plan.value!.patterns[1].notes = 'From the laptop'
+  editor.breakdown.value!.patterns[1].notes = 'From the laptop'
   await nextTick()
-  const draft: Breakdown = JSON.parse(JSON.stringify(editor.plan.value))
+  const draft: Breakdown = JSON.parse(JSON.stringify(editor.breakdown.value))
   await saveEdits(drive, file, phone, forever)
   await editor.refresh()
   expect(editor.conflict.value).toBe(true)
@@ -78,13 +78,13 @@ it('a retried Keep both finishes the same private copy', async () => {
   expect(editor.failure.value).toContain('Browser storage is full')
   expect(await editor.keepBoth(forever)).toBeUndefined()
   expect(editor.failure.value).toContain('Your draft is kept.')
-  editor.plan.value!.patterns.push(makePattern({ title: 'C' }))
+  editor.breakdown.value!.patterns.push(makeSegment({ title: 'C' }))
   await nextTick()
   editor.stop()
   const reloaded = await open()
   expect(reloaded.conflict.value).toBe(true)
   expect(await reloaded.keepBoth(forever)).toBeTruthy()
-  await expectKept({ ...draft, updatedAt: expect.any(Number) as never, patterns: [...draft.patterns, makePattern({ title: 'C' })] })
+  await expectKept({ ...draft, updatedAt: expect.any(Number) as never, patterns: [...draft.patterns, makeSegment({ title: 'C' })] })
 
   // A copy that others can see by now gets no newer edits. They go to a new one.
   const second = await conflicted()
@@ -92,7 +92,7 @@ it('a retried Keep both finishes the same private copy', async () => {
   second.loseResponse()
   await second.editor.keepBoth(forever)
   const copy = copies()[0]
-  second.editor.plan.value!.description = 'Private update'
+  second.editor.breakdown.value!.description = 'Private update'
   await nextTick()
   second.upload.mockClear()
   const metadata = drive.metadata.bind(drive)

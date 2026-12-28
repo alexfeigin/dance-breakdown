@@ -40,6 +40,7 @@ import DriveShare from './DriveShare.vue'
 import SaveCopy from './SaveCopy.vue'
 import BreakdownMenu from './BreakdownMenu.vue'
 import BreakdownCard from './BreakdownCard.vue'
+import { breakdownTitle } from '../lib/wording'
 
 const props = defineProps<{
   workspace: Workspace; selecting?: boolean; search?: string
@@ -195,11 +196,11 @@ async function create(name: string) {
   await browse(path.value)
 }
 
-/* ---------- Create: a new Breakdown in the open folder, from the section's heading, or for a video, from its tile. ---------- */
+/* ---------- Create: a new Breakdown in the open folder, from the section's heading, or for a Video, from its tile. ---------- */
 /** Whether a new Breakdown has a folder on screen to go in. */
 const canStart = computed(() => !props.selecting && !moving.value && !showRecent.value && documents.value && !!canCreate.value)
 const starting = ref(false)
-/** The video that the new Breakdown is for. */
+/** The Video that the new Breakdown is for. */
 const startingFor = ref<string>()
 const notice = computed(() => !props.selecting && createNotice.value?.account === target.account.permissionId ? createNotice.value.text : '')
 function dropNotice() {
@@ -247,7 +248,7 @@ const unfinished = computed(() => moving.value || showRecent.value || !documents
 async function discard({ title, doc }: (typeof drafts.value)[number]) {
   const account = target.account.permissionId
   const { id } = doc
-  const name = '“' + (title || 'Untitled') + '”'
+  const name = '“' + breakdownTitle(title) + '”'
   // It may have arrived although its answer didn't.
   const found = doc.hashes.length ? await target.drive.metadata({ id }, signal).catch(() => undefined) : undefined
   signal.throwIfAborted()
@@ -487,8 +488,8 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
     const current = await target.documents.read(file, true)
     signal.throwIfAborted()
     if (action === 'export') {
-      downloadText(fileSlug(current.plan.title) + '.json', JSON.stringify(exportBreakdown(current.plan), null, 2), 'application/json')
-    } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.plan, videoKeys) }
+      downloadText(fileSlug(current.breakdown.title) + '.json', JSON.stringify(exportBreakdown(current.breakdown), null, 2), 'application/json')
+    } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.breakdown, videoKeys) }
   })
   await settled()
 }
@@ -599,9 +600,9 @@ function openLibrary(root: DriveFile) {
       </p>
       <ul v-if="unfinished.length" class="unfinished">
         <li v-for="draft in unfinished" :key="draft.doc.id" class="panel">
-          <span><strong>{{ draft.title || 'Untitled' }}</strong> <span class="muted">{{ draft.doc.hashes.length ? 'Not confirmed in Drive' : 'Not in Drive yet' }}</span></span>
-          <button class="small" :disabled="locked" :aria-label="'Open ' + (draft.title || 'Untitled')" @click="editNew(draft.doc.id)">Open</button>
-          <button class="small quiet" :disabled="locked" :aria-label="'Discard ' + (draft.title || 'Untitled')" @click="run(() => discard(draft))">Discard</button>
+          <span><strong>{{ breakdownTitle(draft.title) }}</strong> <span class="muted">{{ draft.doc.hashes.length ? 'Not confirmed in Drive' : 'Not in Drive yet' }}</span></span>
+          <button class="small" :disabled="locked" :aria-label="'Open ' + breakdownTitle(draft.title)" @click="editNew(draft.doc.id)">Open</button>
+          <button class="small quiet" :disabled="locked" :aria-label="'Discard ' + breakdownTitle(draft.title)" @click="run(() => discard(draft))">Discard</button>
         </li>
       </ul>
       <ul v-if="folders.length || path.length > 1" class="folders">
@@ -645,7 +646,7 @@ function openLibrary(root: DriveFile) {
         </template>
       </ul>
       <p v-else-if="!items.length && !folders.length && !busy && !message && !moving" class="empty-state">
-        <template v-if="selecting">No videos here yet. Upload one or browse Drive.</template>
+        <template v-if="selecting">No Videos here yet. Upload one or browse Drive.</template>
         <template v-else>
           No files in your Drive folder “{{ folder.name }}” yet.
           <template v-if="!documents && path.length === 1">Videos you add to a Breakdown appear here.</template>

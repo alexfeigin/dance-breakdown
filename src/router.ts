@@ -17,7 +17,7 @@ export const router = createRouter({
     { path: '/breakdown/:id/view', name: 'view', component: BreakdownWatchView, props: true },
     { path: '/breakdown/:id/cut', name: 'cut', component: BreakdownCutView, props: true, meta: { title: 'Cutting times' } },
     { path: '/breakdown/:id/print', name: 'print', component: BreakdownPrintView, props: true, meta: { bare: true } },
-    // Links from before breakdowns were called that: the old path really is /plan/.
+    // Links from before Breakdowns were called that: the old path really is /plan/.
     { path: '/plan/:rest(.*)', redirect: to => ({ path: `/breakdown/${String(to.params.rest)}`, query: to.query }) },
     // One record, so moving between a Drive Breakdown and its handout keeps the page and its unsaved edits.
     { path: '/drive/:fileId/:screen(print)?', name: 'drive', component: DriveView, props: true },

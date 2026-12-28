@@ -71,7 +71,7 @@ export async function downloadVideo(
           bytes += chunk.length
           // Metadata can be missing or stale by the time the response arrives.
           checkVideoSize(bytes)
-          notify('Downloading video · ' + (size ? Math.floor(100 * bytes / size) + '%' : bytes + ' bytes'))
+          notify('Downloading Video · ' + (size ? Math.floor(100 * bytes / size) + '%' : bytes + ' bytes'))
           output.enqueue(chunk)
         },
       }), { signal: controller.signal })

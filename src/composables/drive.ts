@@ -44,7 +44,7 @@ export type Workspace = ConnectedWorkspace & {
    * documents the cache refreshes.
    */
   browsed(path: DriveFile[], items: DriveFile[], confirmed?: boolean): void
-  /** Remembers a checked listing without showing it, as in the video chooser. */
+  /** Remembers a checked listing without showing it, as in the Video chooser. */
   listed(path: DriveFile[], items: DriveFile[]): void
   /**
    * Call before asking Drive for a listing, and pass the answer through the result. It takes out what

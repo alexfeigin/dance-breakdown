@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
-import { makeBreakdown, makePattern } from '../src/lib/seed'
+import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import { connect, expectSynced, loseConnection, person, useDrive } from './fakeGoogle'
-import { anotherTab, choose, expect, expectPatterns, newFolder, openFolder, place, test, tile } from './fixtures'
+import { anotherTab, choose, expect, expectSegments, newFolder, openFolder, place, test, tile } from './fixtures'
 
 const title = (page: Page) => page.getByLabel('Breakdown title')
 const create = (page: Page) => page.getByRole('button', { name: 'Create in Google Drive' })
@@ -16,14 +16,14 @@ async function name(page: Page, text: string) {
 /** Ana's Drive with one Breakdown, open in the editor. */
 async function openRoutine(page: Page) {
   const ana = person('ana')
-  const plan = makeBreakdown({ title: 'Routine', patterns: [makePattern({ title: 'Whip' })] })
-  await ana.save('routine', plan)
+  const breakdown = makeBreakdown({ title: 'Routine', patterns: [makeSegment({ title: 'Whip' })] })
+  await ana.save('routine', breakdown)
   await useDrive(page, ana)
   await page.goto('')
   await connect(page, ana)
   await tile(page, 'Routine').getByRole('link').click()
   await expect(title(page)).toHaveValue('Routine')
-  return { ana, plan }
+  return { ana, breakdown }
 }
 
 test('a new Breakdown becomes one file in Drive and opens in another browser', async ({ page, anotherBrowser }) => {
@@ -43,7 +43,7 @@ test('a new Breakdown becomes one file in Drive and opens in another browser', a
 
   await name(page, 'Sugar push')
   await page.getByLabel('Song').fill('Lucy')
-  await choose(page, '+ Add pattern', 'Blank pattern')
+  await choose(page, '+ Add Segment', 'Blank Segment')
   await page.keyboard.type('Anchor')
   await page.keyboard.press('Enter')
   await expectSynced(page)
@@ -55,7 +55,7 @@ test('a new Breakdown becomes one file in Drive and opens in another browser', a
   await connect(phone, ana)
   await tile(phone, 'Sugar push').getByRole('link').click()
   await expect(phone.getByLabel('Song')).toHaveValue('Lucy')
-  await expectPatterns(phone, ['Anchor'])
+  await expectSegments(phone, ['Anchor'])
   await name(phone, 'Sugar push, slower')
   await expectSynced(phone)
   // The first browser looks for changes every few seconds.
@@ -144,13 +144,13 @@ test('edits made offline are saved when the connection returns, also after closi
 })
 
 test('a newer version in Drive is replaced only after a yes', async ({ page }) => {
-  const { ana, plan } = await openRoutine(page)
+  const { ana, breakdown } = await openRoutine(page)
   const conflict = page.getByText('Both versions are safe: yours in this browser, the other in Drive.')
   async function editBothSides(mine: string, theirs: string) {
     const reconnect = await loseConnection(page)
     await name(page, mine)
     await expect(page.getByText('Unsaved edits')).toBeVisible()
-    await ana.save('routine', { ...plan, title: theirs })
+    await ana.save('routine', { ...breakdown, title: theirs })
     await reconnect()
     await expect(conflict).toBeVisible()
   }
@@ -207,7 +207,7 @@ test('creating in a shared folder asks first', async ({ page }) => {
 })
 
 test('losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown', async ({ page }) => {
-  const { ana, plan } = await openRoutine(page)
+  const { ana, breakdown } = await openRoutine(page)
   const { capabilities } = ana.file('routine')
   capabilities!.canEdit = false
   await name(page, 'Unsaved')
@@ -221,7 +221,7 @@ test('losing the right to edit keeps the unsaved edits, and losing access hides 
   capabilities!.canEdit = true
   await page.getByRole('button', { name: 'Retry access' }).click()
   await expectSynced(page)
-  expect(await ana.saved('routine')).toMatchObject({ title: 'Unsaved', patterns: plan.patterns.map(({ title }) => ({ title })) })
+  expect(await ana.saved('routine')).toMatchObject({ title: 'Unsaved', patterns: breakdown.patterns.map(({ title }) => ({ title })) })
 
   ana.file('routine').trashed = true
   await expect(page.getByRole('heading', { name: 'Unsaved', exact: true })).toHaveCount(0)

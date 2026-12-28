@@ -5,8 +5,8 @@ import { useDriveView } from '../composables/driveView'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { VueDraggable } from 'vue-draggable-plus'
-import type { Pattern } from '../lib/types'
-import { makePattern } from '../lib/seed'
+import type { Segment } from '../lib/types'
+import { makeSegment } from '../lib/seed'
 import { fileSlug, formatBreakdown } from '../lib/markdown'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
@@ -15,22 +15,23 @@ import {
 import { exportBreakdown, normalizeBpm } from '../lib/transfer'
 import { copyText, downloadText } from '../lib/browser'
 import { objectKey } from '../lib/objectKey'
-import { addLibraryEntry, copyPattern, duplicateBreakdown, findBreakdown, isStored, nameSlug, patternFromLibrary, routeKey, state } from '../composables/store'
+import { addMove, copySegment, duplicateBreakdown, findBreakdown, isStored, nameSlug, segmentFromMove, routeKey, state } from '../composables/store'
 import { getLocalVideo, setLocalVideo } from '../composables/localVideos'
 import { flash } from '../composables/flash'
 import { settings } from '../composables/settings'
-import PatternCard from '../components/PatternCard.vue'
+import SegmentCard from '../components/SegmentCard.vue'
 import DropMenu from '../components/DropMenu.vue'
 import VideoPanel from '../components/VideoPanel.vue'
 import SaveToDrive from '../components/SaveToDrive.vue'
 import CopyDialog from '../components/CopyDialog.vue'
 import SlugDialog from '../components/SlugDialog.vue'
 import AutoTextarea from '../components/AutoTextarea.vue'
+import { count, segmentTitle } from '../lib/wording'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
 const drive = useDriveView()
-const breakdown = computed(() => drive?.plan ?? findBreakdown(props.id))
+const breakdown = computed(() => drive?.breakdown ?? findBreakdown(props.id))
 
 /* Bump updatedAt whenever content (anything except updatedAt) is edited here. A newer version from another tab is as stored. */
 watch(
@@ -58,62 +59,62 @@ async function revealDescription() {
   descriptionInput.value?.focus()
 }
 
-/* ---------- pattern list operations ---------- */
-const cardRefs = new Map<string, InstanceType<typeof PatternCard>>()
+/* ---------- Segment list operations ---------- */
+const cardRefs = new Map<string, InstanceType<typeof SegmentCard>>()
 const compact = ref(false)
-const removed = ref<{ pattern: Pattern; index: number; prevId?: string; nextId?: string } | null>(null)
+const removed = ref<{ segment: Segment; index: number; prevId?: string; nextId?: string } | null>(null)
 
-async function focusPattern(pattern: Pattern, select = false) {
+async function focusSegment(segment: Segment, select = false) {
   await nextTick()
-  document.querySelector(`[data-pattern-id="${pattern.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  cardRefs.get(pattern.id)?.focusTitle(select)
+  document.querySelector(`[data-segment-id="${segment.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  cardRefs.get(segment.id)?.focusTitle(select)
 }
 
-function addPattern(pattern: Pattern = makePattern(), index?: number) {
+function addSegment(segment: Segment = makeSegment(), index?: number) {
   if (!breakdown.value) return
   const list = breakdown.value.patterns
-  list.splice(index ?? list.length, 0, pattern)
+  list.splice(index ?? list.length, 0, segment)
   compact.value = false
-  void focusPattern(pattern, true)
-  flash('Pattern added')
+  void focusSegment(segment, true)
+  flash('Segment added')
 }
-function movePattern(pattern: Pattern, delta: number) {
+function moveSegment(segment: Segment, delta: number) {
   const list = breakdown.value!.patterns
-  const from = list.indexOf(pattern)
+  const from = list.indexOf(segment)
   const to = from + delta
   if (from < 0 || to < 0 || to >= list.length) return
   list.splice(from, 1)
-  list.splice(to, 0, pattern)
-  void focusPattern(pattern)
+  list.splice(to, 0, segment)
+  void focusSegment(segment)
   flash('Order updated')
 }
-function removePattern(pattern: Pattern) {
+function removeSegment(segment: Segment) {
   const list = breakdown.value!.patterns
-  const index = list.indexOf(pattern)
+  const index = list.indexOf(segment)
   if (index < 0) return
-  removed.value = { pattern, index, prevId: list[index - 1]?.id, nextId: list[index + 1]?.id }
+  removed.value = { segment, index, prevId: list[index - 1]?.id, nextId: list[index + 1]?.id }
   list.splice(index, 1)
-  if (loopingId.value === pattern.id) videoPanel.value?.clearLoop()
-  flash('Pattern removed')
+  if (loopingId.value === segment.id) videoPanel.value?.clearLoop()
+  flash('Segment removed')
 }
 function undoRemove() {
   if (!removed.value || !breakdown.value) return
   const list = breakdown.value.patterns
-  const { pattern, index, prevId, nextId } = removed.value
+  const { segment, index, prevId, nextId } = removed.value
   const nextIndex = list.findIndex(p => p.id === nextId)
   const prevIndex = list.findIndex(p => p.id === prevId)
   const target = nextIndex >= 0 ? nextIndex : prevIndex >= 0 ? prevIndex + 1 : Math.min(index, list.length)
-  list.splice(target, 0, pattern)
+  list.splice(target, 0, segment)
   removed.value = null
-  void focusPattern(pattern)
-  flash('Pattern restored')
+  void focusSegment(segment)
+  flash('Segment restored')
 }
-function saveToLibrary(pattern: Pattern) {
-  const entry = addLibraryEntry(pattern.title)
-  flash(entry ? `“${entry.name}” is in your Move Library` : 'Give the pattern a name first')
+function saveToLibrary(segment: Segment) {
+  const entry = addMove(segment.title)
+  flash(entry ? `“${entry.name}” is in your Move Library` : 'Give the Segment a name first')
 }
 
-/* ---------- add-pattern menu with library search ---------- */
+/* ---------- add-Segment menu with library search ---------- */
 const librarySearch = ref('')
 const libraryMatches = computed(() => {
   const q = librarySearch.value.trim().toLowerCase()
@@ -121,14 +122,14 @@ const libraryMatches = computed(() => {
 })
 function addFromSearch() {
   const first = libraryMatches.value[0]
-  if (first) addPattern(patternFromLibrary(first))
-  else if (librarySearch.value.trim()) addPattern(makePattern({ title: librarySearch.value.trim() }))
+  if (first) addSegment(segmentFromMove(first))
+  else if (librarySearch.value.trim()) addSegment(makeSegment({ title: librarySearch.value.trim() }))
   librarySearch.value = ''
   addMenu.value?.close()
 }
 const addMenu = ref<InstanceType<typeof DropMenu>>()
 
-/* ---------- video ---------- */
+/* ---------- Video ---------- */
 const videoPanel = ref<InstanceType<typeof VideoPanel>>()
 const hasVideo = computed(() => Boolean(videoPanel.value?.ready))
 const loopingId = ref<string | null>(null)
@@ -144,9 +145,9 @@ function openLocal(event: Event) {
   input.value = ''
   videoMenu.value?.close()
 }
-/** Why the video of a Drive Breakdown can't be changed yet. Its button shows this, and says it when it is used anyway. */
+/** Why the Video of a Drive Breakdown can't be changed yet. Its button shows this, and says it when it is used anyway. */
 const videoWaits = computed(() => {
-  // A new one gets its video with the first save.
+  // A new one gets its Video with the first save.
   if (!drive?.needsSave || (drive.isNew && !drive.saving)) return ''
   return drive.saving ? 'Saving. Try again in a moment.' : 'Save your edits first.'
 })
@@ -156,32 +157,32 @@ function chooseDriveVideo() {
   drive!.chooseVideo()
 }
 const videoLabel = computed(() => {
-  if (!breakdown.value?.video) return 'Add video'
+  if (!breakdown.value?.video) return 'Add Video'
   return getLocalVideo(breakdown.value.id) ? 'Video: local file' : 'Video: re-open file'
 })
 
-/** Seconds a pattern's playback runs past the start of the next pattern. */
+/** Seconds a Segment's playback runs past the start of the next Segment. */
 const LOOP_OVERLAP = 1.25
-/** Play a pattern's stretch of the video, once or on repeat. */
-function playPattern(pattern: Pattern, repeat: boolean) {
-  if (pattern.timestamp == null || !breakdown.value) return
-  const start = pattern.timestamp
+/** Play a Segment's stretch of the Video, once or on repeat. */
+function playSegment(segment: Segment, repeat: boolean) {
+  if (segment.timestamp == null || !breakdown.value) return
+  const start = segment.timestamp
   const later = breakdown.value.patterns.map(p => p.timestamp).filter((t): t is number => t != null && t > start)
-  // Run a little past the next pattern's start so the transition into it is visible.
+  // Run a little past the next Segment's start so the transition into it is visible.
   const end = later.length ? Math.min(...later) + LOOP_OVERLAP : null
-  const index = breakdown.value.patterns.indexOf(pattern)
-  videoPanel.value?.setLoop(start, end, `${index + 1}. ${pattern.title || 'Untitled'}`, !repeat)
-  loopingId.value = repeat ? pattern.id : null
+  const index = breakdown.value.patterns.indexOf(segment)
+  videoPanel.value?.setLoop(start, end, `${index + 1}. ${segmentTitle(segment.title)}`, !repeat)
+  loopingId.value = repeat ? segment.id : null
 }
-function seekTo(pattern: Pattern) {
-  // ▶ on the pattern already looping restarts it and keeps looping; otherwise play it once.
-  if (loopingId.value === pattern.id && pattern.timestamp != null) videoPanel.value?.seek(pattern.timestamp)
-  else playPattern(pattern, false)
+function seekTo(segment: Segment) {
+  // ▶ on the Segment already looping restarts it and keeps looping; otherwise play it once.
+  if (loopingId.value === segment.id && segment.timestamp != null) videoPanel.value?.seek(segment.timestamp)
+  else playSegment(segment, false)
 }
-/** 🔁 toggles: loop this pattern, or stop if it is already looping. */
-function loopPattern(pattern: Pattern) {
-  if (loopingId.value === pattern.id) videoPanel.value?.clearLoop()
-  else playPattern(pattern, true)
+/** 🔁 toggles: loop this Segment, or stop if it is already looping. */
+function loopSegment(segment: Segment) {
+  if (loopingId.value === segment.id) videoPanel.value?.clearLoop()
+  else playSegment(segment, true)
 }
 
 /* ---------- cut times: on their own screen, so the place to tap never moves ---------- */
@@ -189,13 +190,13 @@ function loopPattern(pattern: Pattern) {
 const open = new AbortController()
 onBeforeUnmount(() => open.abort())
 async function clearCuts() {
-  const plan = breakdown.value
-  if (!plan || !await ask({
+  const current = breakdown.value
+  if (!current || !await ask({
     title: 'Clear all Cuts?', action: 'Clear all Cuts', destructive: true,
-    message: 'Remove every start time? Your Segments, notes and video will stay in place.',
-  }, open.signal) || plan !== breakdown.value) return
+    message: 'Remove every start time? Your Segments, notes and Video will stay in place.',
+  }, open.signal) || current !== breakdown.value) return
   videoPanel.value?.clearLoop()
-  for (const segment of plan.patterns) segment.timestamp = null
+  for (const segment of current.patterns) segment.timestamp = null
 }
 
 function openCutMode() {
@@ -204,7 +205,7 @@ function openCutMode() {
   router.push({ name: 'cut', params: { id: routeKey(breakdown.value!) } })
 }
 
-/* ---------- view mode, keeping the video position both ways (?t=seconds) ---------- */
+/* ---------- view mode, keeping the Video position both ways (?t=seconds) ---------- */
 function openViewMode() {
   const t = videoPanel.value?.getCurrentTime()
   if (drive) return drive.navigate('view', t)
@@ -261,7 +262,7 @@ const saver = ref<InstanceType<typeof SaveToDrive>>()
 
 const vFocus = { mounted: (el: HTMLElement) => el.focus() }
 
-/* Focus the title of a brand-new breakdown. */
+/* Focus the title of a brand-new Breakdown. */
 const titleInput = ref<InstanceType<typeof AutoTextarea>>()
 if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
   nextTick(() => {
@@ -327,7 +328,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           <SaveToDrive v-if="!drive" ref="saver" :breakdown="breakdown" :saved="file => router.replace({ name: 'drive', params: { fileId: file.id } })" />
           <DropMenu v-if="!drive" ref="videoMenu" :label="videoLabel" align="right">
             <label class="btn">
-              <FontAwesomeIcon :icon="faUpload" fixed-width /> Open a video from this device…
+              <FontAwesomeIcon :icon="faUpload" fixed-width /> Open a Video from this device…
               <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="openLocal" />
             </label>
           </DropMenu>
@@ -336,17 +337,17 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           <button v-if="drive" class="drive-video" :aria-disabled="!!videoWaits" :aria-describedby="videoWaits ? 'video-waits' : undefined"
             :title="videoWaits || undefined" @click="chooseDriveVideo">
             <FontAwesomeIcon fixed-width :icon="!videoWaits ? faFilm : drive.saving ? faRotateRight : faFloppyDisk" :spin="drive.saving" />
-            {{ breakdown.video ? 'Change video' : 'Add video' }}
+            {{ breakdown.video ? 'Change Video' : 'Add Video' }}
           </button>
           <span v-if="videoWaits" id="video-waits" hidden>{{ videoWaits }}</span>
-          <DropMenu ref="addMenu" label="+ Add pattern" align="right">
-            <button type="button" @click="addPattern()"><FontAwesomeIcon :icon="faPlus" fixed-width /> Blank pattern</button>
+          <DropMenu ref="addMenu" label="+ Add Segment" align="right">
+            <button type="button" @click="addSegment()"><FontAwesomeIcon :icon="faPlus" fixed-width /> Blank Segment</button>
             <div class="menu-divider" />
             <div class="menu-label">From your Move Library</div>
             <form class="search" @submit.prevent="addFromSearch">
               <input v-model="librarySearch" type="search" placeholder="Search or type a new name…" aria-label="Search Move Library" v-focus />
             </form>
-            <button v-for="entry in libraryMatches" :key="entry.id" type="button" @click="addPattern(patternFromLibrary(entry))">
+            <button v-for="entry in libraryMatches" :key="entry.id" type="button" @click="addSegment(segmentFromMove(entry))">
               {{ entry.name }}
             </button>
             <button v-if="!libraryMatches.length && librarySearch.trim()" type="button" @click="addFromSearch">
@@ -356,7 +357,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             <RouterLink class="menu-link" to="/library"><FontAwesomeIcon :icon="faGear" fixed-width /> Manage Move Library</RouterLink>
           </DropMenu>
 
-          <button type="button" class="view" title="Watch the video with each pattern's notes following along" @click="openViewMode">
+          <button type="button" class="view" title="Watch the Video with each Segment's notes following along" @click="openViewMode">
             <FontAwesomeIcon :icon="faEye" /> View
           </button>
 
@@ -398,8 +399,8 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
             class="small"
             :disabled="!hasVideo"
             :title="breakdown.patterns.length
-              ? 'Play the video and tap at the start of each pattern'
-              : 'Play the video and tap as each pattern starts: each tap adds a pattern'"
+              ? 'Play the Video and tap at the start of each Segment'
+              : 'Play the Video and tap as each Segment starts: each tap adds a Segment'"
             @click="openCutMode"
           >
             <FontAwesomeIcon :icon="faScissors" /> Cut times
@@ -407,11 +408,11 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
         </template>
       </VideoPanel>
 
-      <section class="editor" aria-label="Pattern sequence">
+      <section class="editor" aria-label="Segment sequence">
         <div class="sequence-toolbar">
           <div class="sequence-title">
             <h2>Sequence</h2>
-            <span class="muted count">{{ breakdown.patterns.length }} {{ breakdown.patterns.length === 1 ? 'pattern' : 'patterns' }}</span>
+            <span class="muted count">{{ count(breakdown.patterns.length, 'Segment') }}</span>
           </div>
           <div class="sequence-tools">
             <button v-if="removed" type="button" class="small" @click="undoRemove">Undo removal</button>
@@ -421,7 +422,7 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           </div>
         </div>
 
-        <div v-if="!breakdown.patterns.length" class="empty-state">Your sequence is empty. Add a pattern to get started.</div>
+        <div v-if="!breakdown.patterns.length" class="empty-state">Your sequence is empty. Add a Segment to get started.</div>
         <VueDraggable
           v-model="breakdown.patterns"
           class="cards"
@@ -430,25 +431,25 @@ if (drive ? drive.startInTitle() : router.currentRoute.value.query.new) {
           :animation="150"
           @end="(e: { oldIndex?: number; newIndex?: number }) => e.oldIndex !== e.newIndex && flash('Order updated')"
         >
-          <PatternCard
-            v-for="(pattern, index) in breakdown.patterns"
-            :key="drive ? pattern.id : objectKey(pattern)"
-            :ref="el => (el ? cardRefs.set(pattern.id, el as InstanceType<typeof PatternCard>) : cardRefs.delete(pattern.id))"
-            :pattern="pattern"
+          <SegmentCard
+            v-for="(segment, index) in breakdown.patterns"
+            :key="drive ? segment.id : objectKey(segment)"
+            :ref="el => (el ? cardRefs.set(segment.id, el as InstanceType<typeof SegmentCard>) : cardRefs.delete(segment.id))"
+            :segment="segment"
             :index="index"
             :total="breakdown.patterns.length"
             :has-video="hasVideo"
-            :looping="loopingId === pattern.id"
-            @move="movePattern(pattern, $event)"
-            @insert-below="addPattern(makePattern(), index + 1)"
-            @duplicate="addPattern(copyPattern(pattern), index + 1)"
-            @remove="removePattern(pattern)"
-            @save-to-library="saveToLibrary(pattern)"
-            @seek="seekTo(pattern)"
-            @loop="loopPattern(pattern)"
+            :looping="loopingId === segment.id"
+            @move="moveSegment(segment, $event)"
+            @insert-below="addSegment(makeSegment(), index + 1)"
+            @duplicate="addSegment(copySegment(segment), index + 1)"
+            @remove="removeSegment(segment)"
+            @save-to-library="saveToLibrary(segment)"
+            @seek="seekTo(segment)"
+            @loop="loopSegment(segment)"
           />
         </VueDraggable>
-        <button type="button" class="dashed add-bottom" @click="addPattern()">+ Add pattern at end</button>
+        <button type="button" class="dashed add-bottom" @click="addSegment()">+ Add Segment at end</button>
       </section>
     </main>
     <CopyDialog ref="copyDialog" />

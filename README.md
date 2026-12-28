@@ -1,50 +1,50 @@
 # Dance Breakdown
 
-A small web app for breaking down dance videos: an ordered sequence of patterns
-with shared notes, leader and follower remarks, and the video beside them. A dance
-pro can break a video down into a lesson or critique a student's dancing, and a
+A small web app for breaking down dance videos: an ordered sequence of Segments
+with shared notes, leader and follower remarks, and the Video beside them. A dance
+pro can break a Video down into a lesson or critique a student's dancing, and a
 student can use it to critique their own dancing and learn on their own.
 The MVP is built around partner dances (it started with West Coast Swing).
 Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html).
 
 ## Features
 
-- **Multiple Breakdowns**, each with a title, description, optional video, and a list
-  of patterns. Create, duplicate, search, delete.
+- **Multiple Breakdowns**, each with a title, description, optional Video, and a list
+  of Segments. Create, duplicate, search, delete.
   Clicking a tile opens it for editing, or in View mode if you can only view it. Its ⋯ menu has the same actions
   on this browser and in Google Drive: Open (the editor), View mode, Printable handout, Duplicate, Export, Move to folder and Delete.
   Drive adds Share, and this browser adds Save to Google Drive.
-- **Trash**: a deleted Breakdown, folder or Drive video can be brought back with *Undo* right away, or from the Trash for 30 days.
+- **Trash**: a deleted Breakdown, folder or Drive Video can be brought back with *Undo* right away, or from the Trash for 30 days.
 - **Folders** for Breakdowns in this browser and in Google Drive. Saving to Drive keeps the same path and reuses the folders there.
 - **Readable URLs**: a Breakdown gets one the first time it is named (`#/breakdown/Footwork_Variations`:
   spaces become underscores, other non-URL characters are dropped). Renaming keeps the URL;
   *More → Edit URL…* changes it, refusing one another Breakdown already uses. Old id links and links from the app's earlier `#/plan/…` URLs still work.
-- **Pattern cards**: drag (mouse or touch) or use the ⋯ menu to reorder, insert,
+- **Segment cards**: drag (mouse or touch) or use the ⋯ menu to reorder, insert,
   duplicate or delete (with *Undo removal*). Notes, leader and follower fields stay hidden
   until you add them. *Compact view* collapses the cards to their titles.
-- **Move Library**: reusable pattern names (no notes: notes belong to each Breakdown), used by the
-  *+ Add pattern* menu (searchable; typing an unknown name creates it). *Save to Move Library*
+- **Move Library**: reusable moves that suggest names for Segments (no notes: notes belong to each Breakdown), used by the
+  *+ Add Segment* menu (searchable; typing an unknown name creates it). *Save to Move Library*
   from any card.
 - **Video**: a file from this device, played in the browser and uploaded only if you save it to Google Drive, or one from Drive.
   ±5s, restart, speed, and *Mirror* (flips the picture like a studio mirror).
   - **Timestamps** (to hundredths, `mm:ss.cc`): set them with *Cut times* below, or with the
-    clock (or pen) beside a pattern's name to type one (the × next to it clears it).
-  - The time chip plays just that pattern once (to 1.25 seconds past the next one), then pauses.
-  - The repeat icon left of it loops the pattern the same way, so you see the transition; click it again to stop.
-  - **Cut times** (under the video) opens a full-window cut screen: the video, plus a big area to
-    cut in that never scrolls or moves. Cut as each pattern starts by pressing almost any key, or by
-    tapping or clicking anywhere outside the video and the buttons. Space plays and pauses, ← →
-    jump 5 s, Backspace undoes, and Esc returns to the editor. Each cut flashes the video and shows
-    the cut time, and on phones that support it, it also vibrates. The screen shows which two patterns you're
-    cutting between, starts at the first pattern without a time, has undo and skip, and ends after
-    the last pattern.
-    On an empty Breakdown each cut adds a blank pattern starting there instead (press *Done* at the end),
-    so you can time a whole video first, at any speed, and name the patterns later.
+    clock (or pen) beside a Segment's name to type one (the × next to it clears it).
+  - The time chip plays just that Segment once (to 1.25 seconds past the next one), then pauses.
+  - The repeat icon left of it loops the Segment the same way, so you see the transition; click it again to stop.
+  - **Cut times** (under the Video) opens a full-window cut screen: the Video, plus a big area to
+    cut in that never scrolls or moves. Cut as each Segment starts by pressing almost any key, or by
+    tapping or clicking anywhere outside the Video and the buttons. Space plays and pauses, ← →
+    jump 5 s, Backspace undoes, and Esc returns to the editor. Each Cut flashes the Video and shows
+    its time, and on phones that support it, it also vibrates. The screen shows which two Segments you're
+    cutting between, starts at the first Segment without a time, has undo and skip, and ends after
+    the last Segment.
+    On an empty Breakdown each Cut adds a blank Segment starting there instead (press *Done* at the end),
+    so you can time a whole Video first, at any speed, and name the Segments later.
   - A local file can't be stored, so after a reload the Breakdown asks you to re-open it.
-  - **Space** plays/pauses the video from anywhere on the page, except while typing in a field.
-- **View mode** (*View* in the editor): the video with the current pattern's card under it.
-  While the video plays, the card follows the pattern times; pause to step through every
-  pattern's notes (‹ ›, arrow keys, or the numbered row) and *Play from here*.
+  - **Space** plays/pauses the Video from anywhere on the page, except while typing in a field.
+- **View mode** (*View* in the editor): the Video with the current Segment's card under it.
+  While the Video plays, the card follows the Segment times; pause to step through every
+  Segment's notes (‹ ›, arrow keys, or the numbered row) and *Play from here*.
 - **Export**: copy as Markdown (the same format as the mockup), download `.md`, a printable
   handout view, and JSON export/import of one Breakdown or a full backup.
   - Import also accepts the mockup's saved data. To get it, open the mockup page, run
@@ -53,7 +53,7 @@ Grew out of the single-page mockup kept in [`docs/mockup.html`](docs/mockup.html
 
 **Create** beside **On this browser** starts a Breakdown without an account. The browser stores it in
 IndexedDB. Optional **Google Drive** connects to your account and
-lists the Breakdowns and videos in the Drive workspace, next to those on this browser. Its own
+lists the Breakdowns and Videos in the Drive workspace, next to those on this browser. Its own
 **Create** starts a Breakdown in the open Drive folder. Use
 **Backup → Export everything** to move Breakdowns between devices or browsers.
 
@@ -127,6 +127,6 @@ Astro needs that for absolute URLs and its sitemap.
 src/
   lib/            pure logic: types, markdown export, time parsing, import/export, seed data
   composables/    reactive store + IndexedDB persistence, local-video registry, status flash
-  components/     PatternCard, VideoPanel, DropMenu, AutoTextarea, CopyDialog
+  components/     SegmentCard, VideoPanel, DropMenu, AutoTextarea, CopyDialog
   views/          Breakdowns list, Breakdown editor, view mode, cut screen, print handout, Move Library
 ```

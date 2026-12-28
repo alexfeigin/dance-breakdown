@@ -62,6 +62,7 @@ another kind of button, tile or dialog.
 - **A failure with no place on the page:** `tell`, never the browser's own `alert`. The header's
   short `flash` is for confirmations and for a fallback or a hint that needs no answer.
 - **Nothing to show:** `empty-state`, with the next step if there is one.
+- **No title, or a number of things:** [`wording.ts`](src/lib/wording.ts).
 - **Menus:** every action has an icon. Lists of the user's own names have none.
 
 ## Asynchronous lifetimes
@@ -83,7 +84,10 @@ What comes in several kinds, such as a Video, is one union in [`types.ts`](src/l
 ## Compatibility
 
 Saved data, backups and links outlive the code. The storage names, the backup
-envelope and old routes (`#/plan/…`, ID links) stay readable. Changing them is
+envelope and old routes (`#/plan/…`, ID links) stay readable. Where a stored name is older than the
+glossary's, only the key keeps it. The code around it says the current word:
+`const { patterns: segments } = breakdown`, or a separate type for the stored shape, as in
+[`driveViewCache`](src/lib/driveViewCache.ts). `npm run verify` finds old words anywhere else. Changing them is
 a migration, tested with data in the old shape. A decision that is hard to
 reverse gets an ADR.
 
