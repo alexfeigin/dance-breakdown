@@ -11,7 +11,7 @@ import { hasInput } from '../lib/breakdown/seed'
 import { explain, UserFacingError } from '../lib/userFacingError'
 import { timings } from '../lib/timings'
 import type { Breakdown } from '../lib/breakdown/types'
-import type { Workspace } from './drive'
+import type { Workspace } from './driveWorkspace'
 import { clone } from '../lib/clone'
 import { untilAny } from '../lib/signals'
 

@@ -177,7 +177,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `views/DriveView.vue` `lib/drive/drive.ts` `composables/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/drive/driveDraft.ts` `lib/drive/driveDocuments.ts` `lib/drive/driveCreate.ts` `composables/createInDrive.ts` `lib/drive/driveClient.ts` `lib/drive/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts`
+**Files**: `views/DriveView.vue` `lib/drive/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/drive/driveDraft.ts` `lib/drive/driveDocuments.ts` `lib/drive/driveCreate.ts` `composables/createInDrive.ts` `lib/drive/driveClient.ts` `lib/drive/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts` `composables/driveWorkspace.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -208,7 +208,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `lib/drive/googleAuth.ts` `lib/drive/rememberedGrant.ts` `components/AccountMenu.vue`
+**Files**: `lib/drive/googleAuth.ts` `lib/drive/rememberedGrant.ts` `components/AccountMenu.vue` `composables/driveSession.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -242,7 +242,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `components/DriveShare.vue` `lib/drive/driveSharing.ts` `lib/drive/googlePicker.ts`
+**Files**: `components/DriveShare.vue` `lib/drive/driveSharing.ts` `lib/drive/googlePicker.ts` `composables/driveShared.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -264,7 +264,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/localFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue` `composables/focus.ts` `lib/drive/driveMove.ts`
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/localFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue` `composables/focus.ts` `lib/drive/driveMove.ts` `composables/driveRecent.ts` `lib/drive/driveListings.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |

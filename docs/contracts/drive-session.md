@@ -1,7 +1,7 @@
 # Drive session
 
 The lifetime of a Google grant and the connection attempt that produces it.
-Code: [`composables/drive.ts`](../../src/composables/drive.ts), with sign-in in
+Code: [`composables/driveSession.ts`](../../src/composables/driveSession.ts), with sign-in in
 [`googleAuth.ts`](../../src/lib/drive/googleAuth.ts). Folder discovery inside a
 session is the [Drive Workspace](drive-workspace.md) contract.
 
@@ -82,7 +82,7 @@ A [switch in another tab](#other-tabs) replaces it with the new account.
 ## Renewing
 
 An expired connection comes back while the user works ([#100](https://github.com/alexfeigin/dance-breakdown/issues/100)). `renew` in
-[`drive.ts`](../../src/composables/drive.ts) does it, called by [`App.vue`](../../src/App.vue) for clicks.
+[`driveSession.ts`](../../src/composables/driveSession.ts) does it, called by [`App.vue`](../../src/App.vue) for clicks.
 
 - **Any click on the page can do it**, if something needs Drive: an open Drive Breakdown, edits that wait or unfinished work. Google's window opens for a moment
   and closes by itself. Typing doesn't, because the window could take the keys. **Reconnect** stays for the rest.

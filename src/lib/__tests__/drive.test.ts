@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createDriveSession } from '../../composables/drive'
+import { createDriveSession } from '../../composables/driveSession'
 import { discoverWorkspace } from '../drive/drive'
 import { DriveError, FileUnavailable } from '../drive/driveErrors'
 import { FakeDrive } from './fakeDrive'

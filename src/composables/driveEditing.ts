@@ -4,7 +4,7 @@ import { hasDraft, noteWritten, writerIsOpen } from '../lib/drive/driveDraft'
 import { MissingFile, AccessLost } from '../lib/drive/driveErrors'
 import { during } from './messages'
 import { leaseName, LeaseRefused, leasesSupported, requestLease, tryLease, type EditLease } from '../lib/drive/editLease'
-import type { Workspace } from './drive'
+import type { Workspace } from './driveWorkspace'
 import type { useDriveSync } from './driveSync'
 import { newestOnly, untilAny } from '../lib/signals'
 

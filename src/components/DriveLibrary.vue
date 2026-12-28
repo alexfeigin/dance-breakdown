@@ -6,7 +6,7 @@ import {
   faFile, faFilm, faFolderPlus, faPlus, faRotateRight, faClockRotateLeft,
   faUserGroup, faFileLines, faFolderOpen,
 } from '@fortawesome/free-solid-svg-icons'
-import type { Workspace } from '../composables/drive'
+import type { Workspace } from '../composables/driveWorkspace'
 import { children, folderType, type DriveFile } from '../lib/drive/drive'
 import { DriveError } from '../lib/drive/driveErrors'
 import { accessChange } from '../lib/drive/driveMove'

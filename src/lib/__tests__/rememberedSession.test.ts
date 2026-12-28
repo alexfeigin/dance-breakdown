@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createDriveSession } from '../../composables/drive'
+import { createDriveSession } from '../../composables/driveSession'
 import { GrantExpired } from '../drive/driveErrors'
 import { SignInClosed } from '../drive/googleAuth'
 import { rememberedToken } from '../drive/rememberedGrant'

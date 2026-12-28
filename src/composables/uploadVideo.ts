@@ -8,7 +8,7 @@ import type { Breakdown, DriveReference } from '../lib/breakdown/types'
 import { explain } from '../lib/userFacingError'
 import { about, breakdownTitle } from '../lib/wording'
 import type { VideoWork } from '../lib/drive/workStore'
-import type { Workspace } from './drive'
+import type { Workspace } from './driveWorkspace'
 import { carryOut } from './driveWork'
 import { tell } from './messages'
 
