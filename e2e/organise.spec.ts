@@ -52,8 +52,9 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   const course = ana.drive.seedFolder(ana.breakdowns.id, 'Course', true)
   course.shared = true
   await ana.save('turn', lesson('Turn'), course.id)
+  await ana.save('whip', lesson('Whip'), course.id)
   // Drive goes on listing this access after the move, so whether it lasts is unknown.
-  for (const id of [course.id, 'turn']) ana.drive.grants.set(id, [{ id: 'ben', type: 'user', role: 'reader', emailAddress: 'ben@example.test' }])
+  for (const id of [course.id, 'turn', 'whip']) ana.drive.grants.set(id, [{ id: 'ben', type: 'user', role: 'reader', emailAddress: 'ben@example.test' }])
   await useDrive(page, ana)
   await page.goto('')
   await connect(page, ana)
@@ -88,36 +89,24 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await undo(page, '“Private” moved to “Course”')
   await expect(drive.getByRole('button', { name: 'Private', exact: true })).toHaveCount(0)
   expect(target.parents).toEqual([ana.breakdowns.id])
-})
 
-test('a move that was cut off before access was settled is told', async ({ page }) => {
-  const ana = person('ana')
-  const course = ana.drive.seedFolder(ana.breakdowns.id, 'Course', true)
-  course.shared = true
-  await ana.save('turn', lesson('Turn'), course.id)
-  for (const id of [course.id, 'turn']) ana.drive.grants.set(id, [{ id: 'ben', type: 'user', role: 'reader', emailAddress: 'ben@example.test' }])
-  await useDrive(page, ana)
-  await page.goto('')
-  await connect(page, ana)
-  const drive = place(page, 'Google Drive')
-  await openFolder(drive, 'Course')
-  // Drive moves it, and then the questions about who has access get no answer.
-  const { permissions } = ana.drive
+  // Drive moves another one out, and the tab closes before Drive says who has access now.
   const asked = new Promise<void>(resolve => {
+    const { permissions } = ana.drive
     ana.drive.permissions = function (file) {
-      if (ana.file('turn').parents![0] === course.id) return permissions.call(this, file)
+      if (ana.file('whip').parents![0] === course.id) return permissions.call(this, file)
       resolve()
       return new Promise(() => {})
     }
   })
-  await choose(tile(page, 'Turn'), 'Actions for Turn.breakdown', 'Move to folder')
+  await choose(tile(page, 'Whip'), 'Actions for Whip.breakdown', 'Move to folder')
   await openFolder(drive.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
   await page.getByRole('button', { name: 'Move here' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Move' }).click()
+  await dialog.getByRole('button', { name: 'Move' }).click()
   await asked
   const next = await anotherTab(page, '#/library')
   await page.close()
-  await expect(message(next, '“Turn” was being moved in Google Drive when the page closed. Check in Drive where it is and who has access to it.')).toBeVisible()
+  await expect(message(next, '“Whip” was being moved in Google Drive when the page closed. Check in Drive where it is and who has access to it.')).toBeVisible()
 })
 
 test('tiles on this browser are dragged through folders and stay there after a reload', async ({ page }) => {

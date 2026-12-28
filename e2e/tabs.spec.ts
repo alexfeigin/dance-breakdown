@@ -113,34 +113,37 @@ test('editing moves to the tab that asks for it, with the last edits', async ({ 
   expect((await ana.saved('routine')).title).toBe('Only here')
 })
 
-test('a tab that does not answer loses editing and writes nothing more', async ({ page }) => {
-  const ana = await openRoutine(page)
-  const sent: string[] = []
-  page.on('request', request => { if (request.method() === 'PUT') sent.push(readDocument(request.postData()!).title) })
-  const other = await anotherTab(page, '#/drive/routine')
-  await expect(other.getByRole('button', { name: 'Edit Breakdown' })).toBeVisible()
-  const allowSaves = await refuseSaves(page)
-  await rename(page, 'Before freezing')
-  await expect(page.getByRole('button', { name: 'Retry save' })).toBeEnabled()
-  // Busy, so it neither answers nor hears that it lost editing. Then it saves right away.
-  const started = page.waitForEvent('console', message => message.text() === 'frozen')
-  const frozen = page.getByRole('button', { name: 'Retry save' }).evaluate((save: HTMLButtonElement) => {
-    console.log('frozen')
-    const until = Date.now() + 4000
-    while (Date.now() < until);
-    save.click()
+test.describe('with a tab that is silent', () => {
+  test.use({ timings: { saveHere: 10, saveInDrive: 10, checkDrive: 100, silentTab: 100 } })
+  test('a tab that does not answer loses editing and writes nothing more', async ({ page }) => {
+    const ana = await openRoutine(page)
+    const sent: string[] = []
+    page.on('request', request => { if (request.method() === 'PUT') sent.push(readDocument(request.postData()!).title) })
+    const other = await anotherTab(page, '#/drive/routine')
+    await expect(other.getByRole('button', { name: 'Edit Breakdown' })).toBeVisible()
+    const allowSaves = await refuseSaves(page)
+    await rename(page, 'Before freezing')
+    await expect(page.getByRole('button', { name: 'Retry save' })).toBeEnabled()
+    // Busy, so it neither answers nor hears that it lost editing. Then it saves right away.
+    const started = page.waitForEvent('console', message => message.text() === 'frozen')
+    const frozen = page.getByRole('button', { name: 'Retry save' }).evaluate((save: HTMLButtonElement) => {
+      console.log('frozen')
+      const until = Date.now() + 1200
+      while (Date.now() < until);
+      save.click()
+    })
+    await started
+    await allowSaves()
+    await other.getByRole('button', { name: 'Edit Breakdown' }).click()
+    await expect(title(other)).toHaveValue('Before freezing')
+    await rename(other, 'Successor')
+    await expectSynced(other)
+    await frozen
+    await expect(moved(page)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Successor' })).toBeVisible()
+    expect(sent).toEqual([])
+    expect((await ana.saved('routine')).title).toBe('Successor')
   })
-  await started
-  await allowSaves()
-  await other.getByRole('button', { name: 'Edit Breakdown' }).click()
-  await expect(title(other)).toHaveValue('Before freezing')
-  await rename(other, 'Successor')
-  await expectSynced(other)
-  await frozen
-  await expect(moved(page)).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Successor' })).toBeVisible()
-  expect(sent).toEqual([])
-  expect((await ana.saved('routine')).title).toBe('Successor')
 })
 
 test('Keep both saves the draft beside the changed original', async ({ page }) => {

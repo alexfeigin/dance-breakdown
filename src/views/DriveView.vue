@@ -28,6 +28,7 @@ import { changeVideo, checkPath, chosenVideo, videoReference, type NewVideo, typ
 import { carryOut, type Ending } from '../composables/driveWork'
 import { tellVideoWaits, videoWork } from '../composables/uploadVideo'
 import { deleteInDrive, itemName, offerUnusedVideo } from '../composables/deleting'
+import { timings } from '../lib/timings'
 import type { Breakdown, DriveReference } from '../lib/types'
 import type { VideoWork } from '../lib/workStore'
 import { VideoTooLarge } from '../lib/videoSize'
@@ -314,7 +315,7 @@ function reconnect() {
   if (!documentFile.value) void open()
   else sync.reconnect()
 }
-const poll = setInterval(refresh, 3000)
+const poll = setInterval(refresh, timings.checkDrive)
 document.addEventListener('visibilitychange', resume)
 window.addEventListener('online', reconnect)
 window.addEventListener('beforeunload', warn)

@@ -1,6 +1,6 @@
 import { makeBreakdown, makeSegment } from '../src/lib/seed'
 import {
-  anotherTab, choose, downloadFrom, expect, expectSegments, expectSaved, openWith, segment, pendingKey,
+  anotherTab, choose, downloadFrom, dismissAll, expect, expectSegments, expectSaved, openWith, segment, pendingKey,
   readDownload, seedStorage, test, tile, message, undo,
 } from './fixtures'
 
@@ -22,6 +22,7 @@ test('a first Breakdown is written offline and is there after a reload', async (
   await anchor.getByLabel('Segment notes').fill('stay heavy')
   await anchor.getByRole('button', { name: '+ Leader remarks' }).click()
   await anchor.getByLabel('Leaders').fill('wait')
+  await dismissAll(page)
   await anchor.getByRole('button', { name: '+ Follower remarks' }).click()
   await anchor.getByLabel('Followers').fill('settle')
   await anchor.getByLabel('Followers').blur()
@@ -56,6 +57,7 @@ test('Segments are added, reordered, deleted and brought back', async ({ page })
   await expectSegments(page, ['Whip', 'Whip', 'Anchor', 'New Segment', 'Starter step'])
   await page.keyboard.type('Sugar push')
   await page.keyboard.press('Enter')
+  await dismissAll(page)
   await page.getByRole('button', { name: '+ Add Segment at end' }).click()
   await page.keyboard.type('Free spin')
   await expectSegments(page, ['Whip', 'Whip', 'Anchor', 'Sugar push', 'Starter step', 'Free spin'])

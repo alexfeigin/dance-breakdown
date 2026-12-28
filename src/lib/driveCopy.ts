@@ -3,7 +3,7 @@ import { AccessLost, DriveError } from './driveErrors'
 import { checksum, documentFile, openDocument, saveEdits } from './driveDocuments'
 import { createClaimed, createOnce, EarlierFileFound, outcomeOf } from './driveOnce'
 import { checkDestination } from './driveSave'
-import type { CopyWork } from './workStore'
+import { loadWork, type CopyWork } from './workStore'
 import type { DraftCopy } from './driveDraft'
 import { checkFolder } from './driveFolders'
 import { videoReference, type VideoKeys } from './driveLibrary'
@@ -92,6 +92,17 @@ export async function confirmCopySource(drive: Drive, source: CopySource, choice
 /** What a copy is made from. Everything else about the source can change without making it another copy. */
 export const copyRevision = ({ breakdown, video }: CopySource, choice: VideoChoice) => checksum(new Blob([JSON.stringify([
   breakdown, choice, choice === 'reuse' && [video?.id, video?.resourceKey], choice === 'copy' && video && recording(video)])]))
+
+/** The record for a copy that the user asks for now. It goes on with an earlier try, as far as that was for the same. */
+export async function copyWork(target: ConnectedWorkspace, source: CopySource, choice: VideoChoice): Promise<CopyWork> {
+  const { file, breakdown, keys } = source
+  const which = { kind: 'copy', account: target.account.permissionId, of: file.id } as const
+  const earlier = await loadWork(which)
+  return {
+    at: Date.now(), ids: {}, ...earlier, ...which, going: true, choice, agreed: await copyRevision(source, choice),
+    source: { id: file.id, resourceKey: file.resourceKey }, linked: keys && videoReference(breakdown, keys),
+  }
+}
 
 /** The copy that `work` stands for. Every try gives the same content, so a retry sends the same document. */
 function copyOf(source: Breakdown, { ids, at }: CopyWork): Breakdown {

@@ -1,25 +1,13 @@
 import type { DriveFile } from '../lib/drive'
-import { copyRevision, CopySourceChanged, copyToDrive, readCopySource, type CopySource, type VideoChoice } from '../lib/driveCopy'
-import { videoReference } from '../lib/driveLibrary'
+import { CopySourceChanged, copyToDrive, readCopySource, type CopySource } from '../lib/driveCopy'
 import { EarlierFileFound } from '../lib/driveOnce'
 import { explain } from '../lib/userFacingError'
 import { about } from '../lib/wording'
-import { loadWork, type CopyWork } from '../lib/workStore'
+import type { CopyWork } from '../lib/workStore'
 import { itemName } from './deleting'
 import type { Workspace } from './drive'
 import { carryOut } from './driveWork'
 import { tell } from './messages'
-
-/** The record for a copy that the user asks for now. It goes on with an earlier try, as far as that was for the same. */
-export async function copyWork(target: Workspace, source: CopySource, choice: VideoChoice): Promise<CopyWork> {
-  const { file, breakdown, keys } = source
-  const which = { kind: 'copy', account: target.account.permissionId, of: file.id } as const
-  const earlier = await loadWork(which)
-  return {
-    at: Date.now(), ids: {}, ...earlier, ...which, going: true, choice, agreed: await copyRevision(source, choice),
-    source: { id: file.id, resourceKey: file.resourceKey }, linked: keys && videoReference(breakdown, keys),
-  }
-}
 
 /**
  * Make the copy, or go on with it after a fault, and say what came of it. `open` shows it. `settled`: the user has
