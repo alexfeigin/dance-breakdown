@@ -108,7 +108,7 @@ function toMove(raw: unknown): Move | null {
 
 /**
  * Validate and normalise an imported JSON value. Accepts this app's backup /
- * Breakdown files and the original mockup's bare array of
+ * Breakdown files, and from before there was an app a bare array of
  * {title, notes, leaders, followers}. Everything gets fresh ids.
  */
 export function parseImport(data: unknown): ImportResult {

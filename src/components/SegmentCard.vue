@@ -33,7 +33,7 @@ const emit = defineEmits<{
   loop: []
 }>()
 
-/* Blank fields stay out of the way until requested (mockup behaviour). */
+/* Blank fields stay out of the way until requested. */
 const opened = reactive<Record<FieldKey, boolean>>({ notes: false, leaders: false, followers: false })
 const inputs = reactive<Partial<Record<FieldKey, InstanceType<typeof AutoTextarea>>>>({})
 const visible = (key: FieldKey) => opened[key] || Boolean(props.segment[key].trim())
