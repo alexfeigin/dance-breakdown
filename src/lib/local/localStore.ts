@@ -11,6 +11,7 @@ import { clearRecords, importOldLists, isMigrated, markSeeded, noteStored, store
 import { clearExpired, lateEdit, takeOut, trashedItems, trashRecords, type TrashedItem } from './localTrash'
 import { databaseName, openFolderKey, pendingKey, settingsKey } from '../storageKeys'
 import type { Breakdown, Move } from '../breakdown/types'
+import { clone } from '../clone'
 
 export interface LocalData {
   breakdowns: Breakdown[]
@@ -153,14 +154,13 @@ function rebuildRecords(saves: PendingSave[]) {
   return values
 }
 
-const plain = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value)))
 const cuts = (item: object) => JSON.stringify((item as Partial<Breakdown>).patterns?.map(segment => [segment.id, segment.timestamp]))
 
 /** Make `live` equal to `value` in place. Segments keep their objects, so fields and players on screen stay. */
 function overwrite(live: object, value: object) {
   const target = live as Record<string, unknown>
   for (const key of Object.keys(target)) if (!(key in value)) delete target[key]
-  for (const [key, next] of Object.entries(plain(value))) {
+  for (const [key, next] of Object.entries(clone(value))) {
     if (fingerprint(target[key]) === fingerprint(next)) continue
     if (key !== 'patterns') target[key] = next
     else {
@@ -233,7 +233,7 @@ class Collection<T extends { id: string }> {
       if (this.settled(item)) return
       let track = this.tracks.get(item.id)
       if (!track) this.tracks.set(item.id, track = { position: positions[i], lineage: [], copyId: newId() })
-      add(item.id, track, plain(item))
+      add(item.id, track, clone(item))
     })
     for (const [id, track] of this.tracks) if (!present.has(id)) add(id, track)
     return result
@@ -326,7 +326,7 @@ class Collection<T extends { id: string }> {
         continue
       }
       const index = live.findIndex(item => (this.tracks.get(item.id)?.position ?? -Infinity) > record.position)
-      live.splice(index < 0 ? live.length : index, 0, plain(record.value))
+      live.splice(index < 0 ? live.length : index, 0, clone(record.value))
       this.track(record)
     }
   }
@@ -574,7 +574,7 @@ export function browserLocalStore(events: LocalEvents) {
       const { result } = await transact(values => {
         if (!isMigrated(values)) importOldLists(values, { seed: false })
         const records = new Records(breakdownKind, values)
-        records.add(breakdownKind.fit(plain(breakdown), records.others(breakdown.id), true)!)
+        records.add(breakdownKind.fit(clone(breakdown), records.others(breakdown.id), true)!)
         keepFolders(values)
         const record = records.get(breakdown.id)!
         const above = new Records(folderKind, values).all().filter(({ value }) => isInside(record.value.folder ?? [], value.path))
@@ -583,7 +583,7 @@ export function browserLocalStore(events: LocalEvents) {
       breakdowns.track(result.record)
       const unknown = result.above.filter(({ value }) => !folders.knows(value.id))
       unknown.forEach(record => folders.track(record))
-      return { breakdown: plain(result.record.value), folders: unknown.map(record => plain(record.value)) }
+      return { breakdown: clone(result.record.value), folders: unknown.map(record => clone(record.value)) }
     },
 
     /** Delete a Breakdown only if it is still exactly `saved`, here and in storage. */

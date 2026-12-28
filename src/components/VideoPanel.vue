@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useOpenBreakdown } from '../composables/openBreakdown'
 import { formatTime } from '../lib/video/time'
+import VideoFileInput from './VideoFileInput.vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faBackward, faFilm, faForward, faPlay, faRepeat, faRightLeft } from '@fortawesome/free-solid-svg-icons'
 
@@ -21,11 +22,6 @@ const ready = computed(() => Boolean(source.value))
 const playing = ref(false)
 
 const videoEl = ref<HTMLVideoElement>()
-
-function chosen(event: Event, use: (file: File) => void) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (file) use(file)
-}
 
 /* ---------- controls ---------- */
 function getCurrentTime(): number | null {
@@ -145,7 +141,7 @@ defineExpose({ getCurrentTime, seek, pause, togglePlay, nudge, setLoop, clearLoo
               <a v-if="way.href" class="btn" :class="{ primary: way.primary }" :href="way.href" target="_blank" rel="noopener"><FontAwesomeIcon v-if="way.icon" :icon="way.icon" /> {{ way.label }}</a>
               <label v-else-if="way.file" class="btn" :class="{ primary: way.primary }">
                 {{ way.label }}
-                <input class="visually-hidden" type="file" accept="video/*,.mov,.mp4,.webm,.m4v" @change="chosen($event, way.file)" />
+                <VideoFileInput @choose="way.file" />
               </label>
               <button v-else type="button" @click="way.run?.()"><FontAwesomeIcon v-if="way.icon" :icon="way.icon" /> {{ way.label }}</button>
             </template>

@@ -5,13 +5,13 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import type { Segment } from '../lib/breakdown/types'
 import { makeSegment } from '../lib/breakdown/seed'
-import { fileSlug, formatBreakdown } from '../lib/breakdown/markdown'
+import { formatBreakdown } from '../lib/breakdown/markdown'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
   faCheck, faCopy, faDownload, faEllipsis, faEye, faFileLines, faFilm, faFloppyDisk, faGear, faMusic, faPlus, faPrint, faScissors, faTrashCan,
 } from '@fortawesome/free-solid-svg-icons'
-import { exportBreakdown, normalizeBpm } from '../lib/breakdown/transfer'
-import { copyText, downloadText } from '../lib/browser'
+import { normalizeBpm } from '../lib/breakdown/transfer'
+import { copyText } from '../lib/browser'
 import { addMove, copySegment, segmentFromMove, state } from '../composables/store'
 import { tell } from '../composables/messages'
 import { settings } from '../composables/settings'
@@ -22,6 +22,7 @@ import FieldProblem from '../components/FieldProblem.vue'
 import CopyDialog from '../components/CopyDialog.vue'
 import AutoTextarea from '../components/AutoTextarea.vue'
 import { count, segmentTitle } from '../lib/wording'
+import { downloadBreakdown, downloadMarkdown } from '../lib/breakdown/downloads'
 
 const open = useOpenBreakdown()
 const breakdown = computed(() => open.breakdown)
@@ -188,12 +189,6 @@ async function copyBreakdown() {
   if (await copyText(text)) tell('Copied!')
   else copyDialog.value?.show(text)
 }
-function downloadMarkdown() {
-  downloadText(fileSlug(breakdown.value.title) + '.md', formatBreakdown(breakdown.value), 'text/markdown')
-}
-function downloadJson() {
-  downloadText(fileSlug(breakdown.value.title) + '.json', JSON.stringify(exportBreakdown(breakdown.value), null, 2), 'application/json')
-}
 function toggleAutoCapitalize() {
   settings.autoCapitalize = !settings.autoCapitalize
   tell(settings.autoCapitalize ? 'Auto-capitalize on' : 'Auto-capitalize off')
@@ -291,9 +286,9 @@ if (open.startInTitle()) {
 
           <DropMenu align="right" compact title="More">
             <template #label><FontAwesomeIcon :icon="faEllipsis" /><span class="visually-hidden">More</span></template>
-            <button type="button" @click="downloadMarkdown"><FontAwesomeIcon :icon="faFileLines" fixed-width /> Download Markdown (.md)</button>
+            <button type="button" @click="downloadMarkdown(breakdown)"><FontAwesomeIcon :icon="faFileLines" fixed-width /> Download Markdown (.md)</button>
             <button type="button" @click="open.go('print', videoPanel?.getCurrentTime())"><FontAwesomeIcon :icon="faPrint" fixed-width /> Printable handout</button>
-            <button type="button" @click="downloadJson"><FontAwesomeIcon :icon="faDownload" fixed-width /> Export Breakdown file (.json)</button>
+            <button type="button" @click="downloadBreakdown(breakdown)"><FontAwesomeIcon :icon="faDownload" fixed-width /> Export Breakdown file (.json)</button>
             <slot name="more" />
             <div class="menu-divider" />
             <button

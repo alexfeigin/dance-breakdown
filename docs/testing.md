@@ -131,7 +131,7 @@ A file belongs to the highest-level flow that relies on it.
 
 Level 1 · target 90%
 
-**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts`
+**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts` `lib/clone.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -157,7 +157,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/video/cutting.ts` `lib/video/time.ts` `lib/video/playhead.ts` `composables/localVideos.ts` `lib/browser.ts`
+**Files**: `components/VideoPanel.vue` `views/BreakdownCutView.vue` `lib/video/cutting.ts` `lib/video/time.ts` `lib/video/playhead.ts` `composables/localVideos.ts` `lib/browser.ts` `components/VideoFileInput.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -264,7 +264,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/localFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue`
+**Files**: `views/BreakdownsView.vue` `components/DriveLibrary.vue` `components/LocalLibrary.vue` `components/BreakdownCard.vue` `components/BreakdownMenu.vue` `components/ItemMenu.vue` `components/CreateButton.vue` `components/FolderForm.vue` `components/FolderTile.vue` `components/FolderTrail.vue` `components/MoveBar.vue` `lib/breakdown/breakdownSearch.ts` `lib/breakdown/folders.ts` `composables/localFolder.ts` `lib/drive/driveFolders.ts` `lib/drive/driveLibrary.ts` `lib/breakdown/breakdownActions.ts` `composables/moving.ts` `composables/tileDrag.ts` `lib/folderHover.ts` `components/DragPreview.vue` `composables/focus.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -332,7 +332,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `lib/breakdown/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/drive/driveSave.ts` `lib/drive/driveOnce.ts` `lib/drive/driveFolderOnce.ts` `lib/drive/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts`
+**Files**: `lib/breakdown/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/drive/driveSave.ts` `lib/drive/driveOnce.ts` `lib/drive/driveFolderOnce.ts` `lib/drive/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts` `lib/breakdown/downloads.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |

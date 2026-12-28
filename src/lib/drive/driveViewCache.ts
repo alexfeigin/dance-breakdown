@@ -2,6 +2,7 @@ import { clear, createStore, del, entries, promisifyRequest, set } from 'idb-key
 import { driveCacheDatabase } from '../storageKeys'
 import type { DriveFile } from './drive'
 import type { Breakdown, DriveReference } from '../breakdown/types'
+import { clone } from '../clone'
 
 /**
  * What a Drive view needs to look unchanged after a reload: the last root
@@ -98,8 +99,7 @@ export async function loadDriveView(account: string) {
 export function driveViewWriter(account: string, live: () => boolean) {
   const write = (task: () => Promise<unknown>) => enqueue(() => live() ? task() : Promise.resolve())
   // Breakdowns can arrive as reactive proxies, which IndexedDB cannot clone. They are plain JSON.
-  const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value))
-  const keep = (key: string, value: DriveFile) => write(() => set(key, { ...plain(value), storedAt: Date.now() }, db()))
+  const keep = (key: string, value: DriveFile) => write(() => set(key, { ...clone(value), storedAt: Date.now() }, db()))
   /** Removes an entry, unless a tab stored it again at or after `since`. One transaction, so no tab can write in between. */
   const dropBefore = (key: string, since: number) => write(() => db()('readwrite', views => {
     const request = views.get(key)
@@ -123,7 +123,7 @@ export function driveViewWriter(account: string, live: () => boolean) {
         for (const file of files) {
           const stored = all.get(file.id)
           const { viewedByMeTime } = newestFirst(stored ? [file, stored] : [file])[0]
-          all.set(file.id, { ...plain(file), viewedByMeTime, storedAt: Date.now() })
+          all.set(file.id, { ...clone(file), viewedByMeTime, storedAt: Date.now() })
         }
         const changed = new Set(files.map(file => file.id))
         newestFirst(all.values()).forEach((file, i) => {
@@ -134,11 +134,11 @@ export function driveViewWriter(account: string, live: () => boolean) {
       return promisifyRequest(views.transaction)
     })),
     dropRecent: (id: string, since: number) => dropBefore(recentPrefix(account) + id, since),
-    listing: (value: CachedListing) => write(() => set(listingKey(account), plain(value), db())),
+    listing: (value: CachedListing) => write(() => set(listingKey(account), clone(value), db())),
     document: ({ file, breakdown }: CachedDocument) =>
-      write(() => set(documentPrefix(account) + file.id, plain<StoredDocument>({ file, plan: breakdown }), db())),
+      write(() => set(documentPrefix(account) + file.id, clone<StoredDocument>({ file, plan: breakdown }), db())),
     drop: (id: string) => write(() => del(documentPrefix(account) + id, db())),
-    folder: (value: CachedFolder) => write(() => set(folderPrefix(account) + value.path.at(-1)!.id, plain(value), db())),
+    folder: (value: CachedFolder) => write(() => set(folderPrefix(account) + value.path.at(-1)!.id, clone(value), db())),
   }
 }
 

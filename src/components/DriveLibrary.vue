@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import {
@@ -9,20 +9,18 @@ import {
 import type { Workspace } from '../composables/drive'
 import { children, folderType, type DriveFile } from '../lib/drive/drive'
 import { DriveError } from '../lib/drive/driveErrors'
-import { accessChange, addFolder, checkPath, isDocument, videoReference, withKey } from '../lib/drive/driveLibrary'
+import { accessChange, addFolder, checkPath, isDocument, itemName, videoReference, withKey } from '../lib/drive/driveLibrary'
 import type { BreakdownAction } from '../lib/breakdown/breakdownActions'
 import { tellApart } from '../lib/breakdown/lookalikes'
 import { matchesSearch } from '../lib/breakdown/breakdownSearch'
-import { downloadText } from '../lib/browser'
 import { DamagedDocument } from '../lib/drive/driveDocuments'
 import { draftedFiles, hasDraft, newDrafts, takeDraft } from '../lib/drive/driveDraft'
 import { leaseName, leasesSupported, trackWrites, tryLease } from '../lib/drive/editLease'
 import { beginDocument, finishDocument } from '../lib/drive/driveCreate'
-import { fileSlug } from '../lib/breakdown/markdown'
-import { exportBreakdown } from '../lib/breakdown/transfer'
+import { downloadBreakdown } from '../lib/breakdown/downloads'
 import type { DriveReference } from '../lib/breakdown/types'
 import { editsAt, stopEdits } from '../composables/driveEdits'
-import { checkDraft, deleteInDrive, itemName } from '../composables/deleting'
+import { checkDraft, deleteInDrive } from '../composables/deleting'
 import { moveInDrive } from '../composables/moving'
 import { useTileDrag } from '../composables/tileDrag'
 import { ask } from '../composables/confirmation'
@@ -43,6 +41,7 @@ import SaveCopy from './SaveCopy.vue'
 import BreakdownMenu from './BreakdownMenu.vue'
 import BreakdownCard from './BreakdownCard.vue'
 import { about, breakdownTitle } from '../lib/wording'
+import { catchFocus } from '../composables/focus'
 
 const props = defineProps<{
   workspace: Workspace; selecting?: boolean; search?: string
@@ -514,7 +513,7 @@ async function act(action: BreakdownAction, listed: DriveFile, from?: 'shared') 
     const current = await target.documents.read(file, true)
     signal.throwIfAborted()
     if (action === 'export') {
-      downloadText(fileSlug(current.breakdown.title) + '.json', JSON.stringify(exportBreakdown(current.breakdown), null, 2), 'application/json')
+      downloadBreakdown(current.breakdown)
     } else if (action === 'share') sharing.value = { file: current.file, video: videoReference(current.breakdown, videoKeys) }
   }, { ...failed, about: itemName(file) })
   await settled()
@@ -540,10 +539,7 @@ async function removeDocument(through: Workspace, listed: DriveFile, seen: strin
 }
 const staysDuringSave = 'It can’t be deleted while a Breakdown is being saved to Google Drive.'
 /** If the focus was on a tile that is gone, keep it in the library. */
-async function settled() {
-  await nextTick()
-  if (document.activeElement === document.body) root.value?.focus({ preventScroll: true })
-}
+const settled = () => catchFocus(() => root.value)
 
 async function remove(through: Workspace, file: DriveFile) {
   await deleteInDrive(through, file, signal)

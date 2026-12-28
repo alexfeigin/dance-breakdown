@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faFolderPlus, faLaptop } from '@fortawesome/free-solid-svg-icons'
 import { deleteLocal } from '../composables/deleting'
@@ -24,6 +24,7 @@ import FolderTile from './FolderTile.vue'
 import FolderTrail from './FolderTrail.vue'
 import MoveBar from './MoveBar.vue'
 import { breakdownTitle } from '../lib/wording'
+import { catchFocus } from '../composables/focus'
 
 const props = defineProps<{
   search: string
@@ -92,10 +93,7 @@ function act(action: BreakdownAction, breakdown: Breakdown) {
 }
 const heading = ref<HTMLElement>()
 async function remove(item: Breakdown | FolderPath) {
-  if (!await deleteLocal(item)) return
-  await nextTick()
-  // The focus was on the tile that is gone.
-  if (document.activeElement === document.body) heading.value?.focus({ preventScroll: true })
+  if (await deleteLocal(item)) await catchFocus(() => heading.value)
 }
 /** Moving or deleting the folder would take a Breakdown along that is being saved. */
 const saving = (path: FolderPath) => state.breakdowns.some(item => item.folder && isInside(item.folder, path) && props.unavailable(item)?.move)

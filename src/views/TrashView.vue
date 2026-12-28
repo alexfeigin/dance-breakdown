@@ -1,16 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faArrowLeft, faCloud, faFile, faFilm, faFolder, faLaptop, faListOl, faTrashCan, faTrashCanArrowUp } from '@fortawesome/free-solid-svg-icons'
 import LocalSaveStatus from '../components/LocalSaveStatus.vue'
-import { confirmForever, deleteForeverInDrive, itemName, restoredMessage, restoreInDrive } from '../composables/deleting'
+import { confirmForever, deleteForeverInDrive, restoredMessage, restoreInDrive } from '../composables/deleting'
 import { driveSession, type Workspace } from '../composables/drive'
 import { tell } from '../composables/messages'
 import { deleteLocalForever, localTrash, restoreLocal } from '../composables/store'
 import { folderType, type DriveFile } from '../lib/drive/drive'
-import { isDocument } from '../lib/drive/driveLibrary'
+import { isDocument, itemName } from '../lib/drive/driveLibrary'
 import { keptFor } from '../lib/local/localTrash'
 import { explain } from '../lib/userFacingError'
+import { catchFocus } from '../composables/focus'
 
 const { workspace, lapsed, connecting, connect, cancel } = driveSession
 const lifetime = new AbortController()
@@ -96,9 +97,7 @@ async function run(place: Place, item: Item, action: () => Promise<string>, fail
     busy.value = ''
   }
   if (place === 'drive') await load()
-  await nextTick()
-  // The row had the focus and is gone.
-  if (document.activeElement === document.body) headings[place]?.focus({ preventScroll: true })
+  await catchFocus(() => headings[place])
 }
 const restore = (place: Place, item: Item) =>
   run(place, item, async () => restoredMessage(item.name, await item.restore!()), '“' + item.name + '” was not restored.')

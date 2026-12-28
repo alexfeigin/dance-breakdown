@@ -14,13 +14,13 @@ import { movedToDrive } from './composables/saveToDrive'
 import { waitForDrive } from './composables/driveEdits'
 import { useUnfinishedWork } from './composables/unfinishedWork'
 import { objectKey } from './lib/objectKey'
+import { downloadBackup } from './lib/breakdown/downloads'
 
 const reload = () => location.reload()
 function downloadPendingBackup() {
   const data = pendingSaveRecovery.value?.data
   if (!data) return
-  const backup = exportBackup(data.breakdowns, data.library, data.folders)
-  downloadText('pending-backup.json', JSON.stringify(backup, null, 2), 'application/json')
+  downloadBackup('pending-backup', exportBackup(data.breakdowns, data.library, data.folders))
 }
 
 async function confirmDiscardPendingSave() {

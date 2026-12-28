@@ -15,6 +15,7 @@ import { deleteForever, restoreEntry, trashBreakdown, trashFolder, type TrashedI
 import { clearWork } from '../lib/drive/workStore'
 import { tell } from './messages'
 import { releaseLocalVideo } from './localVideos'
+import { clone } from '../lib/clone'
 
 export type SaveStatus = 'loading' | 'saving' | 'saved' | 'error'
 
@@ -57,8 +58,6 @@ export function discardDamagedPendingSave() {
   const pending = pendingSaveRecovery.value
   if (pending?.raw !== undefined && !pending.data) storage.discardPendingSave(pending.raw)
 }
-
-const clone = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value)))
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 /** Set when storage changed the state, so that isn't mistaken for an edit. */

@@ -58,9 +58,13 @@ export interface Permission {
 export type Grant = Pick<Permission, 'type' | 'role' | 'emailAddress' | 'domain' | 'allowFileDiscovery'>
 export type PermissionChange = { create: Grant } | { id: string; role?: string }
 
+export interface DriveAccount { permissionId: string; emailAddress?: string; displayName?: string }
+/** How the app calls an account. Google can leave out both of its names. */
+export const accountName = ({ emailAddress, displayName }: DriveAccount) => emailAddress || displayName || 'the connected account'
+
 /** Everything the app asks of Drive. `driveClient` is the real one. */
 export interface Drive {
-  account(): Promise<{ permissionId: string; emailAddress?: string; displayName?: string }>
+  account(): Promise<DriveAccount>
   list(parent: string, pageToken?: string, attempt?: AbortSignal): Promise<{ files: DriveFile[]; nextPageToken?: string; incompleteSearch?: boolean }>
   /** Files other people own that this account can open and has authorized the app to use. */
   listShared(pageToken?: string, attempt?: AbortSignal): ReturnType<Drive['list']>

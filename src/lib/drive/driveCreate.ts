@@ -8,6 +8,7 @@ import { checkPath, usableVideo, withKey } from './driveLibrary'
 import { makeBreakdown } from '../breakdown/seed'
 import { DEFAULT_TITLE } from '../breakdown/slug'
 import type { Breakdown, DriveReference } from '../breakdown/types'
+import { clone } from '../clone'
 
 /*
  * **Create** in the Drive section, or for a Video. It only reserves an ID and opens the editor.
@@ -88,7 +89,7 @@ export function newDocument(account: string, id: string) {
     id, name: fileName(DEFAULT_TITLE), mimeType: 'application/json', ownedByMe: true, parents: [doc.path.at(-1)!.id],
     capabilities: { canEdit: true, canDownload: true },
   }
-  return { doc, file, breakdown: structuredClone(here?.breakdown ?? makeBreakdown({ title: DEFAULT_TITLE })) }
+  return { doc, file, breakdown: clone(here?.breakdown ?? makeBreakdown({ title: DEFAULT_TITLE })) }
 }
 export const finishDocument = (account: string, id: string) => { begun.delete(keyOf(account, id)) }
 

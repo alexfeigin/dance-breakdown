@@ -1,12 +1,12 @@
 import { onBeforeUnmount, shallowRef } from 'vue'
-import { children, type DriveFile } from '../lib/drive/drive'
+import { accountName, children, type DriveFile } from '../lib/drive/drive'
 import { findDestination, type Destination } from '../lib/drive/driveFolders'
 import { outcomeOf } from '../lib/drive/driveOnce'
 import { saveLocal, saveWork, VideoNeeded } from '../lib/drive/driveSave'
 import { pathLabel } from '../lib/breakdown/folders'
 import type { Breakdown, DriveReference } from '../lib/breakdown/types'
 import { explain } from '../lib/userFacingError'
-import { about, breakdownTitle } from '../lib/wording'
+import { about, breakdownTitle, quoted } from '../lib/wording'
 import { dropFile, type SaveWork } from '../lib/drive/workStore'
 import { askChoice } from './confirmation'
 import { driveSession, type Workspace } from './drive'
@@ -14,14 +14,15 @@ import * as driveWork from './driveWork'
 import { getLocalVideo, releaseLocalVideo } from './localVideos'
 import { during, tell } from './messages'
 import { isShown, removeSavedLocal, state, waitingVersion } from './store'
+import { itemName } from '../lib/drive/driveLibrary'
 
 /** It can be deleted from its tile, or in another tab, at any point of a save. */
 const stored = (breakdown: Breakdown) => state.breakdowns.includes(breakdown)
-const quoted = (names: string[]) => names.map(name => '“' + name + '”').join(' and ')
+const listed = (names: string[]) => names.map(quoted).join(' and ')
 
 /** Several folders look the same, so say what is in each. */
 async function contents(target: Workspace, folder: DriveFile, signal: AbortSignal) {
-  const names = (await children(target.drive, folder.id, signal)).map(file => file.name.replace(/\.breakdown$/, ''))
+  const names = (await children(target.drive, folder.id, signal)).map(itemName)
   return !names.length ? 'Nothing in it that this app can see' : names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '')
 }
 
@@ -29,15 +30,15 @@ function describe({ path, found, missing, shared }: Destination, title: string, 
   const place = pathLabel([...found.map(folder => folder.name), ...missing])
   const notes = shared
     ? ['It can’t go into “' + pathLabel(path) + '”, because other people can open “' + shared.name + '” and a new save is private. You can move it there afterwards.']
-    : missing.length ? [(missing.length > 1 ? 'The folders ' + quoted(missing) + ' will be created.' : 'The folder ' + quoted(missing) + ' will be created.')
-      + ' If you made ' + quoted(missing.slice(0, 1)) + ' in Google Drive yourself, choose it below, because this app can’t see it yet.'] : []
+    : missing.length ? [(missing.length > 1 ? 'The folders ' + listed(missing) + ' will be created.' : 'The folder ' + listed(missing) + ' will be created.')
+      + ' If you made ' + quoted(missing[0]) + ' in Google Drive yourself, choose it below, because this app can’t see it yet.'] : []
   return ['Save “' + title + '” to “' + place + '” in ' + account + '?', ...notes,
     'The browser copy will be removed only after the save succeeds. Your source Video stays on this device.'].join('\n\n')
 }
 
 /** Shows where the save goes, until the user agrees. Undefined when it is cancelled. */
 async function confirmPlace(target: Workspace, { title, folder: path = [] }: Breakdown, signal: AbortSignal) {
-  const account = target.account.emailAddress || target.account.displayName || 'the connected account'
+  const account = accountName(target.account)
   /** The folders the user picked, by their position in the path. */
   const chosen: (DriveReference | undefined)[] = []
   for (;;) {

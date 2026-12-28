@@ -11,6 +11,8 @@ import { partRange, splitIntoParts } from '../lib/breakdown/splitParts'
 import AppDialog from '../components/AppDialog.vue'
 import { tell } from '../composables/messages'
 import HandoutSheet from '../components/HandoutSheet.vue'
+import { clone } from '../lib/clone'
+import { downloadUrl } from '../lib/browser'
 
 const open = useOpenBreakdown()
 const breakdown = computed(() => open.breakdown)
@@ -83,7 +85,7 @@ function measure(): number[][] {
 const pictured = shallowRef<Breakdown>()
 
 async function render(): Promise<ImagePart[]> {
-  pictured.value = JSON.parse(JSON.stringify(breakdown.value))
+  pictured.value = clone(breakdown.value)
   staging.value = true
   stageParts.value = []
   try {
@@ -131,12 +133,7 @@ function prepare(): Promise<ImagePart[]> {
 watch(() => JSON.stringify(breakdown.value), () => { prepared = null })
 onBeforeUnmount(() => images.value.forEach(p => URL.revokeObjectURL(p.url)))
 
-function download(part: ImagePart) {
-  const a = document.createElement('a')
-  a.href = part.url
-  a.download = part.fileName
-  a.click()
-}
+const download = (part: ImagePart) => downloadUrl(part.fileName, part.url)
 const canCopyImages = typeof ClipboardItem !== 'undefined' && Boolean(navigator.clipboard?.write)
 const canShareFiles =
   typeof navigator.canShare === 'function' &&
