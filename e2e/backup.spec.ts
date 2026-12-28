@@ -172,6 +172,8 @@ test('only the same account goes on with an interrupted save, in one tab, and no
   await sent
   await page.reload()
   await expect(message(page, 'Saving “Turn” to Google Drive isn’t finished. It is still on this browser. It goes on when you reconnect.')).toBeVisible()
+  // The one that was cancelled doesn't wait for anything.
+  await expect(message(page, 'other task')).toHaveCount(0)
   await message(page, 'isn’t finished').getByRole('button', { name: 'Reconnect' }).click()
   await answerSignIn(page, { token: 'ben', expiresIn: 3600 })
   await expect(page.getByText('ben@example.test').first()).toBeVisible()
