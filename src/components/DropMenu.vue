@@ -84,6 +84,32 @@ function onKeydown(event: KeyboardEvent) {
     summary.value?.focus()
   }
 }
+/* ---------- arrow keys: Down and Up open the menu and go through what can be chosen, Home and End to its ends ---------- */
+/** The slot decides what is in the menu, so this looks. */
+// eslint-disable-next-line no-restricted-properties -- a template ref can't reach into a slot
+const choices = () => [...panel.value!.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled)')]
+/** Home and End move the caret there. */
+const isTextField = (element: EventTarget | null) => element instanceof HTMLInputElement && !['file', 'checkbox', 'radio'].includes(element.type)
+
+async function onArrow(event: KeyboardEvent) {
+  const { key, target } = event
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return
+  const opening = !open.value
+  if (!(key === 'ArrowDown' || key === 'ArrowUp' || ((key === 'Home' || key === 'End') && !opening && !isTextField(target)))) return
+  event.preventDefault()
+  // Cut mode has its own use for keys.
+  event.stopPropagation()
+  if (opening) {
+    root.value!.open = open.value = true
+    await nextTick()
+    // A field in the menu can have taken the focus.
+    if (panel.value?.contains(document.activeElement)) return
+  }
+  const all = choices()
+  const at = all.indexOf(document.activeElement as HTMLElement)
+  const to = key === 'Home' ? 0 : key === 'End' ? -1 : key === 'ArrowDown' ? (at + 1) % all.length : Math.max(at, 0) - 1
+  all.at(to)?.focus()
+}
 // Read before the button's own handler runs: an action that makes the page busy disables it at once.
 let enabled = false
 function beforeChoice(event: MouseEvent) {
@@ -108,7 +134,7 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <details ref="root" class="menu" :class="{ 'icon-menu': compact, quiet }" @toggle="open = !!root?.open">
+  <details ref="root" class="menu" :class="{ 'icon-menu': compact, quiet }" @toggle="open = !!root?.open" @keydown="onArrow">
     <summary ref="summary" :title="title" :aria-label="title">
       <slot name="label">{{ label }} <FontAwesomeIcon :icon="faChevronDown" class="caret" /></slot>
     </summary>
