@@ -5,7 +5,7 @@ import type { Breakdown, DriveReference } from '../breakdown/types'
 import { clone } from '../clone'
 import { currentVersion, examine, isObject, upgraded } from '../migration/examine'
 import { file as documentSchema, sharedEntry } from '../migration/schemas'
-import { type DriveDocument, validBreakdown } from './driveDocuments'
+import { type DriveDocument, rememberedDocument, validBreakdown } from './driveDocuments'
 
 /**
  * What a Drive view needs to look unchanged after a reload: the last root
@@ -23,12 +23,12 @@ export interface CachedListing {
   path?: DriveFile[]
 }
 /** As it is stored: `plan` is the old name for a Breakdown. */
-type StoredDocument = Omit<DriveDocument, 'breakdown'> & { plan: Breakdown }
+type StoredDocument = Pick<DriveDocument, 'file' | 'older'> & { plan: Breakdown }
 /** It stands in for the document as long as the checksum is the same, so it is checked like that. */
 function validPreview(value: unknown): value is StoredDocument {
   if (!isObject(value)) return false
-  const { file, sameAs, plan: breakdown } = value
-  return isObject(file) && typeof file.id === 'string' && Array.isArray(sameAs) && sameAs.every(hash => typeof hash === 'string') && validBreakdown(breakdown)
+  const { file, plan: breakdown } = value
+  return isObject(file) && typeof file.id === 'string' && validBreakdown(breakdown)
 }
 /** A visited folder: its checked path from the library root and its children. */
 export interface CachedFolder { path: DriveFile[]; files: DriveFile[] }
@@ -117,8 +117,9 @@ export async function loadDriveView(account: string) {
       if (key === listingKey(account)) listing = value as CachedListing
       else if (key.startsWith(documentPrefix(account))) {
         if (!validPreview(value)) continue
-        const { plan: breakdown, ...document } = value
-        documents.push({ ...document, breakdown })
+        const { file, plan: breakdown, older } = value
+        const document = await rememberedDocument({ file, breakdown, older })
+        if (document) documents.push(document)
       } else if (isOutdated(key, account)) void enqueue(() => del(key, db()))
       else if (key.startsWith(sharedPrefix(account))) {
         const file = sharedAt(value)
@@ -169,8 +170,8 @@ export function driveViewWriter(account: string, live: () => boolean) {
     })),
     dropRecent: (id: string, since: number) => dropBefore(recentPrefix(account) + id, since),
     listing: (value: CachedListing) => write(() => set(listingKey(account), clone(value), db())),
-    document: ({ breakdown, ...document }: DriveDocument) =>
-      write(() => set(documentPrefix(account) + document.file.id, clone<StoredDocument>({ ...document, plan: breakdown }), db())),
+    document: ({ file, breakdown, older }: DriveDocument) =>
+      write(() => set(documentPrefix(account) + file.id, clone<StoredDocument>({ file, plan: breakdown, older }), db())),
     drop: (id: string) => write(() => del(documentPrefix(account) + id, db())),
     folder: (value: CachedFolder) => write(() => set(folderPrefix(account) + value.path.at(-1)!.id, clone(value), db())),
   }

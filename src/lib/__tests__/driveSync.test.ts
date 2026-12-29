@@ -423,6 +423,29 @@ it('a new Breakdown that landed and was then changed elsewhere is a conflict, no
   expect((await saved()).title).toBe('Theirs')
   // The draft is an ordinary one now, so reopening reads the file.
   expect([...entries.values()].map(text => JSON.parse(text).create)).toEqual([undefined])
+
+  // An earlier version of the app sent it, and somebody edits it just before its upgrade gets there.
+  const next = await begun()
+  const other = await next.open()
+  const put = (text: string) => FakeDrive.prototype.upload.call(next.drive, { id: next.id, data: new Blob([text]) }, signal)
+  next.upload.mockImplementationOnce(async (...args) => {
+    await FakeDrive.prototype.upload.call(next.drive, ...args)
+    throw new TypeError('Failed to fetch')
+  })
+  other.breakdown.value!.title = 'Mine'
+  await nextTick()
+  await other.save()
+  const sent = (await next.drive.contents.get(next.id)!.text()).replace('"schemaVersion":2', '"schemaVersion":1')
+  await put(sent)
+  other.breakdown.value!.title = 'Mine, edited'
+  await nextTick()
+  next.upload.mockImplementationOnce(async () => {
+    await put(sent.replace('"title":"Mine"', '"title":"Phone"'))
+    throw new TypeError('Failed to fetch')
+  })
+  await other.save()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect([other.conflict.value, other.breakdown.value!.title, (await next.saved()).title]).toEqual([true, 'Mine, edited', 'Phone'])
 })
 
 it('discards only the draft that the question was about', async () => {

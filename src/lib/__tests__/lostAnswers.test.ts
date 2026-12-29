@@ -295,16 +295,34 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   expect(names()).toEqual(['Turn.breakdown'])
   expect(await drive.contents.get(first.id)!.text()).toContain('Edited')
 
-  // A later version of the app stored what was sent. That stays, also when everything else is reset.
+  // A later version of the app stored what was sent, or it is damaged. That stays, also when everything else is reset.
   const spare = lesson({ title: 'Spare' })
-  const [spareKey, record] = [`work:["${target.account.permissionId}","save","${spare.id}"]`, { version: 2, at: Date.now(), sent: 'elsewhere' }]
-  workDb.set(spareKey, record)
-  tab.close()
-  tab = await openTab(locks, target, [spare])
-  await tab.save(spare)
-  await (await import('../drive/workStore')).clearWork()
-  expect([names(), [...workDb]]).toEqual([['Turn.breakdown'], [[spareKey, record]]])
-  workDb.clear()
+  const account = target.account.permissionId
+  const spareKey = `work:["${account}","save","${spare.id}"]`
+  const good = { version: 1, kind: 'save', account, of: spare.id, going: false, at: Date.now(), title: 'Spare', destination: { path: [], found: [target.breakdowns], missing: [] } }
+  for (const record of [{ version: 2, at: Date.now(), sent: 'elsewhere' }, { ...good, document: { hashes: ['lost'] } },
+    { ...good, document: { id: 'sent', hashes: 'lost' } }, { ...good, video: { id: 'clip' } }, { ...good, destination: { path: [] } }]) {
+    workDb.set(spareKey, record)
+    tab.close()
+    tab = await openTab(locks, target, [spare])
+    await tab.save(spare)
+    await (await import('../drive/workStore')).clearWork()
+    expect([names(), [...workDb]], JSON.stringify(record)).toEqual([['Turn.breakdown'], [[spareKey, record]]])
+    workDb.clear()
+  }
+  // Every other kind of work has its own claims.
+  const { clearWork } = await import('../drive/workStore')
+  const others = Object.entries(driveWork(Date.now())).filter(([key]) => !key.includes('"save"'))
+  for (const [key, value] of others) {
+    const damaged = key.startsWith('claim:') ? { ...value as object, id: undefined } : key.includes('"copy"') ? { ...value as object, document: { hashes: ['lost'] } }
+      : key.includes('"video"') ? { ...value as object, document: {} } : { ...value as object, name: undefined }
+    for (const [stored, kept] of [[value, 0], [damaged, 1]] as const) {
+      workDb.set(key, stored)
+      await clearWork()
+      expect(workDb.size, key).toBe(kept)
+    }
+    workDb.clear()
+  }
 
   // Nothing can be stored, so nothing is sent.
   const whip = lesson({ title: 'Whip' })
