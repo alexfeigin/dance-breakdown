@@ -10,6 +10,8 @@ import { asOldFile } from '../migration/unversioned'
 
 /** Why Drive still has a document in an earlier format. Whoever opens it and may change it upgrades it. */
 export type Pending =
+  /** It holds something that the app doesn't know, which writing it again would remove. */
+  | 'moreContent'
   /** Only listed or read so far. That never writes. */
   | 'notOpened'
   /** Only someone who may edit it can. */
@@ -76,7 +78,16 @@ export function examineDocument(text: string) {
   const examined = examine(fileSchema, content, validFile)
   if (examined.state === 'newer') throw new NewerDocument()
   if (!('value' in examined)) throw damaged()
-  return { breakdown: examined.value.plans[0], older: examined.state === 'older' }
+  const [breakdown] = examined.value.plans
+  return { breakdown, older: examined.state === 'older', complete: holdsAll(contentOf(breakdown), content) }
+}
+/** Whether writing the document again keeps everything in it. Its version and the time it was exported say nothing about the Breakdown. */
+function holdsAll(written: object, original: object) {
+  const keeps = (after: object, before: object, except: string[] = []) => Object.entries(before)
+    .every(([key, value]) => except.includes(key) || JSON.stringify(after[key as keyof typeof after]) === JSON.stringify(value))
+  const { plans: [after] } = written as { plans: [Breakdown] }
+  const { plans: [before] } = original as { plans: [Breakdown] }
+  return keeps(written, original, ['schemaVersion', 'exportedAt', 'plans']) && keeps(after, before)
 }
 export const readDocument = (text: string) => examineDocument(text).breakdown
 
@@ -91,20 +102,41 @@ const checksumsOf = (breakdown: Breakdown) => {
 
 export async function openDocument(drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: DriveDocument): Promise<DriveDocument> {
   if (!identifier(ref.id)) throw damaged()
-  const file = await drive.metadata(ref, signal)
-  if (!file.capabilities?.canDownload) throw new DownloadDenied('Download denied. Ask the owner for access.')
+  let file = await readable(drive, ref, signal)
   // Check current rights even on a cache hit. Only reuse identical content.
   if (cached && cached.file.id === file.id && file.sha256Checksum && file.sha256Checksum === cached.file.sha256Checksum) {
     return { ...cached, file }
   }
-  const data = await drive.download(file, signal)
-  const { breakdown, older } = examineDocument(await data.text())
+  let data = await drive.download(file, signal)
   // Drive can take a while to compute a checksum. Edits need one to say which version they are based on.
-  const hash = file.sha256Checksum ?? await checksum(data)
+  let hash = await checksum(data)
+  if (file.sha256Checksum && file.sha256Checksum !== hash) {
+    // It changed in between, or one of the two answers was old. An edit of these bytes would replace a version that nobody saw.
+    file = await readable(drive, ref, signal)
+    data = await drive.download(file, signal)
+    hash = await checksum(data)
+    if (file.sha256Checksum && file.sha256Checksum !== hash) throw new NotConfirmedYet(file.name)
+  }
+  const { breakdown, older, complete } = examineDocument(await data.text())
   return {
     file: { ...file, sha256Checksum: hash }, breakdown, sameAs: [...new Set([hash, ...await checksumsOf(breakdown)])],
-    older: !older ? undefined : file.capabilities.canEdit ? 'notOpened' : 'readOnly',
+    older: !older ? undefined : !complete ? 'moreContent' : file.capabilities?.canEdit ? 'notOpened' : 'readOnly',
   }
+}
+async function readable(drive: Drive, ref: DriveReference, signal: AbortSignal) {
+  const file = await drive.metadata(ref, signal)
+  if (!file.capabilities?.canDownload) throw new DownloadDenied('Download denied. Ask the owner for access.')
+  return file
+}
+
+/**
+ * A remembered document, if its checksum is that of its content. It then stands in for the one in Drive, so nothing
+ * else that was stored with it is trusted. Undefined for bytes that the app didn't write itself: those are read again.
+ */
+export async function rememberedDocument({ file, breakdown, older }: Pick<DriveDocument, 'file' | 'breakdown' | 'older'>): Promise<DriveDocument | undefined> {
+  const sameAs = await checksumsOf(breakdown)
+  const format = sameAs.indexOf(file.sha256Checksum!)
+  return format < 0 ? undefined : { file, breakdown, sameAs, older: format ? older ?? 'notOpened' : undefined }
 }
 
 /** For `outcomeOf`: whether a document still holds what was sent, although its file has another checksum since it was upgraded. */

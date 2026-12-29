@@ -222,6 +222,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     return running
   }
   async function bringUpToDate(target: Target, signal: AbortSignal, remote: Snapshot, lease?: EditLease) {
+    if (remote.older === 'moreContent') return remote
     const { file } = remote
     const ended = (now: Snapshot) => {
       target.documents.remember(now)
@@ -247,7 +248,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       })
       signal.throwIfAborted()
       if (!now.older) arrived(now)
-      return ended(now.older ? { ...now, older: 'failed' } : now)
+      return ended(now.older && now.older !== 'moreContent' ? { ...now, older: 'failed' } : now)
     }
   }
 
@@ -524,18 +525,20 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         result = made
         absent.value = draft.value!.create = undefined
         creation.created(made)
-        if (made.changed) {
+        // An earlier version of the app had sent it. Somebody can edit it before the upgrade gets there.
+        if (!made.changed) result = await upgrade(active.target, active.signal, made, held)
+        if (session !== active || active.signal.aborted) return
+        const changed = !result.sameAs.some(hash => made.sameAs.includes(hash))
+        if (made.changed || changed) {
           confirmed.value = result
           file.value = result.file
           baseHash = undefined
-          sent = []
+          // The upgrade can still land.
+          if (!changed) sent = []
           happened({ type: 'compete' })
           durable.value = persist(breakdown.value)
           return
         }
-        // An earlier version of the app had sent it.
-        result = await upgrade(active.target, active.signal, result, held)
-        if (session !== active || active.signal.aborted) return
       } else {
         // Without the version that this replaces, nobody can tell whether the user has seen it.
         if (!expectedHash) throw new NotConfirmedYet(ref.name)

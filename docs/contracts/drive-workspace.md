@@ -47,7 +47,7 @@ subgrid align only the bottom edges.
 ### Remembered across reloads
 
 A refresh changes nothing on screen (owner decision). The listings and previews are kept per account in an IndexedDB database that
-[`driveViewCache.ts`](../../src/lib/drive/driveViewCache.ts) owns, with the Breakdown under its old name, `plan`. A preview is checked like the document, and its key has the version of documents, so no version of the app uses one of another format. Backup
+[`driveViewCache.ts`](../../src/lib/drive/driveViewCache.ts) owns, with the Breakdown under its old name, `plan`. A preview is checked like the document and used only if its content gives the checksum stored with it, so one of a file that the app didn't write is read from Drive again. Its key has the version of documents, so no version of the app uses one of another format. Backup
 and import never touch it.
 
 - **A page that loads with a [remembered token](drive-session.md#remembered-connection)** shows that account's listing and previews at once. Drive

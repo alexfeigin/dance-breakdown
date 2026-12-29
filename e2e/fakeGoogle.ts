@@ -2,8 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, type BrowserContext, type Page, type Route } from '@playwright/test'
 import type { DriveFile } from '../src/lib/drive/drive'
 import { AlreadyCreated, DriveError, FileUnavailable } from '../src/lib/drive/driveErrors'
-import { readDocument } from '../src/lib/drive/driveDocuments'
-import { exportBreakdown } from '../src/lib/breakdown/transfer'
+import { documentFile, readDocument } from '../src/lib/drive/driveDocuments'
 import type { Breakdown } from '../src/lib/breakdown/types'
 import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 
@@ -238,7 +237,7 @@ export function person(name: string) {
     name, breakdowns, videos,
     /** Puts a Breakdown in their Drive, or a newer version of it, as another device would. Its ID is `id`. */
     async save(id: string, breakdown: Breakdown, folder = breakdowns.id) {
-      const data = new Blob([JSON.stringify(exportBreakdown(breakdown))], { type: 'application/json' })
+      const { data } = await documentFile(breakdown)
       const create = drive.contents.has(id) ? undefined : { parent: folder, name: breakdown.title + '.breakdown' }
       return drive.upload({ id, create, data }, signal)
     },

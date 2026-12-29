@@ -2,6 +2,7 @@ import { clear, createStore, del, get, keys, set } from 'idb-keyval'
 import type { Claim } from './driveOnce'
 import { next, type Work, type WorkEvent, type WorkId } from './workState'
 import { openKv } from '../kv'
+import type { VideoChoice } from './driveCopy'
 import { currentVersion, examine, isObject, type Schema } from '../migration/examine'
 import { claim as claimSchema, work as workSchema } from '../migration/schemas'
 import { drivePrefix, workDatabase, workFilesDatabase } from '../storageKeys'
@@ -41,14 +42,38 @@ const use = <T>(change: (values: Map<string, unknown>) => T): Promise<T> =>
     if (memory) return change(memory)
     throw new RecordUnavailable(cause)
   })
-const kinds: Record<Work['kind'], true> = { save: true, copy: true, video: true, move: true }
-/** What the rest of it is about is checked where it is used. */
-const validWork = (key: string) => (value: unknown): value is Work => isObject(value) && typeof value.kind === 'string' && Object.hasOwn(kinds, value.kind)
-  && typeof value.account === 'string' && typeof value.of === 'string' && typeof value.going === 'boolean' && Number.isFinite(value.at)
-  && workKey(value as unknown as Work) === key
+type Check = (value: unknown) => boolean
+const text: Check = value => typeof value === 'string'
+const time: Check = value => Number.isFinite(value)
+const listOf = (check: Check): Check => value => Array.isArray(value) && value.every(check)
+/** Without some of this, the app could send something a second time, or somewhere else. A field ending in `?` can be missing. */
+const shape = (fields: Record<string, Check>): Check => value => isObject(value) && Object.entries(fields)
+  .every(([name, check]) => name.endsWith('?') ? value[name.slice(0, -1)] === undefined || check(value[name.slice(0, -1)]) : check(value[name]))
+const reference = { id: text, 'resourceKey?': text }
+const claimed = { id: text, hashes: listOf(text) }
+const choices: Record<VideoChoice, true> = { reuse: true, copy: true, download: true, none: true }
+const kinds: Record<Work['kind'], Check> = {
+  save: shape({
+    title: text, 'sentTitle?': text, 'document?': shape(claimed), 'video?': shape({ ...reference, hash: text }),
+    destination: shape({ path: listOf(text), found: listOf(shape(reference)), missing: listOf(text) }),
+    'file?': shape({ name: text, size: time, lastModified: time }),
+  }),
+  copy: shape({
+    source: shape(reference), 'linked?': shape(reference), choice: value => text(value) && Object.hasOwn(choices, value as string),
+    agreed: text, 'revision?': text, ids: value => isObject(value) && Object.values(value).every(text), made: time,
+    'video?': shape(claimed), 'document?': shape(claimed),
+  }),
+  video: shape({ document: shape(reference), title: text, fileName: text, 'previous?': text }),
+  move: shape({ name: text, 'move?': text }),
+}
+const common = shape({
+  kind: value => text(value) && Object.hasOwn(kinds, value as string), account: text, of: text, going: value => typeof value === 'boolean', at: time,
+  'later?': shape({ tries: time, at: time }), 'kept?': text,
+})
+const validWork = (key: string) => (value: unknown): value is Work =>
+  common(value) && kinds[(value as Work).kind](value) && workKey(value as Work) === key
 type StoredClaim = Claim & { at: number }
-const validClaim = (value: unknown): value is StoredClaim => isObject(value) && typeof value.id === 'string' && Number.isFinite(value.at)
-  && Array.isArray(value.hashes) && value.hashes.every(hash => typeof hash === 'string')
+const validClaim = (value: unknown): value is StoredClaim => shape({ ...reference, ...claimed, at: time })(value)
 
 const examineAt = (key: string, value: unknown) => key.startsWith(workPrefix) ? examine(workSchema, value, validWork(key))
   : key.startsWith(claimPrefix) ? examine(claimSchema, value, validClaim) : { state: 'unrecognized' as const }

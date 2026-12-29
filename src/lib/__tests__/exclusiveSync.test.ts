@@ -218,6 +218,23 @@ it('an upgrade never writes over what it may not change, can’t read or didn’
     expect([await bytes(), found.older, found.breakdown.description], why).toEqual([kept, older, kept === theirs ? 'Edited on a phone' : 'For Friday'])
     expect(upload.mock.calls.length, why).toBe(why === 'another tab took over' || why === 'Drive refused it' ? 1 : 0)
   }
+  // Drive's two answers can be of different versions. Bytes that aren't the ones it names are never taken for them.
+  const newer = old.replace('"schemaVersion":1', '"schemaVersion":3')
+  const stale = vi.spyOn(drive, 'download').mockResolvedValueOnce(new Blob([old]))
+  await expect(begin(newer)).rejects.toThrow('newer version')
+  stale.mockResolvedValueOnce(new Blob([old])).mockResolvedValueOnce(new Blob([old]))
+  await expect(begin(newer)).rejects.toThrow('can’t confirm')
+  stale.mockResolvedValueOnce(new Blob([old]))
+  expect((await begin(theirs)).found).toMatchObject({ older: undefined, breakdown: { description: 'Edited on a phone' } })
+  await expect(begin(newer)).rejects.toThrow('newer version')
+  expect(await bytes()).toBe(newer)
+
+  // What the app doesn't know in it would be gone.
+  for (const more of [old.replace(/}$/, ',"library":[{"id":"m1","name":"Pivot"}]}'), old.replace('"bpm":96', '"bpm":96,"folder":["Lessons"]')]) {
+    expect((await begin(more)).found).toMatchObject({ older: 'moreContent', breakdown: { title: 'Routine' } })
+    expect([await bytes(), upload.mock.calls.length]).toEqual([more, 0])
+  }
+
   // The lease says that nobody else is editing. Without it nothing is sent.
   expect((await begin(old, undefined, false)).found.older).toBe('otherTab')
   expect(upload).not.toHaveBeenCalled()
