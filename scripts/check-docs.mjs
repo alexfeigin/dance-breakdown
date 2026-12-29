@@ -59,6 +59,7 @@ const oldWordsAllowedIn = {
   'src/lib/local/localMarker.ts': /'plans'/g,
   'src/lib/__tests__/localStore.test.ts': /'plans'/g,
   'src/lib/breakdown/transfer.ts': /'plan'/g,
+  'src/lib/migration/unversioned.ts': /'plan'/g,
   'src/lib/drive/driveDocuments.ts': /'plan'/g,
   'src/lib/drive/driveViewCache.ts': /\bplan:|`plan`/g,
   'e2e/fixtures.ts': /\bplans\b/g,

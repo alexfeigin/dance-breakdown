@@ -114,7 +114,7 @@ A file belongs to the highest-level flow that relies on it.
 
 Level 1 · target 90%
 
-**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts` `lib/clone.ts` `components/AddSegmentMenu.vue` `composables/segmentList.ts` `composables/localState.ts` `composables/localBreakdowns.ts` `composables/localUrls.ts` `composables/moveLibrary.ts` `lib/local/pendingSaves.ts` `lib/local/localCollection.ts`
+**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts` `lib/clone.ts` `components/AddSegmentMenu.vue` `composables/segmentList.ts` `composables/localState.ts` `composables/localBreakdowns.ts` `composables/localUrls.ts` `composables/moveLibrary.ts` `lib/local/pendingSaves.ts` `lib/local/localCollection.ts` `lib/migration/examine.ts` `lib/migration/schemas.ts` `lib/migration/unversioned.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |

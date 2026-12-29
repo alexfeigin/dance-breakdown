@@ -12,7 +12,8 @@ The states an edit can be in are in [`editState.ts`](../../src/lib/breakdown/edi
 ## Storage format
 
 The names are legacy and part of the format. Renaming any of them strands
-every saved Breakdown, so a change here is a migration.
+every saved Breakdown, so a change here is a migration. What has a version, what earlier versions of the app do with
+a newer one, and how data is upgraded is in [ADR 0004](../adr/0004-give-stored-data-explicit-versions.md).
 
 - IndexedDB database `wcs-sequence-planner`, object store `kv`
   ([ADR 0003](../adr/0003-store-each-local-item-separately.md)):

@@ -278,12 +278,12 @@ export function browserLocalStore(events: LocalEvents) {
       return { breakdown: clone(result.record.value), folders: unknown.map(record => clone(record.value)) }
     },
 
-    /** Delete a Breakdown only if it is still exactly `saved`, here and in storage. */
+    /** Delete a Breakdown only if it is still exactly `saved`, here and in storage. Like every write, not after a later version of the app took over. */
     async removeSaved(saved: Breakdown, stillCurrent: () => boolean): Promise<void> {
       await transact(values => {
         const records = new Records(breakdownKind, values)
         const record = records.get(saved.id)
-        if (!record || fingerprint(record.value) !== fingerprint(saved) || choicesFor(values, saved.id).length || pendingKeys().length || !stillCurrent()) {
+        if (!isMigrated(values) || !record || fingerprint(record.value) !== fingerprint(saved) || choicesFor(values, saved.id).length || pendingKeys().length || !stillCurrent()) {
           throw Error('Local revision changed')
         }
         records.delete(saved.id)

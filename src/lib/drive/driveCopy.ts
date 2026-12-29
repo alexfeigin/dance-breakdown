@@ -107,7 +107,7 @@ export async function copyWork(target: ConnectedWorkspace, source: CopySource, c
 }
 
 /** The copy that `work` stands for. Every try gives the same content, so a retry sends the same document. */
-function copyOf(source: Breakdown, { ids, at, made = at }: CopyWork): Breakdown {
+function copyOf(source: Breakdown, { ids, made }: CopyWork): Breakdown {
   const copy = copyContent(source, { title: breakdownTitle(source.title) + ' (copy)' })
   const idFor = (id: string) => ids[id] ??= newId()
   return {
