@@ -129,15 +129,17 @@ export async function choose(owner: Page | Locator, menu: string, action: string
 export async function seedStorage(page: Page, data: {
   plans?: unknown
   library?: unknown
+  /** Other entries beside the two lists, such as records. */
+  kv?: Record<string, unknown>
   local?: Record<string, string>
   /** Unfinished work with Drive, by key. */
   work?: Record<string, unknown>
 }) {
   await page.route('**/__seed', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>seed</title>' }))
   await page.goto('__seed')
-  await page.evaluate(async ({ plans, library, local, work = {} }) => {
+  await page.evaluate(async ({ plans, library, kv, local, work = {} }) => {
     for (const [key, value] of Object.entries(local ?? {})) localStorage.setItem(key, value)
-    for (const [name, store, values] of [['wcs-sequence-planner', 'kv', { plans, library }], ['dance-breakdown-work', 'work', work]] as const) {
+    for (const [name, store, values] of [['wcs-sequence-planner', 'kv', { ...kv, plans, library }], ['dance-breakdown-work', 'work', work]] as const) {
       const entries = Object.entries(values).filter(([, value]) => value !== undefined)
       if (!entries.length) continue
       const db = await new Promise<IDBDatabase>((resolve, reject) => {

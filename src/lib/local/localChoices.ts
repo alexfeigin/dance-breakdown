@@ -1,5 +1,7 @@
 import { newId } from '../ids'
-import { breakdownKind, contains, nowhere, Records, same, type Change, type StoredRecord } from './localRecords'
+import { currentVersion, isObject, upgraded } from '../migration/examine'
+import { choice as schema } from '../migration/schemas'
+import { breakdownKind, contains, currentRecord, newRecord, nowhere, Records, same, type Change, type StoredRecord } from './localRecords'
 import type { Breakdown } from '../breakdown/types'
 
 /*
@@ -10,6 +12,7 @@ import type { Breakdown } from '../breakdown/types'
  */
 
 export interface Choice {
+  version: number
   id: string
   /** The Breakdown that this is the other version of. */
   of: string
@@ -19,19 +22,32 @@ export interface Choice {
 
 const prefix = 'choice:'
 
-export function validChoice(value: unknown): value is Choice {
-  const { id, of, record } = (value ?? {}) as Partial<Choice>
-  return typeof id === 'string' && typeof of === 'string' && breakdownKind.valid(record?.value) && record.value.id === of
-    && typeof record.revision === 'string' && Array.isArray(record.history) && Number.isFinite(record.position)
+/** A stored choice in the current format with the record in it, the very object if it already is. Undefined if either isn't understood. */
+export function currentChoice(input: unknown): Choice | undefined {
+  const choice = upgraded(schema, input, (value): value is Choice => isObject(value) && typeof value.id === 'string' && typeof value.of === 'string')
+  const record = choice && currentRecord(breakdownKind, choice.record)
+  if (!record || record.value.id !== choice.of) return undefined
+  return record === choice.record ? choice : { ...choice, record }
+}
+
+/** The same for what is stored under `key`, which has to be the one for its ID. */
+export function choiceAt(key: string, stored: unknown) {
+  const choice = currentChoice(stored)
+  return choice && key === prefix + choice.id ? choice : undefined
 }
 
 /** Every version that waits, newest first. A damaged record is left out and stays as it is. */
 export const choices = (values: Map<string, unknown>) => [...values]
-  .flatMap(([key, value]) => key.startsWith(prefix) && validChoice(value) ? [value] : [])
+  .flatMap(([key, value]) => choiceAt(key, value) ?? [])
   .sort((a, b) => b.record.value.updatedAt - a.record.value.updatedAt || (a.id < b.id ? -1 : 1))
 export const choicesFor = (values: Map<string, unknown>, of: string) => choices(values).filter(choice => choice.of === of)
 
-export const putChoice = (values: Map<string, unknown>, choice: Choice) => values.set(prefix + choice.id, choice)
+export function putChoice(values: Map<string, unknown>, choice: Omit<Choice, 'version'>) {
+  let { id } = choice
+  // One that isn't understood has this ID. It stays as it is.
+  while (values.has(prefix + id) && !choiceAt(prefix + id, values.get(prefix + id))) id += '+'
+  values.set(prefix + id, { ...choice, id, version: currentVersion(schema) })
+}
 /** The user has nothing to choose between if only the time, the URL or the folder differ. */
 const sameContent = (a: Breakdown, b: Breakdown) => same({ ...a, ...nowhere, updatedAt: 0 }, { ...b, ...nowhere, updatedAt: 0 })
 
@@ -39,13 +55,13 @@ const sameContent = (a: Breakdown, b: Breakdown) => same({ ...a, ...nowhere, upd
 export function wait(values: Map<string, unknown>, { id: of, copyId: id, value, revision, lineage }: Change<Breakdown>) {
   if (choicesFor(values, of).some(({ record }) => contains(record, revision))) return
   const { position } = new Records(breakdownKind, values).get(of)!
-  putChoice(values, { id, of, record: { revision, history: lineage.slice(-20), position, value: value! } })
+  putChoice(values, { id, of, record: newRecord(breakdownKind, { revision, history: lineage.slice(-20), position, value: value! }) })
 }
 
 /** The same for an edit from a tab that runs an older version. That tab knows no revisions, so its newest version stands for all of them. */
 export function waitFromOldList(values: Map<string, unknown>, of: string, value: Breakdown) {
   const { position } = new Records(breakdownKind, values).get(of)!
-  putChoice(values, { id: 'old:' + of, of, record: { revision: newId(), history: [], position, value } })
+  putChoice(values, { id: 'old:' + of, of, record: newRecord(breakdownKind, { revision: newId(), history: [], position, value }) })
 }
 
 /**
@@ -54,8 +70,8 @@ export function waitFromOldList(values: Map<string, unknown>, of: string, value:
  * both versions were still what the user saw.
  */
 export function choose(values: Map<string, unknown>, id: string, waiting: boolean, seen: { waiting: string; stored: (revision: string) => boolean }) {
-  const choice = values.get(prefix + id)
-  if (!validChoice(choice) || choice.record.revision !== seen.waiting) return false
+  const choice = choiceAt(prefix + id, values.get(prefix + id))
+  if (!choice || choice.record.revision !== seen.waiting) return false
   const records = new Records(breakdownKind, values)
   const stored = records.get(choice.of)
   if (!stored || !seen.stored(stored.revision)) return false

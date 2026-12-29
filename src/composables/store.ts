@@ -214,7 +214,11 @@ export async function restoreLocal(id: string, undo = false): Promise<{ folder: 
   return result
 }
 
-export const deleteLocalForever = (id: string) => changeStored(values => { deleteForever(values, id) })
+export async function deleteLocalForever(id: string) {
+  let gone = false
+  await changeStored(values => { gone = deleteForever(values, id) })
+  if (!gone) throw new UserFacingError('A newer version of the app changed it, so it wasn’t deleted. Reload the page.')
+}
 
 /* ---------- reset ---------- */
 

@@ -1,11 +1,12 @@
+import { readFile } from 'node:fs/promises'
 import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
-import { exportBreakdown } from '../src/lib/breakdown/transfer'
-import type { Breakdown } from '../src/lib/breakdown/types'
-import { documentFile } from '../src/lib/drive/driveDocuments'
+import type { Breakdown, Move } from '../src/lib/breakdown/types'
+import { documentContent, documentFile } from '../src/lib/drive/driveDocuments'
+import { recordsPendingSave, storedRecords } from '../src/lib/migration/__tests__/oldFormats'
 import { connect, person, useDrive } from './fakeGoogle'
 import {
   anotherTab, choose, downloadFrom, dismissAll, driveKeyPrefix, place, expect, expectSegments, expectSaved, openWith, segment, pendingKey,
-  readDownload, seedStorage, test, tile, message, undo,
+  openFolder, readDownload, seedStorage, test, tile, message, undo,
 } from './fixtures'
 
 test('a first Breakdown is written offline and is there after a reload', async ({ page, context }) => {
@@ -120,15 +121,28 @@ test('data and links saved by an older version still open', async ({ page }) => 
   const saving = ({ id, title }: Breakdown, going: boolean, document?: object) => ['work:' + JSON.stringify(['ana', 'save', id]),
     { kind: 'save', account: 'ana', of: id, going, at, title, destination: { path: [], found: [ana.breakdowns], missing: [] }, document, sentTitle: title }] as const
   const moveKey = 'work:["ana","move","routine"]'
+  // Records of a later release, which had no versions yet, and the lists it had left in place.
+  const { plans: stored, library, ...kv } = storedRecords(at)
+  const pending = recordsPendingSave()
   await seedStorage(page, {
-    plans: [oldBreakdown, { ...oldBreakdown, id: 'old-2', title: 'Turns' }, sent, stopped, noted],
+    kv,
+    plans: [...stored as Breakdown[], oldBreakdown, { ...oldBreakdown, id: 'old-2', title: 'Turns' }, sent, stopped, noted],
     work: Object.fromEntries([saving(sent, true, { id: 'sent', hashes: [hash] }), saving(stopped, false), saving(noted, true),
       [moveKey, { kind: 'move', account: 'ana', of: 'routine', name: 'Routine', going: true, at }]]),
-    library: [{ id: 'l1', name: 'Footwork drill', notes: 'Entries used to carry notes.' }],
+    library: [...library as Move[], { id: 'l1', name: 'Footwork drill', notes: 'Entries used to carry notes.' }],
     local: {
       [pendingKey]: JSON.stringify({ plans: [newer], library: [{ id: 'l1', name: 'Footwork drill' }] }),
+      [pending.key]: pending.raw,
       [driveKeyPrefix + 'stopped:' + saving(noted, true)[0]]: String(at),
     },
+  })
+  const report = await readFile(new URL('../scripts/stored-versions.js', import.meta.url), 'utf8')
+  const versions = () => page.evaluate<Record<string, Record<string, number>>>(report)
+  expect(await versions()).toEqual({
+    marker: { 'version 1': 1 }, 'old lists': { plans: 7, library: 3 },
+    breakdown: { 'no version': 2 }, move: { 'no version': 2 }, folder: { 'no version': 2 }, choice: { 'no version': 1 }, 'choice > record': { 'no version': 1 },
+    trash: { 'no version': 2 }, 'trash > breakdown': { 'no version': 2 }, 'trash > folder': { 'no version': 2 },
+    'trash > choice': { 'no version': 1 }, 'trash > choice > record': { 'no version': 1 }, 'Pending Save': { 'no version': 2 },
   })
   await page.goto('#/plan/old-1')
 
@@ -139,16 +153,38 @@ test('data and links saved by an older version still open', async ({ page }) => 
   await expect(page.getByLabel('Followers').last()).toHaveValue('Quiet on 4.')
   await expect(page.getByText('This Breakdown uses lesson.mp4.')).toBeVisible()
   await page.goto('#/library')
-  await expect(page.getByLabel('Move name', { exact: true })).toHaveValue('Footwork drill')
+  await expect.poll(() => page.getByLabel('Move name', { exact: true }).evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value)))
+    .toEqual(['Pivot', 'Slingshot', 'Footwork drill'])
   await page.goto('#/breakdown/old-1')
   await expect(page).toHaveURL(/#\/breakdown\/Footwork_edited$/)
   await page.goto('#/')
   await expect(tile(page, 'Turns')).toBeVisible()
+  // The records are where they were: in their folders, waiting for a choice or in the trash. All of it has a version now.
+  await expect(tile(page, 'Thrown away')).toHaveCount(0)
+  await tile(page, 'Basics').getByRole('link').click()
+  await expect((await segment(page, 'Anchor')).getByLabel('Notes')).toHaveValue('Never stored')
+  await page.goto('#/')
+  await openFolder(place(page, 'On this browser'), 'Lessons')
+  await expect(page.getByRole('button', { name: 'Unsaved', exact: true })).toBeVisible()
+  await expect(tile(page, 'Turn')).toContainText('Two versions')
+  await openFolder(place(page, 'On this browser'), 'Up to On this browser')
+  await page.getByRole('link', { name: 'Trash' }).click()
+  await expect(page.getByRole('button', { name: 'Restore Thrown away' })).toBeVisible()
+  await page.getByRole('button', { name: 'Restore Archive' }).click()
+  await expect(page.getByRole('button', { name: 'Restore Archive' })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Restore Thrown away' })).toBeVisible()
+  expect(await versions()).toEqual({
+    marker: { 'version 1': 1 }, 'old lists': { plans: 7, library: 3 },
+    breakdown: { 'version 1': 8 }, move: { 'version 1': 3 }, folder: { 'version 1': 5 }, choice: { 'version 1': 2 }, 'choice > record': { 'version 1': 2 },
+    trash: { 'version 1': 1 }, 'trash > breakdown': { 'version 1': 1 },
+  })
+  await page.goto('#/')
 
   // Edits that never reached Drive, as earlier versions stored them. One was being saved with Keep both.
   await useDrive(page, ana)
   await ana.save('routine', makeBreakdown({ title: 'Routine' }))
-  const old = { ...exportBreakdown(makeBreakdown({ title: 'Typed before the update' })), baseHash: ana.file('routine').sha256Checksum,
+  const old = { ...documentContent(makeBreakdown({ title: 'Typed before the update' })), baseHash: ana.file('routine').sha256Checksum,
     copy: { id: 'copy', hashes: [], ids: {} } }
   await page.evaluate(([key, value]) => localStorage.setItem(key, value),
     ['wcs-sequence-planner:drive:draft:["ana","routine"]:1', JSON.stringify(old)])

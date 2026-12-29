@@ -2,6 +2,8 @@ import { samePath, validPath, type LocalFolder } from '../breakdown/folders'
 import { newId } from '../ids'
 import { isNamed, sameSlug, slugify, uniqueSlug } from '../breakdown/slug'
 import type { Breakdown, Move } from '../breakdown/types'
+import { currentVersion, upgraded, type Schema } from '../migration/examine'
+import { breakdownRecord, folderRecord, moveRecord } from '../migration/schemas'
 import { breakdownTitle } from '../wording'
 
 /*
@@ -18,6 +20,8 @@ export interface LocalData {
 
 /** One stored item. Fields this version doesn't know are kept. */
 export interface StoredRecord<T> {
+  /** Which format it is (ADR 0004). `revision` says which edit. */
+  version: number
   revision: string
   /** Revisions this one replaced, newest last. */
   history: string[]
@@ -45,6 +49,7 @@ export interface Change<T> {
 type Item = { id: string }
 export interface Kind<T extends Item> {
   prefix: string
+  schema: Schema
   /** Newest items come first. */
   newestFirst: boolean
   valid(value: unknown): value is T
@@ -87,6 +92,7 @@ const slugs = (values: Breakdown[]) => values.flatMap(value => value.slug ? [val
 
 export const breakdownKind: Kind<Breakdown> = {
   prefix: 'breakdown:',
+  schema: breakdownRecord,
   newestFirst: true,
   // Old Breakdowns predate song, bpm and slug. Their IDs and annotations are required.
   valid(value): value is Breakdown {
@@ -135,6 +141,7 @@ export const breakdownKind: Kind<Breakdown> = {
 
 export const libraryKind: Kind<Move> = {
   prefix: 'move:',
+  schema: moveRecord,
   newestFirst: false,
   valid(value): value is Move {
     return text((value as Move)?.id) && text((value as Move).name)
@@ -153,6 +160,7 @@ export const libraryKind: Kind<Move> = {
 
 export const folderKind: Kind<LocalFolder> = {
   prefix: 'folder:',
+  schema: folderRecord,
   newestFirst: false,
   valid(value): value is LocalFolder {
     const folder = value as LocalFolder
@@ -167,6 +175,22 @@ export const folderKind: Kind<LocalFolder> = {
   updatedAt: () => 0,
 }
 
+/** A record as this version writes it. */
+export const newRecord = <T extends Item>(kind: Kind<T>, record: Omit<StoredRecord<T>, 'version'>): StoredRecord<T> =>
+  ({ ...record, version: currentVersion(kind.schema) })
+
+/** A stored record in the current format, the very object if it already is. Undefined if it isn't understood. */
+export const currentRecord = <T extends Item>(kind: Kind<T>, input: unknown) => upgraded(kind.schema, input, (value): value is StoredRecord<T> => {
+  const record = value as StoredRecord<T> | undefined
+  return kind.valid(record?.value) && text(record.revision) && Array.isArray(record.history) && Number.isFinite(record.position)
+})
+
+/** The same for what is stored under `key`, which has to be the one for its ID. Whoever writes or deletes goes by the ID. */
+export function recordAt<T extends Item>(kind: Kind<T>, key: string, stored: unknown) {
+  const record = currentRecord(kind, stored)
+  return record && key === kind.prefix + record.value.id ? record : undefined
+}
+
 /** What `apply` answers when both sides changed the item. Nothing was stored, and the caller decides what becomes of the change. */
 export const competes = Symbol('competes')
 
@@ -179,16 +203,21 @@ export class Records<T extends Item> {
     const records: StoredRecord<T>[] = []
     for (const [key, value] of this.values) {
       if (!key.startsWith(this.kind.prefix)) continue
-      const record = value as StoredRecord<T>
-      if (!this.kind.valid(record?.value) || key !== this.kind.prefix + record.value.id
-        || !text(record.revision) || !Array.isArray(record.history) || !Number.isFinite(record.position)) throw Error('Invalid local data')
-      records.push(record)
+      records.push(this.read(key, value))
     }
     return records.sort((a, b) => a.position - b.position || (a.value.id < b.value.id ? -1 : 1))
   }
 
+  private read(key: string, value: unknown) {
+    const record = recordAt(this.kind, key, value)
+    if (!record) throw Error('Invalid local data')
+    return record
+  }
+
+  /** Throws if it is damaged, so nothing replaces or deletes that. */
   get(id: string) {
-    return this.values.get(this.kind.prefix + id) as StoredRecord<T> | undefined
+    const key = this.kind.prefix + id
+    return this.values.has(key) ? this.read(key, this.values.get(key)) : undefined
   }
 
   others(id: string) {
@@ -198,10 +227,11 @@ export class Records<T extends Item> {
   put(value: T, position: number, revision: string, lineage: string[] = []) {
     const before = this.get(value.id)
     const history = [...new Set([...before?.history ?? [], ...before ? [before.revision] : [], ...lineage])]
-    this.values.set(this.kind.prefix + value.id, { ...before, revision, history: history.slice(-20), position, value })
+    this.values.set(this.kind.prefix + value.id, newRecord(this.kind, { ...before, revision, history: history.slice(-20), position, value }))
   }
 
   delete(id: string) {
+    this.get(id)
     this.values.delete(this.kind.prefix + id)
   }
 
