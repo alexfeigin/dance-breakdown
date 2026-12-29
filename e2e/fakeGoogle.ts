@@ -272,24 +272,33 @@ export async function connect(page: Page, { name }: Person, expiresIn = 3600) {
 export const useDrive = (page: Page, ...people: Person[]) =>
   fakeDriveApi(page.context(), Object.fromEntries(people.map(me => [me.name, me])))
 
+/**
+ * Fails requests until the returned function is called. The route stays: a request that is held while Playwright removes
+ * one can reach the real Google, whose 401 looks like an expiry.
+ */
+async function failRequests(target: Page | BrowserContext, url: string, failed = () => {}) {
+  let failing = true
+  await target.route(url, route => {
+    if (!failing) return route.fallback()
+    failed()
+    return route.abort('internetdisconnected')
+  })
+  return () => { failing = false }
+}
+
 /** Requests to Google fail until the returned function is called. The pages also hear that they are offline. */
 export async function loseConnection(page: Page) {
   const context = page.context()
-  const fail = (route: Route) => route.abort('internetdisconnected')
-  await context.route('https://www.googleapis.com/**', fail)
+  const allow = await failRequests(context, 'https://www.googleapis.com/**')
   await context.setOffline(true)
   return async () => {
-    await context.unroute('https://www.googleapis.com/**', fail)
+    allow()
     await context.setOffline(false)
   }
 }
 
-/** Saves from this one tab fail until the returned function is called. Its other requests are answered. */
-export async function refuseSaves(page: Page) {
-  const uploads = 'https://www.googleapis.com/upload/drive/v3/**'
-  const fail = (route: Route) => route.abort('internetdisconnected')
-  await page.route(uploads, fail)
-  return () => page.unroute(uploads, fail)
-}
+/** Saves from this one tab, or from all of them, fail until the returned function is called. Other requests are answered. */
+export const refuseSaves = (target: Page | BrowserContext, refused?: () => void) =>
+  failRequests(target, 'https://www.googleapis.com/upload/drive/v3/**', refused)
 
 export const expectSynced = (page: Page) => expect(page.getByText('Synced', { exact: true })).toBeVisible()
