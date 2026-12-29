@@ -1,4 +1,4 @@
-import { readDocument } from './driveDocuments'
+import { DamagedDocument, readDocument } from './driveDocuments'
 import type { Claim } from './driveOnce'
 import { tabIsOpen, thisTab } from './editLease'
 import { newId } from '../ids'
@@ -166,9 +166,10 @@ function openEntry(key: string, elsewhere?: () => string) {
   /** The Breakdown this entry last held, also after another tab took it over. */
   let last = breakdown && JSON.stringify(breakdown)
 
-  // `readDocument` has checked the Breakdown in it. What the draft adds is read as far as it can be.
   const examined = previous === null ? undefined : examine(draft, JSON.parse(previous), validAdded)
-  const { baseHash, sent, create, by }: Added = examined && 'value' in examined ? examined.value : { sent: [] }
+  // Without what it is based on, the next edit would replace it as if it were based on nothing.
+  if (examined && !('value' in examined)) throw new DamagedDocument()
+  const { baseHash, sent, create, by }: Added = examined?.value ?? { sent: [] }
 
   function current() {
     return localStorage.getItem(key) === previous
