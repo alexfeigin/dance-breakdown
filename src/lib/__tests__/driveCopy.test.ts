@@ -126,9 +126,20 @@ it('continues the same copy after a lost answer, never in another account', asyn
     const { drive, workspace, read, videos, documents } = await setup()
     vi.spyOn(drive, 'upload').mockRejectedValueOnce(new ConnectionLost())
     await expect(copy(workspace, await read(), 'copy')).rejects.toThrow()
+    const seen = await read()
     drive.getErrors.set('clip', cause)
-    expect(isPassing(await resumeCopy(workspace, 'doc').catch(error => error)), cause.message).toBe(true)
+    // Right before writing, although it could be read a moment ago.
+    expect(isPassing(await copy(workspace, seen, 'copy').catch(error => error)), cause.message).toBe(true)
     drive.getErrors.clear()
+    // Only at the first look, which doesn't mean that the source changed since.
+    const metadata = drive.metadata.bind(drive)
+    let failed = false
+    vi.spyOn(drive, 'metadata').mockImplementation(async ref => {
+      if (ref.id !== 'clip' || failed) return metadata(ref)
+      failed = true
+      throw cause
+    })
+    expect(isPassing(await resumeCopy(workspace, 'doc').catch(error => error)), cause.message).toBe(true)
     const { breakdown } = await resumeCopy(workspace, 'doc')
     expect(breakdown.video, cause.message).toMatchObject({ id: videos()[0].id })
     expect([videos().length, documents().length], cause.message).toEqual([1, 1])
