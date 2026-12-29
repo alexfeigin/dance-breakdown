@@ -63,9 +63,9 @@ const oldWordsAllowedIn = {
   'src/lib/migration/unversioned.ts': /'plan'/g,
   'src/lib/drive/driveDocuments.ts': /'plan'/g,
   'src/lib/drive/driveViewCache.ts': /\bplan:|`plan`/g,
+  'src/lib/migration/__tests__/oldFormats.ts': /"plan"/g,
   'e2e/fixtures.ts': /\bplans\b/g,
   'docs/contracts/local-persistence.md': /\{ (version, )?plans,/g,
-  'docs/contracts/drive-workspace.md': /\{ file, plan \}/g,
 }
 
 export function findOldWords(files) {

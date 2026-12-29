@@ -25,8 +25,11 @@ export interface CachedListing {
 /** As it is stored: `plan` is the old name for a Breakdown. */
 type StoredDocument = Omit<DriveDocument, 'breakdown'> & { plan: Breakdown }
 /** It stands in for the document as long as the checksum is the same, so it is checked like that. */
-const validPreview = (value: unknown): value is StoredDocument => isObject(value) && isObject(value.file) && typeof value.file.id === 'string'
-  && Array.isArray(value.sameAs) && value.sameAs.every(hash => typeof hash === 'string') && validBreakdown(value.plan)
+function validPreview(value: unknown): value is StoredDocument {
+  if (!isObject(value)) return false
+  const { file, sameAs, plan: breakdown } = value
+  return isObject(file) && typeof file.id === 'string' && Array.isArray(sameAs) && sameAs.every(hash => typeof hash === 'string') && validBreakdown(breakdown)
+}
 /** A visited folder: its checked path from the library root and its children. */
 export interface CachedFolder { path: DriveFile[]; files: DriveFile[] }
 /** A shared document opened or listed here. Before #17 only its ID and key were stored. */
