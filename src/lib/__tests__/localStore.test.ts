@@ -128,6 +128,9 @@ describe('writing', () => {
       ['trash:id10', { ...deleted, version: 1, breakdowns: [{ ...deleted.breakdowns[0], version: 2 }] }],
       ['trash:id85', { ...folder, version: 1, choices: [{ ...folder.choices![0], version: 2 }] }],
       ['trash:x', { version: 1, id: 'x' }],
+      // Under another ID than their own, which is that of an entry above. Nothing that is done with them may reach that one.
+      ['trash:mismatch', { ...deleted, deletedAt: 0 }],
+      ['choice:mismatch', { ...waits, of: 'nobody', record: { ...waits.record, value: { ...waits.record.value, id: 'nobody' } } }],
     ]
     odd.forEach(([key, value]) => db.set(key, value))
     const tab = await open()
@@ -138,7 +141,29 @@ describe('writing', () => {
     db.set('plans', (db.get('plans') as Breakdown[]).map(item => ({ ...item, title: item.title + ', old tab' })))
     await tab.look()
     expect(waiting()).toContain('Basics, old tab')
-    for (const [key, value] of odd) expect([key, db.get(key)]).toEqual([key, value])
+    const untouched = () => { for (const [key, value] of odd) expect([key, db.get(key)]).toEqual([key, value]) }
+    untouched()
+
+    // The same if a later version of the app took over since this tab loaded, whatever is deleted.
+    const { id } = await tab.trashLocal(tab.find('kept'))
+    const entry = ['trash:' + id, { ...db.get('trash:' + id) as object, version: 2 }] as const
+    odd.push([...entry])
+    db.set(...entry)
+    await expect(tab.deleteLocalForever(id)).rejects.toThrow('wasn’t deleted')
+    const [lessons, turn] = ['folder:id33', 'breakdown:id19'].map(key => [key, db.get(key)] as const)
+    for (const [key, value] of [lessons, turn]) {
+      db.set(key, { ...value as object, version: 2 })
+      const all = structuredClone([...db])
+      await expect(tab.trashLocal(['Lessons'])).rejects.toThrow('could not store')
+      await expect(tab.wipeAllData()).rejects.toThrow('Invalid local data')
+      expect([...db]).toEqual(all)
+      db.set(key, value)
+    }
+    await settle()
+    storage.items.set(key, later)
+    await tab.wipeAllData()
+    untouched()
+    expect([[...db.keys()].sort(), [...storage.items]]).toEqual([[...odd.map(([key]) => key), 'records'].sort(), [[key, later]]])
   })
 
   it('a page that is hidden stores its edits at once', async () => {
@@ -677,7 +702,7 @@ describe('folders, backups and saving to Drive', () => {
   })
 
   it('removes a Breakdown that Drive confirmed only if nothing changed meanwhile', async () => {
-    for (const meanwhile of ['an edit', 'an edit in another tab', 'unsaved edits of another tab', 'an expired connection', 'a later version of the app', 'nothing']) {
+    for (const meanwhile of ['an edit', 'an edit in another tab', 'unsaved edits of another tab', 'an expired connection', 'a later version of the app', 'a later version of its record', 'nothing']) {
       kv.resetKv()
       storage.items.clear()
       const tab = await open()
@@ -689,6 +714,7 @@ describe('folders, backups and saving to Drive', () => {
       if (meanwhile === 'an edit in another tab') db.set(record, { ...db.get(record) as object, revision: 'theirs', value: { ...sent, title: 'Theirs' } })
       if (meanwhile === 'unsaved edits of another tab') storage.items.set(pendingKey, 'unsaved')
       if (meanwhile === 'a later version of the app') db.set('records', { ...db.get('records') as object, version: 2 })
+      if (meanwhile === 'a later version of its record') db.set(record, { ...db.get(record) as object, version: 2 })
       const removed = await tab.removeSavedLocal(breakdown, sent, () => meanwhile !== 'an expired connection')
       await settle()
       expect([meanwhile, removed, storedBreakdowns().length]).toEqual([meanwhile, meanwhile === 'nothing', meanwhile === 'nothing' ? 0 : 1])

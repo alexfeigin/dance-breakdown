@@ -311,7 +311,8 @@ export function browserLocalStore(events: LocalEvents) {
       library.forget()
       folders.forget()
       try {
-        pendingKeys().forEach(key => localStorage.removeItem(key))
+        // Another tab can have left one since that isn't understood. The next load asks what to do with it.
+        for (const key of pendingKeys()) if (parsePendingSave(key, localStorage.getItem(key) ?? '')) localStorage.removeItem(key)
         ownPending = undefined
         localStorage.removeItem(settingsKey)
         localStorage.removeItem(openFolderKey)

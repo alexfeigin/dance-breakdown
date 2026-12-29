@@ -30,16 +30,22 @@ export function currentChoice(input: unknown): Choice | undefined {
   return record === choice.record ? choice : { ...choice, record }
 }
 
+/** The same for what is stored under `key`, which has to be the one for its ID. */
+export function choiceAt(key: string, stored: unknown) {
+  const choice = currentChoice(stored)
+  return choice && key === prefix + choice.id ? choice : undefined
+}
+
 /** Every version that waits, newest first. A damaged record is left out and stays as it is. */
 export const choices = (values: Map<string, unknown>) => [...values]
-  .flatMap(([key, value]) => key.startsWith(prefix) ? currentChoice(value) ?? [] : [])
+  .flatMap(([key, value]) => choiceAt(key, value) ?? [])
   .sort((a, b) => b.record.value.updatedAt - a.record.value.updatedAt || (a.id < b.id ? -1 : 1))
 export const choicesFor = (values: Map<string, unknown>, of: string) => choices(values).filter(choice => choice.of === of)
 
 export function putChoice(values: Map<string, unknown>, choice: Omit<Choice, 'version'>) {
   let { id } = choice
   // One that isn't understood has this ID. It stays as it is.
-  while (values.has(prefix + id) && !currentChoice(values.get(prefix + id))) id += '+'
+  while (values.has(prefix + id) && !choiceAt(prefix + id, values.get(prefix + id))) id += '+'
   values.set(prefix + id, { ...choice, id, version: currentVersion(schema) })
 }
 /** The user has nothing to choose between if only the time, the URL or the folder differ. */
@@ -64,7 +70,7 @@ export function waitFromOldList(values: Map<string, unknown>, of: string, value:
  * both versions were still what the user saw.
  */
 export function choose(values: Map<string, unknown>, id: string, waiting: boolean, seen: { waiting: string; stored: (revision: string) => boolean }) {
-  const choice = currentChoice(values.get(prefix + id))
+  const choice = choiceAt(prefix + id, values.get(prefix + id))
   if (!choice || choice.record.revision !== seen.waiting) return false
   const records = new Records(breakdownKind, values)
   const stored = records.get(choice.of)

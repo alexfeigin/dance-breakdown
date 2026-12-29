@@ -34,7 +34,7 @@ Deleting works the same for every item, here and in Drive. Code:
 - **Restore** puts it into its old folder or, if that is gone, at the top level. Content and URL stay. If the URL is taken, it gets a number. A folder whose name is taken adds its
   contents to that folder. If the Breakdown lives on in the meantime, the user [chooses between the two](local-persistence.md#two-versions). Nothing is overwritten.
 - **A local video file** stays open until the Undo message is gone. After Restore the player asks for the file again.
-- **Reset** clears this trash. A **backup** doesn't have it. A record that is damaged or from a later version of the app is left alone and not shown.
+- **Reset** clears this trash, except for what the app can't read. A **backup** doesn't have it. A record that is damaged or from a later version of the app is left alone and not shown.
 
 ## In Drive
 

@@ -1,20 +1,15 @@
-import { currentChoice } from './localChoices'
+import { choiceAt } from './localChoices'
 import { isMigrated } from './localMarker'
-import { breakdownKind, currentRecord, folderKind, libraryKind } from './localRecords'
-import { currentEntry } from './localTrash'
+import { breakdownKind, folderKind, libraryKind, recordAt } from './localRecords'
+import { entryAt } from './localTrash'
 
 /*
  * Brings what earlier versions of the app stored to the current format (ADR 0004). A tab with an earlier version can
  * store more at any time, so this is part of every transaction, not only of the first one.
  */
 
-const formats: Array<[prefix: string, current: (stored: unknown) => unknown]> = [
-  [breakdownKind.prefix, stored => currentRecord(breakdownKind, stored)],
-  [libraryKind.prefix, stored => currentRecord(libraryKind, stored)],
-  [folderKind.prefix, stored => currentRecord(folderKind, stored)],
-  ['choice:', currentChoice],
-  ['trash:', currentEntry],
-]
+const current = (key: string, stored: unknown) => recordAt(breakdownKind, key, stored) ?? recordAt(libraryKind, key, stored)
+  ?? recordAt(folderKind, key, stored) ?? choiceAt(key, stored) ?? entryAt(key, stored)
 
 /**
  * Within a transaction, so all of it is stored or nothing. What is current stays the same object, which isn't written.
@@ -24,7 +19,7 @@ const formats: Array<[prefix: string, current: (stored: unknown) => unknown]> = 
 export function upgradeStored(values: Map<string, unknown>) {
   isMigrated(values)
   for (const [key, stored] of values) {
-    const current = formats.find(([prefix]) => key.startsWith(prefix))?.[1](stored)
-    if (current !== undefined && current !== stored) values.set(key, current)
+    const upgraded = current(key, stored)
+    if (upgraded && upgraded !== stored) values.set(key, upgraded)
   }
 }
