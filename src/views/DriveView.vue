@@ -397,9 +397,9 @@ watch(workspace, target => {
 /** The user chose between two versions, or gives up the unsaved edits. */
 function keepVersion(version: 'first' | 'second') {
   // Editing can have to come back from another tab first, and that reads Drive again.
-  const seen = sync.snapshot()
-  return editing.claim(() => sync.resolveDraft(version === 'first' ? 'overwrite' : 'discard',
-    async () => sync.snapshot()?.file.sha256Checksum === seen?.file.sha256Checksum))
+  const both = () => JSON.stringify([breakdown.value, sync.snapshot()?.file.sha256Checksum])
+  const seen = both()
+  return editing.claim(() => sync.resolveDraft(version === 'first' ? 'overwrite' : 'discard', async () => conflict.value && both() === seen))
 }
 async function discardDraft() {
   const target = workspace.value
@@ -437,7 +437,8 @@ function askToDiscard(target: NonNullable<typeof workspace.value>) {
     title: 'Discard draft?',
     message: unconfirmed() ? 'This removes it from this browser. It was sent to Google Drive without an answer. If it arrived, it stays there, and Refresh in your library shows it.'
         : absent.value ? 'It isn’t in Google Drive yet, so this removes everything you entered. This can’t be undone.'
-          : 'This removes your unsaved edits from this browser. The Drive copy stays unchanged.',
+          : 'This removes your unsaved edits from this browser. '
+            + (sync.unanswered() ? 'Some of them were sent to Google Drive without an answer, so they can be there already or still arrive.' : 'The Drive copy stays unchanged.'),
     action: 'Discard draft', destructive: true,
   }, signal))
 }

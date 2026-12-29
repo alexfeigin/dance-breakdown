@@ -6,6 +6,7 @@ import { discoverWorkspace } from '../drive/drive'
 import { beginDocument, finishDocument, newDocument } from '../drive/driveCreate'
 import { newDrafts } from '../drive/driveDraft'
 import { openDocument, readDocument, saveEdits } from '../drive/driveDocuments'
+import { ConnectionLost, MissingFile } from '../drive/driveErrors'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { FakeDrive } from './fakeDrive'
 import { save } from './work'
@@ -36,16 +37,16 @@ async function setup() {
     title: 'Initial', patterns: [makeSegment({ title: 'A' }), makeSegment({ title: 'B' })],
   }), undefined, signal)
   const upload = vi.spyOn(drive, 'upload')
+  const as = (account: string) => ({ ...workspace, account: { permissionId: account }, documents: createDocumentCache(workspace) })
   async function open(account = 'owner') {
     const sync = useDriveSync(vi.fn())
     const remote = await openDocument(drive, file, signal)
-    const target = { ...workspace, account: { permissionId: account }, documents: createDocumentCache(workspace) }
-    sync.start(target, signal, structuredClone(remote))
+    sync.start(as(account), signal, structuredClone(remote))
     await nextTick()
     return sync
   }
   const saved = async () => readDocument(await drive.contents.get(file.id)!.text())
-  return { drive, file, upload, open, saved }
+  return { drive, file, upload, open, saved, signal, target: as('owner') }
 }
 
 it('serializes edits during a held acknowledgement and refreshes an idle editor without echoing the change', async () => {
@@ -205,6 +206,75 @@ it('protects phone notes when a laptop reopens an older offline draft', async ()
   await reopened.resolveDraft('overwrite', async () => true)
   expect((await saved()).title).toBe('Laptop title')
   expect(entries.size).toBe(0)
+
+  // Edited here and there again. Then the phone takes its edit back, so there is nothing to choose any more.
+  const base = await drive.contents.get(file.id)!.text()
+  const put = (text: string) => FakeDrive.prototype.upload.call(drive, { id: file.id, data: new Blob([text]) }, new AbortController().signal)
+  reopened.breakdown.value!.title = 'Laptop title 2'
+  await nextTick()
+  phone.patterns[0].leaders = 'Phone notes 2'
+  await saveEdits(drive, file, phone, new AbortController().signal)
+  await reopened.refresh()
+  expect(reopened.conflict.value).toBe(true)
+  await put(base)
+  await reopened.refresh()
+  expect(reopened.conflict.value).toBe(false)
+  expect(reopened.breakdown.value!.title).toBe('Laptop title 2')
+  // What the phone writes after that hasn't been seen, whether the app looks first or just saves.
+  phone.patterns[0].leaders = 'Phone notes 3'
+  await saveEdits(drive, file, phone, new AbortController().signal)
+  await vi.advanceTimersByTimeAsync(5000)
+  await vi.waitFor(() => expect(reopened.conflict.value).toBe(true))
+  expect(reopened.theirs.value?.patterns[0].leaders).toBe('Phone notes 3')
+  expect((await saved()).patterns[0].leaders).toBe('Phone notes 3')
+  // Gone again, and this time the edits get to Drive by themselves.
+  await put(base)
+  reopened.reconnect()
+  await vi.waitFor(() => expect(reopened.conflict.value).toBe(false))
+  await vi.advanceTimersByTimeAsync(5000)
+  await vi.waitFor(() => expect(reopened.dirty.value).toBe(false))
+  expect((await saved()).title).toBe('Laptop title 2')
+  expect(entries.size).toBe(0)
+
+  // Keeping the version in Drive gives up the one here only for the version that was shown.
+  const latest = await drive.contents.get(file.id)!.text()
+  reopened.breakdown.value!.title = 'Laptop title 3'
+  await nextTick()
+  const compete = async (leaders: string) => {
+    phone.patterns[0].leaders = leaders
+    await saveEdits(drive, file, phone, new AbortController().signal)
+  }
+  await compete('Phone notes 4')
+  await reopened.refresh()
+  await compete('Phone notes 5')
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.conflict.value, reopened.breakdown.value!.title, reopened.theirs.value?.patterns[0].leaders]).toEqual([true, 'Laptop title 3', 'Phone notes 5'])
+  expect(entries.size).toBe(1)
+  // Nor if Drive can't tell which one it has.
+  drive.getErrors.set(file.id, new ConnectionLost())
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.conflict.value, reopened.breakdown.value!.title, entries.size]).toEqual([true, 'Laptop title 3', 1])
+  expect(reopened.warning.value).toContain('nothing was discarded')
+  drive.getErrors.clear()
+  // Nor if there is nothing to choose any more.
+  await put(latest)
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.conflict.value, reopened.breakdown.value!.title]).toEqual([false, 'Laptop title 3'])
+  await compete('Phone notes 6')
+  await reopened.refresh()
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.dirty.value, reopened.breakdown.value!.patterns[0].leaders, entries.size]).toEqual([false, 'Phone notes 6', 0])
+
+  // The file goes while the user has to choose. That keeps the edits, and discarding them still works.
+  reopened.breakdown.value!.title = 'Laptop title 4'
+  await nextTick()
+  await compete('Phone notes 7')
+  await reopened.refresh()
+  drive.getErrors.set(file.id, new MissingFile('Missing'))
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.file.value, entries.size]).toEqual([undefined, 1])
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.dirty.value, entries.size]).toEqual([false, 0])
 })
 
 it('checks the draft base again when Drive changes between reopen and retry', async () => {
@@ -244,7 +314,7 @@ it('checks the draft base again when Drive changes between reopen and retry', as
 })
 
 it('recognizes a lost acknowledgement while newer edits still need saving', async () => {
-  const { open, drive, upload, saved } = await setup()
+  const { open, drive, file, upload, saved, signal, target } = await setup()
   const editor = await open()
   upload.mockImplementationOnce(async (...args) => {
     await FakeDrive.prototype.upload.call(drive, ...args)
@@ -285,6 +355,30 @@ it('recognizes a lost acknowledgement while newer edits still need saving', asyn
   await vi.advanceTimersByTimeAsync(2000)
   await vi.waitFor(() => expect(undoing.dirty.value).toBe(false))
   expect((await saved()).title).toBe('Mine')
+
+  // Many uploads get no answer, and the oldest one arrives last. Meanwhile access was gone for a moment.
+  const late: (() => Promise<unknown>)[] = []
+  for (let i = 1; i <= 25; i++) {
+    const description = 'Try ' + i
+    upload.mockImplementationOnce(async (...args) => {
+      late.push(() => FakeDrive.prototype.upload.call(drive, ...args))
+      throw new TypeError('Failed to fetch')
+    })
+    undoing.breakdown.value!.description = description
+    await nextTick()
+    await undoing.save()
+  }
+  undoing.breakdown.value!.description = 'Three'
+  await nextTick()
+  await late[0]()
+  file.trashed = true
+  await undoing.refresh()
+  file.trashed = false
+  undoing.start(target, signal, await openDocument(drive, file, signal))
+  expect(undoing.conflict.value).toBe(false)
+  await vi.advanceTimersByTimeAsync(2000)
+  await vi.waitFor(() => expect(undoing.dirty.value).toBe(false))
+  expect((await saved()).description).toBe('Three')
 })
 
 async function begun() {
@@ -365,6 +459,9 @@ it('discards only the draft that the question was about', async () => {
   const mine = await open()
   mine.breakdown.value!.title = 'Private'
   await nextTick()
+  // It was sent, and nobody knows whether it arrived. The question about it says so, also after a failed open.
+  upload.mockRejectedValueOnce(new ConnectionLost())
+  await mine.save()
   mine.stop()
   const failed = useDriveSync(vi.fn())
   failed.unavailable('other', file.id)
@@ -372,11 +469,12 @@ it('discards only the draft that the question was about', async () => {
   expect(entries.size).toBe(1)
   failed.unavailable('owner', file.id)
   expect(failed.breakdown.value).toBeUndefined()
+  expect(failed.unanswered()).toBe(true)
   await failed.resolveDraft('discard', async () => false)
   expect(entries.size).toBe(1)
   await failed.resolveDraft('discard', async () => true)
   expect(entries.size).toBe(0)
-  expect(upload).not.toHaveBeenCalled()
+  expect(upload).toHaveBeenCalledTimes(1)
 })
 
 it('renames a file with its title, unless it was renamed in Drive', async () => {

@@ -5,7 +5,7 @@ import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { exportBreakdown } from '../breakdown/transfer'
 import { FakeDrive } from './fakeDrive'
 import { saveWork } from '../drive/driveSave'
-import { keepWork } from '../drive/workStore'
+import { beginWork } from '../drive/workStore'
 import { resumeSave, save } from './work'
 
 const file = new File(['recording'], 'practice.mp4', { type: 'video/mp4' })
@@ -34,7 +34,7 @@ it('isolates retries by account, rejects unavailable files and refuses shared de
   first.videos.shared = true
   await expect(save(first, breakdown, file, first.signal)).rejects.toThrow('private')
   // Only the user has the recording, if this browser couldn't keep it.
-  await keepWork(await saveWork(first, breakdown, { path: [], found: [first.breakdowns], missing: [] }, file))
+  await beginWork(saveWork(first, breakdown, { path: [], found: [first.breakdowns], missing: [] }, file))
   await expect(resumeSave(first, breakdown)).rejects.toThrow('Re-open')
   expect(first.drive.contents.size).toBe(0)
   first.videos.shared = false

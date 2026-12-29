@@ -1,9 +1,9 @@
 import type { ConnectedWorkspace, Drive, DriveFile } from './drive'
-import { AccessLost, DriveError } from './driveErrors'
+import { AccessLost, DriveError, GrantExpired, isPassing } from './driveErrors'
 import { checksum, documentFile, openDocument } from './driveDocuments'
 import { createOnce, EarlierFileFound, outcomeOf } from './driveOnce'
 import { checkDestination } from './driveSave'
-import { loadWork, type CopyWork } from './workStore'
+import type { CopyWork } from './workState'
 import { checkFolder } from './driveFolders'
 import { videoReference, type VideoKeys } from './driveLibrary'
 import { newId } from '../ids'
@@ -24,6 +24,8 @@ export interface CopySource {
   video?: DriveFile
   /** Why the linked Video could not be read. */
   problem?: string
+  /** Set if that says nothing about the Video, such as a lost connection. Then what the source is isn't known. */
+  unread?: unknown
   /** Where the Video's key was looked for, so later reads look there too. */
   keys?: VideoKeys
 }
@@ -39,7 +41,7 @@ export async function readCopySource(
     return { ...source, video: { ...await drive.metadata(linked, signal) } }
   } catch (cause) {
     signal.throwIfAborted()
-    return { ...source, problem: cause instanceof AccessLost
+    return { ...source, unread: isPassing(cause) || cause instanceof GrantExpired ? cause : undefined, problem: cause instanceof AccessLost
       ? 'Video missing or inaccessible. Close this to authorize it or request access.'
       : 'Could not check the Video. Check again before copying it.' }
   }
@@ -79,7 +81,9 @@ export function isRecording(video: DriveFile, { size, checksum, revision }: Play
 
 /** Read both files again right before writing. The user confirmed a specific revision, size and set of rights. */
 export async function confirmCopySource(drive: Drive, source: CopySource, choice: VideoChoice, signal: AbortSignal) {
+  if (source.unread && choice !== 'none') throw source.unread
   const current = await readCopySource(drive, source.file, signal, source, source.keys)
+  if (current.unread && choice !== 'none') throw current.unread
   const revision = ({ breakdown, video }: CopySource) =>
     JSON.stringify([breakdown, choice !== 'none' && video && [recording(video), video.ownedByMe]])
   if (revision(source) !== revision(current)) throw new CopySourceChanged(current)
@@ -92,23 +96,22 @@ export async function confirmCopySource(drive: Drive, source: CopySource, choice
 export const copyRevision = ({ breakdown, video }: CopySource, choice: VideoChoice) => checksum(new Blob([JSON.stringify([
   breakdown, choice, choice === 'reuse' && [video?.id, video?.resourceKey], choice === 'copy' && video && recording(video)])]))
 
-/** The record for a copy that the user asks for now. It goes on with an earlier try, as far as that was for the same. */
+/** The record for a copy that the user asks for now. */
 export async function copyWork(target: ConnectedWorkspace, source: CopySource, choice: VideoChoice): Promise<CopyWork> {
   const { file, breakdown, keys } = source
-  const which = { kind: 'copy', account: target.account.permissionId, of: file.id } as const
-  const earlier = await loadWork(which)
+  const at = Date.now()
   return {
-    at: Date.now(), ids: {}, ...earlier, ...which, going: true, choice, agreed: await copyRevision(source, choice),
+    kind: 'copy', account: target.account.permissionId, of: file.id, going: true, at, made: at, ids: {}, choice, agreed: await copyRevision(source, choice),
     source: { id: file.id, resourceKey: file.resourceKey }, linked: keys && videoReference(breakdown, keys),
   }
 }
 
 /** The copy that `work` stands for. Every try gives the same content, so a retry sends the same document. */
-function copyOf(source: Breakdown, { ids, at }: CopyWork): Breakdown {
+function copyOf(source: Breakdown, { ids, at, made = at }: CopyWork): Breakdown {
   const copy = copyContent(source, { title: breakdownTitle(source.title) + ' (copy)' })
   const idFor = (id: string) => ids[id] ??= newId()
   return {
-    ...copy, id: idFor(source.id), createdAt: at, updatedAt: at,
+    ...copy, id: idFor(source.id), createdAt: made, updatedAt: made,
     patterns: source.patterns.map(segment => ({ ...segment, id: idFor(segment.id) })),
   }
 }
@@ -126,12 +129,11 @@ async function settle(drive: Drive, work: CopyWork, current: CopySource, signal:
   const usable = video.state === 'unclaimed' || video.state === 'sent'
   if (same && !shared && document.state === 'sent' && usable) return { document: document.file, video: video.file }
   /** The next copy is a separate one, with IDs of its own. */
-  const startOver = () => Object.assign(work, { ids: {}, at: Date.now(), document: undefined, video: undefined })
+  const startOver = () => Object.assign(work, { ids: {}, made: Date.now(), document: undefined, video: undefined })
   if (document.file) {
-    startOver()
-    await keep()
     const problem = video.state === 'changed' ? 'was changed' : video.file && video.file.shared !== false ? 'is now shared' : !usable && 'is missing'
-    throw new EarlierFileFound(document.file, document.state === 'changed', problem ? ' Its Video ' + problem + '.' : '')
+    const forget = () => { startOver(); return keep() }
+    throw new EarlierFileFound(document.file, forget, document.state === 'changed', problem ? ' Its Video ' + problem + '.' : '')
   }
   // Another version than the user agreed to, such as when the app goes on with it later.
   if (work.agreed !== revision) throw new CopySourceChanged(current)
@@ -174,6 +176,7 @@ export async function copyToDrive(
         copied = await createOnce({
           drive, claim: work.video, hash: original!.sha256Checksum!,
           keep(claim) { work.video = claim; return keep() },
+          forget() { work.video = undefined; return keep() },
           before: () => checkFolder(drive, videos, signal),
           create: id => drive.copy(original!, { id, name: original!.name, parent: videos.id }, signal),
         }, signal)
@@ -187,6 +190,7 @@ export async function copyToDrive(
     const file = await createOnce({
       drive, claim: work.document, hash,
       keep(claim) { work.document = claim; return keep() },
+      forget() { work.document = undefined; return keep() },
       before: () => checkFolder(drive, breakdowns, signal),
       create: id => drive.upload({ id, create: { name, parent: breakdowns.id }, data }, signal),
     }, signal)

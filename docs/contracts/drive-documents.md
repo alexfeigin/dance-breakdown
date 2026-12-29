@@ -125,9 +125,10 @@ Tests: [Find and organise](../testing.md#find-and-organise), [Backup, and moving
 Other browsers and devices aren't coordinated, and nothing is ever merged.
 
 - **Every edit, also a Cut, goes into a draft in this browser first.** It belongs to the account and the file, and knows which revision in
-  Drive it is based on and what was sent. It survives closing the page, an expiry, Disconnect and a reset.
+  Drive it is based on and everything that was sent without an answer. It survives closing the page, an expiry, Disconnect and a reset.
 - **It is saved** shortly after the last edit, when [the title is left](#the-title-and-the-filename), or at once with **Save changes**, one revision at a time. Before each upload the app
-  checks the rights and that Drive still has the revision that the draft is based on. If not, or if the draft doesn't know its revision, the user [chooses](#two-versions). A change in Drive between that check and the upload
+  checks the rights and that Drive still has the revision that the draft is based on. If not, [`draftStanding.ts`](../../src/lib/drive/draftStanding.ts) decides what the revision there means, the same as when the
+  app opens or refreshes the Breakdown: it has these edits already, it is what the app had sent, or the user [chooses](#two-versions). A change in Drive between that check and the upload
   goes unnoticed ([#116](https://github.com/alexfeigin/dance-breakdown/issues/116)).
 - **The draft goes only** when Drive confirmed exactly its content, or the user discards it. If an answer was lost, a later read that finds what was sent
   confirms that upload, and the newer edits are saved after it.
@@ -171,8 +172,11 @@ A Breakdown that was changed here and in Drive is never merged, replaced or made
 - It shows **Your version on this device** and **The version in Google Drive**, with the time of the last edit and what differs. **Keep this version** asks
   first, and says that the other one goes.
 - Until then the Breakdown is in View mode, nothing is sent, and both versions are safe. Leaving the page or closing the tab changes nothing.
-- Keeping the one from this device replaces the entire Drive document, including notes and the Video link, if Drive still has the version that was shown. If it changed again,
-  the panel shows the new one. That needs edit rights. Keeping the one from Drive removes the draft.
+- **If Drive has the version again that the edits are based on**, there is nothing to choose. The panel and its question go, and the edits are saved.
+- Keeping the one from this device replaces the entire Drive document, including notes and the Video link, if Drive still has the version that was shown. If either version
+  changed since, the choice does nothing and the panel shows the new one. That needs edit rights.
+- Keeping the one from Drive removes the draft, but only after the app read Drive again and found the version that was shown. If there is a newer one, the panel shows that.
+  If Drive doesn't answer, nothing is discarded and a message says so.
 
 Tests: [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
 
@@ -217,7 +221,9 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/drive/driveDraft.ts) and
 - **A request that has already left can't be recalled.** If the previous tab's upload lands after the next tab's newer save,
   it replaces it. The next tab recognizes that upload while the Breakdown stays open and
   connected there, on a refresh or when it starts editing again, and brings the newer
-  version back as a draft in conflict.
+  version back as a draft in conflict. The same goes for a version from elsewhere that [waited for the user's choice](#two-versions):
+  the edits here are saved, and then the user chooses between them and that version. Every upload without an answer counts, however many there are,
+  while the Breakdown stays open and connected in that tab, and as long as there is a draft. After that, or once the edits are discarded, one that still arrives looks like a change from elsewhere.
 - **Without Web Locks** (Safari before 15.4), every tab can edit and they share one draft entry. An entry that
   another tab changed is not replaced, but that comparison is not atomic.
 
@@ -226,7 +232,8 @@ Tests: [Several tabs and conflicts](../testing.md#several-tabs-and-conflicts).
 ## When something interrupts Drive work
 
 Code: [`driveOnce.ts`](../../src/lib/drive/driveOnce.ts) (creating a file once),
-[`workStore.ts`](../../src/lib/drive/workStore.ts) (what is remembered), [`driveWork.ts`](../../src/composables/driveWork.ts) (doing it) and
+[`workState.ts`](../../src/lib/drive/workState.ts) (the states of a record, and what leads from one to the next),
+[`workStore.ts`](../../src/lib/drive/workStore.ts) (keeping it in this browser), [`driveWork.ts`](../../src/composables/driveWork.ts) (doing it, and which event follows from how it ends) and
 [`unfinishedWork.ts`](../../src/composables/unfinishedWork.ts) (going on with it).
 
 Saving to Drive, saving a copy there and uploading a Video belong to the app, not to the page that started them. **Moving to
@@ -243,13 +250,26 @@ another page doesn't stop them.** The message about them has a button that does.
 | A move that has to keep or take back people's access | goes on | **not finished.** A message asks to check the folder and access in Drive | the message about the move says what isn't confirmed |
 | Sharing, trash, restoring, renaming and other moves | one request each, or steps that the page shows | not repeated. Drive shows what was done | fails with a message |
 
-- **Why a move isn't finished by itself:** who should have access can have changed since, and nothing may be shared unasked.
+- **Why a move isn't finished by itself:** who should have access can have changed since, and nothing may be shared unasked. One tab says so, once for each move that was cut off, also a move that
+  was still going on at Disconnect or a change of the account. That is told when the account is back. If this browser couldn't store that the move began, it goes on, and nothing is said after a closed tab.
 - **Only the same account goes on**, and only one tab, held by a Web Lock. When that tab closes, another open tab takes over, also one that was open before.
+  If several try at the same moment, the others look again after 30 s.
   Without Web Locks nothing goes on by itself, and a message says so.
 - **Until it goes on, a message says** what isn't finished and what is safe, with **Reconnect** if that is what it waits for, also when the page loads without a connection.
 - **When Drive doesn't answer**, it is tried again after 30 s, 1 min and then every 5 min, and at once when the browser is online or the page is seen again.
   If this browser's storage doesn't answer, it waits 30 s between tries, and the message says so.
-- **What the user stopped, or was told about, isn't tried again.** What it had created is remembered, so that the next try uses it.
+- **What the user stopped, or was told about, isn't tried again.** What it had created is remembered, so that the next try uses it. If that can't be used, it is
+  forgotten only after the stop is stored, so a tab that closes in between never leads to a second file by itself. The user can then be told about the old one twice.
+- **Messages promise only what is known.** After something may have been sent, they don't say that nothing changed or was saved.
+- **A late answer changes nothing.** Every try has its own time. One that was stopped, replaced or reset can't send, store or remove anything for the next one.
+- **When this browser's storage fails:**
+
+  | What fails | Result |
+  | --- | --- |
+  | Reading or storing what was done, when the user asks | Nothing is sent, and a message says so. What an earlier try left stays remembered. |
+  | The same, while the app goes on | It waits and tries again. It isn't stopped. |
+  | The database, when the user stops something | A note in `localStorage` says that it is stopped. While that can't be read, nothing goes on. |
+  | Both, when the user stops something | A message says so. This tab keeps other tabs away and tries again until it is stored. If it closes before, the work can go on. Asking for the same again replaces the stop only once the new try is stored. |
 - **What is remembered**, in this browser only: the account, the IDs reserved, checksums of what was sent, the destination or choice, and
   the title or file name for the messages. Never someone else's content. The video file is kept too, until it is in Drive
   or another one is chosen for the same Breakdown.

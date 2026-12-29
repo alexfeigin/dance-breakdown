@@ -62,11 +62,21 @@ test('a Drive Video is attached, detached and trashed only after a yes', async (
   await page.reload()
   await expect(title).toHaveValue('Routine')
   await expect(player(page)).toBeVisible()
-  for (const answer of ['Cancel', 'Detach Video']) {
+  const detach = async (answer: string) => {
     await page.getByRole('button', { name: 'Change Video' }).click()
     await dialog(page, 'Change Video').getByRole('button', { name: 'Detach Video' }).click()
     await dialog(page, 'Detach Video?').getByRole('button', { name: answer }).click()
   }
+  await detach('Cancel')
+  // Drive gets the change and answers that it can't right now, which doesn't prove that nothing changed.
+  const uploads = 'https://www.googleapis.com/upload/drive/v3/**'
+  const session = 'https://www.googleapis.com/session/busy'
+  await page.route(session, route => route.fulfill({ status: 503 }))
+  await page.route(uploads, route => route.fulfill({ headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } }))
+  await detach('Detach Video')
+  await expect(message(page, 'The Video change is not confirmed. Check Drive before retrying.')).toBeVisible()
+  await page.unroute(uploads)
+  await detach('Detach Video')
   await dialog(page, 'Keep the previous Video?').getByRole('button', { name: 'Keep Video' }).click()
   await expect(player(page)).toHaveCount(0)
   expect(ana.file('class').trashed).toBeFalsy()
@@ -115,7 +125,7 @@ test('an uploaded Video replaces the old one and starts a Breakdown of its own',
 
 test('an interrupted Video upload goes on with the file chosen last, or asks for it', async ({ page }) => {
   const ana = person('ana')
-  for (const title of ['Routine', 'Other', 'Third']) await ana.save(title, lesson(title))
+  for (const title of ['Routine', 'Other', 'Late', 'Third']) await ana.save(title, lesson(title))
   await open(page, ana)
   const start = async (tab: Page, title: string, video: typeof practiceVideo) => {
     await tile(tab, title).getByRole('link').click()
@@ -123,7 +133,7 @@ test('an interrupted Video upload goes on with the file chosen last, or asks for
   }
   // Each has its own bytes, because a recording that is in Drive already isn't sent again.
   const recording = (name: string, extra: number) => ({ ...practiceVideo, name, buffer: Buffer.concat([practiceVideo.buffer, Buffer.alloc(extra)]) })
-  const [routine, first, last, third, thirdLast] = ['routine.webm', 'first.webm', 'last.webm', 'third.webm', 'third.webm'].map(recording)
+  const [routine, first, last, late, third, thirdLast] = ['routine.webm', 'first.webm', 'last.webm', 'late.webm', 'third.webm', 'third.webm'].map(recording)
   const attached = async (title: string) => {
     const { video } = await ana.saved(title)
     return video?.kind === 'drive' ? ana.drive.contents.get(video.id)?.size : video
@@ -174,6 +184,28 @@ test('an interrupted Video upload goes on with the file chosen last, or asks for
   await expect(message(other, 'Video change saved.')).toBeVisible()
   expect(await attached('Other')).toBe(last.buffer.length)
 
+  // The app goes on with another one, and Drive's answer doesn't come. No message says that nothing changed, because it did.
+  const allowLate = await refuseSaves(other)
+  await start(other, 'Late', late)
+  await expect(message(other, 'Uploading “late.webm” for “Late” isn’t finished. The Breakdown may not use it yet.')).toBeVisible()
+  await home(other)
+  const arrived = new Promise<void>(resolve => {
+    // A save that keeps the file's name doesn't send one.
+    ana.receive = async (name, arrive) => {
+      if (name) return false
+      ana.receive = undefined
+      await arrive()
+      resolve()
+      return true
+    }
+  })
+  await allowLate()
+  await other.evaluate(() => { window.dispatchEvent(new Event('online')) })
+  await arrived
+  expect(await attached('Late')).toBe(late.buffer.length)
+  await message(other, 'Saving Video selection…').getByRole('button', { name: 'Cancel upload' }).click()
+  await expect(message(other, 'The upload of “late.webm” was stopped. The Breakdown may use it already, so check that before you choose it again.')).toBeVisible()
+
   // The browser has no room for the file chosen last, which has the name of the one before.
   const allowAgain = await refuseSaves(other)
   await start(other, 'Third', third)
@@ -184,9 +216,9 @@ test('an interrupted Video upload goes on with the file chosen last, or asks for
   await upload(other, thirdLast)
   await lost
   await other.reload()
-  await expect(message(other, '“third.webm” was not added. The page closed before it was sent, and this browser could not keep it. Choose the file again.')).toBeVisible()
+  await expect(message(other, 'It isn’t confirmed that “third.webm” was added. The page closed meanwhile, and this browser could not keep the file. If the Breakdown doesn’t use it, choose the file again.')).toBeVisible()
   expect(await attached('Third')).toBeNull()
-  expect(ana.sent).toEqual(['routine.webm', 'Routine.breakdown', 'last.webm', 'Other.breakdown', 'third.webm'])
+  expect(ana.sent).toEqual(['routine.webm', 'Routine.breakdown', 'last.webm', 'Other.breakdown', 'late.webm', 'Late.breakdown', 'third.webm'])
 })
 
 test('a Video is downloaded once, plays again after a reload and stops when access ends', async ({ page }) => {

@@ -5,7 +5,8 @@
  *   saved ──edit──▶ edited ──send──▶ saving ──stored──▶ saved, or edited if the user typed on
  *                     ▲                 ├──fail──▶ failed ──send──▶ saving, after a while and again and again
  *                     │                 ├──refuse──▶ refused, until the user asks for another try
- *                     │                 └──compete──▶ twoVersions ──▶ saving mine, or settled with the other one
+ *                     │                 └──compete──▶ twoVersions ──▶ saving mine, settled with the other one, or
+ *                     │                                                  edited again if the other one is gone
  *                     └──recover── leftBehind ◀──find── saved
  *
  * Whether the edits outlive this tab is a separate question, because a browser can refuse to store them in any state.
@@ -64,7 +65,7 @@ export function next(state: EditState, event: EditEvent): EditState {
     case 'refuse':
       return isUnsaved(state) ? { at: 'refused', why: event.why } : state
     case 'compete':
-      return isUnsaved(state) ? { at: 'twoVersions' } : state
+      return isUnsaved(state) && state.at !== 'twoVersions' ? { at: 'twoVersions' } : state
     case 'find':
       return state.at === 'saved' ? { at: 'leftBehind' } : state
     case 'recover':

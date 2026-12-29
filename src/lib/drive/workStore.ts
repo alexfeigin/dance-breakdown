@@ -1,84 +1,24 @@
 import { clear, createStore, del, get, keys, set } from 'idb-keyval'
-import type { VideoChoice } from './driveCopy'
-import type { Destination } from './driveFolders'
 import type { Claim } from './driveOnce'
+import { next, type Work, type WorkEvent, type WorkId } from './workState'
 import { openKv } from '../kv'
 import { drivePrefix, workDatabase, workFilesDatabase } from '../storageKeys'
-import type { DriveReference } from '../breakdown/types'
 import { UserFacingError } from '../userFacingError'
 import { clone } from '../clone'
 
 /*
  * What this browser remembers about work with Drive, so that a lost answer, a closed tab or an expired connection
- * leaves nothing twice and nothing forgotten. There is one record for each thing that is worked on.
+ * leaves nothing twice and nothing forgotten. Which states there are is in `workState.ts`.
+ *
+ * Every change reads and writes the record in one transaction, so nothing is ever replaced that wasn't read. If that
+ * fails, `RecordUnavailable` says that nothing is known or was changed. Whoever gets it sends nothing and waits.
  */
-
-interface Common {
-  /** The permission ID. No other account ever goes on with it. */
-  account: string
-  /** What it is about. A second try for the same thing goes on with this record. */
-  of: string
-  /**
-   * The app goes on with it by itself. Otherwise it was stopped, and the user knows. The record then only
-   * makes sure that a new try finds what the last one created.
-   */
-  going: boolean
-  /** When it was last asked for. */
-  at: number
-  /** Drive didn't answer. How often in a row, and when any tab may try again. */
-  later?: { tries: number; at: number }
-  /** Where its video file is kept. New for each file that the user chose, so that an earlier one is never taken for it. */
-  kept?: string
-}
-/** A Local Breakdown on its way to Drive. */
-export interface SaveWork extends Common {
-  kind: 'save'
-  title: string
-  destination: Destination
-  /** The file that the user had open, to notice another one. None if the Breakdown has no local Video. */
-  file?: { name: string; size: number; lastModified: number }
-  /** Its Video in Drive, once it is there. */
-  video?: DriveReference & { hash: string }
-  document?: Claim
-  /** Its title when the document was last sent, which named the file. */
-  sentTitle?: string
-}
-/** A copy of a Drive Breakdown. It holds none of the content, which can be someone else's. */
-export interface CopyWork extends Common {
-  kind: 'copy'
-  source: DriveReference
-  choice: VideoChoice
-  /** The Video of the source, with the key that opened it. */
-  linked?: DriveReference
-  /** Checksum of the source and the choice, as the user saw them. */
-  agreed: string
-  /** The same for what the claims are for. */
-  revision?: string
-  /** New Breakdown and Segment IDs, by those in the source. */
-  ids: Record<string, string>
-  video?: Claim
-  document?: Claim
-}
-/** A video file for a Drive Breakdown. */
-export interface VideoWork extends Common {
-  kind: 'video'
-  document: DriveReference
-  title: string
-  fileName: string
-  /** The Video that it replaces. */
-  previous?: string
-}
-/** A move that also has to keep, or take back, people's access. */
-export interface MoveWork extends Common {
-  kind: 'move'
-  name: string
-}
-export type Work = SaveWork | CopyWork | VideoWork | MoveWork
 
 const month = 30 * 24 * 60 * 60_000
 const workPrefix = 'work:'
 const claimPrefix = 'claim:'
-export const workKey = ({ account, kind, of }: Pick<Work, 'account' | 'kind' | 'of'>) => workPrefix + JSON.stringify([account, kind, of])
+/** Where its record is. */
+export const workKey = ({ account, kind, of, move }: WorkId) => workPrefix + JSON.stringify([account, kind, of, ...move ? [move] : []])
 
 const transact = openKv(workDatabase, 'work')
 /** Only without IndexedDB. Nothing can be left from before then, and what is kept here lasts as long as the page. */
@@ -90,70 +30,165 @@ export class RecordUnavailable extends UserFacingError {
     super('This browser can’t store what it needs to do this safely, so nothing more was sent. Check its storage space, then try again.', { cause })
   }
 }
+/** Another try, or a reset, took over. This one must not send or store anything more. */
+export class Superseded extends Error {}
+
 const use = <T>(change: (values: Map<string, unknown>) => T): Promise<T> =>
   transact(change).then(({ result }) => result, cause => {
     if (memory) return change(memory)
     throw new RecordUnavailable(cause)
   })
+/** Returns the record as it is afterwards. */
+const apply = (key: string, event: WorkEvent) => use(values => {
+  const before = values.get(key) as Work | undefined
+  const after = next(before, event)
+  if (after === before) return before
+  if (after) values.set(key, clone(after))
+  else values.delete(key)
+  return after && clone(after)
+})
+const isOld = (value: unknown) => ((value as { at?: number }).at ?? 0) < Date.now() - month
 
-const write = (key: string, value?: unknown) => use(values => { if (value === undefined) values.delete(key); else values.set(key, value) })
-async function readAll() {
-  const all = await use(values => {
-    for (const [key, value] of values) if (((value as { at?: number }).at ?? 0) < Date.now() - month) values.delete(key)
-    return new Map(values)
-  })
-  for (const [key, value] of all) if (isStopped(key, value as Work)) all.set(key, { ...value as Work, going: false })
-  return all
-}
+/* ---------- a stop that the database refuses ---------- */
+/*
+ * A stop or an end has to last anyway, or the work would go on. Then a note beside the database says so, with the `at`
+ * of the try that it is about. The record catches up when the database works again.
+ */
+type End = 'stopped' | 'finished'
+const noteKey = (key: string, end: End) => drivePrefix + end + ':' + key
+/** Ends that nothing could store. This tab knows them, and keeps other tabs away until they are stored: see `driveWork.ts`. */
+const unstored = new Map<string, { at: number; end: End }>()
+const hasNotes = () => typeof localStorage !== 'undefined'
 
-/* A stop has to last even if the database refuses it, or another tab would go on. It is noted beside it then. */
-const stoppedKey = (key: string) => drivePrefix + 'stopped:' + key
-function isStopped(key: string, { at }: Work) {
-  try { return Number(localStorage.getItem(stoppedKey(key)) ?? 0) >= at } catch { return false }
+/** Throws if the browser can't tell. */
+function noted(key: string, end: End) {
+  const here = unstored.get(key)
+  const known = here && (end === 'stopped' || here.end === end) ? here.at : 0
+  return Math.max(known, hasNotes() ? Number(localStorage.getItem(noteKey(key, end)) ?? 0) : 0)
 }
-function forgetStop(work: Work) {
-  try { localStorage.removeItem(stoppedKey(workKey(work))) } catch { /* none can be there */ }
+function note(key: string, end: End, at: number) {
+  // Tabs with an earlier version only know this one.
+  localStorage.setItem(noteKey(key, 'stopped'), String(at))
+  if (end === 'finished') localStorage.setItem(noteKey(key, 'finished'), String(at))
 }
-/** Whether the browser took note that the app doesn't go on with it. What it created stays known, for the user's next try. */
-export async function stopWork(work: Work) {
-  await dropFile(work)
+function forgetNotes(key: string, at: number) {
+  if ((unstored.get(key)?.at ?? Infinity) <= at) unstored.delete(key)
   try {
-    await write(workKey(work), clone({ ...work, going: false }))
+    for (const end of ['stopped', 'finished'] as const) {
+      if (Number(localStorage.getItem(noteKey(key, end)) ?? Infinity) <= at) localStorage.removeItem(noteKey(key, end))
+    }
+  } catch { /* It is about an earlier try than the next one, so it does no harm. */ }
+}
+
+/** Resolves to whether that is stored in this browser. Otherwise only this tab knows, and `storeEnd` tries again. */
+async function conclude(work: Work, end: End) {
+  const key = workKey(work)
+  const { at } = work
+  try {
+    await apply(key, { type: end === 'stopped' ? 'stop' : 'finish', at })
+    forgetNotes(key, at)
     return true
   } catch {
     try {
-      localStorage.setItem(stoppedKey(workKey(work)), String(work.at))
+      note(key, end, at)
+      if (unstored.get(key)?.at === at) unstored.delete(key)
       return true
-    } catch { return false }
+    } catch {
+      unstored.set(key, { at, end })
+      return false
+    }
   }
 }
-
-export async function loadWork<K extends Work['kind']>(which: { account: string; kind: K; of: string }) {
-  return (await readAll()).get(workKey(which)) as Extract<Work, { kind: K }> | undefined
+/** Whether only this tab knows that this work ended, whichever try of it. */
+export const isUnstored = (work: Work) => unstored.has(workKey(work))
+/** Tries again to store that. */
+export async function storeEnd(work: Work) {
+  const left = unstored.get(workKey(work))
+  if (left) await conclude({ ...work, at: left.at }, left.end)
 }
+
+/* ---------- the records ---------- */
+
+/** The user asks for it. `work` then also has what the try before it created. Resolves to that one, if there was one. */
+export async function beginWork(work: Work): Promise<Work | undefined> {
+  const key = workKey(work)
+  let [stopped, finished] = [0, 0]
+  // The user's own wish needs no permission from these. If they can't be read, what was created is only looked for again.
+  try { [stopped, finished] = [noted(key, 'stopped'), noted(key, 'finished')] } catch { /* unknown */ }
+  const { begun, earlier } = await use(values => {
+    const earlier = values.get(key) as Work | undefined
+    const usable = earlier && earlier.at > finished && !isOld(earlier) ? earlier : undefined
+    const begun = clone(next(usable, { type: 'begin', work, after: Math.max(stopped, finished, earlier?.at ?? 0) })!)
+    values.set(key, begun)
+    return { begun: clone(begun), earlier }
+  })
+  forgetNotes(key, begun.at - 1)
+  become(work, begun)
+  return earlier
+}
+/** The app goes on with it. `work` becomes what is stored. False if there is nothing to go on with any more. */
+export async function resumeWork(work: Work) {
+  const stored = await loadWork(work)
+  if (!stored?.going) return false
+  become(work, stored)
+  return true
+}
+/** Nothing of what was known before may be left. */
+function become(work: Work, stored: Work) {
+  for (const key of Object.keys(work)) delete work[key as keyof Work]
+  Object.assign(work, stored)
+}
+/** Stores what this try knows. Rejects if it isn't the current one any more. */
 export async function keepWork(work: Work) {
-  await write(workKey(work), clone(work))
-  if (work.going) forgetStop(work)
+  if ((await apply(workKey(work), { type: 'progress', work }))?.at !== work.at) throw new Superseded()
+}
+/** Drive didn't answer. No tab tries again before `until`, so that they don't take turns without a pause. */
+export async function postponeWork(work: Work, until: (tries: number) => number) {
+  await apply(workKey(work), { type: 'wait', at: work.at, until: until(work.later?.tries ?? 0) })
+}
+/** The app doesn't go on with it. What it created stays known, for the user's next try. Resolves to whether this browser took note. */
+export async function stopWork(work: Work) {
+  const stored = await conclude(work, 'stopped')
+  // Without that note it could begin again, and then it would need the file.
+  if (stored) await dropFile(work)
+  return stored
 }
 /** It is done, or there is nothing left to go on with. */
 export async function endWork(work: Work) {
-  try {
-    await write(workKey(work))
-    forgetStop(work)
-  } catch {
-    // Still there, but nothing goes on with it.
-    await stopWork(work)
-  }
+  const stored = await conclude(work, 'finished')
   await dropFile(work)
+  return stored
 }
-/** What the app still has to go on with for this account. Also removes files that nothing needs any more, but only if it could read what is needed. */
+
+/** As stored, or as a note says. Rejects if that can't be told, because it may have been stopped. */
+export async function loadWork<W extends WorkId>(which: W) {
+  const key = workKey(which)
+  const stored = await use(values => values.get(key) as Work | undefined)
+  return stored && !isOld(stored) ? asNoted(key, stored) as Extract<Work, { kind: W['kind'] }> : undefined
+}
+/** Only work that goes on needs the notes, so storage that can't be read stops nothing else. */
+function asNoted(key: string, work: Work): Work {
+  try {
+    return work.going && noted(key, 'stopped') >= work.at ? { ...work, going: false } : work
+  } catch (cause) {
+    throw new RecordUnavailable(cause)
+  }
+}
+
+/** What the app still has to go on with for this account. Also removes what nothing needs any more, but only if it could read what is needed. */
 export async function unfinishedWork(account: string): Promise<Work[]> {
   // Before the records, because a file is stored after its record.
   const files = await storedFiles()
-  const works = [...await readAll()].filter(([key]) => key.startsWith(workPrefix)).map(([, value]) => value as Work).filter(({ going }) => going)
-  const needed = new Set(works.map(({ kept }) => kept))
-  for (const key of files) if (!needed.has(key)) void del(key, store()).catch(() => {})
-  return works.filter(work => work.account === account)
+  const all = await use(values => new Map(values))
+  const going = [...all].filter(([key, value]) => key.startsWith(workPrefix) && !isOld(value))
+    .map(([key, value]) => asNoted(key, value as Work)).filter(({ going }) => going)
+  const needed = new Set(going.map(({ kept }) => kept))
+  // A stop that isn't stored can still be undone by closing this tab.
+  if (!unstored.size) for (const key of files) if (!needed.has(key)) void del(key, store()).catch(() => {})
+  if ([...all.values()].some(isOld)) {
+    void use(values => { for (const [key, value] of values) if (isOld(value)) values.delete(key) }).catch(() => {})
+  }
+  return going.filter(work => work.account === account)
 }
 
 /* ---------- the video file, for as long as it isn't in Drive ---------- */
@@ -195,8 +230,18 @@ function claimAt<C extends Claim>(...what: string[]) {
   const key = claimPrefix + JSON.stringify(what)
   return {
     key,
-    load: async () => (await readAll()).get(key) as C | undefined,
-    keep: (claim: C | undefined) => write(key, claim && { ...clone(claim), at: Date.now() }),
+    load: () => use(values => {
+      const claim = values.get(key)
+      return claim && !isOld(claim) ? claim as C : undefined
+    }),
+    keep: (claim: C | undefined) => use(values => {
+      if (claim) values.set(key, { ...clone(claim), at: Date.now() })
+      else values.delete(key)
+    }),
+    /** Other work can need the same file and have a newer claim by now. That one stays. */
+    forget: ({ id }: Claim) => use(values => {
+      if ((values.get(key) as C | undefined)?.id === id) values.delete(key)
+    }),
   }
 }
 export const videoClaim = (account: string, folder: string, hash: string) => claimAt<VideoClaim>('video', account, folder, hash)
@@ -206,6 +251,10 @@ export const folderClaim = (account: string, parent: string, name: string) => cl
 /** Reset removes everything about work with Drive. What is in Drive stays there. */
 export async function clearWork() {
   memory?.clear()
+  unstored.clear()
   await transact(values => values.clear())
   await clear(store())
+  if (!hasNotes()) return
+  Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)
+    .filter(key => key.startsWith(noteKey('', 'stopped')) || key.startsWith(noteKey('', 'finished'))).forEach(key => localStorage.removeItem(key))
 }

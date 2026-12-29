@@ -77,7 +77,9 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await ana.save('whip', lesson('Whip'), course.id)
   // Drive goes on listing this access after the move, so whether it lasts is unknown.
   for (const id of [course.id, 'turn', 'whip']) ana.drive.grants.set(id, [{ id: 'ben', type: 'user', role: 'reader', emailAddress: 'ben@example.test' }])
-  await useDrive(page, ana)
+  const ben = person('ben')
+  await ben.save('of-ben', lesson('Of Ben'))
+  await useDrive(page, ana, ben)
   await page.goto('')
   await connect(page, ana)
   const drive = place(page, 'Google Drive')
@@ -126,9 +128,42 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await page.getByRole('button', { name: 'Move here' }).click()
   await dialog.getByRole('button', { name: 'Move' }).click()
   await asked
-  const next = await anotherTab(page, '#/library')
+  const cutOff = '“Whip” was being moved in Google Drive when the page closed or the account was disconnected. Check in Drive where it is and who has access to it.'
+  const granted: string[] = []
+  page.context().on('request', request => { if (request.method() !== 'GET' && request.url().includes('/permissions')) granted.push(request.url()) })
+  // Two tabs wait for the end of the move. Only one of them tells of it.
+  const [first, second] = [await anotherTab(page, '#/library'), await anotherTab(page, '#/library')]
+  const waiting = () => second.evaluate(async () => (await navigator.locks.query()).pending!.filter(({ name }) => name!.includes('"move"')).length)
+  const told = async () => await message(first, cutOff).count() + await message(second, cutOff).count()
+  await expect.poll(waiting).toBe(2)
   await page.close()
-  await expect(message(next, '“Whip” was being moved in Google Drive when the page closed. Check in Drive where it is and who has access to it.')).toBeVisible()
+  await expect.poll(waiting).toBe(0)
+  await expect.poll(told).toBe(1)
+  await dismiss(await message(first, cutOff).count() ? first : second, cutOff)
+
+  // The same one is moved out again, and Disconnect cuts that off. It gets a warning of its own, but only once Ana is back.
+  ana.file('whip').parents = [course.id]
+  const again = place(first, 'Google Drive')
+  await first.goto('')
+  await openFolder(again, 'Course')
+  await choose(tile(first, 'Whip'), 'Actions for Whip.breakdown', 'Move to folder')
+  await openFolder(again.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
+  await first.getByRole('button', { name: 'Move here' }).click()
+  await first.getByRole('dialog').getByRole('button', { name: 'Move' }).click()
+  await expect.poll(() => ana.file('whip').parents).toEqual([ana.breakdowns.id])
+  expect(await told()).toBe(0)
+  await choose(first, 'Drive account', 'Disconnect')
+  await connect(first, ben)
+  await expect(tile(first, 'Of Ben')).toBeVisible()
+  expect(await told()).toBe(0)
+  await choose(first, 'Drive account', 'Disconnect')
+  await connect(first, ana)
+  await expect.poll(told).toBe(1)
+  await first.reload()
+  await expect(tile(first, 'Whip')).toBeVisible()
+  await expect(message(first, cutOff)).toHaveCount(0)
+  // Nobody was given access again.
+  expect(granted).toEqual([])
 })
 
 test('tiles on this browser are dragged through folders and stay there after a reload', async ({ page }) => {

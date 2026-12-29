@@ -1,5 +1,5 @@
 import type { Drive, DriveFile } from './drive'
-import { AlreadyCreated, DriveError, MissingFile, TrashedFile } from './driveErrors'
+import { AlreadyCreated, DriveError, MissingFile, NotConfirmedYet, TrashedFile } from './driveErrors'
 import type { DriveReference } from '../breakdown/types'
 
 /*
@@ -23,8 +23,7 @@ export async function outcomeOf(drive: Drive, claim: Claim & DriveReference | un
   if (!claim?.hashes.length) return { state: 'unclaimed' }
   try {
     const file = await drive.metadata({ id: claim.id }, signal)
-    // Drive can take a while to compute one. That says nothing about the content.
-    if (!file.sha256Checksum) throw new DriveError('Drive can’t confirm “' + file.name + '” yet. Try again later.')
+    if (!file.sha256Checksum) throw new NotConfirmedYet(file.name)
     return { state: claim.hashes.includes(file.sha256Checksum) ? 'sent' : 'changed', file: { ...file } }
   } catch (cause) {
     if (cause instanceof MissingFile) return { state: 'missing' }
@@ -34,6 +33,7 @@ export async function outcomeOf(drive: Drive, claim: Claim & DriveReference | un
 }
 
 export function confirmed(file: DriveFile, id: string, hash: string) {
+  if (file.id === id && !file.trashed && !file.sha256Checksum) throw new NotConfirmedYet(file.name)
   if (file.id !== id || file.trashed || file.sha256Checksum !== hash) {
     throw new DriveError('Could not confirm this revision. Check Drive before retrying.')
   }
@@ -52,10 +52,10 @@ export async function createClaimed(drive: Drive, claim: Claim, hash: string, si
 
 /**
  * An earlier try did reach Drive, but its file is no longer only what was sent, for this account alone. It is named to
- * the user and left alone. The claim has ended, so trying again makes a new file.
+ * the user and left alone. The claim ends once the work is stopped, so trying again makes a new file.
  */
 export class EarlierFileFound extends DriveError {
-  constructor(readonly file: DriveFile, changed = false, note = '') {
+  constructor(readonly file: DriveFile, readonly forget: () => Promise<unknown>, changed = false, note = '') {
     super('“' + file.name + '” is already in your Drive'
       + (file.shared !== false ? ', but it is now shared. Check who can see it there.' : changed ? ', and was changed there since.' : ' from an earlier try.')
       + note + ' It was kept. Save again to make a new private file.')
@@ -65,8 +65,10 @@ export class EarlierFileFound extends DriveError {
 export interface Creation {
   drive: Drive
   claim?: Claim
-  /** Keeps the claim, or ends it. A retry must be able to find it, so nothing is sent before this is done. */
-  keep: (claim: Claim | undefined) => unknown
+  /** A retry must be able to find the claim, so nothing is sent before this is done. */
+  keep: (claim: Claim) => Promise<unknown>
+  /** Ends the claim, once the work is stopped. */
+  forget: (claim: Claim) => Promise<unknown>
   hash: string
   /** Right before the file is asked for, such as to check its folder. */
   before?: () => Promise<unknown>
@@ -78,14 +80,13 @@ export interface Creation {
  * and nobody else can see it, wherever it is by now. It can hold an earlier version of what is wanted, which the
  * caller sees by its checksum.
  */
-export async function createOnce({ drive, claim, keep, hash, before, create }: Creation, signal: AbortSignal): Promise<DriveFile> {
-  async function onlyMine(file: DriveFile, changed = false) {
+export async function createOnce({ drive, claim, keep, forget, hash, before, create }: Creation, signal: AbortSignal): Promise<DriveFile> {
+  async function onlyMine(file: DriveFile, claimed: Claim, changed = false) {
     if (!changed && file.shared === false) return file
-    await keep(undefined)
-    throw new EarlierFileFound(file, changed)
+    throw new EarlierFileFound(file, () => forget(claimed), changed)
   }
   const earlier = await outcomeOf(drive, claim, signal)
-  if (earlier.file) return onlyMine(earlier.file, earlier.state === 'changed')
+  if (earlier.file) return onlyMine(earlier.file, claim!, earlier.state === 'changed')
   // The user put it in the trash, so a retry asks for a new one.
   if (earlier.state === 'trashed') claim = undefined
   await before?.()
@@ -94,9 +95,9 @@ export async function createOnce({ drive, claim, keep, hash, before, create }: C
   await keep(next)
   signal.throwIfAborted()
   try {
-    return await onlyMine(await createClaimed(drive, next, hash, signal, () => create(next.id)))
+    return await onlyMine(await createClaimed(drive, next, hash, signal, () => create(next.id)), next)
   } catch (cause) {
-    if (cause instanceof AlreadyCreated) await keep(undefined)
+    if (cause instanceof AlreadyCreated) cause.forget = () => forget(next)
     throw cause
   }
 }
