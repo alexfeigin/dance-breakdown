@@ -330,6 +330,8 @@ of it can be edited. `upgrade` in [`driveSync.ts`](../../src/composables/driveSy
 
 - **It isn't an edit.** Everything in the Breakdown stays, also the time of its last edit. So do the file, its name, its folder and who can see it.
 - **Listing, previews and copying only read.** So does somebody who may only view. The Breakdown shows as usual, and the document waits for someone who may edit it.
+- **What was there can be made again.** For a document that the app wrote, only the number of the format changes. For any other, everything about the Breakdown stays, also fields that the app doesn't know, but not the layout
+  of the file. No copy is kept, and whether Drive keeps the earlier bytes hasn't been checked.
 - **It is written under the same rules as an edit**: with the [lease](#one-editing-tab), if that is free, and only if this account may still edit it and Drive still has the version that was read.
   If another tab is editing, that tab's next save does it.
 - **It is tried once each time the Breakdown is opened** or editing starts, for up to 10 seconds. Without an answer, or after a refusal, the app reads the document again. That decides whether it was upgraded.
@@ -339,10 +341,10 @@ of it can be edited. `upgrade` in [`driveSync.ts`](../../src/composables/driveSy
 - **A document whose bytes the app didn't write itself**, such as an export that somebody put into Drive, isn't upgraded while a draft waits, because the draft couldn't be told from
   one of another version afterwards. The draft's own save upgrades it.
 - **An edit from elsewhere between the last check and the upload is lost**, as with any save. An earlier version of the app that was already sending can also put its format back, and the
-  next opening upgrades that ([#116](https://github.com/alexfeigin/dance-breakdown/issues/116)).
+  next opening upgrades that. An upgrade without an answer can also land later. The tab that sent it then [brings newer edits back](#one-editing-tab), and another tab can't tell it from a change from elsewhere ([#116](https://github.com/alexfeigin/dance-breakdown/issues/116)).
 
 **Which documents still wait, and why:** [`scripts/stored-versions.js`](../../scripts/stored-versions.js) counts, under `Drive document`, what this browser last saw of each: `version 2`, `not read`, or
-`earlier version` with `notOpened` (only listed or read so far), `readOnly`, `otherTab`, `draft` or `failed` (Drive refused it, didn't answer, or had another version by then). Disconnect clears this.
+`earlier version` with `notOpened` (only listed or read so far), `readOnly`, `otherTab`, `draft` or `failed` (Drive refused it, didn't answer, or had another version by then). `the one on this page` says it for the Breakdown that is open. Disconnect clears this.
 A document that is damaged or from a later version counts as `not read`, and opening it says which.
 
 Tests: [Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive), [Share, and open a shared Breakdown](../testing.md#share-and-open-a-shared-breakdown).

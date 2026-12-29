@@ -241,7 +241,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     } catch {
       signal.throwIfAborted()
       // Only the answer can be lost, or somebody else was faster. What Drive has now decides, and nothing is sent again.
-      const now = await openDocument(target.drive, file, signal, remote).catch(cause => {
+      const now = await openDocument(target.drive, file, untilAny(signal, AbortSignal.timeout(10_000)), remote).catch(cause => {
         if (cause instanceof AccessLost || unusable(cause)) throw cause
         return remote
       })

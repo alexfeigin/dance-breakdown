@@ -128,6 +128,7 @@ test('a recipient approves both files once and finds the Breakdown again in any 
   for (const browser of [page, phone]) {
     await expect.poll(async () => (await storedVersions(browser))['Drive document']).toEqual({ 'earlier version, readOnly': 1 })
   }
+  expect((await storedVersions(phone))['the one on this page']).toEqual({ 'earlier version, readOnly': 1 })
   expect(ben.sent).toEqual([])
   expect(await ben.bytes('feedback')).toBe(old)
 })
