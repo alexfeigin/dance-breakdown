@@ -41,13 +41,13 @@ a newer one, and how data is upgraded is in [ADR 0004](../adr/0004-give-stored-d
   [`storageKeys.ts`](../../src/lib/storageKeys.ts).
 - IndexedDB database `dance-breakdown-drive`: [remembered Drive listings and previews](drive-workspace.md#remembered-across-reloads).
 - IndexedDB databases `dance-breakdown-work` and `dance-breakdown-work-files`: [unfinished work with Drive](drive-documents.md#when-something-interrupts-drive-work)
-  and the video files it still has to send. A reset empties both.
+  and the video files it still has to send. A reset empties both, except for work that this version of the app can't read.
 - Exports and backups (`transfer.ts`) have `schemaVersion: 2`. They keep the `app: 'wcs-sequence-planner'` envelope and
   `plans` field so that every backup ever exported still imports. `folders` lists the paths of all
   Local Folders, and each Breakdown has its own `folder`.
 
 **Which versions a browser has:** paste [`scripts/stored-versions.js`](../../scripts/stored-versions.js) into the console on the app's page. It counts
-the entries of each kind by version, without titles, IDs or text, and changes nothing. It also works when the app couldn't read its data. Something that still has no version after the
+the entries of each kind by version, also those about Drive and [the documents there](drive-documents.md#upgrading-an-earlier-format), without titles, IDs or text, and changes nothing. It also works when the app couldn't read its data. Something that still has no version after the
 app has loaded, except in the old lists, is an entry that the app doesn't understand.
 
 ## Desired behaviour
@@ -135,7 +135,7 @@ app has loaded, except in the old lists, is an entry that the app doesn't unders
   Disconnect: the remembered connection, listings and previews are forgotten
   before the page reloads. Local players release cached Drive recordings first,
   so those are cleared as well.
-- What this version of the app [doesn't understand](#desired-behaviour) stays. If that is a record, or the marker, nothing is reset. A Pending Save like that is offered for download after the reload.
+- What this version of the app [doesn't understand](#desired-behaviour) stays. If that is a record, or the marker, nothing is reset. Unfinished work with Drive that it doesn't understand stays, and doesn't stop the reset. A Pending Save like that is offered for download after the reload.
 - If any part of reset fails, autosave resumes with the current in-memory
   data, so the half-cleared storage is written back.
 - Other open tabs drop what they had not edited. A tab running an older version

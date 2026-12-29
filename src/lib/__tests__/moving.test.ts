@@ -5,7 +5,7 @@ import { moveInDrive } from '../../composables/moving'
 import { messages, missed, tell, undoLast } from '../../composables/messages'
 import type { DriveFile } from '../drive/drive'
 import { folderHover, openDelay } from '../folderHover'
-import { documentContent } from '../drive/driveDocuments'
+import { exportBreakdown } from '../breakdown/transfer'
 import { makeBreakdown } from '../breakdown/seed'
 import { FakeDrive } from './fakeDrive'
 import { unfinishedWork } from '../drive/workStore'
@@ -34,7 +34,7 @@ async function setup() {
   const [course, other] = ['Course', 'Other'].map(name => drive.seedFolder(breakdowns.id, name, true))
   const item = await drive.upload({
     id: 'turn', create: { parent: breakdowns.id, name: 'Turn.breakdown' },
-    data: new Blob([JSON.stringify(documentContent(makeBreakdown({ title: 'Turn' })))], { type: 'application/json' }),
+    data: new Blob([JSON.stringify(exportBreakdown(makeBreakdown({ title: 'Turn' })))], { type: 'application/json' }),
   }, new AbortController().signal)
   workspace.browsed([breakdowns], [item, course, other])
   workspace.listed([breakdowns, course], [])

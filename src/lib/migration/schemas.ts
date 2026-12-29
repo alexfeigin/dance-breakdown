@@ -5,8 +5,6 @@ import { oldDraft, oldFile, oldPendingSave, oldWork } from './unversioned'
  * Every kind of data that has a version of its own, and what leads from each version to the next. ADR 0004 says who owns
  * which, what is in it and when a version changes. To change a format, add a step here and its old data to
  * `__tests__/oldFormats.ts`.
- *
- * Drafts, unfinished work, claims and shared entries don't have theirs yet, and Drive documents are still written with `schemaVersion: 1` (#128).
  */
 
 /** Without `intake`, for data that had only one format until it got a version. Each has steps of its own. */

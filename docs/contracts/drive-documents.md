@@ -5,11 +5,12 @@ How a Breakdown is created, saved, opened, edited and copied in Drive.
 ## Format and identity
 
 The Drive file ID identifies a document. The file is JSON, named by its [title](#the-title-and-the-filename) with
-`.breakdown`, in the format of a single export with `schemaVersion: 1` (`documentContent` in [`driveDocuments.ts`](../../src/lib/drive/driveDocuments.ts)).
+`.breakdown`, in the format of a single export with `schemaVersion: 2` (`documentFile` in [`driveDocuments.ts`](../../src/lib/drive/driveDocuments.ts)).
 
 - **It reads back exactly**, with its IDs, order, Cuts and notes. Unchanged content gives the same bytes, so a checksum
   tells whether Drive has it. A local import differs: it makes new IDs and drops Drive links.
-- **`schemaVersion` is 1.** A document with another one is refused like a damaged one, and stays as it is ([ADR 0004](../adr/0004-give-stored-data-explicit-versions.md)).
+- **`schemaVersion` is 2.** One with 1 is read, and [upgraded](#upgrading-an-earlier-format) when somebody who may edit it opens it. One from a later version of the app is refused, with a message to update the app, and a damaged one too. Both stay as they are
+  ([ADR 0004](../adr/0004-give-stored-data-explicit-versions.md)).
 - **The Video** is `null` or `{ "kind": "drive", "id": "…", "resourceKey": "…" }`, without the key if there is none.
 - No Video bytes, access rights or recipients are in it.
 
@@ -126,7 +127,7 @@ Tests: [Find and organise](../testing.md#find-and-organise), [Backup, and moving
 Other browsers and devices aren't coordinated, and nothing is ever merged.
 
 - **Every edit, also a Cut, goes into a draft in this browser first.** It belongs to the account and the file, and knows which revision in
-  Drive it is based on and everything that was sent without an answer. It survives closing the page, an expiry, Disconnect and a reset.
+  Drive it is based on and everything that was sent without an answer. It has a version of its own, `draftVersion`, beside the document's. It survives closing the page, an expiry, Disconnect and a reset.
 - **It is saved** shortly after the last edit, when [the title is left](#the-title-and-the-filename), or at once with **Save changes**, one revision at a time. Before each upload the app
   checks the rights and that Drive still has the revision that the draft is based on. If not, [`draftStanding.ts`](../../src/lib/drive/draftStanding.ts) decides what the revision there means, the same as when the
   app opens or refreshes the Breakdown: it has these edits already, it is what the app had sent, or the user [chooses](#two-versions). A change in Drive between that check and the upload
@@ -195,9 +196,9 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/drive/driveDraft.ts) and
   Lock named by permission ID and file ID. Before input is enabled, the tab rereads
   Drive and the stored draft. If Drive can't be reached, it goes on from the last
   confirmed copy, and the check before each upload still applies.
-- **View takes no lease** and follows Drive, with one exception: a tab that opens a
-  Breakdown with a stored draft takes the lease if it is free, never by asking the other tab, to
-  go on with the draft or ask the user about it. Other tabs show what is in Drive.
+- **View takes no lease** and follows Drive, with two exceptions. A tab that opens a
+  Breakdown takes the lease if it is free, never by asking the other tab, if there is a stored draft, to
+  go on with it or ask the user about it, and if the document has to be [upgraded](#upgrading-an-earlier-format). Other tabs show what is in Drive.
 - **Keeping it.** The lease ends when the tab is in View or on another page with nothing unsaved, and
   when the tab closes. The [handout](#handout) keeps it for the editor underneath.
 - **Handing over.** Asked by another tab, the editing tab stops input and has five
@@ -223,7 +224,7 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/drive/driveDraft.ts) and
   it replaces it. The next tab recognizes that upload while the Breakdown stays open and
   connected there, on a refresh or when it starts editing again, and brings the newer
   version back as a draft in conflict. The same goes for a version from elsewhere that [waited for the user's choice](#two-versions):
-  the edits here are saved, and then the user chooses between them and that version. Every upload without an answer counts, however many there are,
+  the edits here are saved, and then the user chooses between them and that version. Every upload without an answer counts, also an upgrade, however many there are,
   while the Breakdown stays open and connected in that tab, and as long as there is a draft. After that, or once the edits are discarded, one that still arrives looks like a change from elsewhere.
 - **Without Web Locks** (Safari before 15.4), every tab can edit and they share one draft entry. An entry that
   another tab changed is not replaced, but that comparison is not atomic.
@@ -271,17 +272,19 @@ another page doesn't stop them.** The message about them has a button that does.
   | The same, while the app goes on | It waits and tries again. It isn't stopped. |
   | The database, when the user stops something | A note in `localStorage` says that it is stopped. While that can't be read, nothing goes on. |
   | Both, when the user stops something | A message says so. This tab keeps other tabs away and tries again until it is stored. If it closes before, the work can go on. Asking for the same again replaces the stop only once the new try is stored. |
+- **Records have a version** ([ADR 0004](../adr/0004-give-stored-data-explicit-versions.md)). What earlier versions of the app stored is upgraded in place, and work that was stopped stays stopped. One that is damaged or
+  from a later version is never replaced or removed, not even by a reset, and nothing is sent for it. While there is one, no kept video file is cleaned up.
 - **What is remembered**, in this browser only: the account, the IDs reserved, checksums of what was sent, the destination or choice, and
   the title or file name for the messages. Never someone else's content. The video file is kept too, until it is in Drive
   or another one is chosen for the same Breakdown.
-  Disconnect keeps all this, like unsaved drafts, for when the account returns. A reset removes it. It is forgotten after 30 days.
+  Disconnect keeps all this, like unsaved drafts, for when the account returns. A reset removes what the app can read. It is forgotten after 30 days.
 - **A retry looks for what an earlier try made.** Each file and folder gets an ID from Drive, which is stored before anything is sent. In this browser, the next try finds it by that.
 
 For a file, it looks before sending anything:
 
 | Found | Result |
 | --- | --- |
-| What was sent, and nobody else can see it | It counts, wherever it is by now. |
+| What was sent, also if it was only [upgraded](#upgrading-an-earlier-format) since, and nobody else can see it | It counts, wherever it is by now. |
 | Changed or shared since | It is named and kept. Trying again makes a new one. |
 | In trash | A new one is made. |
 | Nothing | It is sent with the same ID. Drive refuses a second file with that. |
@@ -316,9 +319,35 @@ that is back goes on with the Breakdown or opens it again.
   trashed elsewhere can therefore be seen until Drive replies. Editing and the Video wait for Drive. If access is refused, the page hides it.
 - **Someone else's stays hidden** until Drive confirms access. The preview itself says who owns it, so this holds even if the shared list doesn't name it.
 - **The Breakdown and its Video have separate access.** Without the Video, the notes stay usable, with ways to get it back.
-- **An unchanged document isn't downloaded again**, by checksum. A damaged one is refused.
+- **An unchanged document isn't downloaded again**, by checksum. What is downloaded must have the checksum that Drive names. Otherwise it is read once more, and then refused for now. A damaged one is refused.
 - **The Video keeps its place** between View mode, the editor and Cut mode, and goes on playing after an expiry. Leaving the page, Disconnect and another account end it.
-- **Opening never saves the document.** It only sets this account's last-viewed time in Drive, for [Recent](drive-workspace.md#recent).
+- **Opening saves the document only to [upgrade](#upgrading-an-earlier-format) it.** Otherwise it only sets this account's last-viewed time in Drive, for [Recent](drive-workspace.md#recent).
+
+### Upgrading an earlier format
+
+A document of an earlier format is written again in the current one when somebody who may edit it opens the Breakdown, from any screen or link, and before anything
+of it can be edited. `upgrade` in [`driveSync.ts`](../../src/composables/driveSync.ts) does it.
+
+- **It isn't an edit.** Everything in the Breakdown stays, also the time of its last edit. So do the file, its name, its folder and who can see it.
+- **Listing, previews and copying only read.** So does somebody who may only view. The Breakdown shows as usual, and the document waits for someone who may edit it.
+- **Nothing in it is lost.** For a document that the app wrote, only the number of the format changes. For any other, the layout of the file and the time of its export can change too. If it holds anything that writing it again
+  would remove, such as the Move Library of a backup, opening it changes nothing. Adding something like that is an edit, so a draft or an upload from before it doesn't go on by itself. No copy of the earlier bytes is kept.
+- **It is written under the same rules as an edit**: with the [lease](#one-editing-tab), if that is free, and only if this account may still edit it and Drive still has the version that was read.
+  If another tab is editing, that tab's next save does it.
+- **It is tried once each time the Breakdown is opened** or editing starts, for up to 10 seconds. Without an answer, or after a refusal, the app reads the document again. That decides whether it was upgraded.
+  Nothing is sent again. The Breakdown opens either way, and its next save has the current format too.
+- **A new checksum isn't a new version.** The app knows the checksum that the same content has in the earlier format, so [drafts](#autosave-and-recovery), uploads without an answer and
+  [unfinished work](#when-something-interrupts-drive-work) go on from the upgraded document. Any other difference is somebody's edit, and the user [chooses](#two-versions).
+- **A document whose bytes the app didn't write itself**, such as an export that somebody put into Drive, isn't upgraded while a draft waits, because the draft couldn't be told from
+  one of another version afterwards. The draft's own save upgrades it.
+- **An edit from elsewhere between the last check and the upload is lost**, as with any save. An earlier version of the app that was already sending can also put its format back, and the
+  next opening upgrades that. An upgrade without an answer can also land later. The tab that sent it then [brings newer edits back](#one-editing-tab), and another tab can't tell it from a change from elsewhere ([#116](https://github.com/alexfeigin/dance-breakdown/issues/116)).
+
+**Which documents still wait, and why:** [`scripts/stored-versions.js`](../../scripts/stored-versions.js) counts, under `Drive document`, what this browser last saw of each: `version 2`, `not read`, or
+`earlier version` with `notOpened` (only listed or read so far), `readOnly`, `otherTab`, `draft`, `moreContent` (it holds something that writing it again would remove) or `failed` (Drive refused it, didn't answer, or had another version by then). `the one on this page` says it for the Breakdown that is open. Disconnect clears this.
+A document that is damaged or from a later version counts as `not read`, and opening it says which.
+
+Tests: [Create, save and reopen in Drive](../testing.md#create-save-and-reopen-in-drive), [Share, and open a shared Breakdown](../testing.md#share-and-open-a-shared-breakdown).
 
 The screens are the same as on this browser. What differs is in [`DriveView.vue`](../../src/views/DriveView.vue) and
 [`LocalView.vue`](../../src/views/LocalView.vue).

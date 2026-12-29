@@ -5,7 +5,7 @@ import { isObject, type Fields } from './examine'
  * The formats from before each kind of data said its version, as releases on `drive-key-setup` and `master` wrote them.
  * This list is closed: every later format has a version and a step in `schemas.ts`. What isn't known here is passed on
  * as it is or refused, never guessed, so that the owner's check decides and the stored data stays. Examples of real
- * files and Pending Saves are in `__tests__/oldFormats.ts`. Those of drafts and unfinished work come with #128.
+ * files and Pending Saves are in `__tests__/oldFormats.ts`.
  */
 
 /** Before 20 December 2026 a Breakdown had no song, tempo or URL. */
@@ -37,6 +37,11 @@ export function oldFile(input: unknown) {
   }
   return isObject(input) && input.app === 'wcs-sequence-planner' && input.schemaVersion === 1 ? completeLists(input) : undefined
 }
+/**
+ * What versions before #128 wrote to Drive for the same content, byte for byte once it is JSON. Its checksum tells a
+ * document that was only upgraded from one that somebody edited.
+ */
+export const asOldFile = <T extends object>(content: T) => ({ ...content, schemaVersion: 1 })
 
 /** Until 22 December 2026 all tabs shared one, with everything in it and no `changes`. Then each tab had its own, at first without folders. */
 export function oldPendingSave(input: unknown) {

@@ -18,8 +18,9 @@ import { tell } from './messages'
 
 /*
  * How a Drive Breakdown gets on screen and stays there: when a preview may be shown, which key is used, what is read,
- * whether a stored draft comes with it, and whether a connection that is back goes on or opens it again. It lasts as
- * long as the edits (`driveEdits.ts`), so it also reconnects them after their page is gone. Only a page opens.
+ * whether a stored draft comes with it, whether an earlier format is upgraded, and whether a connection that is back goes
+ * on or opens it again. It lasts as long as the edits (`driveEdits.ts`), so it also reconnects them after their page is
+ * gone. Only a page opens.
  */
 
 /** What the page's address says about the Breakdown. */
@@ -145,11 +146,13 @@ export function useDriveOpening({ fileId, workspace, sync, editing, page, askLef
       }, live)
       signal.throwIfAborted()
       const before = editing.lease.value
-      const lease = await editing.forDraft(target, signal)
-      // The tab that left the draft may have saved since the read.
+      const lease = await editing.ifFree(target, signal, !!result.older && !!result.file.capabilities?.canEdit)
+      // Another tab may have saved since the read.
       if (lease && lease !== before) result = await openDocument(target.drive, result.file, signal, result)
+      // Whichever screen or link it is opened from. The lease can have gone during that read.
+      result = await sync.upgrade(target, signal, result, editing.lease.value)
       signal.throwIfAborted()
-      // Saves go on without the page, so they end with the connection only. The lease can have gone during that read.
+      // Saves go on without the page, so they end with the connection only. The lease can have gone meanwhile.
       sync.start(target, target.signal, result, editing.lease.value)
       target.opened(result.file)
       lostBy.delete(id)
@@ -220,7 +223,7 @@ export function useDriveOpening({ fileId, workspace, sync, editing, page, askLef
     /** Take over the draft of a Breakdown that couldn't be opened, to discard it. Not if another tab is editing it. */
     async claimUnopened(target: Workspace) {
       if (!unavailableDraft.value || !editing.exclusive) return true
-      const lease = await editing.forDraft(target, target.signal)
+      const lease = await editing.ifFree(target, target.signal)
       if (lease) sync.unavailable(target.account.permissionId, fileId, lease)
       return !!lease
     },

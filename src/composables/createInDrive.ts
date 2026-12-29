@@ -27,9 +27,11 @@ export function tellExposed(target: Workspace, file: DriveFile) {
 
 /** What the user sees of a Breakdown, with edits that wait in this browser. */
 async function latest(target: Workspace, file: DriveFile): Promise<Breakdown> {
+  const { sha256Checksum: hash } = file
+  const seen = target.documents.checksums(file.id)
   let draft
   try {
-    draft = readDraft(target.account.permissionId, file.id, file.sha256Checksum)
+    draft = readDraft(target.account.permissionId, file.id, !hash ? [] : seen.includes(hash) ? seen : [hash])
   } catch {
     throw new UserFacingError('Its unsaved edits in this browser can’t be read, so it was not duplicated. Open it to check them first.')
   }
@@ -67,7 +69,7 @@ export function duplicateInDrive(target: Workspace, file: DriveFile, page: Abort
         })
         draft.replace()
         if (!made) return false
-        target.documents.remember(made.file, made.breakdown)
+        target.documents.remember(made)
         target.added(made.file, made.path)
         if (made.exposed) tellExposed(target, made.file)
         tell('Breakdown duplicated', { signal: target.accountSignal })

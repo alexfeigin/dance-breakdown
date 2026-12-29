@@ -25,8 +25,8 @@ interface Page {
 }
 
 /**
- * Which tab may edit this Drive Breakdown. Plain viewing takes no lease. The one
- * exception is a stored draft: opening the Breakdown takes a free lease to save it, or to ask about it.
+ * Which tab may edit this Drive Breakdown. Plain viewing takes no lease, with two exceptions: opening the Breakdown takes
+ * a free one if there is a stored draft, to save it or to ask about it, and if the document has to be upgraded.
  */
 export function useDriveEditing(sync: Sync, page: Page) {
   const exclusive = leasesSupported()
@@ -125,12 +125,14 @@ export function useDriveEditing(sync: Sync, page: Page) {
       // The tab before this one may have just saved. Offline, go on from what is on screen:
       // every save checks the revision in Drive first.
       const limit = untilAny(signal, got.signal, AbortSignal.timeout(10_000))
-      const remote = await openDocument(target.drive, file, limit, sync.snapshot()).catch(cause => {
+      const found = await openDocument(target.drive, file, limit, sync.snapshot()).catch(cause => {
         if (cause instanceof AccessLost && !(sync.absent.value && cause instanceof MissingFile)) throw cause
         return undefined
       })
+      // Opening it left that to the tab that was editing, or it didn't work then.
+      const remote = found && await sync.upgrade(target, untilAny(signal, got.signal), found, got)
       // The tab that had the lease may only have been asking about edits that an earlier visit left behind.
-      const handedOver = !free && await writerIsOpen(target.account.permissionId, page.fileId, (remote ?? sync.snapshot())?.file.sha256Checksum)
+      const handedOver = !free && await writerIsOpen(target.account.permissionId, page.fileId, (remote ?? sync.snapshot())?.sameAs)
       signal.throwIfAborted()
       got.signal.throwIfAborted()
       hold(got)
@@ -153,9 +155,9 @@ export function useDriveEditing(sync: Sync, page: Page) {
     return got
   }
 
-  /** The lease, if a stored draft waits for a tab and no other tab is editing. */
-  async function forDraft(target: Workspace, signal: AbortSignal) {
-    if (!exclusive || lease.value || !hasDraft(target.account.permissionId, page.fileId)) return lease.value
+  /** The lease, if no other tab is editing and a stored draft waits for a tab, or an earlier format for its upgrade. */
+  async function ifFree(target: Workspace, signal: AbortSignal, older = false) {
+    if (!exclusive || lease.value || !(older || hasDraft(target.account.permissionId, page.fileId))) return lease.value
     const got = await tryLease(nameFor(target), asked)
     if (signal.aborted) got?.release()
     signal.throwIfAborted()
@@ -177,7 +179,7 @@ export function useDriveEditing(sync: Sync, page: Page) {
     if (!target || sync.dirty.value || !sync.file.value || starting.value) return
     starting.value = true
     try {
-      const got = await forDraft(target, target.signal)
+      const got = await ifFree(target, target.signal)
       if (got && !sync.dirty.value) sync.claim(got)
     } catch { /* disconnected */ } finally {
       starting.value = false
@@ -199,5 +201,5 @@ export function useDriveEditing(sync: Sync, page: Page) {
     })
     watch(sync.rescued, recover)
   }
-  return { exclusive, lease, moved, waiting, frozen, notice, claim, draftWaits, forNew, forDraft, release, cancel: attempt.end }
+  return { exclusive, lease, moved, waiting, frozen, notice, claim, draftWaits, forNew, ifFree, release, cancel: attempt.end }
 }

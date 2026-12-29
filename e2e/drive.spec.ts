@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
+import { exportBreakdown } from '../src/lib/breakdown/transfer'
+import { driveDocument } from '../src/lib/migration/__tests__/oldFormats'
 import { connect, expectSynced, loseConnection, person, refuseSaves, useDrive } from './fakeGoogle'
-import { anotherTab, choose, expect, dismiss, expectSegments, keep, newFolder, openFolder, place, test, tile, message, version } from './fixtures'
+import { anotherTab, choose, expect, dismiss, expectSegments, keep, newFolder, openFolder, place, storedVersions, test, tile, message, version } from './fixtures'
 
 const title = (page: Page) => page.getByLabel('Breakdown title')
 const create = (page: Page) => page.getByRole('button', { name: 'Create in Google Drive' })
@@ -334,4 +336,60 @@ test('losing the right to edit keeps the unsaved edits, and losing access hides 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Open Drive Breakdown' })).toBeVisible()
   await expect(page.getByText('Typed last', { exact: true })).toHaveCount(0)
+})
+
+test('a Breakdown saved by an older version is brought up to date once, when someone who may edit it opens it', async ({ page, anotherBrowser }) => {
+  const ana = person('ana')
+  // Its name was changed in Drive, and it is shared.
+  const file = await ana.putDocument('routine', 'By hand.breakdown', driveDocument.text)
+  file.shared = true
+  ana.drive.grants.set('routine', [{ id: 'cleo', type: 'user', role: 'writer', emailAddress: 'cleo@example.test' }])
+  await ana.saveVideo('clip')
+  // Up to date, but not in the bytes that the app writes.
+  await ana.putDocument('current', 'Current.breakdown', JSON.stringify(exportBreakdown(makeBreakdown({ title: 'Current' })), null, 2))
+  const [before, current] = [structuredClone(file), await ana.bytes('current')]
+  await useDrive(page, ana)
+  await page.goto('')
+  await connect(page, ana)
+  // Looking at the library changes nothing.
+  await expect(tile(page, 'Routine')).toContainText('Whip')
+  await expect.poll(async () => (await storedVersions(page))['Drive document']).toEqual({ 'earlier version, notOpened': 1, 'version 2': 1 })
+  expect(ana.sent).toEqual([])
+
+  await choose(tile(page, 'Routine'), 'Actions for By hand.breakdown', 'View mode')
+  await expect(page.locator('video')).toBeVisible()
+  await expect(page.getByRole('article')).toContainText('Slow https://example.com/whip')
+  const upgraded = driveDocument.text.replace('"schemaVersion":1', '"schemaVersion":2')
+  expect(await ana.bytes('routine')).toBe(upgraded)
+  expect(ana.file('routine')).toEqual({ ...before, sha256Checksum: expect.not.stringMatching(before.sha256Checksum!), size: before.size })
+  expect(ana.drive.grants.get('routine')).toHaveLength(1)
+  expect((await storedVersions(page))['Drive document']).toEqual({ 'version 2': 2 })
+
+  // A remembered preview that isn't what its checksum says is never taken for the document.
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const opening = indexedDB.open('dance-breakdown-drive')
+    opening.onsuccess = () => {
+      const transaction = opening.result.transaction('views', 'readwrite')
+      const store = transaction.objectStore('views')
+      const reading = store.get('ana/document-2/routine')
+      reading.onsuccess = () => { reading.result.plan.patterns[0].title = 'Tampered'; store.put(reading.result, 'ana/document-2/routine') }
+      transaction.oncomplete = () => { opening.result.close(); resolve() }
+      transaction.onerror = () => reject(transaction.error)
+    }
+  }))
+  await page.reload()
+  await expect(page.locator('video')).toBeVisible()
+  await expect(page.getByRole('article')).toContainText('Whip')
+
+  // Nothing is sent for one that is up to date, there or in another browser.
+  const phone = await anotherBrowser()
+  await useDrive(phone, ana)
+  for (const [id, title] of [['routine', 'Routine'], ['current', 'Current']]) {
+    await phone.goto('#/drive/' + id + '/edit')
+    if (id === 'routine') await connect(phone, ana)
+    await expect(phone.getByLabel('Breakdown title')).toHaveValue(title)
+  }
+  await expectSynced(phone)
+  expect(ana.sent).toEqual(['By hand.breakdown'])
+  expect([await ana.bytes('routine'), await ana.bytes('current')]).toEqual([upgraded, current])
 })

@@ -1,6 +1,6 @@
 import { checkVideoSize } from '../video/videoSize'
 import { children, type ConnectedWorkspace, type DriveFile } from './drive'
-import { checksum, documentFile, saveEdits } from './driveDocuments'
+import { checksum, documentFile, holdsDocument, saveEdits, type DriveDocument } from './driveDocuments'
 import { DriveError } from './driveErrors'
 import { checkFolder, confirmDestination, openDestination, type Destination } from './driveFolders'
 import { confirmed, createOnce, EarlierFileFound, outcomeOf } from './driveOnce'
@@ -115,11 +115,11 @@ export async function saveLocal(
   checkVideo(saved)
   const breakdown = withoutFolder(saved)
   if (work.video && fileName !== undefined) breakdown.video = { kind: 'drive', id: work.video.id, resourceKey: work.video.resourceKey }
-  const { data, hash, name } = await documentFile(breakdown)
+  const { data, hash, sameAs, name } = await documentFile(breakdown)
   const before = work.sentTitle
   let folders: DriveFile[] | undefined
   let document = await createOnce({
-    drive, claim: work.document, hash, forget: end,
+    drive, claim: work.document, hash, holds: holdsDocument(drive, signal), forget: end,
     async keep(claim) {
       Object.assign(work, { document: claim, sentTitle: saved.title })
       await keep()
@@ -130,19 +130,21 @@ export async function saveLocal(
     },
     create: id => drive.upload({ id, create: { name, parent: folders!.at(-1)!.id }, data }, signal),
   }, signal)
-  if (document.sha256Checksum !== hash) {
+  // One that an earlier version of the app sent is complete too. Opening it upgrades it.
+  if (!sameAs.includes(document.sha256Checksum!)) {
     // An earlier try arrived, and the Breakdown was edited here since. It goes on as the same file.
     work.document!.hashes.push(hash)
     work.sentTitle = saved.title
     await keep()
-    document = await saveEdits(drive, document, breakdown, signal, document.sha256Checksum, (_, now) => {
+    document = (await saveEdits(drive, document, breakdown, signal, document.sha256Checksum, (_, now) => {
       // It can be shared after the first check. Newer private edits must not follow.
       if (now.shared === false) return
       throw new EarlierFileFound({ ...now }, end)
-    }, before)
+    }, before)).file
     if (document.shared !== false) throw new EarlierFileFound({ ...document }, end)
   }
   folders ??= await confirmDestination(workspace, work.destination, signal).then(({ found }) => found, () => [])
   // An earlier try can have used another folder, or the user moved it since.
-  return { file: document, breakdown, saved, folders: document.parents?.includes(folders.at(-1)?.id ?? '') ? folders : [] }
+  const stored: DriveDocument = { file: document, breakdown, sameAs, older: document.sha256Checksum === hash ? undefined : 'notOpened' }
+  return { ...stored, saved, folders: document.parents?.includes(folders.at(-1)?.id ?? '') ? folders : [] }
 }

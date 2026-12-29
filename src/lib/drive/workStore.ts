@@ -2,7 +2,9 @@ import { clear, createStore, del, get, keys, set } from 'idb-keyval'
 import type { Claim } from './driveOnce'
 import { next, type Work, type WorkEvent, type WorkId } from './workState'
 import { openKv } from '../kv'
-import { oldWork } from '../migration/unversioned'
+import type { VideoChoice } from './driveCopy'
+import { currentVersion, examine, isObject, type Schema } from '../migration/examine'
+import { claim as claimSchema, work as workSchema } from '../migration/schemas'
 import { drivePrefix, workDatabase, workFilesDatabase } from '../storageKeys'
 import { UserFacingError } from '../userFacingError'
 import { clone } from '../clone'
@@ -12,7 +14,8 @@ import { clone } from '../clone'
  * leaves nothing twice and nothing forgotten. Which states there are is in `workState.ts`.
  *
  * Every change reads and writes the record in one transaction, so nothing is ever replaced that wasn't read. If that
- * fails, `RecordUnavailable` says that nothing is known or was changed. Whoever gets it sends nothing and waits.
+ * fails, `RecordUnavailable` says that nothing is known or was changed. Whoever gets it sends nothing and waits. The same
+ * goes for a record that is damaged or from a later version of the app (ADR 0004), and that one is never replaced or removed.
  */
 
 const month = 30 * 24 * 60 * 60_000
@@ -39,18 +42,61 @@ const use = <T>(change: (values: Map<string, unknown>) => T): Promise<T> =>
     if (memory) return change(memory)
     throw new RecordUnavailable(cause)
   })
-/** A record, also one that an older version stored. */
-const read = (values: Map<string, unknown>, key: string) => oldWork(values.get(key)) as Work | undefined
+type Check = (value: unknown) => boolean
+const text: Check = value => typeof value === 'string'
+const time: Check = value => Number.isFinite(value)
+const listOf = (check: Check): Check => value => Array.isArray(value) && value.every(check)
+/** Without some of this, the app could send something a second time, or somewhere else. A field ending in `?` can be missing. */
+const shape = (fields: Record<string, Check>): Check => value => isObject(value) && Object.entries(fields)
+  .every(([name, check]) => name.endsWith('?') ? value[name.slice(0, -1)] === undefined || check(value[name.slice(0, -1)]) : check(value[name]))
+const reference = { id: text, 'resourceKey?': text }
+const claimed = { id: text, hashes: listOf(text) }
+const choices: Record<VideoChoice, true> = { reuse: true, copy: true, download: true, none: true }
+const kinds: Record<Work['kind'], Check> = {
+  save: shape({
+    title: text, 'sentTitle?': text, 'document?': shape(claimed), 'video?': shape({ ...reference, hash: text }),
+    destination: shape({ path: listOf(text), found: listOf(shape(reference)), missing: listOf(text) }),
+    'file?': shape({ name: text, size: time, lastModified: time }),
+  }),
+  copy: shape({
+    source: shape(reference), 'linked?': shape(reference), choice: value => text(value) && Object.hasOwn(choices, value as string),
+    agreed: text, 'revision?': text, ids: value => isObject(value) && Object.values(value).every(text), made: time,
+    'video?': shape(claimed), 'document?': shape(claimed),
+  }),
+  video: shape({ document: shape(reference), title: text, fileName: text, 'previous?': text }),
+  move: shape({ name: text, 'move?': text }),
+}
+const common = shape({
+  kind: value => text(value) && Object.hasOwn(kinds, value as string), account: text, of: text, going: value => typeof value === 'boolean', at: time,
+  'later?': shape({ tries: time, at: time }), 'kept?': text,
+})
+const validWork = (key: string) => (value: unknown): value is Work =>
+  common(value) && kinds[(value as Work).kind](value) && workKey(value as Work) === key
+type StoredClaim = Claim & { at: number }
+const validClaim = (value: unknown): value is StoredClaim => shape({ ...reference, ...claimed, at: time })(value)
+
+const examineAt = (key: string, value: unknown) => key.startsWith(workPrefix) ? examine(workSchema, value, validWork(key))
+  : key.startsWith(claimPrefix) ? examine(claimSchema, value, validClaim) : { state: 'unrecognized' as const }
+/** What is stored there, without its version. Throws if there is something that can't be read. */
+function read<T extends Work | StoredClaim>(values: Map<string, unknown>, key: string): T | undefined {
+  if (!values.has(key)) return undefined
+  const examined = examineAt(key, values.get(key))
+  if (!('value' in examined)) throw new Error('Stored work is ' + examined.state)
+  const { version: _, ...content } = examined.value as (Work | StoredClaim) & { version: number }
+  return content as T
+}
+const write = (values: Map<string, unknown>, key: string, schema: Schema, content: Work | StoredClaim) =>
+  values.set(key, { ...clone(content), version: currentVersion(schema) })
 /** Returns the record as it is afterwards. */
 const apply = (key: string, event: WorkEvent) => use(values => {
-  const before = read(values, key)
+  const before = read<Work>(values, key)
   const after = next(before, event)
   if (after === before) return before
-  if (after) values.set(key, clone(after))
+  if (after) write(values, key, workSchema, after)
   else values.delete(key)
   return after && clone(after)
 })
-const isOld = (value: unknown) => ((value as { at?: number }).at ?? 0) < Date.now() - month
+const isOld = ({ at }: { at: number }) => at < Date.now() - month
 
 /* ---------- a stop that the database refuses ---------- */
 /*
@@ -119,11 +165,11 @@ export async function beginWork(work: Work): Promise<Work | undefined> {
   // The user's own wish needs no permission from these. If they can't be read, what was created is only looked for again.
   try { [stopped, finished] = [noted(key, 'stopped'), noted(key, 'finished')] } catch { /* unknown */ }
   const { begun, earlier } = await use(values => {
-    const earlier = read(values, key)
+    const earlier = read<Work>(values, key)
     const usable = earlier && earlier.at > finished && !isOld(earlier) ? earlier : undefined
     const begun = clone(next(usable, { type: 'begin', work, after: Math.max(stopped, finished, earlier?.at ?? 0) })!)
-    values.set(key, begun)
-    return { begun: clone(begun), earlier }
+    write(values, key, workSchema, begun)
+    return { begun, earlier }
   })
   forgetNotes(key, begun.at - 1)
   become(work, begun)
@@ -166,7 +212,7 @@ export async function endWork(work: Work) {
 /** As stored, or as a note says. Rejects if that can't be told, because it may have been stopped. */
 export async function loadWork<W extends WorkId>(which: W) {
   const key = workKey(which)
-  const stored = await use(values => read(values, key))
+  const stored = await use(values => read<Work>(values, key))
   return stored && !isOld(stored) ? asNoted(key, stored) as Extract<Work, { kind: W['kind'] }> : undefined
 }
 /** Only work that goes on needs the notes, so storage that can't be read stops nothing else. */
@@ -178,20 +224,31 @@ function asNoted(key: string, work: Work): Work {
   }
 }
 
-/** What the app still has to go on with for this account. Also removes what nothing needs any more, but only if it could read what is needed. */
+/**
+ * What the app still has to go on with for this account. One record that can't be read doesn't stop the others. Also
+ * brings what earlier versions stored to the current format, and removes what nothing needs any more, but only if it could read what is needed.
+ */
 export async function unfinishedWork(account: string): Promise<Work[]> {
   // Before the records, because a file is stored after its record.
   const files = await storedFiles()
   const all = await use(values => new Map(values))
-  const going = [...all].filter(([key, value]) => key.startsWith(workPrefix) && !isOld(value))
-    .map(([key, value]) => asNoted(key, oldWork(value) as Work)).filter(({ going }) => going)
+  const examined = [...all].map(([key, value]) => ({ key, ...examineAt(key, value) }))
+  const readable = examined.flatMap(item => 'value' in item ? [item] : [])
+  const going = readable.flatMap(({ key, value }) => 'kind' in value && !isOld(value) ? [asNoted(key, value)] : []).filter(({ going }) => going)
   const needed = new Set(going.map(({ kept }) => kept))
-  // A stop that isn't stored can still be undone by closing this tab.
-  if (!unstored.size) for (const key of files) if (!needed.has(key)) void del(key, store()).catch(() => {})
-  if ([...all.values()].some(isOld)) {
-    void use(values => { for (const [key, value] of values) if (isOld(value)) values.delete(key) }).catch(() => {})
-  }
+  // A stop that isn't stored can still be undone by closing this tab, and what can't be read may need its file.
+  if (!unstored.size && readable.length === examined.length) for (const key of files) if (!needed.has(key)) void del(key, store()).catch(() => {})
+  if (readable.some(({ state, value }) => state === 'older' || isOld(value))) void use(tidy).catch(() => {})
   return going.filter(work => work.account === account)
+}
+
+function tidy(values: Map<string, unknown>) {
+  for (const [key, stored] of values) {
+    const examined = examineAt(key, stored)
+    if (!('value' in examined)) continue
+    if (isOld(examined.value)) values.delete(key)
+    else if (examined.state === 'older') values.set(key, examined.value)
+  }
 }
 
 /* ---------- the video file, for as long as it isn't in Drive ---------- */
@@ -234,16 +291,18 @@ function claimAt<C extends Claim>(...what: string[]) {
   return {
     key,
     load: () => use(values => {
-      const claim = values.get(key)
-      return claim && !isOld(claim) ? claim as C : undefined
+      const claim = read<StoredClaim>(values, key)
+      return claim && !isOld(claim) ? claim as unknown as C : undefined
     }),
     keep: (claim: C | undefined) => use(values => {
-      if (claim) values.set(key, { ...clone(claim), at: Date.now() })
+      // One that can't be read stays.
+      read(values, key)
+      if (claim) write(values, key, claimSchema, { ...claim, at: Date.now() })
       else values.delete(key)
     }),
     /** Other work can need the same file and have a newer claim by now. That one stays. */
     forget: ({ id }: Claim) => use(values => {
-      if ((values.get(key) as C | undefined)?.id === id) values.delete(key)
+      if (read<StoredClaim>(values, key)?.id === id) values.delete(key)
     }),
   }
 }
@@ -251,13 +310,17 @@ export const videoClaim = (account: string, folder: string, hash: string) => cla
 /** A folder that was asked for, until Drive confirms it. */
 export const folderClaim = (account: string, parent: string, name: string) => claimAt<Claim>('folder', account, parent, name)
 
-/** Reset removes everything about work with Drive. What is in Drive stays there. */
+/** Reset removes everything about work with Drive, except what can't be read, with its note and any file it can need. What is in Drive stays there. */
 export async function clearWork() {
   memory?.clear()
   unstored.clear()
-  await transact(values => values.clear())
-  await clear(store())
+  const { result: left } = await transact(values => {
+    for (const [key, stored] of values) if ('value' in examineAt(key, stored)) values.delete(key)
+    return [...values.keys()]
+  })
+  if (!left.length) await clear(store())
   if (!hasNotes()) return
+  const kept = new Set(left.flatMap(key => [noteKey(key, 'stopped'), noteKey(key, 'finished')]))
   Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)
-    .filter(key => key.startsWith(noteKey('', 'stopped')) || key.startsWith(noteKey('', 'finished'))).forEach(key => localStorage.removeItem(key))
+    .filter(key => key.startsWith(noteKey('', 'stopped')) || key.startsWith(noteKey('', 'finished'))).filter(key => !kept.has(key)).forEach(key => localStorage.removeItem(key))
 }

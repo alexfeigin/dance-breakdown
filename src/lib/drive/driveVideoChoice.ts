@@ -36,5 +36,5 @@ export async function changeVideo(
   const video = await chosenVideo(workspace, choice, signal, report)
   const snapshot = { ...breakdown, video, updatedAt: Date.now() }
   report('Saving Video selection…')
-  return { file: await saveEdits(drive, file, snapshot, signal, file.sha256Checksum), breakdown: snapshot }
+  return saveEdits(drive, file, snapshot, signal, file.sha256Checksum)
 }
