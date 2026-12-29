@@ -4,8 +4,8 @@ import { isObject, type Fields } from './examine'
 /*
  * The formats from before each kind of data said its version, as releases on `drive-key-setup` and `master` wrote them.
  * This list is closed: every later format has a version and a step in `schemas.ts`. What isn't known here is passed on
- * as it is or refused, never guessed, so that the owner's check decides and the stored data stays. Examples of the
- * real data are in `__tests__/oldFormats.ts`.
+ * as it is or refused, never guessed, so that the owner's check decides and the stored data stays. Examples of real
+ * files and Pending Saves are in `__tests__/oldFormats.ts`. Those of drafts and unfinished work come with #128.
  */
 
 /** Before 20 December 2026 a Breakdown had no song, tempo or URL. */

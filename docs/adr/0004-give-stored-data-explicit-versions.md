@@ -26,6 +26,7 @@ This record sets the rules. **Nothing writes the new versions yet.** Local data 
 | Remembered shared Breakdowns | none | `version`, 1 | Video cleanup can miss a use, so this isn't only a cache |
 | Remembered previews | `plan` | none | Nothing. Drive has it. |
 | Remembered listings, folders and Recent, cached Videos | none | none | Nothing |
+| `deletedAt` of files in Drive's trash (`appProperties`) | none | none. A bare time | The date in the Trash view |
 | Workspace folder IDs | none | none. A bare ID | The app looks for the folders again |
 | The Google grant, preferences, the open folder, drafts this tab wrote | none | none | A sign-in, a preference or a question |
 
@@ -60,7 +61,8 @@ This record sets the rules. **Nothing writes the new versions yet.** Local data 
 
 | Data | An earlier version of the app | So |
 | --- | --- | --- |
-| Drive document, draft | Refuses another `schemaVersion`. A tab that has the Breakdown open sees another checksum before it saves | Safe |
+| Drive document | Refuses another `schemaVersion`. A tab that has the Breakdown open sees another checksum before it saves | Safe |
+| Draft | Refuses another `schemaVersion`. Releases from before this record ignore `draftVersion`, later ones refuse it too | Safe if `schemaVersion` changes too, otherwise needs a new key |
 | `records` marker | Refuses another `version`: loading stops, and a save fails and stays in the Pending Save | This is the fence |
 | Records, `choice:`, `trash:` | Ignores the version. An edit **keeps the new version and stores the value in its own format** | Needs the fence |
 | Pending Save | Ignores the version, and recovers it in a transaction that reads the marker | Needs the fence |
@@ -87,6 +89,11 @@ There is no promise to read what every development build stored.
 
 ## Consequences
 
-A change of format now takes a version, a step, an example and a look at the table above. In return, code outside the module handles one format only, once #127, #128 and #130 are done. Until then a few checks still accept what older versions left out, such as `breakdownKind.valid`.
+A change of format now takes a version, a step, an example and a look at the table above. In return, code outside the module handles one format only, once #127, #128 and #130 are done. Until then these still know earlier formats outside the module:
+
+- `breakdownKind.valid` accepts a Breakdown without song, tempo or URL, and `localMarker.ts` imports the old lists.
+- `readDocument` and `exportBreakdown` have `schemaVersion: 1`.
+- Drafts can lack `by`, `MoveWork` can lack `move`, and remembered shared Breakdowns can have only an ID and a key.
+- `localRecords.ts` knows the title “(conflicting copy)”, which is content and not a format.
 
 A Drive document gets a new checksum with every new version, so opening it for writing costs one upload.
