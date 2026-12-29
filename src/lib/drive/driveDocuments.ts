@@ -119,7 +119,9 @@ export async function openDocument(drive: Drive, ref: DriveReference, signal: Ab
   }
   const { breakdown, older, complete } = examineDocument(await data.text())
   return {
-    file: { ...file, sha256Checksum: hash }, breakdown, sameAs: [...new Set([hash, ...await checksumsOf(breakdown)])],
+    file: { ...file, sha256Checksum: hash }, breakdown,
+    // What the app doesn't know in it belongs to the content, so only its own checksum stands for that.
+    sameAs: complete ? [...new Set([hash, ...await checksumsOf(breakdown)])] : [hash],
     older: !older ? undefined : !complete ? 'moreContent' : file.capabilities?.canEdit ? 'notOpened' : 'readOnly',
   }
 }
