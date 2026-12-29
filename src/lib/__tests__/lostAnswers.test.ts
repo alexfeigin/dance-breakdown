@@ -120,6 +120,7 @@ async function openTab(locks: ReturnType<typeof fakeLocks>, target: Awaited<Retu
       return carryOutCopy(workspace, await copyWork(target, source, 'none'), async () => {}, source)
     },
     look: () => page.window.dispatchEvent(new Event('online')),
+    sending: () => messages.some(({ actions }) => actions[0]?.label === 'Cancel upload'),
     said: () => [...messages, ...missed].map(({ text }) => text).join(' | '),
     cancel() {
       const message = messages.find(({ actions }) => actions[0]?.label === 'Cancel upload')!
@@ -363,6 +364,37 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   tab = await openTab(locks, target, [whip])
   await pass(65_000)
   expect(names().filter(name => name === 'Whip.breakdown')).toHaveLength(1)
+})
+
+it('any tab that is left goes on, also one that lost the race for it', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+  vi.stubGlobal('IDBKeyRange', { bound: (from: string, to: string) => [from, to] })
+  fakeStorage()
+  const locks = fakeLocks()
+  const { drive, target, names } = await connect()
+  const upload = vi.spyOn(drive, 'upload')
+  const turn = lesson()
+  const both = [await openTab(locks, target, [turn]), await openTab(locks, target, [turn])]
+  upload.mockRejectedValueOnce(new errors.ConnectionLost()).mockImplementationOnce(() => new Promise(() => {}))
+  await both[0].save(turn)
+  await pass(25_000)
+  // Both look again, and storage answers both at the same moment.
+  let answer = () => {}
+  const storage = new Promise<void>(resolve => { answer = resolve })
+  read.mockImplementation(() => storage)
+  await pass(6000)
+  answer()
+  await pass()
+  await pass(1000)
+  const [sender, ...others] = both.filter(tab => tab.sending())
+  expect(others).toEqual([])
+  expect(upload).toHaveBeenCalledTimes(2)
+  // The one that got to send closes before it is done.
+  sender.close()
+  // The fake tabs share one `navigator`, so its lock can count as the other tab's.
+  for (const lock of [...locks.held.values()]) lock.end(false)
+  await pass(31_000)
+  expect(names()).toEqual(['Turn.breakdown'])
 })
 
 it('a save doesn’t go on with another Video than the user agreed to', async () => {

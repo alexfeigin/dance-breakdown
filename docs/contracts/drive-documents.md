@@ -253,6 +253,7 @@ another page doesn't stop them.** The message about them has a button that does.
 - **Why a move isn't finished by itself:** who should have access can have changed since, and nothing may be shared unasked. One tab says so, once for each move that was cut off, also a move that
   was still going on at Disconnect or a change of the account. That is told when the account is back. If this browser couldn't store that the move began, it goes on, and nothing is said after a closed tab.
 - **Only the same account goes on**, and only one tab, held by a Web Lock. When that tab closes, another open tab takes over, also one that was open before.
+  If several try at the same moment, the others look again after 30 s.
   Without Web Locks nothing goes on by itself, and a message says so.
 - **Until it goes on, a message says** what isn't finished and what is safe, with **Reconnect** if that is what it waits for, also when the page loads without a connection.
 - **When Drive doesn't answer**, it is tried again after 30 s, 1 min and then every 5 min, and at once when the browser is online or the page is seen again.
