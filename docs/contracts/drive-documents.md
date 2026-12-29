@@ -331,7 +331,7 @@ of it can be edited. `upgrade` in [`driveSync.ts`](../../src/composables/driveSy
 - **It isn't an edit.** Everything in the Breakdown stays, also the time of its last edit. So do the file, its name, its folder and who can see it.
 - **Listing, previews and copying only read.** So does somebody who may only view. The Breakdown shows as usual, and the document waits for someone who may edit it.
 - **Nothing in it is lost.** For a document that the app wrote, only the number of the format changes. For any other, the layout of the file and the time of its export can change too. If it holds anything that writing it again
-  would remove, such as the Move Library of a backup, opening it changes nothing. No copy of the earlier bytes is kept.
+  would remove, such as the Move Library of a backup, opening it changes nothing. Adding something like that is an edit, so a draft or an upload from before it doesn't go on by itself. No copy of the earlier bytes is kept.
 - **It is written under the same rules as an edit**: with the [lease](#one-editing-tab), if that is free, and only if this account may still edit it and Drive still has the version that was read.
   If another tab is editing, that tab's next save does it.
 - **It is tried once each time the Breakdown is opened** or editing starts, for up to 10 seconds. Without an answer, or after a refusal, the app reads the document again. That decides whether it was upgraded.

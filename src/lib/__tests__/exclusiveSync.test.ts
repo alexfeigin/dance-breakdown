@@ -4,6 +4,7 @@ import { createDocumentCache } from '../../composables/documentCache'
 import { useDriveSync } from '../../composables/driveSync'
 import { discoverWorkspace } from '../drive/drive'
 import { openDocument, readDocument, saveEdits } from '../drive/driveDocuments'
+import { noteWritten } from '../drive/driveDraft'
 import type { EditLease } from '../drive/editLease'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { FakeDrive } from './fakeDrive'
@@ -233,6 +234,24 @@ it('an upgrade never writes over what it may not change, can’t read or didn’
   for (const more of [old.replace(/}$/, ',"library":[{"id":"m1","name":"Pivot"}]}'), old.replace('"bpm":96', '"bpm":96,"folder":["Lessons"]')]) {
     expect((await begin(more)).found).toMatchObject({ older: 'moreContent', breakdown: { title: 'Routine' } })
     expect([await bytes(), upload.mock.calls.length]).toEqual([more, 0])
+  }
+
+  // Somebody put that there after the draft was typed, in either format. So it competes, although the Breakdown is as it was.
+  const waiting = driveDraft()
+  for (const version of [1, 2]) {
+    const added = old.replace('"schemaVersion":1', '"schemaVersion":' + version).replace(/}$/, ',"library":[{"id":"m1","name":"Pivot"}]}')
+    entries.set(waiting.key.replace('ana', 'owner').replace('routine', file.id), waiting.raw)
+    // As after a reload of the tab that typed it, so nobody is asked before it is saved.
+    noteWritten('owner', file.id, true)
+    const { found, sync, target, lease } = await begin(added)
+    sync.start(target, forever, found, lease)
+    await nextTick()
+    await pass(5000)
+    expect([sync.conflict.value, sync.breakdown.value!.title, await bytes(), upload.mock.calls.length], String(version))
+      .toEqual([true, 'Typed before the update', added, 0])
+    sync.relinquish()
+    noteWritten('owner', file.id, false)
+    entries.clear()
   }
 
   // The lease says that nobody else is editing. Without it nothing is sent.

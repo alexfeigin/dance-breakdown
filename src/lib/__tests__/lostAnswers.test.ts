@@ -106,6 +106,12 @@ it('lost answers make nothing twice, also after a reload and an edit', async () 
     const { file } = await (await reload()).resumeSave(target, breakdown)
     expect([file.id, stored.mock.calls.length], String(upgraded)).toEqual(['sent', 0])
 
+    // With something in it that the app didn't send, it isn't only that save any more.
+    await drive.upload({ id: 'sent', data: new Blob([text(2).replace(/}$/, ',"library":[]}')]) }, target.signal)
+    await expect((await reload()).resumeSave(target, breakdown)).rejects.toThrow('was changed there since')
+    await drive.upload({ id: 'sent', data }, target.signal)
+    stored.mockClear()
+
     // Opening it upgrades it. The answer is lost, and nothing is sent again, also not after a reload.
     lose('upload')
     for (const visit of ['first', 'after a reload']) {
