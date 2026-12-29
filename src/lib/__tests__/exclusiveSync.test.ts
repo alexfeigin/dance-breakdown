@@ -9,7 +9,7 @@ import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { FakeDrive } from './fakeDrive'
 import { save } from './work'
 import { fakeStorage } from './fakeKv'
-import { DriveError } from '../drive/driveErrors'
+import { ConnectionLost, DriveError } from '../drive/driveErrors'
 import { driveDocument, driveDraft } from '../migration/__tests__/oldFormats'
 
 let entries: Map<string, string>
@@ -252,4 +252,26 @@ it('an upgrade never writes over what it may not change, can’t read or didn’
   sync.breakdown.value!.title = 'Typed now'
   await nextTick()
   expect(entries.get(key)).toBe(later)
+  sync.relinquish()
+  entries.clear()
+
+  // An upgrade that got no answer lands after all, on top of what was saved since. That comes back.
+  let arrive = () => Promise.resolve({})
+  const { found: unanswered, sync: editor, target: here, lease: mine } = await begin(old, () => {
+    upload.mockImplementationOnce(async ({ data }) => {
+      const bytesSent = await data.text()
+      arrive = () => put(bytesSent)
+      throw new ConnectionLost()
+    })
+  })
+  expect([unanswered.older, await bytes()]).toEqual(['failed', old])
+  editor.start(here, forever, unanswered, mine)
+  await nextTick()
+  editor.breakdown.value!.title = 'Typed after it'
+  await nextTick()
+  await editor.save()
+  expect(JSON.parse(await bytes())).toMatchObject({ schemaVersion: 2, plans: [{ title: 'Typed after it' }] })
+  await arrive()
+  await editor.refresh()
+  expect([editor.rescued.value, editor.breakdown.value!.title, drafts()]).toEqual([1, 'Routine', ['Typed after it']])
 })

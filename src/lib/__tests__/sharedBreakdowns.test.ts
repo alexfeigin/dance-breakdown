@@ -95,9 +95,13 @@ it('counts a Breakdown another tab opens while the cleanup question is on screen
   const entry = { ...old['ana/shared/feedback'] as DriveFile, id: file.id, name: file.name }
   views.set(key, entry)
   views.set('reader/document/routine', old['ana/document/routine'])
+  // The first releases had only this much, and nothing lists or opens this one now.
+  views.set('reader/shared/lost', { id: 'lost', resourceKey: 'key' })
   const e = await connect(drive)
   await cleanUp(e.workspace)
   await vi.waitFor(() => expect(views.get(key)).toMatchObject({ version: 1, id: file.id }))
+  expect(views.get('reader/shared/lost')).toEqual({ version: 1, id: 'lost', resourceKey: 'key' })
+  views.delete('reader/shared/lost')
   expect(views.has('reader/document/routine')).toBe(false)
   // One from a later version can't be read. So nobody knows what it uses, and it stays as it is.
   const later = { ...entry, version: 2 }

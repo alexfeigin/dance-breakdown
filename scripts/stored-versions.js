@@ -69,8 +69,10 @@
     const [account, kind] = key.split('/')
     const document = /^document-(\d+)$/.exec(kind)
     if (document) {
+      const name = value?.older ? 'earlier version, ' + value.older : 'version ' + document[1]
       read.add(account + '/' + value?.file?.id)
-      add('Drive document', value?.older ? 'earlier version, ' + value.older : 'version ' + document[1])
+      add('Drive document', name)
+      if (location.hash.split(/[/?]/)[2] === value?.file?.id) add('the one on this page', name)
     } else if (kind === 'document') add('old preview', 'any')
     else {
       if (kind === 'shared') count('shared entry', value)
