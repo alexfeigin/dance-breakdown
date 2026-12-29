@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faChevronLeft, faChevronRight, faPause, faPen, faPlay } from '@fortawesome/free-solid-svg-icons'
@@ -51,10 +51,21 @@ const shown = computed(() => (shownIndex.value == null ? null : patterns.value[s
 const following = computed(() => browsed.value == null || browsed.value === active.value?.index)
 const upcoming = computed(() => following.value && Boolean(active.value?.upcoming))
 
+const prevButton = ref<HTMLButtonElement>()
+const nextButton = ref<HTMLButtonElement>()
 function browse(delta: number) {
   if (shownIndex.value == null || !canBrowse.value) return
   const to = shownIndex.value + delta
-  if (to >= 0 && to < patterns.value.length) browsed.value = to
+  if (to < 0 || to >= patterns.value.length) return
+  browsed.value = to
+  // Stepping onto the first/last pattern disables the arrow that got us
+  // there; if it held focus, the browser drops focus to <body> and a
+  // keyboard user restarts from the top. Hand focus to the other arrow.
+  const disabling = to === 0 ? prevButton.value : to === patterns.value.length - 1 ? nextButton.value : null
+  if (disabling && document.activeElement === disabling) {
+    const other = disabling === prevButton.value ? nextButton.value : prevButton.value
+    nextTick(() => other?.focus())
+  }
 }
 function pick(index: number) {
   if (canBrowse.value) browsed.value = index
@@ -150,6 +161,7 @@ function edit() {
           </button>
           <button v-if="ready && !following" type="button" class="small" @click="browsed = null">Back to video</button>
           <button
+            ref="prevButton"
             type="button"
             class="small icon-btn"
             :disabled="!canBrowse || shownIndex === 0"
@@ -160,6 +172,7 @@ function edit() {
             <FontAwesomeIcon :icon="faChevronLeft" />
           </button>
           <button
+            ref="nextButton"
             type="button"
             class="small icon-btn"
             :disabled="!canBrowse || shownIndex === patterns.length - 1"
