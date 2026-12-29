@@ -1,8 +1,10 @@
 import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { exportBreakdown } from '../src/lib/breakdown/transfer'
+import type { Breakdown } from '../src/lib/breakdown/types'
+import { documentFile } from '../src/lib/drive/driveDocuments'
 import { connect, person, useDrive } from './fakeGoogle'
 import {
-  anotherTab, choose, downloadFrom, dismissAll, expect, expectSegments, expectSaved, openWith, segment, pendingKey,
+  anotherTab, choose, downloadFrom, dismissAll, driveKeyPrefix, place, expect, expectSegments, expectSaved, openWith, segment, pendingKey,
   readDownload, seedStorage, test, tile, message, undo,
 } from './fixtures'
 
@@ -109,10 +111,24 @@ const oldBreakdown = {
 
 test('data and links saved by an older version still open', async ({ page }) => {
   const newer = { ...oldBreakdown, title: 'Footwork (edited)' }
+  const ana = person('ana')
+  // Saves to Drive as version 7c296eb stored them: one whose answer was lost, and two that were stopped, one of them only in a note.
+  const [sent, stopped, noted] = ['Sent', 'Stopped', 'Noted'].map(title => makeBreakdown({ title }))
+  const { data, hash, name } = await documentFile(sent)
+  await ana.drive.upload({ id: 'sent', create: { parent: ana.breakdowns.id, name }, data }, new AbortController().signal)
+  const at = Date.now()
+  const saving = ({ id, title }: Breakdown, going: boolean, document?: object) => ['work:' + JSON.stringify(['ana', 'save', id]),
+    { kind: 'save', account: 'ana', of: id, going, at, title, destination: { path: [], found: [ana.breakdowns], missing: [] }, document, sentTitle: title }] as const
+  const moveKey = 'work:["ana","move","routine"]'
   await seedStorage(page, {
-    plans: [oldBreakdown, { ...oldBreakdown, id: 'old-2', title: 'Turns' }],
+    plans: [oldBreakdown, { ...oldBreakdown, id: 'old-2', title: 'Turns' }, sent, stopped, noted],
+    work: Object.fromEntries([saving(sent, true, { id: 'sent', hashes: [hash] }), saving(stopped, false), saving(noted, true),
+      [moveKey, { kind: 'move', account: 'ana', of: 'routine', name: 'Routine', going: true, at }]]),
     library: [{ id: 'l1', name: 'Footwork drill', notes: 'Entries used to carry notes.' }],
-    local: { [pendingKey]: JSON.stringify({ plans: [newer], library: [{ id: 'l1', name: 'Footwork drill' }] }) },
+    local: {
+      [pendingKey]: JSON.stringify({ plans: [newer], library: [{ id: 'l1', name: 'Footwork drill' }] }),
+      [driveKeyPrefix + 'stopped:' + saving(noted, true)[0]]: String(at),
+    },
   })
   await page.goto('#/plan/old-1')
 
@@ -130,7 +146,6 @@ test('data and links saved by an older version still open', async ({ page }) => 
   await expect(tile(page, 'Turns')).toBeVisible()
 
   // Edits that never reached Drive, as earlier versions stored them. One was being saved with Keep both.
-  const ana = person('ana')
   await useDrive(page, ana)
   await ana.save('routine', makeBreakdown({ title: 'Routine' }))
   const old = { ...exportBreakdown(makeBreakdown({ title: 'Typed before the update' })), baseHash: ana.file('routine').sha256Checksum,
@@ -138,10 +153,15 @@ test('data and links saved by an older version still open', async ({ page }) => 
   await page.evaluate(([key, value]) => localStorage.setItem(key, value),
     ['wcs-sequence-planner:drive:draft:["ana","routine"]:1', JSON.stringify(old)])
   await connect(page, ana)
+  await expect(message(page, '“Routine” was being moved in Google Drive')).toBeVisible()
+  await expect(message(page, '“Sent” saved to Google Drive.')).toBeVisible()
   await tile(page, 'Routine').getByRole('link').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Recover' }).click()
   await expect.poll(async () => (await ana.saved('routine')).title).toBe('Typed before the update')
-  expect(ana.names()).toHaveLength(1)
+  // What had arrived wasn't sent again, and what was stopped is still only here.
+  expect(ana.drive.files.filter(file => file.parents?.includes(ana.breakdowns.id)).map(file => file.id)).toEqual(['sent', 'routine'])
+  await page.goto('#/')
+  for (const title of ['Stopped', 'Noted']) await expect(place(page, 'On this browser').getByRole('listitem').filter({ hasText: title })).toBeVisible()
 })
 
 test('damaged unsaved edits can be downloaded, then discarded to reach the saved ones', async ({ page }) => {

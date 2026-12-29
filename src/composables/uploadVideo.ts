@@ -7,7 +7,7 @@ import { leasedWorkspace, leaseName, leasesSupported, tryLease } from '../lib/dr
 import type { Breakdown, DriveReference } from '../lib/breakdown/types'
 import { explain } from '../lib/userFacingError'
 import { about, breakdownTitle } from '../lib/wording'
-import type { VideoWork } from '../lib/drive/workStore'
+import type { VideoWork } from '../lib/drive/workState'
 import type { Workspace } from './driveWorkspace'
 import { carryOut } from './driveWork'
 import { tell } from './messages'

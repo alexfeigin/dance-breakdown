@@ -205,6 +205,35 @@ it('protects phone notes when a laptop reopens an older offline draft', async ()
   await reopened.resolveDraft('overwrite', async () => true)
   expect((await saved()).title).toBe('Laptop title')
   expect(entries.size).toBe(0)
+
+  // Edited here and there again. Then the phone takes its edit back, so there is nothing to choose any more.
+  const base = await drive.contents.get(file.id)!.text()
+  const put = (text: string) => FakeDrive.prototype.upload.call(drive, { id: file.id, data: new Blob([text]) }, new AbortController().signal)
+  reopened.breakdown.value!.title = 'Laptop title 2'
+  await nextTick()
+  phone.patterns[0].leaders = 'Phone notes 2'
+  await saveEdits(drive, file, phone, new AbortController().signal)
+  await reopened.refresh()
+  expect(reopened.conflict.value).toBe(true)
+  await put(base)
+  await reopened.refresh()
+  expect(reopened.conflict.value).toBe(false)
+  expect(reopened.breakdown.value!.title).toBe('Laptop title 2')
+  // What the phone writes after that hasn't been seen, whether the app looks first or just saves.
+  phone.patterns[0].leaders = 'Phone notes 3'
+  await saveEdits(drive, file, phone, new AbortController().signal)
+  await vi.advanceTimersByTimeAsync(5000)
+  await vi.waitFor(() => expect(reopened.conflict.value).toBe(true))
+  expect(reopened.theirs.value?.patterns[0].leaders).toBe('Phone notes 3')
+  expect((await saved()).patterns[0].leaders).toBe('Phone notes 3')
+  // Gone again, and this time the edits get to Drive by themselves.
+  await put(base)
+  reopened.reconnect()
+  await vi.waitFor(() => expect(reopened.conflict.value).toBe(false))
+  await vi.advanceTimersByTimeAsync(5000)
+  await vi.waitFor(() => expect(reopened.dirty.value).toBe(false))
+  expect((await saved()).title).toBe('Laptop title 2')
+  expect(entries.size).toBe(0)
 })
 
 it('checks the draft base again when Drive changes between reopen and retry', async () => {

@@ -1,4 +1,4 @@
-import { UserFacingError } from '../userFacingError'
+import { causedBy, UserFacingError } from '../userFacingError'
 
 /*
  * What Drive's answers mean. Every request goes through `driveClient`, so the same answer is the same error everywhere.
@@ -7,6 +7,10 @@ import { UserFacingError } from '../userFacingError'
 export class DriveError extends UserFacingError {}
 /** Drive can't do it right now, such as at a request limit. The same request can work a little later. */
 export class DriveBusy extends DriveError {}
+/** Drive has the file but no checksum for it yet, which can take a while. So what it holds isn't known. */
+export class NotConfirmedYet extends DriveBusy {
+  constructor(name: string) { super('Drive can’t confirm “' + name + '” yet. Try again later.') }
+}
 /** No answer. Whether Drive got the request isn't known. */
 export class ConnectionLost extends Error {}
 export class AccessLost extends DriveError {}
@@ -33,7 +37,7 @@ export function cannotOpen(cause: unknown) {
 
 /** The same request can work later, without the user changing anything. */
 export function isPassing(cause: unknown): boolean {
-  return cause instanceof ConnectionLost || cause instanceof DriveBusy || (cause instanceof Error && !!cause.cause && isPassing(cause.cause))
+  return causedBy(cause, ConnectionLost) || causedBy(cause, DriveBusy)
 }
 
 export async function responseError(response: Response) {

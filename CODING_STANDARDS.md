@@ -49,7 +49,7 @@ Each kind of write has one owner, and views and errors ask it to act.
 | New folders in Drive | [`driveLibrary`](src/lib/drive/driveLibrary.ts) in a library, [`driveFolders`](src/lib/drive/driveFolders.ts) for a save, both through [`driveFolderOnce`](src/lib/drive/driveFolderOnce.ts) |
 | Moving, and its Undo | [`moving`](src/composables/moving.ts), through [`localFolders`](src/composables/localFolders.ts) or [`driveMove`](src/lib/drive/driveMove.ts) |
 | Deleting and restoring | [`deleting`](src/composables/deleting.ts), and [`TrashView`](src/views/TrashView.vue) for what is on this browser, through `store` or [`driveTrash`](src/lib/drive/driveTrash.ts) |
-| Unfinished work with Drive | [`driveWork`](src/composables/driveWork.ts), through [`workStore`](src/lib/drive/workStore.ts) |
+| Unfinished work with Drive | [`driveWork`](src/composables/driveWork.ts), through [`workStore`](src/lib/drive/workStore.ts), while its tab has the Web Lock for it. Uploads and new folders keep their own IDs there, through [`driveSave`](src/lib/drive/driveSave.ts) and [`driveFolderOnce`](src/lib/drive/driveFolderOnce.ts) |
 | The library's state, view times in Drive, remembered listings and previews | [`driveWorkspace`](src/composables/driveWorkspace.ts) with [`driveRecent`](src/composables/driveRecent.ts), [`driveShared`](src/composables/driveShared.ts) and [`documentCache`](src/composables/documentCache.ts), through [`driveViewCache`](src/lib/drive/driveViewCache.ts) |
 | The Google grant, also as remembered | [`driveSession`](src/composables/driveSession.ts), through [`rememberedGrant`](src/lib/drive/rememberedGrant.ts) |
 | Workspace folders and their cached IDs | `discoverWorkspace` in [`drive.ts`](src/lib/drive/drive.ts) |
@@ -59,7 +59,7 @@ Each kind of write has one owner, and views and errors ask it to act.
 ## States and lifetimes
 
 - **What can be in several states** is a union of named states and one function without effects that leads from each to the next:
-  [`editState.ts`](src/lib/breakdown/editState.ts). What the screen needs is computed from it. Several flags can contradict each other.
+  [`editState.ts`](src/lib/breakdown/editState.ts), and [`workState.ts`](src/lib/drive/workState.ts) for what is stored. What the screen needs is computed from it. Several flags can contradict each other.
 - **An asynchronous result belongs to what started it**, and is applied only if that is still current: `useLifetime` in [`lifetime.ts`](src/composables/lifetime.ts) for a
   component, `untilAny` for whichever ends first and `newestOnly` for the latest try, both in [`signals.ts`](src/lib/signals.ts). Changing who owns a lifetime, or how long it lasts, changes a contract.
 - **What comes in kinds**, such as a Video, is one union in [`types.ts`](src/lib/breakdown/types.ts), with a `Record` for what differs. Unknown kinds in files stop at the

@@ -3,7 +3,7 @@ import { AccessLost, DriveError } from './driveErrors'
 import { checksum, documentFile, openDocument } from './driveDocuments'
 import { createOnce, EarlierFileFound, outcomeOf } from './driveOnce'
 import { checkDestination } from './driveSave'
-import { loadWork, type CopyWork } from './workStore'
+import type { CopyWork } from './workState'
 import { checkFolder } from './driveFolders'
 import { videoReference, type VideoKeys } from './driveLibrary'
 import { newId } from '../ids'
@@ -92,23 +92,22 @@ export async function confirmCopySource(drive: Drive, source: CopySource, choice
 export const copyRevision = ({ breakdown, video }: CopySource, choice: VideoChoice) => checksum(new Blob([JSON.stringify([
   breakdown, choice, choice === 'reuse' && [video?.id, video?.resourceKey], choice === 'copy' && video && recording(video)])]))
 
-/** The record for a copy that the user asks for now. It goes on with an earlier try, as far as that was for the same. */
+/** The record for a copy that the user asks for now. */
 export async function copyWork(target: ConnectedWorkspace, source: CopySource, choice: VideoChoice): Promise<CopyWork> {
   const { file, breakdown, keys } = source
-  const which = { kind: 'copy', account: target.account.permissionId, of: file.id } as const
-  const earlier = await loadWork(which)
+  const at = Date.now()
   return {
-    at: Date.now(), ids: {}, ...earlier, ...which, going: true, choice, agreed: await copyRevision(source, choice),
+    kind: 'copy', account: target.account.permissionId, of: file.id, going: true, at, made: at, ids: {}, choice, agreed: await copyRevision(source, choice),
     source: { id: file.id, resourceKey: file.resourceKey }, linked: keys && videoReference(breakdown, keys),
   }
 }
 
 /** The copy that `work` stands for. Every try gives the same content, so a retry sends the same document. */
-function copyOf(source: Breakdown, { ids, at }: CopyWork): Breakdown {
+function copyOf(source: Breakdown, { ids, at, made = at }: CopyWork): Breakdown {
   const copy = copyContent(source, { title: breakdownTitle(source.title) + ' (copy)' })
   const idFor = (id: string) => ids[id] ??= newId()
   return {
-    ...copy, id: idFor(source.id), createdAt: at, updatedAt: at,
+    ...copy, id: idFor(source.id), createdAt: made, updatedAt: made,
     patterns: source.patterns.map(segment => ({ ...segment, id: idFor(segment.id) })),
   }
 }
@@ -126,7 +125,7 @@ async function settle(drive: Drive, work: CopyWork, current: CopySource, signal:
   const usable = video.state === 'unclaimed' || video.state === 'sent'
   if (same && !shared && document.state === 'sent' && usable) return { document: document.file, video: video.file }
   /** The next copy is a separate one, with IDs of its own. */
-  const startOver = () => Object.assign(work, { ids: {}, at: Date.now(), document: undefined, video: undefined })
+  const startOver = () => Object.assign(work, { ids: {}, made: Date.now(), document: undefined, video: undefined })
   if (document.file) {
     startOver()
     await keep()

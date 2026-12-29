@@ -7,7 +7,8 @@ import { pathLabel } from '../lib/breakdown/folders'
 import type { Breakdown, DriveReference } from '../lib/breakdown/types'
 import { explain } from '../lib/userFacingError'
 import { about, breakdownTitle, quoted } from '../lib/wording'
-import { dropFile, type SaveWork } from '../lib/drive/workStore'
+import type { SaveWork } from '../lib/drive/workState'
+import { dropFile } from '../lib/drive/workStore'
 import { askChoice } from './confirmation'
 import { driveSession } from './driveSession'
 import type { Workspace } from './driveWorkspace'
@@ -171,7 +172,7 @@ export function useSaveToDrive() {
       const destination = await confirmPlace(target, original, signal)
       if (!destination || signal.aborted) return
       if (!stored(original)) return void tell(gone(title), { tone: 'warning' })
-      void carryOutSave(target, await saveWork(target, original, destination, file), file)
+      void carryOutSave(target, saveWork(target, original, destination, file), file)
     } catch (cause) {
       if (signal.aborted) return
       tell(about(title, (explain(cause) ?? 'Could not check your folders in Drive. Try again.') + copyKept), { tone: 'error', signal: target.accountSignal })

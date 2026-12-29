@@ -3,6 +3,7 @@ import { itemName } from '../lib/drive/driveLibrary'
 import { type Moved, moveItem, undoMove } from '../lib/drive/driveMove'
 import { samePath, type FolderPath } from '../lib/breakdown/folders'
 import type { Breakdown } from '../lib/breakdown/types'
+import { newId } from '../lib/ids'
 import { explain, UserFacingError } from '../lib/userFacingError'
 import { ask } from './confirmation'
 import type { Workspace } from './driveWorkspace'
@@ -64,9 +65,9 @@ export async function moveInDrive(target: Workspace, item: DriveFile, from: read
   const { drive, signal, accountSignal } = target
   const name = itemName(item)
   const folder = to.at(-1)!
-  /** After the move come requests about who has access. If the tab closes in between, the user hears of it later. */
-  const watched = <T>(step: Parameters<typeof watchOver<T>>[1]) =>
-    watchOver({ kind: 'move', account: target.account.permissionId, of: item.id, name, going: true, at: Date.now() }, step)
+  /** After the move come requests about who has access. If the tab closes in between, or the account goes, the user hears of it later. */
+  const watched = <T extends { problem?: string } | undefined>(step: Parameters<typeof watchOver<T>>[2]) =>
+    watchOver(target, { kind: 'move', account: target.account.permissionId, of: item.id, move: newId(), name, going: true, at: Date.now() }, step)
   const moved = await watched(begin => moveItem(drive, from, item, to, signal, change => ask({
     title: 'Move ' + quoted(name) + ' to ' + quoted(folder.name) + '?', message: change, action: 'Move',
   }, signal), begin))
