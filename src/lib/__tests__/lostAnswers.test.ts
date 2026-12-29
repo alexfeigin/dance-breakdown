@@ -130,10 +130,11 @@ it('an earlier try that was changed, shared or deleted in Drive is left alone', 
 
 let tabs = 0
 /** The app in a tab, connected, with these Breakdowns on this browser. Only its storage, its page and Google are fakes. */
-async function openTab(locks: ReturnType<typeof fakeLocks>, target: Awaited<ReturnType<typeof connect>>['target'], breakdowns: Breakdown[]) {
+async function openTab(locks: ReturnType<typeof fakeLocks>, target: Awaited<ReturnType<typeof connect>>['target'], breakdowns: Breakdown[], hasLocks = true) {
   await reload()
   const name = 'tab ' + ++tabs
   locks.use(name)
+  if (!hasLocks) vi.stubGlobal('navigator', {})
   // Files of this browser play in a page, which there is none of here.
   vi.doMock('../../composables/localVideos', () => ({ getLocalVideo: () => undefined, releaseLocalVideo: () => undefined }))
   const page = fakePage()
@@ -282,6 +283,20 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   // Until the user asks for it again.
   await tab.save(spin)
   expect(names()).toContain('Spin.breakdown')
+
+  // Without Web Locks two tabs can save the same. When the older try ends, that changes nothing for the newer one.
+  const [older, newer] = [await openTab(locks, target, [whip], false), await openTab(locks, target, [whip], false)]
+  upload.mockImplementationOnce((_, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))))
+  const replaced = older.save(whip)
+  await pass(1000)
+  upload.mockRejectedValueOnce(new errors.ConnectionLost())
+  await newer.save(whip)
+  await older.cancel()
+  await replaced
+  expect(names()).not.toContain('Whip.breakdown')
+  tab = await openTab(locks, target, [whip])
+  await pass(65_000)
+  expect(names().filter(name => name === 'Whip.breakdown')).toHaveLength(1)
 })
 
 it('a save doesn’t go on with another Video than the user agreed to', async () => {
