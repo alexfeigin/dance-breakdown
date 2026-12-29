@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test'
 import type { DriveFile } from '../src/lib/drive/drive'
 import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
+import { driveDocument } from '../src/lib/migration/__tests__/oldFormats'
 import { connect, hold, installFakePicker, person, pickerWindows, reader, useDrive, type Person } from './fakeGoogle'
-import { choose, expect, secondVideo, test, tile } from './fixtures'
+import { choose, expect, secondVideo, storedVersions, test, tile } from './fixtures'
 
 const breakdown = makeBreakdown({ title: 'Feedback', patterns: [makeSegment({ title: 'Turn' })], video: { kind: 'drive', id: 'clip' } })
 
@@ -27,10 +28,10 @@ async function openShare(page: Page, ana: Person) {
 }
 
 /** A recipient whose Drive has nothing of the teacher's until `approve`. */
-async function recipient() {
+async function recipient(document?: string) {
   const ben = person('ben')
   await ben.saveVideo('clip')
-  await ben.save('feedback', breakdown)
+  await (document ? ben.putDocument('feedback', 'Feedback.breakdown', document) : ben.save('feedback', breakdown))
   const files = ['feedback', 'clip'].map(id => Object.assign(ben.file(id), reader) as DriveFile)
   const revoke = () => { ben.drive.files = ben.drive.files.filter(file => !files.includes(file)) }
   return { ben, revoke, approve: () => { ben.drive.files.push(...files) } }
@@ -96,7 +97,9 @@ test('sharing without the Video leaves its access alone', async ({ page }) => {
 })
 
 test('a recipient approves both files once and finds the Breakdown again in any browser', async ({ page, anotherBrowser }) => {
-  const { ben, approve, revoke } = await recipient()
+  // The teacher saved it with an earlier version of the app, and hasn't opened it since.
+  const old = driveDocument.text.replace('"title":"Routine"', '"title":"Feedback"').replace(',"resourceKey":"clip-key"', '')
+  const { ben, approve, revoke } = await recipient(old)
   revoke()
   await useDrive(page, ben)
   await page.goto('#/drive/feedback?video=clip')
@@ -119,6 +122,14 @@ test('a recipient approves both files once and finds the Breakdown again in any 
   await connect(phone, ben)
   await expect(phone.getByRole('heading', { name: 'Shared with you' })).toBeVisible()
   await expect(tile(phone, 'Feedback')).toBeVisible()
+  // Only someone who may edit it can bring it up to date. Until then the version report says so.
+  await tile(phone, 'Feedback').getByRole('link').click()
+  await expect(phone.getByRole('article')).toContainText('Whip')
+  for (const browser of [page, phone]) {
+    await expect.poll(async () => (await storedVersions(browser))['Drive document']).toEqual({ 'earlier version, readOnly': 1 })
+  }
+  expect(ben.sent).toEqual([])
+  expect(await ben.bytes('feedback')).toBe(old)
 })
 
 test('a shared Breakdown stays hidden until Drive confirms access, and goes when access ends', async ({ page }) => {

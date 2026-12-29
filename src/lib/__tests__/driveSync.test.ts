@@ -391,7 +391,7 @@ async function begun() {
   async function open() {
     const { doc, file, breakdown } = newDocument('owner', id)!
     const sync = useDriveSync(vi.fn())
-    sync.start({ ...workspace, documents: createDocumentCache(workspace) }, signal, { file, breakdown }, undefined,
+    sync.start({ ...workspace, documents: createDocumentCache(workspace) }, signal, { file, breakdown, older: undefined, sameAs: [] }, undefined,
       { doc, created, confirmShared: async () => false })
     await nextTick()
     return sync

@@ -253,7 +253,7 @@ async function openNew(target: Workspace, { doc, file, breakdown: initial }: Non
   }
   doc = now.doc
   // Not the page's lifetime: a save goes on without it.
-  sync.start(target, target.signal, { file, breakdown: initial }, got, {
+  sync.start(target, target.signal, { file, breakdown: initial, older: undefined, sameAs: [] }, got, {
     doc, created: edits.created,
     // It can be asked after this page is left too.
     confirmShared: confirmShared(target.signal),
@@ -266,7 +266,7 @@ async function openNew(target: Workspace, { doc, file, breakdown: initial }: Non
 /** The user chose between two versions, or gives up the unsaved edits. */
 function keepVersion(version: 'first' | 'second') {
   // Editing can have to come back from another tab first, and that reads Drive again.
-  const both = () => JSON.stringify([breakdown.value, sync.snapshot()?.file.sha256Checksum])
+  const both = () => JSON.stringify([breakdown.value, theirs.value])
   const seen = both()
   return editing.claim(() => sync.resolveDraft(version === 'first' ? 'overwrite' : 'discard', async () => conflict.value && both() === seen))
 }

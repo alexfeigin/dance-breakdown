@@ -72,6 +72,10 @@ export async function openWith(page: Page, breakdowns: Breakdown[], address = ''
 
 export const expectSaved = (page: Page) => expect(page.getByText('Saved on this browser', { exact: true })).toBeVisible()
 
+/** Which versions this browser has stored, as `scripts/stored-versions.js` counts them. */
+export const storedVersions = async (page: Page) =>
+  page.evaluate<Record<string, Record<string, number>>>(await readFile(new URL('../scripts/stored-versions.js', import.meta.url), 'utf8'))
+
 /** What the app says about something that happened. Several can be on screen, so name the one you mean. */
 export const message = (page: Page, text: string | RegExp) => page.getByLabel('Messages', { exact: true }).locator('.message').filter({ hasText: text })
 /** Waits for a message and closes it, so that the next one like it can't be mistaken for this one. */

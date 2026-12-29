@@ -9,6 +9,8 @@ import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { FakeDrive } from './fakeDrive'
 import { save } from './work'
 import { fakeStorage } from './fakeKv'
+import { DriveError } from '../drive/driveErrors'
+import { driveDocument, driveDraft } from '../migration/__tests__/oldFormats'
 
 let entries: Map<string, string>
 beforeEach(() => {
@@ -175,4 +177,79 @@ it('brings a newer version back when the previous tab’s upload lands on top of
   expect([b.dirty.value, b.breakdown.value!.title]).toEqual([false, 'Third'])
   await b.take(fakeLease())
   expect([b.conflict.value, b.breakdown.value!.title, b.theirs.value?.title]).toEqual([true, 'From the phone', 'Third'])
+})
+
+it('an upgrade never writes over what it may not change, can’t read or didn’t see, also not over a draft', async () => {
+  const old = driveDocument.text
+  const upgradedText = old.replace('"schemaVersion":1', '"schemaVersion":2')
+  const theirs = old.replace('For Friday', 'Edited on a phone')
+  const { drive, file, workspace, upload } = await setup()
+  const put = (text: string) => FakeDrive.prototype.upload.call(drive, { id: file.id, data: new Blob([text]) }, forever)
+  const bytes = () => drive.contents.get(file.id)!.text()
+  /** Opens it like the app does. Resolves to what it shows, or why it can't. */
+  async function begin(text: string, meanwhile: (lease: ReturnType<typeof fakeLease>) => unknown = () => {}, hasLease = true) {
+    file.capabilities = { ...file.capabilities, canEdit: true }
+    await put(text)
+    upload.mockClear()
+    const lease = fakeLease()
+    const documents = createDocumentCache(workspace)
+    const sync = useDriveSync(vi.fn(), true)
+    const target = { ...workspace, documents }
+    const remote = await openDocument(drive, file, forever)
+    await meanwhile(lease)
+    const found = await sync.upgrade(target, forever, remote, hasLease ? lease : undefined)
+    return { found, sync, target, lease }
+  }
+
+  // What isn't understood isn't opened at all.
+  for (const [text, why] of [[old.replace('"schemaVersion":1', '"schemaVersion":3'), 'newer version'], [old.replace('"bpm":96', '"bpm":"fast"'), 'Damaged']]) {
+    await expect(begin(text)).rejects.toThrow(why)
+    expect([await bytes(), upload.mock.calls.length]).toEqual([text, 0])
+  }
+  const cases: [why: string, meanwhile: (lease: ReturnType<typeof fakeLease>) => unknown, kept: string, older: string | undefined][] = [
+    ['the right to edit ended', () => { file.capabilities = { ...file.capabilities, canEdit: false } }, old, 'failed'],
+    ['another tab took over', lease => lease.lose(), old, 'failed'],
+    ['somebody edited it', () => put(theirs), theirs, 'failed'],
+    ['another browser upgraded it', () => put(upgradedText), upgradedText, undefined],
+    ['Drive refused it', () => { upload.mockRejectedValueOnce(new DriveError('Full')) }, old, 'failed'],
+  ]
+  for (const [why, meanwhile, kept, older] of cases) {
+    const { found } = await begin(old, meanwhile)
+    expect([await bytes(), found.older, found.breakdown.description], why).toEqual([kept, older, kept === theirs ? 'Edited on a phone' : 'For Friday'])
+    expect(upload.mock.calls.length, why).toBe(why === 'another tab took over' || why === 'Drive refused it' ? 1 : 0)
+  }
+  // The lease says that nobody else is editing. Without it nothing is sent.
+  expect((await begin(old, undefined, false)).found.older).toBe('otherTab')
+  expect(upload).not.toHaveBeenCalled()
+
+  // An edit in the stored draft goes on from the upgraded document, but not from one that was edited there.
+  const stored = driveDraft()
+  const key = stored.key.replace('ana', 'owner').replace('routine', file.id)
+  for (const [text, changed] of [[old, false], [old, true]] as const) {
+    entries.set(key, stored.raw)
+    const { found, sync, target, lease } = await begin(text)
+    expect(found.older).toBeUndefined()
+    if (changed) await put(upgradedText.replace('For Friday', 'Edited on a phone'))
+    sync.start(target, forever, changed ? await openDocument(drive, file, forever) : found, lease)
+    if (!changed) sync.recover()
+    expect([sync.conflict.value, sync.breakdown.value!.title], String(changed)).toEqual([changed, 'Typed before the update'])
+    await sync.save()
+    expect(JSON.parse(await bytes()).plans[0], String(changed)).toMatchObject(changed
+      ? { title: 'Routine', description: 'Edited on a phone' } : { title: 'Typed before the update', description: 'For Friday' })
+    sync.relinquish()
+    entries.clear()
+  }
+  // Its base can't be told from an edit afterwards if other bytes than the app's were there. So that waits.
+  entries.set(key, stored.raw)
+  const byHand = JSON.stringify(JSON.parse(old), null, 2)
+  expect((await begin(byHand)).found.older).toBe('draft')
+  expect(await bytes()).toBe(byHand)
+  // A draft of a later version stays too.
+  const later = JSON.stringify({ ...JSON.parse(stored.raw), draftVersion: 2 })
+  entries.set(key, later)
+  const { found, sync, target, lease } = await begin(old)
+  sync.start(target, forever, found, lease)
+  sync.breakdown.value!.title = 'Typed now'
+  await nextTick()
+  expect(entries.get(key)).toBe(later)
 })
