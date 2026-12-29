@@ -5,12 +5,9 @@ import { ask } from '../composables/confirmation'
 import { tell } from '../composables/messages'
 import { driveSession } from '../composables/driveSession'
 import { openBreakdownKey, type OpenBreakdown, type VideoWay } from '../composables/openBreakdown'
-import { MissingFile } from '../lib/drive/driveErrors'
-import { openDocument } from '../lib/drive/driveDocuments'
 import { finishDocument, newDocument } from '../lib/drive/driveCreate'
 import { driveEdits } from '../composables/driveEdits'
 import { confirmShared, duplicateInDrive } from '../composables/createInDrive'
-import { hasDraft } from '../lib/drive/driveDraft'
 import { trackWrites } from '../lib/drive/editLease'
 import { faArrowUpRightFromSquare, faFolderOpen, faKey, faRotateRight } from '@fortawesome/free-solid-svg-icons'
 import DriveBar from '../components/DriveBar.vue'
@@ -38,27 +35,18 @@ import { useDrivePlayback } from '../composables/drivePlayback'
 import { useDriveScreens } from '../composables/driveScreens'
 import { useDriveVideoChange } from '../composables/driveVideoChange'
 import type { DriveFile } from '../lib/drive/drive'
+import type { Workspace } from '../composables/driveWorkspace'
 
 const props = defineProps<{ fileId: string; screen?: string }>()
 const router = useRouter()
-const { workspace, lapsed, prepare } = driveSession
+const { workspace, prepare } = driveSession
 prepare()
 const screens = { view: BreakdownWatchView, edit: BreakdownEditorView, cut: BreakdownCutView }
 const lifetime = useLifetime()
 // They outlast this page until Drive has them.
 const edits = driveEdits(props.fileId)
 const { sync, editing } = edits
-/** How opening the Breakdown goes, or why it isn't on screen. */
-const status = ref('')
-/** The lifetime of the account whose Breakdown is on this page, also while another account is connected. Set when it is opened. */
-let accountSignal: AbortSignal | undefined
-/** What messages call this Breakdown. */
-const fileName = () => itemName(documentFile.value!)
-/** Something here didn't work. Without a Breakdown on screen, the page itself says it. */
-function fail(message: string) {
-  if (documentFile.value) tell(about(fileName(), message), { tone: 'error', signal: accountSignal })
-  else status.value = message
-}
+const { opening, status, wrongAccount, waiting, open, fail } = edits.opening
 const choosing = ref(false)
 const sharing = ref<'share' | 'replacement'>()
 const copying = ref(false)
@@ -71,12 +59,11 @@ const videoKeys = computed<VideoKeys>(() => ({ picked: approvedHere(), link: lin
 /** The Video this Breakdown uses now, with the key every request for it needs. */
 const linked = computed(() => breakdown.value && videoReference(breakdown.value, videoKeys.value))
 const videoRevision = ref(0)
-const opening = ref(false)
 const managing = ref(false)
 const resolving = ref(false)
 const cuts = (item: Breakdown) => JSON.stringify(item.patterns.map(segment => [segment.id, segment.timestamp]))
 const { absent, conflict, theirs, leftBehind, deciding, unavailableDraft } = sync
-const { breakdown, file: documentFile, editable, dirty, owner, durable, saving, save, failure, refreshError } = sync
+const { breakdown, file: documentFile, editable, dirty, durable, saving, save, failure, refreshError } = sync
 const { printing, mode, address, follow, fallBack, go } = useDriveScreens({
   fileId: props.fileId, screen: () => props.screen, edits, lifetime, moving() { choosing.value = false },
 })
@@ -113,24 +100,6 @@ watch(editable, allowed => {
     choosing.value = false
     void fallBack('view')
   }
-})
-/** Someone else's unsaved edits are on this page: another account is connected, or was last. */
-const wrongAccount = computed(() => dirty.value && owner.value !== (workspace.value?.account.permissionId ?? lapsed.value?.account))
-/** The Breakdown on this page belongs to the account that this tab is waiting for. It stays, and can be edited. */
-const waiting = computed(() => !workspace.value && !!documentFile.value && !!lapsed.value && lapsed.value.account === owner.value)
-edits.show({
-  changed,
-  busy: () => managing.value,
-  idle: () => mode.value === 'view' && !opening.value && !resolving.value,
-  stopped() {
-    choosing.value = false
-    void fallBack('view')
-    if (!documentFile.value && workspace.value && !opening.value) void open()
-  },
-  created({ file }) {
-    viewedBy.add(owner.value)
-    if (file.id === props.fileId) void dropNew()
-  },
 })
 const { lease, frozen, notice } = editing
 /** The user asks for a save, so a failure is news again, also if it is the same one. */
@@ -182,7 +151,7 @@ function videoWays(): VideoWay[] {
 const shown = computed(() => !!breakdown.value && !wrongAccount.value
   && (waiting.value || (!!workspace.value && !!(documentFile.value || (opening.value && !dirty.value && !printing.value)))))
 provide(openBreakdownKey, {
-  get accountSignal() { return accountSignal },
+  get accountSignal() { return edits.opening.accountSignal },
   get breakdown() { return breakdown.value! },
   get editable() { return editable.value && !conflict.value },
   get canDelete() { return !!documentFile.value?.capabilities?.canTrash },
@@ -257,14 +226,8 @@ function resume() {
   refresh()
   void playback.check()
 }
-function reconnect() {
-  if (!workspace.value || wrongAccount.value || opening.value || managing.value || deciding.value) return
-  if (!documentFile.value) void open()
-  else sync.reconnect()
-}
 const poll = setInterval(refresh, timings.checkDrive)
 useEventListener(document, 'visibilitychange', resume)
-useEventListener(window, 'online', reconnect)
 onBeforeUnmount(() => {
   clearInterval(poll)
   playback.release()
@@ -275,124 +238,30 @@ watch(printing, now => {
   if (!now && !playback.video.value && !playback.status.value && documentFile.value) void playback.load()
 })
 
-// A reconnect or retry reads the Breakdown again, but the user opened it once.
-const viewedBy = new Set<string>()
-/** Accounts that had this Breakdown in their library before Drive stopped finding it. */
-const lostBy = new Set<string>()
 /** A Breakdown that Drive has no file for yet. The first save with input creates it, from this page. */
-async function openNew(target: NonNullable<typeof workspace.value>, { doc, file, breakdown: initial }: NonNullable<ReturnType<typeof newDocument>>, signal: AbortSignal) {
-  opening.value = true
-  status.value = ''
-  mode.value = 'view'
-  try {
-    const got = await editing.forNew(target, signal)
+async function openNew(target: Workspace, { doc, file, breakdown: initial }: NonNullable<ReturnType<typeof newDocument>>, signal: AbortSignal) {
+  const got = await editing.forNew(target, signal)
+  signal.throwIfAborted()
+  // The tab that handed over can have sent or created it while this one waited.
+  const now = newDocument(target.account.permissionId, props.fileId)
+  if (!now) {
+    const path = await checkPath(target.drive, doc.path, signal).catch(() => [])
     signal.throwIfAborted()
-    // The tab that handed over can have sent or created it while this one waited.
-    const now = newDocument(target.account.permissionId, props.fileId)
-    if (!now) {
-      const path = await checkPath(target.drive, doc.path, signal).catch(() => [])
-      signal.throwIfAborted()
-      await open()
-      if (documentFile.value && path.length) target.added(documentFile.value, path)
-      return
-    }
-    doc = now.doc
-    // Not the page's lifetime: a save goes on without it.
-    sync.start(target, target.signal, { file, breakdown: initial }, got, {
-      doc, created: edits.created,
-      // It can be asked after this page is left too.
-      confirmShared: confirmShared(target.signal),
-    })
-    titleRequested = !!router.currentRoute.value.query.new && !dirty.value
-    void follow()
-    void playback.load()
-  } catch (cause) {
-    if (!signal.aborted) fail(explain(cause) ?? 'Could not open this Breakdown. Retry.')
-  } finally {
-    if (!signal.aborted) opening.value = false
-  }
-}
-async function open(selection?: DriveReference) {
-  copying.value = false
-  sharing.value = undefined
-  choosing.value = false
-  playback.release()
-  sync.stop()
-  editing.cancel()
-  if (!dirty.value) editing.release()
-  position = 0
-  const target = workspace.value
-  opening.value = false
-  if (!target || wrongAccount.value) return
-  accountSignal = target.accountSignal
-  edits.belongsTo(target)
-  const signal = untilAny(target.signal, lifetime)
-  const begun = newDocument(target.account.permissionId, props.fileId)
-  if (begun) return openNew(target, begun, signal)
-  opening.value = true
-  // Someone else's notes wait for Drive to confirm access, whether or not the shared list names them.
-  const requireLive = !!selection || !!documentRef.value.resourceKey || target.shared.value.some(item => item.id === props.fileId)
-    || target.documents.borrowed(props.fileId)
-    || ['recent', 'shared'].includes(String(router.currentRoute.value.query.from))
-  const cached = !requireLive && target.documents.preview(props.fileId)
-  const showCached = cached && !dirty.value
-  if (showCached) breakdown.value = clone(cached)
-  status.value = showCached ? 'Checking for updates…' : 'Opening Breakdown…'
-  if (showCached && cached.video?.kind === 'drive') status.value += ' Preparing Video…'
-  documentFile.value = undefined
-  mode.value = 'view'
-  const account = target.account.permissionId
-  const source = target.known.get(props.fileId) ?? [...target.files, ...target.recent.value].find(item => item.id === props.fileId)
-  try {
-    let result = await target.documents.read({
-      id: props.fileId, resourceKey: selection?.resourceKey ?? documentRef.value.resourceKey ?? source?.resourceKey,
-    }, requireLive)
-    signal.throwIfAborted()
-    const before = lease.value
-    const current = await editing.forDraft(target, signal)
-    // The tab that left the draft may have saved since the read.
-    if (current && current !== before) result = await openDocument(target.drive, result.file, signal, result)
-    signal.throwIfAborted()
-    sync.start(target, target.signal, result, lease.value)
-    target.opened(result.file)
-    lostBy.delete(account)
-    if (!viewedBy.has(account)) {
-      viewedBy.add(account)
-      target.viewed(result.file)
-    }
-    status.value = ''
-    void dropNew().then(follow)
-    void playback.load()
-    if (leftBehind.value) void edits.askLeftBehind()
-  } catch (cause) {
-    if (signal.aborted) return
-    // Begun and left without input. Nothing was ever created.
-    if (cause instanceof MissingFile && router.currentRoute.value.query.new && !hasDraft(account, props.fileId)) {
-      void router.replace('/')
-      return
-    }
-    sync.unavailable(account, props.fileId)
-    target.openFailed(props.fileId, cause)
-    // Drive gives the same 404 for a link that was never approved, so say this only about a known Breakdown.
-    if (cause instanceof MissingFile && source) lostBy.add(account)
-    fail(cause instanceof MissingFile && lostBy.has(account) ? 'This Breakdown is no longer available to you.'
-      : explain(cause) ?? 'Could not open this Breakdown. Check your connection and retry.')
-  } finally {
-    if (!signal.aborted) opening.value = false
-  }
-}
-watch(workspace, target => {
-  // The same Breakdown of the same account goes on: after an expiry, or taken back from an earlier page.
-  if (documentFile.value && !opening.value && (target ? target.account.permissionId === owner.value : waiting.value)) {
-    if (!target) return sync.detach()
-    accountSignal = target.accountSignal
-    edits.connect(target)
-    if (!playback.video.value) void playback.load()
-    if (mode.value === 'view') void follow()
+    await open()
+    if (documentFile.value && path.length) target.added(documentFile.value, path)
     return
   }
-  void open()
-}, { immediate: true })
+  doc = now.doc
+  // Not the page's lifetime: a save goes on without it.
+  sync.start(target, target.signal, { file, breakdown: initial }, got, {
+    doc, created: edits.created,
+    // It can be asked after this page is left too.
+    confirmShared: confirmShared(target.signal),
+  })
+  titleRequested = !!router.currentRoute.value.query.new && !dirty.value
+  void follow()
+  void playback.load()
+}
 
 /** The user chose between two versions, or gives up the unsaved edits. */
 function keepVersion(version: 'first' | 'second') {
@@ -406,13 +275,9 @@ async function discardDraft() {
   if (!target || wrongAccount.value || resolving.value) return
   resolving.value = true
   try {
-    if (unavailableDraft.value && editing.exclusive) {
-      const current = await editing.forDraft(target, target.signal)
-      if (!current) {
-        notice.value = 'Another tab is editing this Breakdown. Discard the draft there.'
-        return
-      }
-      sync.unavailable(target.account.permissionId, props.fileId, current)
+    if (!await edits.opening.claimUnopened(target)) {
+      notice.value = 'Another tab is editing this Breakdown. Discard the draft there.'
+      return
     }
     const sent = unconfirmed()
     await askToDiscard(target)
@@ -422,16 +287,14 @@ async function discardDraft() {
       await router.replace('/')
       return
     }
-    if (!documentFile.value && !dirty.value && hasDraft(target.account.permissionId, props.fileId)) {
-      sync.unavailable(target.account.permissionId, props.fileId)
-    }
+    edits.opening.findUnopened(target)
   } catch (cause) {
     if (!target.signal.aborted) throw cause
   } finally {
     resolving.value = false
   }
 }
-function askToDiscard(target: NonNullable<typeof workspace.value>) {
+function askToDiscard(target: Workspace) {
   const signal = leased(untilAny(target.signal, lifetime))
   return sync.resolveDraft('discard', () => ask({
     title: 'Discard draft?',
@@ -524,6 +387,43 @@ async function remove() {
     }
   })
 }
+
+// Last, because this opens the Breakdown.
+edits.show({
+  lifetime,
+  context() {
+    const { from, new: begun } = router.currentRoute.value.query
+    return { resourceKey: documentRef.value.resourceKey, from: typeof from === 'string' ? from : undefined, isNew: !!begun }
+  },
+  changed,
+  busy: () => managing.value,
+  idle: () => mode.value === 'view' && !resolving.value,
+  stopped() {
+    choosing.value = false
+    void fallBack('view')
+  },
+  created({ file }) {
+    if (file.id === props.fileId) void dropNew()
+  },
+  close() {
+    copying.value = false
+    sharing.value = undefined
+    choosing.value = false
+    playback.release()
+    position = 0
+  },
+  begin() { mode.value = 'view' },
+  openNew,
+  opened() {
+    void dropNew().then(follow)
+    void playback.load()
+  },
+  reconnected() {
+    if (!playback.video.value) void playback.load()
+    if (mode.value === 'view') void follow()
+  },
+  nothing() { void router.replace('/') },
+})
 </script>
 
 <template>

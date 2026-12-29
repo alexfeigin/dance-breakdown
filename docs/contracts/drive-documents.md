@@ -122,7 +122,7 @@ Tests: [Find and organise](../testing.md#find-and-organise), [Backup, and moving
 
 **Edits belong to the app, not to the page.** The states an edit can be in are in [`editState.ts`](../../src/lib/breakdown/editState.ts), the same as
 [on this browser](local-persistence.md). [`driveSync.ts`](../../src/composables/driveSync.ts) saves one Breakdown, and
-[`driveEdits.ts`](../../src/composables/driveEdits.ts) keeps it going after its page was left. In one browser, [one tab at a time edits](#one-editing-tab).
+[`driveEdits.ts`](../../src/composables/driveEdits.ts) keeps it going after its page was left, over a new connection too ([`driveOpening.ts`](../../src/composables/driveOpening.ts)). In one browser, [one tab at a time edits](#one-editing-tab).
 Other browsers and devices aren't coordinated, and nothing is ever merged.
 
 - **Every edit, also a Cut, goes into a draft in this browser first.** It belongs to the account and the file, and knows which revision in
@@ -306,6 +306,9 @@ Tests: [Backup, and moving between browser and Drive](../testing.md#backup-and-m
 screen before, and a reload stays. The address without a screen is View mode, although on this browser it is the
 editor, because this is the address that people share, also with **Share**. An address copied from the editor opens the editor for someone who may edit, and View mode for others. A [tile](drive-workspace.md#tile-actions) opens `/edit`.
 Old addresses with `?edit=1` still open the editor.
+
+Code: [`driveOpening.ts`](../../src/composables/driveOpening.ts) decides whether a preview may show, which resource key is used, and whether a connection
+that is back goes on with the Breakdown or opens it again.
 
 - **The editor and Cut mode show only once Drive has confirmed the right to edit** and this tab [has the lease](#one-editing-tab). Until
   then the page is in View mode. If that is refused or ends, it stays there and the address follows.

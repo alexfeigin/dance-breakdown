@@ -93,6 +93,17 @@ test('unsaved edits outlive an expired connection and are saved once a click or 
   await answerSignIn(page, { token: 'ana', expiresIn: 3600 })
   await expectSynced(page)
   expect((await ana.saved('routine')).title).toBe('Edited again')
+
+  // Edits whose page was left are saved too, once she is connected again.
+  const allowSaves = await refuseSaves(page)
+  await rename(page, 'Edited, then left')
+  await expect(page.getByText('Only on this device', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'All Breakdowns' }).click()
+  await page.clock.fastForward(hour)
+  await expect(reconnect(page)).toBeVisible()
+  allowSaves()
+  await connect(page, ana)
+  await expect.poll(async () => (await ana.saved('routine')).title).toBe('Edited, then left')
 })
 
 test('another account sees nothing of the first one and never saves its edits', async ({ page }) => {
