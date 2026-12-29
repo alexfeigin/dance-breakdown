@@ -62,11 +62,21 @@ test('a Drive Video is attached, detached and trashed only after a yes', async (
   await page.reload()
   await expect(title).toHaveValue('Routine')
   await expect(player(page)).toBeVisible()
-  for (const answer of ['Cancel', 'Detach Video']) {
+  const detach = async (answer: string) => {
     await page.getByRole('button', { name: 'Change Video' }).click()
     await dialog(page, 'Change Video').getByRole('button', { name: 'Detach Video' }).click()
     await dialog(page, 'Detach Video?').getByRole('button', { name: answer }).click()
   }
+  await detach('Cancel')
+  // Drive gets the change and answers that it can't right now, which doesn't prove that nothing changed.
+  const uploads = 'https://www.googleapis.com/upload/drive/v3/**'
+  const session = 'https://www.googleapis.com/session/busy'
+  await page.route(session, route => route.fulfill({ status: 503 }))
+  await page.route(uploads, route => route.fulfill({ headers: { Location: session, 'Access-Control-Expose-Headers': 'Location' } }))
+  await detach('Detach Video')
+  await expect(message(page, 'The Video change is not confirmed. Check Drive before retrying.')).toBeVisible()
+  await page.unroute(uploads)
+  await detach('Detach Video')
   await dialog(page, 'Keep the previous Video?').getByRole('button', { name: 'Keep Video' }).click()
   await expect(player(page)).toHaveCount(0)
   expect(ana.file('class').trashed).toBeFalsy()

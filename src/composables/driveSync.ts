@@ -549,6 +549,9 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     }
   }
 
+  /** Whether edits from here can be in Drive without the app knowing. After a failed open, only the stored draft says. */
+  const unanswered = () => !!(unavailableDraft.value ? draft.value?.sent : sent)?.length
+
   async function resolveDraft(action: 'discard' | 'overwrite', confirm: () => Promise<boolean>) {
     if (saving.value || deciding.value || (!dirty.value && !unavailableDraft.value)) return
     const entry = draft.value
@@ -707,5 +710,5 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
 
   return { breakdown, file, editable, owner, state, dirty, durable, saving, failure, retrying, warning, refreshError, theirs, leftBehind,
     absent, pause, resume, owned, rescued, start, attach, detach, claim, relinquish, settle, stop, accept, snapshot: () => confirmed.value, save, refresh, reconnect,
-    invalidateRead, conflict, unanswered: () => sent.length > 0, deciding, resolveDraft, recover, abandon, unavailable, unavailableDraft }
+    invalidateRead, conflict, unanswered, deciding, resolveDraft, recover, abandon, unavailable, unavailableDraft }
 }

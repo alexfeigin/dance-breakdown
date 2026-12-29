@@ -177,7 +177,7 @@ Level 1 · target 90%
 | 1 | A failed save or create keeps the edits, for their account only | Unit: retains failed drafts through a different account, a failed retry and loss of edit rights |
 | 1 | A late save never lands in what was opened since | Unit: does not route a late save into a reopened document or clear its newer draft |
 | 1 | Full browser storage is reported, or storage that can’t be read for a moment, and Drive still gets the edits | Unit: warns on quota failure and still saves the current revision to Drive |
-| 1 | Discarding drops only the draft it asked about, and nothing if that fails | Unit: discards only the draft that the question was about |
+| 1 | Discarding drops only the draft it asked about, and nothing if that fails. The app knows if some of it can be in Drive | Unit: discards only the draft that the question was about |
 | 2 | A file follows its title, unless it was renamed in Drive | Unit: renames a file with its title, unless it was renamed in Drive |
 | 1 | A create without an answer ends in one file with the latest edits | Unit: a new Breakdown whose answer was lost becomes one file with the latest edits |
 | 1 | A new Breakdown changed elsewhere before its answer came is a conflict | Unit: a new Breakdown that landed and was then changed elsewhere is a conflict, not overwritten |
