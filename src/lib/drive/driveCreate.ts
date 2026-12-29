@@ -1,6 +1,6 @@
 import type { ConnectedWorkspace, DriveFile } from './drive'
 import { DriveError, AccessLost, GrantExpired } from './driveErrors'
-import { documentFile, fileName, openDocument } from './driveDocuments'
+import { documentFile, fileName, holdsDocument, openDocument, type DriveDocument } from './driveDocuments'
 import { peekDraft, type NewDocument } from './driveDraft'
 import { isPrivate } from './driveFolders'
 import { createClaimed, outcomeOf } from './driveOnce'
@@ -19,8 +19,7 @@ import { clone } from '../clone'
 
 type Library = Pick<ConnectedWorkspace, 'drive' | 'account' | 'signal'>
 export type ConfirmShared = (folder: DriveFile) => Promise<boolean>
-export interface Created {
-  file: DriveFile; breakdown: Breakdown
+export interface Created extends DriveDocument {
   /** The folders it is in. */
   path: DriveFile[]
   /** The folder was shared after the last check, so others may see it without the user having agreed. */
@@ -102,21 +101,21 @@ export async function createDocument(
   library: Library, doc: NewDocument, breakdown: Breakdown, confirmShared: ConfirmShared, beforeSend: (hash: string) => void,
 ): Promise<Created | undefined> {
   const { drive, signal } = library
-  const earlier = await outcomeOf(drive, doc, signal)
+  const earlier = await outcomeOf(drive, doc, signal, holdsDocument(drive, signal))
   if (earlier.state === 'trashed') throw new DriveError('This Breakdown is in Google Drive’s trash. Restore it there, then retry.')
   if (earlier.file) {
-    const { file, breakdown: landed } = await openDocument(drive, earlier.file, signal)
+    const found = await openDocument(drive, earlier.file, signal)
     return {
-      file, breakdown: landed, path: await checkPath(drive, doc.path, signal).catch(() => []),
-      exposed: file.shared !== false && !doc.agreed.length, changed: !doc.hashes.includes(file.sha256Checksum!),
+      ...found, path: await checkPath(drive, doc.path, signal).catch(() => []),
+      exposed: found.file.shared !== false && !doc.agreed.length, changed: !found.sameAs.some(hash => doc.hashes.includes(hash)),
     }
   }
-  const { data, hash, name } = await documentFile(breakdown)
+  const { data, hash, sameAs, name } = await documentFile(breakdown)
   const folders = await checkFolders(library, doc, signal, confirmShared)
   if (!folders) return
   signal.throwIfAborted()
   beforeSend(hash)
   const { path, agreed } = folders
   const file = await createClaimed(drive, doc, hash, signal, () => drive.upload({ id: doc.id, create: { name, parent: path.at(-1)!.id }, data }, signal))
-  return { file, breakdown, path, exposed: file.shared !== false && !agreed }
+  return { file, breakdown, sameAs, older: undefined, path, exposed: file.shared !== false && !agreed }
 }

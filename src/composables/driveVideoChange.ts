@@ -102,7 +102,7 @@ export function useDriveVideoChange(page: {
         } else result = await during('Updating Breakdown…', report => changeVideo(through, file, original, choice, signal, report), { signal: target.accountSignal })
         saved = true
         signal.throwIfAborted()
-        target.documents.remember(result.file, result.breakdown)
+        target.documents.remember(result)
         if (page.lifetime.aborted) return void tell(about(itemName(file), 'Video change saved.'), { signal: target.accountSignal })
         sync.accept(result)
         page.replaced()

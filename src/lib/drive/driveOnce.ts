@@ -18,13 +18,17 @@ export interface Claim {
 /** What became of a claim. `sent`: the file holds what was sent. `changed`: it holds something else by now. */
 export type Outcome = { state: 'unclaimed' | 'missing' | 'trashed'; file?: undefined } | { state: 'sent' | 'changed'; file: DriveFile }
 
+/** Whether a file still holds something of what was sent, although its checksum is another one. Without it, any other checksum is a change. */
+export type Holds = (file: DriveFile, sent: readonly string[]) => Promise<boolean>
+
 /** Rejects while Drive can't tell. Then nothing may be sent. */
-export async function outcomeOf(drive: Drive, claim: Claim & DriveReference | undefined, signal: AbortSignal): Promise<Outcome> {
+export async function outcomeOf(drive: Drive, claim: Claim & DriveReference | undefined, signal: AbortSignal, holds?: Holds): Promise<Outcome> {
   if (!claim?.hashes.length) return { state: 'unclaimed' }
   try {
     const file = await drive.metadata({ id: claim.id }, signal)
     if (!file.sha256Checksum) throw new NotConfirmedYet(file.name)
-    return { state: claim.hashes.includes(file.sha256Checksum) ? 'sent' : 'changed', file: { ...file } }
+    const sent = claim.hashes.includes(file.sha256Checksum) || await holds?.(file, claim.hashes)
+    return { state: sent ? 'sent' : 'changed', file: { ...file } }
   } catch (cause) {
     if (cause instanceof MissingFile) return { state: 'missing' }
     if (cause instanceof TrashedFile) return { state: 'trashed' }
@@ -70,6 +74,7 @@ export interface Creation {
   /** Ends the claim, once the work is stopped. */
   forget: (claim: Claim) => Promise<unknown>
   hash: string
+  holds?: Holds
   /** Right before the file is asked for, such as to check its folder. */
   before?: () => Promise<unknown>
   create: (id: string) => Promise<DriveFile>
@@ -80,12 +85,12 @@ export interface Creation {
  * and nobody else can see it, wherever it is by now. It can hold an earlier version of what is wanted, which the
  * caller sees by its checksum.
  */
-export async function createOnce({ drive, claim, keep, forget, hash, before, create }: Creation, signal: AbortSignal): Promise<DriveFile> {
+export async function createOnce({ drive, claim, keep, forget, hash, holds, before, create }: Creation, signal: AbortSignal): Promise<DriveFile> {
   async function onlyMine(file: DriveFile, claimed: Claim, changed = false) {
     if (!changed && file.shared === false) return file
     throw new EarlierFileFound(file, () => forget(claimed), changed)
   }
-  const earlier = await outcomeOf(drive, claim, signal)
+  const earlier = await outcomeOf(drive, claim, signal, holds)
   if (earlier.file) return onlyMine(earlier.file, claim!, earlier.state === 'changed')
   // The user put it in the trash, so a retry asks for a new one.
   if (earlier.state === 'trashed') claim = undefined

@@ -45,7 +45,7 @@ async function attach(target: Workspace, { account, document, previous }: VideoW
     if (current === video.id) return true
     if (current !== previous || !found.file.capabilities?.canEdit) return false
     const result = await changeVideo(leasedWorkspace(target, lease), found.file, found.breakdown, video, signal, report)
-    target.documents.remember(result.file, result.breakdown)
+    target.documents.remember(result)
     return true
   } finally {
     lease.release()

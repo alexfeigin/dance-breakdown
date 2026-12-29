@@ -2,7 +2,7 @@
 
 Stored data changed its format several times without saying so. `schemaVersion` has been 1 since the first release, although songs, tempo, URLs, folders and the removal of YouTube came later. Readers therefore guessed from the fields, each in its own place. Every kind of stored data now gets a version of its own, and [`src/lib/migration/`](../../src/lib/migration/examine.ts) is the only place that knows earlier formats ([#125](https://github.com/alexfeigin/dance-breakdown/issues/125)).
 
-This record sets the rules. Local data, exports and backups have their versions since [#127](https://github.com/alexfeigin/dance-breakdown/issues/127). **Drive documents, drafts and work with Drive follow in [#128](https://github.com/alexfeigin/dance-breakdown/issues/128).** Until then their readers stay as they were, and documents and drafts are written with `schemaVersion: 1`.
+This record sets the rules. Local data, exports and backups have their versions since [#127](https://github.com/alexfeigin/dance-breakdown/issues/127), and Drive documents, drafts and work with Drive since [#128](https://github.com/alexfeigin/dance-breakdown/issues/128).
 
 ## What is stored
 
@@ -55,7 +55,7 @@ This record sets the rules. Local data, exports and backups have their versions 
 
 **An interrupted upgrade** leaves the old data or the new, because the owner replaces it in one transaction or one upload. The next read answers `older` again. Old data in `localStorage` is removed only after its replacement is stored. An upload whose answer was lost is recognized by its checksum, like any other.
 
-**A new checksum isn't somebody's edit.** Upgrading a Drive document changes its bytes. Drafts and claims that name the old checksum have to follow, but only when it is known that this very revision was upgraded. Otherwise it is a change in Drive like any other, and the user is asked.
+**A new checksum isn't somebody's edit.** Upgrading a Drive document changes its bytes. Drafts and claims that name the old checksum follow, but only when it is known that this very revision was upgraded: the app computes the checksum that the content in Drive had in the earlier format. Otherwise it is a change in Drive like any other, and the user is asked.
 
 **Another tab can still run an earlier version of the app.** What that does with a version it doesn't know:
 
@@ -72,7 +72,7 @@ This record sets the rules. Local data, exports and backups have their versions 
 - **The first versions need no fence.** They name the format that the app already writes, so what an earlier tab stores is right.
 - **A later version that an earlier app could get wrong** raises the version of the `records` marker in the same transaction that stores the first upgraded record. Old tabs then stop saving, and their edits wait in Pending Saves, which the new version reads. Tabs from before [ADR 0003](0003-store-each-local-item-separately.md) don't know the marker. They write only the old lists, which are still imported.
 - **One write passed the fence** in releases before this record. When a save to Drive ends, `removeSaved` deleted the local Breakdown without reading the marker. It does so only if the stored `value` is exactly what Drive confirmed, so nothing is lost: an upgrade that changed the value isn't deleted, and a version that waits for a choice becomes the Breakdown. Later releases read the marker there too. Every new write to these records has to.
-- **Previews of a new document version get a new key**, in the same release that first writes such documents, such as `/document-2/` instead of `/document/`. Earlier apps ignore keys they don't know, so they download the document and refuse it, also after going back to an earlier release. Checking previews in the new release isn't enough, because it is the earlier one that would trust them.
+- **Previews of a new document version get a new key**, in the same release that first writes such documents, which is `/document-2/` instead of `/document/`. Earlier apps ignore keys they don't know, so they download the document and refuse it, also after going back to an earlier release. Checking previews in the new release isn't enough, because it is the earlier one that would trust them.
 - **An upload that an earlier app already began can still land** on an upgraded document, because Drive can't refuse it ([#116](https://github.com/alexfeigin/dance-breakdown/issues/116)). The document then has the earlier format again, with that tab's edits. So an upgrade is never final: a document is examined each time it is opened, and upgraded again if needed. If somebody edited the upgraded one in between, those edits are lost as in any such race.
 - **Nothing but records may be in the work database.** The app removes entries there that have no recent `at`, so a version marker of its own would go.
 
@@ -94,10 +94,10 @@ There is no promise to read what every development build stored.
 
 ## Consequences
 
-A change of format now takes a version, a step, an example and a look at the table above. In return, code outside the module handles one format only, once #127, #128 and #130 are done. Until then these still know earlier formats outside the module:
+A change of format now takes a version, a step, an example and a look at the table above. In return, code outside the module handles one format only, once #130 is done. Until then these still know earlier formats outside the module:
 
 - `breakdownKind.valid` accepts a Breakdown without song, tempo or URL. `localMarker.ts` imports the old lists, which the module completes first.
-- `driveDocuments.ts` has `schemaVersion: 1`. So an export that somebody puts into Drive by hand doesn't open there until #128.
+- `driveViewCache.ts` removes previews under the old key.
 - Drafts can lack `by`, `MoveWork` can lack `move`, and remembered shared Breakdowns can have only an ID and a key.
 - `localRecords.ts` knows the title “(conflicting copy)”, which is content and not a format.
 

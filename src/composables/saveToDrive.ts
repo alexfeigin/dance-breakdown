@@ -103,7 +103,7 @@ export async function carryOutSave(target: Workspace, work: SaveWork, file?: Fil
         if (work.video) await dropFile(work)
       }, signal, report)
       signal.throwIfAborted()
-      target.documents.remember(result.file, result.breakdown)
+      target.documents.remember(result)
       // The tiles can miss any folder on the way: made now, by an earlier try, or by hand and just chosen.
       result.folders.forEach((folder, i) => { if (i) target.added(folder, result.folders.slice(0, i)) })
       if (result.folders.length) target.added(result.file, result.folders)

@@ -24,7 +24,7 @@ export async function carryOutCopy(
       source ??= await readCopySource(target.drive, work.source, signal, undefined, { picked: work.linked ? [work.linked] : [] })
       const result = await copyToDrive(target, source, work, keep, signal, report)
       if (!target.signal.aborted) {
-        target.documents.remember(result.file, result.breakdown)
+        target.documents.remember(result)
         if (result.elsewhere) target.selected(result.file)
         else target.added(result.file)
       }

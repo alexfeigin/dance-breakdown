@@ -1,10 +1,11 @@
 import { ref, type Ref, type ShallowRef } from 'vue'
 import type { DriveReference } from '../lib/breakdown/types'
 import { type ConnectedWorkspace, type discoverWorkspace, type DriveFile, everyPage, folderType } from '../lib/drive/drive'
+import type { DriveDocument } from '../lib/drive/driveDocuments'
 import { cannotOpen, FileUnavailable } from '../lib/drive/driveErrors'
 import { isDocument } from '../lib/drive/driveLibrary'
 import { listingChanges } from '../lib/drive/driveListings'
-import { type CachedDocument, type CachedFolder, type CachedRecent, type CachedShared, type driveViewWriter, readShared } from '../lib/drive/driveViewCache'
+import { type CachedFolder, type CachedRecent, type CachedShared, type driveViewWriter, readShared } from '../lib/drive/driveViewCache'
 import type { pickFiles, pickFolder } from '../lib/drive/googlePicker'
 import { untilAny } from '../lib/signals'
 import { createDocumentCache } from './documentCache'
@@ -94,7 +95,7 @@ type Discovered = Awaited<ReturnType<typeof discoverWorkspace>>
 /** `cached`: what this browser remembers of the account. `store` writes there. */
 export function driveWorkspace(
   connected: ConnectedWorkspace, extra: Pick<Workspace, 'accountSignal' | 'pick' | 'pickFolder'>,
-  cached: { shared: CachedShared[]; recent: CachedRecent[]; documents: CachedDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
+  cached: { shared: CachedShared[]; recent: CachedRecent[]; documents: DriveDocument[]; folders: CachedFolder[]; listing?: { path?: DriveFile[] } },
   store: ReturnType<typeof driveViewWriter>,
 ): Workspace {
   const documents = createDocumentCache(connected, cached.documents, store)

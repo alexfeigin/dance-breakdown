@@ -3,10 +3,14 @@ import { CopySourceChanged, copyWork, readCopySource, restriction } from '../dri
 import { discoverWorkspace, type DriveFile } from '../drive/drive'
 import { ConnectionLost, DriveBusy, DriveError, isPassing, MissingFile } from '../drive/driveErrors'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
-import { documentContent } from '../drive/driveDocuments'
+import { exportBreakdown } from '../breakdown/transfer'
 import { FakeDrive } from './fakeDrive'
-import { beginWork } from '../drive/workStore'
+import { workKey } from '../drive/workStore'
+import { workDb } from './fakeKv'
 import { copy, resumeCopy } from './work'
+
+vi.mock('../kv', () => import('./fakeKv'))
+vi.stubGlobal('indexedDB', {})
 
 /** A student's own workspace that can also read the teacher's files. */
 async function setup(breakdown = makeBreakdown({
@@ -23,7 +27,7 @@ async function setup(breakdown = makeBreakdown({
   }
   const clip = await teacher('clip', 'Class.mp4', new Blob(['recording'], { type: 'video/mp4' }), 'video-key')
   const doc = await teacher('doc', 'Feedback.breakdown',
-    new Blob([JSON.stringify(documentContent(breakdown))], { type: 'application/json' }), 'doc-key')
+    new Blob([JSON.stringify(exportBreakdown(breakdown))], { type: 'application/json' }), 'doc-key')
   const read = () => readCopySource(drive, { id: 'doc', resourceKey: 'doc-key' }, signal)
   const own = (folder: DriveFile) => drive.files.filter(file => file.parents?.includes(folder.id))
   return { drive, workspace, signal, breakdown, doc, clip, read, videos: () => own(workspace.videos), documents: () => own(workspace.breakdowns) }
@@ -80,7 +84,7 @@ it('asks again when either file changed since the choice, but ignores a Video be
     else {
       later.doc.capabilities!.canEdit = true
       const edited = { ...later.breakdown, description: 'Changed' }
-      await later.drive.upload({ id: 'doc', resourceKey: 'doc-key', data: new Blob([JSON.stringify(documentContent(edited))]) }, later.signal)
+      await later.drive.upload({ id: 'doc', resourceKey: 'doc-key', data: new Blob([JSON.stringify(exportBreakdown(edited))]) }, later.signal)
     }
     await expect(resumeCopy(later.workspace, 'doc'), changed).rejects.toThrow('changed in Drive')
     expect(later.documents(), changed).toEqual([])
@@ -107,7 +111,7 @@ it('continues the same copy after a lost answer, never in another account', asyn
   const { made: _, ...before } = await copyWork(old.workspace, await old.read(), 'none')
   before.at -= 60_000
   // It had come as far as sending the document.
-  await beginWork({ ...before, revision: before.agreed } as Parameters<typeof beginWork>[0])
+  workDb.set(workKey(before), { ...before, revision: before.agreed })
   expect((await resumeCopy(old.workspace, 'doc')).breakdown).toMatchObject({ createdAt: before.at, updatedAt: before.at })
 
   // A Video that Drive did copy is used too, also after reconnecting.
