@@ -1,5 +1,5 @@
 import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
-import type { Page, Route } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { answerSignIn, connect, expectSynced, hold, interrupt, refuseSaves, person, useDrive, type Person } from './fakeGoogle'
 import {
   anotherTab, breakIndexedDB, choose, downloadFrom, dismissAll, expect, expectSegments, expectSaved, importFile, newFolder, openFolder, openMenu, openWith,
@@ -234,12 +234,7 @@ test('a save that can’t go on says why and is tried again until it is done', a
   await expect(tile(other, 'Turn')).toBeVisible()
   // Drive can't be reached to send anything, from either tab.
   let tries = 0
-  const uploads = 'https://www.googleapis.com/upload/drive/v3/**'
-  const fail = (route: Route) => {
-    tries++
-    return route.abort('internetdisconnected')
-  }
-  await page.context().route(uploads, fail)
+  const allowSaves = await refuseSaves(page.context(), () => { tries++ })
   await startSave(page, 'Turn')
   const waits = (reason: string) => expect(message(page, 'Saving “Turn” to Google Drive isn’t finished. It is still on this browser. ' + reason + ' The app keeps trying.')).toBeVisible()
   await waits('Drive doesn’t answer right now.')
@@ -251,7 +246,7 @@ test('a save that can’t go on says why and is tried again until it is done', a
   await other.close()
 
   // Drive is back, but this browser can't read the video file.
-  await page.context().unroute(uploads, fail)
+  allowSaves()
   const allowReads = await refuseReads(page, 'files')
   await expect.poll(async () => {
     await page.clock.runFor(5_000)
