@@ -1,9 +1,14 @@
 import type { Drive, DriveFile } from './drive'
 import { DownloadDenied, DriveError, NotConfirmedYet } from './driveErrors'
 import { confirmed } from './driveOnce'
-import { exportBreakdown, normalizeBpm, SCHEMA_VERSION } from '../breakdown/transfer'
+import { exportBreakdown, normalizeBpm } from '../breakdown/transfer'
 import { DEFAULT_TITLES } from '../breakdown/slug'
 import type { Breakdown, DriveReference, VideoRef } from '../breakdown/types'
+
+/** What this version writes to Drive and into drafts, and the only one that it edits. Exports are already at 2, and Drive follows with #128. */
+const DOCUMENT_VERSION = 1
+/** A Drive document. Not for a file that the user downloads, which is `exportBreakdown`. */
+export const documentContent = (breakdown: Breakdown) => ({ ...exportBreakdown(breakdown), schemaVersion: DOCUMENT_VERSION })
 
 /** Drive returned the content, and it isn't a usable Breakdown. */
 export class DamagedDocument extends DriveError {
@@ -23,7 +28,7 @@ export function readDocument(text: string): Breakdown {
   let envelope
   try { envelope = JSON.parse(text) } catch { throw damaged() }
   if (envelope?.app !== 'wcs-sequence-planner' || envelope.kind !== 'plan'
-    || envelope.schemaVersion !== SCHEMA_VERSION || !Array.isArray(envelope.plans)
+    || envelope.schemaVersion !== DOCUMENT_VERSION || !Array.isArray(envelope.plans)
     || envelope.plans.length !== 1) throw damaged()
   const breakdown: Breakdown = envelope.plans[0]
   if (!identifier(breakdown?.id) || typeof breakdown.title !== 'string'
@@ -43,7 +48,7 @@ export function readDocument(text: string): Breakdown {
 }
 
 function documentData(breakdown: Breakdown) {
-  const text = JSON.stringify({ ...exportBreakdown(breakdown), exportedAt: new Date(breakdown.updatedAt).toISOString() })
+  const text = JSON.stringify({ ...documentContent(breakdown), exportedAt: new Date(breakdown.updatedAt).toISOString() })
   readDocument(text)
   return new Blob([text], { type: 'application/json' })
 }

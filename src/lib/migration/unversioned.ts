@@ -19,6 +19,8 @@ export const completeMove = ({ id, name }: OldMove): Move => ({ id, name })
 
 const each = <T, R>(list: unknown, complete: (value: T) => R) =>
   Array.isArray(list) ? list.map(item => isObject(item) ? complete(item as T) : item) : list
+/** The two lists that versions before ADR 0003 read and write. They never get a version, because only those versions write them. */
+export const oldLists = (breakdowns: unknown, library: unknown) => ({ breakdowns: each(breakdowns, completeBreakdown), library: each(library, completeMove) })
 /** The Breakdowns and moves of a file or a Pending Save. */
 const completeLists = (value: Fields) => ({
   ...value, plans: each(value.plans, completeBreakdown), ...value.library !== undefined && { library: each(value.library, completeMove) },

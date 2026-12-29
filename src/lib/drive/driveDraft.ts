@@ -1,11 +1,10 @@
-import { DamagedDocument, readDocument } from './driveDocuments'
+import { DamagedDocument, documentContent, readDocument } from './driveDocuments'
 import type { Claim } from './driveOnce'
 import { tabIsOpen, thisTab } from './editLease'
 import { newId } from '../ids'
 import { examine, isObject } from '../migration/examine'
 import { draft } from '../migration/schemas'
 import { drivePrefix } from '../storageKeys'
-import { exportBreakdown } from '../breakdown/transfer'
 import type { Breakdown, DriveReference } from '../breakdown/types'
 import { UserFacingError } from '../userFacingError'
 
@@ -195,7 +194,7 @@ function openEntry(key: string, elsewhere?: () => string) {
       const old = mine && previous !== null ? key : undefined
       if (next) {
         // `sentHash` is the last one sent, which is all that tabs with an older version read.
-        const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash: sent.at(-1), sentHashes: sent.length > 1 ? sent : undefined, create: entry.create, by: thisTab() })
+        const text = JSON.stringify({ ...documentContent(next), baseHash, sentHash: sent.at(-1), sentHashes: sent.length > 1 ? sent : undefined, create: entry.create, by: thisTab() })
         // A new key for every version. A tab that is just taking this draft over removes
         // only the version it read, never one stored a moment later.
         const to = elsewhere?.() ?? key

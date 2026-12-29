@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
-import { tabPendingSave } from '../migration/__tests__/oldFormats'
+import type { Breakdown } from '../breakdown/types'
+import type { Choice } from '../local/localChoices'
+import type { StoredRecord } from '../local/localRecords'
+import type { TrashEntry } from '../local/localTrash'
+import { recordsPendingSave, storedRecords, tabPendingSave } from '../migration/__tests__/oldFormats'
 
 vi.mock('../kv', () => import('./fakeKv'))
 const kv = await import('./fakeKv')
@@ -23,6 +27,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+
+/** What an earlier release stored, as records without versions. */
+const seedRecords = () => Object.entries(storedRecords(Date.now())).forEach(([key, value]) => db.set(key, value))
+
+/** The entries as they would be without versions, and the versions. Those of records are also in what holds them. */
+function apart(entries: Map<string, unknown>) {
+  const versions: unknown[] = []
+  const rest = JSON.parse(JSON.stringify([...entries].filter(([key]) => key !== 'records')), (_, value) => {
+    if (!value || typeof value !== 'object' || !('revision' in value || 'record' in value || 'deletedAt' in value)) return value
+    const { version, ...others } = value
+    versions.push(version)
+    return others
+  })
+  return [rest, versions]
+}
 
 /** A tab is its own copy of the app over shared storage. */
 async function open() {
@@ -73,6 +92,9 @@ describe('writing', () => {
       { key: 'plans', value: 'unexpected' },
       { key: 'plans', value: [{ title: 'No ID', patterns: [] }] },
       { key: 'breakdown:x', value: { revision: 'x', value: { id: 'x' } } },
+      // From a later version of the app, or none that ever was.
+      ...[2, 0, '1'].flatMap(version => ['records', 'breakdown:kept', 'move:m1', 'folder:id22'].map(key =>
+        ({ key, value: { ...storedRecords(0)[key] as object, version } }))),
     ]
     for (const { key, value, fails } of cases) {
       kv.resetKv()
@@ -88,6 +110,35 @@ describe('writing', () => {
       expect([...db]).toEqual(before)
       expect(storage.items.size).toBe(0)
     }
+
+    kv.resetKv()
+    const { key, raw } = recordsPendingSave()
+    const later = JSON.stringify({ ...JSON.parse(raw), version: 2 })
+    storage.items.set(key, later)
+    expect((await open()).readFailed.value).toBe(true)
+    expect([[...storage.items], db.size]).toEqual([[[key, later]], 0])
+    storage.items.clear()
+
+    // One in the trash, or one that waits for a choice, doesn't keep the app from working. It isn't shown and stays as it is.
+    seedRecords()
+    const [waits, deleted, folder] = ['choice:id46', 'trash:id10', 'trash:id85'].map(key => db.get(key)) as [Choice, TrashEntry, TrashEntry]
+    const odd: Array<[string, unknown]> = [
+      ['choice:id46', { ...waits, version: 2 }],
+      ['choice:old:kept', { ...waits, version: 1, record: { ...waits.record, version: 2 } }],
+      ['trash:id10', { ...deleted, version: 1, breakdowns: [{ ...deleted.breakdowns[0], version: 2 }] }],
+      ['trash:id85', { ...folder, version: 1, choices: [{ ...folder.choices![0], version: 2 }] }],
+      ['trash:x', { version: 1, id: 'x' }],
+    ]
+    odd.forEach(([key, value]) => db.set(key, value))
+    const tab = await open()
+    expect([tab.readFailed.value, tab.waitingVersions.value, tab.localTrash.value]).toEqual([false, [], []])
+    tab.find('kept').patterns[0].notes = 'Edited since'
+    await settle()
+    // An old tab's edit would wait where one of them is.
+    db.set('plans', (db.get('plans') as Breakdown[]).map(item => ({ ...item, title: item.title + ', old tab' })))
+    await tab.look()
+    expect(waiting()).toContain('Basics, old tab')
+    for (const [key, value] of odd) expect([key, db.get(key)]).toEqual([key, value])
   })
 
   it('a page that is hidden stores its edits at once', async () => {
@@ -332,6 +383,58 @@ describe('data from older versions', () => {
     db.set('plans', old)
     db.set('library', [])
     expect((await open()).names()).toEqual([])
+
+    // Records had no versions at first.
+    kv.resetKv()
+    seedRecords()
+    const before = structuredClone([...db])
+    commit.mockRejectedValueOnce(Error('Interrupted'))
+    expect((await open()).readFailed.value).toBe(true)
+    expect([...db]).toEqual(before)
+    const [a, b] = [await open(), await open()]
+    const [unversioned, versions] = apart(db)
+    expect(unversioned, 'nothing else changed').toEqual(before.filter(([key]) => key !== 'records'))
+    expect(versions).toEqual(Array(16).fill(1))
+    expect(db.get('records')).toEqual(storedRecords(0).records)
+    commit.mockClear()
+    await a.look()
+    await b.look()
+    expect((await open()).titles()).toEqual(['Turn', 'Basics'])
+    expect(commit, 'current data is not written again').not.toHaveBeenCalled()
+
+    // A tab of that release still stores what it knows. Its edit comes in like any other.
+    const { version: _, ...kept } = db.get('breakdown:kept') as StoredRecord<Breakdown>
+    db.set('breakdown:kept', { ...kept, revision: 'theirs', history: [kept.revision], value: { ...kept.value, title: 'Basics, edited' } })
+    await a.look()
+    expect(a.titles()).toEqual(['Turn', 'Basics, edited'])
+    expect(db.get('breakdown:kept')).toMatchObject({ version: 1, revision: 'theirs' })
+
+    // What was deleted or waits for a choice is still that, and comes back whole.
+    expect(a.localTrash.value.map(item => item.name).sort()).toEqual(['Archive', 'Thrown away'])
+    expect([a.names(), waiting()]).toEqual([['Pivot', 'Slingshot'], ['Turn']])
+    await a.restoreLocal('id85')
+    expect([titles(), waiting()]).toEqual([['Basics, edited', 'Drill', 'Turn'], ['Drill', 'Turn']])
+    const choice = a.waitingVersions.value.find(({ of }) => of === 'id21')!
+    await a.chooseVersion(choice, true)
+    expect(a.find('id21')).toMatchObject({ folder: ['Archive', 'March'], patterns: [{ notes: 'Drill, other tab', timestamp: 1 }] })
+
+    // What is new has its version from the start: a Breakdown, a version that waits, a deletion and a Pending Save.
+    const changes = [
+      () => { a.createBreakdown({ title: 'New' }) },
+      () => { b.find('kept').title = 'Basics, elsewhere' },
+      () => a.trashLocal(a.find('id21')),
+    ]
+    for (const change of changes) {
+      const known = new Set(db.keys())
+      await change()
+      await settle()
+      const added = new Map([...db].filter(([key]) => !known.has(key)))
+      expect(new Set(apart(added)[1])).toEqual(new Set([1]))
+    }
+    a.find('kept').title = 'Unsaved'
+    await nextTick()
+    a.page.hide()
+    expect([...storage.items.values()].map(raw => JSON.parse(raw).version)).toEqual([1])
   })
 
   it('offers everything as a backup when the migration cannot be stored', async () => {

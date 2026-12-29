@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { FakeDrive } from './fakeDrive'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
-import { exportBreakdown } from '../breakdown/transfer'
+import { documentContent } from '../drive/driveDocuments'
 
 vi.mock('../kv', () => import('./fakeKv'))
 const kv = await import('./fakeKv')
@@ -40,7 +40,7 @@ async function setup() {
   })
   await drive.upload({ id: 'clip', create: { parent: 'teacher', name: 'Class.mp4' }, data: new Blob(['recording'], { type: 'video/mp4' }) }, signal)
   await drive.upload({ id: 'doc', create: { parent: 'teacher', name: 'Feedback.breakdown' },
-    data: new Blob([JSON.stringify(exportBreakdown(breakdown))], { type: 'application/json' }) }, signal)
+    data: new Blob([JSON.stringify(documentContent(breakdown))], { type: 'application/json' }) }, signal)
   // The teacher's, in a folder this account can't see.
   drive.files.find(file => file.id === 'doc')!.ownedByMe = false
   const read = () => readCopySource(drive, { id: 'doc' }, signal)

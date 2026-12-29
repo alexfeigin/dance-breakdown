@@ -3,7 +3,7 @@ import { examine, isObject } from '../migration/examine'
 import { pendingSave } from '../migration/schemas'
 import { pendingKey } from '../storageKeys'
 import { validList } from './localMarker'
-import { breakdownKind, folderKind, libraryKind, Records, same, type Change, type Kind, type LocalData } from './localRecords'
+import { breakdownKind, folderKind, libraryKind, newRecord, Records, same, type Change, type Kind, type LocalData } from './localRecords'
 
 /*
  * Pending Saves: what a tab left in `localStorage` because its page may not live to finish a transaction. Reading them,
@@ -93,7 +93,7 @@ export const revisions = ({ breakdowns, library, folders }: Changes) => [...brea
 export function rebuildRecords(saves: PendingSave[]) {
   const values = new Map<string, unknown>()
   const rebuild = <T extends { id: string }>(kind: Kind<T>, tabs: { items: T[]; changes: Change<T>[]; kept?: Kept }[]) => {
-    const put = (value: T, position: number, revision: string) => values.set(kind.prefix + value.id, { revision, history: [], position, value })
+    const put = (value: T, position: number, revision: string) => values.set(kind.prefix + value.id, newRecord(kind, { revision, history: [], position, value }))
     const unedited = new Map<string, { item: T; position: number; revision: string }[]>()
     for (const { items, changes, kept = {} } of tabs) {
       const changed = new Set(changes.map(change => change.id))

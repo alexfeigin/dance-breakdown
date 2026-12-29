@@ -3,12 +3,9 @@ import { validPath, type LocalFolder } from './folders'
 import { newId } from '../ids'
 import { makeSegment, makeBreakdown } from './seed'
 import { slugify } from './slug'
-import { examine, isObject, type Fields } from '../migration/examine'
+import { currentVersion, examine, isObject, type Fields } from '../migration/examine'
 import { file } from '../migration/schemas'
 import { UserFacingError } from '../userFacingError'
-
-/** What this version writes, and the only one that it edits in Drive. Which formats that can be is in ADR 0004. */
-export const SCHEMA_VERSION = 1
 
 export interface BackupFile {
   /** The app's original id, kept so every backup ever exported still imports. */
@@ -26,7 +23,7 @@ export interface BackupFile {
 export function exportBackup(breakdowns: Breakdown[], library: Move[], folders: LocalFolder[]): BackupFile {
   return {
     app: 'wcs-sequence-planner',
-    schemaVersion: SCHEMA_VERSION,
+    schemaVersion: currentVersion(file),
     kind: 'backup',
     exportedAt: new Date().toISOString(),
     plans: breakdowns,
@@ -43,7 +40,7 @@ export function withoutFolder({ folder: _, ...breakdown }: Breakdown): Breakdown
 export function exportBreakdown(breakdown: Breakdown): BackupFile {
   return {
     app: 'wcs-sequence-planner',
-    schemaVersion: SCHEMA_VERSION,
+    schemaVersion: currentVersion(file),
     kind: 'plan',
     exportedAt: new Date().toISOString(),
     plans: [withoutFolder(breakdown)],
@@ -118,7 +115,7 @@ export function parseImport(data: unknown): ImportResult {
   const examined = examine(file, data, isExport)
   if (!('value' in examined)) {
     if (Array.isArray(data)) throw new UserFacingError('This file is not a recognised Breakdown.')
-    if (!isExport(data)) throw new UserFacingError('This file is not a Dance Breakdown export.')
+    if (examined.state !== 'newer' || !isExport(data)) throw new UserFacingError('This file is not a Dance Breakdown export.')
     throw new UserFacingError('This file was made by a newer version of the app.')
   }
   const { value } = examined

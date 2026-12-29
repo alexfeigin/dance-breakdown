@@ -1,6 +1,9 @@
 import { isInside, type LocalFolder } from '../breakdown/folders'
 import { newId } from '../ids'
-import { openKv } from '../kv'
+import { openKv, type Transact } from '../kv'
+import { currentVersion } from '../migration/examine'
+import { pendingSave } from '../migration/schemas'
+import { upgradeStored } from './localUpgrade'
 import { asBreakdowns, choiceRecords, choices, choicesFor, settleChoices, wait, type Choice } from './localChoices'
 import {
   breakdownKind, competes, fingerprint, folderKind, keepFolders, libraryKind, nameBreakdowns, Records,
@@ -40,7 +43,11 @@ export type ExtraChange = (values: Map<string, unknown>, knows: (id: string, rev
 const objectStore = 'kv'
 
 export function browserLocalStore(events: LocalEvents) {
-  const transact = openKv(databaseName, objectStore)
+  const open = openKv(databaseName, objectStore)
+  const transact: Transact = change => open(values => {
+    upgradeStored(values)
+    return change(values)
+  })
   const breakdowns = new Collection(breakdownKind)
   const library = new Collection(libraryKind)
   const folders = new Collection(folderKind)
@@ -239,8 +246,10 @@ export function browserLocalStore(events: LocalEvents) {
         breakdowns: breakdowns.kept(changes.breakdowns), library: library.kept(changes.library), folders: folders.kept(changes.folders),
       }
       // Everything, so a backup can be made from it if IndexedDB fails. Only the edits if that doesn't fit.
-      const everything = { plans: live.breakdowns, library: live.library, folders: live.folders, changes: recorded, kept }
+      const version = currentVersion(pendingSave)
+      const everything = { version, plans: live.breakdowns, library: live.library, folders: live.folders, changes: recorded, kept }
       const edits = {
+        version,
         plans: changed(live.breakdowns, changes.breakdowns), library: changed(live.library, changes.library),
         folders: changed(live.folders, changes.folders), changes: recorded, kept: { breakdowns: {}, library: {}, folders: {} },
       }

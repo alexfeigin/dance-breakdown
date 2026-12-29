@@ -1,7 +1,9 @@
-import { putChoice, takeChoices, validChoice, type Choice } from './localChoices'
+import { currentVersion, isObject, upgraded } from '../migration/examine'
+import { trashEntry } from '../migration/schemas'
+import { currentChoice, putChoice, takeChoices, type Choice } from './localChoices'
 import { isInside, samePath, spelled, type FolderPath, type LocalFolder } from '../breakdown/folders'
 import { newId } from '../ids'
-import { breakdownKind, folderKind, Records, same, type Change, type Kind, type StoredRecord } from './localRecords'
+import { breakdownKind, currentRecord, folderKind, Records, same, type Change, type Kind, type StoredRecord } from './localRecords'
 import type { Breakdown } from '../breakdown/types'
 import { breakdownTitle } from '../wording'
 
@@ -13,6 +15,7 @@ import { breakdownTitle } from '../wording'
 
 /** One deletion: a Breakdown, or a folder with everything in it. Whole records, so that late edits from another tab are still recognized. */
 export interface TrashEntry {
+  version: number
   id: string
   deletedAt: number
   /** The path of a deleted folder. */
@@ -29,26 +32,33 @@ export interface TrashedItem { id: string; name: string; folder: boolean; delete
 export const keptFor = 30 * 24 * 60 * 60_000
 const prefix = 'trash:'
 
-const validRecord = <T extends { id: string }>(kind: Kind<T>, record: StoredRecord<T>) =>
-  kind.valid(record?.value) && typeof record.revision === 'string' && Array.isArray(record.history) && Number.isFinite(record.position)
+/** The entry itself. What is in it has versions of its own. */
+const validEntry = (value: unknown): value is TrashEntry => isObject(value) && typeof value.id === 'string' && Number.isFinite(value.deletedAt)
+  && Array.isArray(value.breakdowns) && Array.isArray(value.folders) && (value.choices === undefined || Array.isArray(value.choices))
+  && (value.folder ? folderKind.valid({ id: value.id, path: value.folder }) : value.breakdowns.length === 1)
 
-function validEntry(value: unknown): value is TrashEntry {
-  const entry = value as TrashEntry
-  return typeof entry?.id === 'string' && Number.isFinite(entry.deletedAt)
-    && Array.isArray(entry.breakdowns) && entry.breakdowns.every(record => validRecord(breakdownKind, record))
-    && Array.isArray(entry.folders) && entry.folders.every(record => validRecord(folderKind, record))
-    && (entry.choices === undefined || (Array.isArray(entry.choices) && entry.choices.every(validChoice)))
-    && (entry.folder ? folderKind.valid({ id: entry.id, path: entry.folder }) : entry.breakdowns.length === 1)
+/** The very list if everything in it is current. Undefined if something isn't understood. */
+function currentList<T>(list: T[], current: (item: unknown) => T | undefined) {
+  const next = list.map(current)
+  if (next.some(item => item === undefined)) return undefined
+  return next.some((item, i) => item !== list[i]) ? next as T[] : list
 }
 
-/** A damaged entry is left out, and stays as it is. It must not keep the rest of the app from working. */
+/** A stored entry in the current format with everything in it, the very object if it already is. Undefined if any of it isn't understood. */
+export function currentEntry(input: unknown): TrashEntry | undefined {
+  const entry = upgraded(trashEntry, input, validEntry)
+  if (!entry) return undefined
+  const breakdowns = currentList(entry.breakdowns, item => currentRecord(breakdownKind, item))
+  const folders = currentList(entry.folders, item => currentRecord(folderKind, item))
+  const choices = entry.choices && currentList(entry.choices, currentChoice)
+  if (!breakdowns || !folders || (entry.choices && !choices)) return undefined
+  if (breakdowns === entry.breakdowns && folders === entry.folders && choices === entry.choices) return entry
+  return { ...entry, breakdowns, folders, choices }
+}
+
+/** One that is damaged or from a later version is left out, and stays as it is. It must not keep the rest of the app from working. */
 const entries = (values: Map<string, unknown>) =>
-  [...values].flatMap(([key, value]) => key.startsWith(prefix) && validEntry(value) ? [value] : [])
-
-const find = (values: Map<string, unknown>, id: string) => {
-  const entry = values.get(prefix + id)
-  return validEntry(entry) ? entry : undefined
-}
+  [...values].flatMap(([key, value]) => key.startsWith(prefix) ? currentEntry(value) ?? [] : [])
 
 export const trashedItems = (values: Map<string, unknown>): TrashedItem[] => entries(values)
   .sort((a, b) => b.deletedAt - a.deletedAt)
@@ -56,7 +66,8 @@ export const trashedItems = (values: Map<string, unknown>): TrashedItem[] => ent
     id, deletedAt, folder: !!folder, name: folder ? folder.at(-1)! : breakdownTitle(breakdowns[0].value.title),
   }))
 
-const put = (values: Map<string, unknown>, entry: TrashEntry) => values.set(prefix + entry.id, entry)
+const put = (values: Map<string, unknown>, entry: Omit<TrashEntry, 'version'>) =>
+  values.set(prefix + entry.id, { ...entry, version: currentVersion(trashEntry) })
 
 /** Move a Breakdown to the trash. Returns whether it did: only the version this tab `knows` is deleted. */
 export function trashBreakdown(values: Map<string, unknown>, id: string, knows: (revision: string) => boolean, entryId: string) {
@@ -90,7 +101,7 @@ export function trashFolder(values: Map<string, unknown>, path: FolderPath, entr
  * Returns where it is now, or nothing if it wasn't restored.
  */
 export function restoreEntry(values: Map<string, unknown>, id: string, undo = false): { folder: string[]; moved: boolean } | undefined {
-  const entry = find(values, id)
+  const entry = currentEntry(values.get(prefix + id))
   if (!entry) return undefined
   const breakdowns = new Records(breakdownKind, values)
   const folders = new Records(folderKind, values)
