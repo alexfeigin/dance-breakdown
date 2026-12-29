@@ -128,13 +128,15 @@ export function useUnfinishedWork() {
     const held = new Set(canContinue() ? (await navigator.locks.query()).held?.map(lock => lock.name) : [])
     if (id !== account()) return
     const unfinished = works.filter(goesOn)
-    waiting.value = unfinished.filter(work => !isRunning(work) && !held.has(lockFor(work))
-      && queued.get(workKey(work)) !== (driveSession.workspace.value?.signal ?? null))
+    /** Neither done nor lined up for in this tab, so only the timer brings it back here. */
+    const idle = unfinished.filter(work => !isRunning(work) && queued.get(workKey(work)) !== (driveSession.workspace.value?.signal ?? null))
+    waiting.value = idle.filter(work => !held.has(lockFor(work)))
     clearTimeout(timer)
     trying.value = unfinished.some(work => work.later)
-    if (waiting.value.length && driveSession.workspace.value && canContinue()) {
+    // Also what another tab holds: this one can have lost the race for it, and that one can close.
+    if (idle.length && driveSession.workspace.value && canContinue()) {
       // This just looked. What is due and still waits didn't work, so it never tries again without a pause.
-      const due = Math.min(...waiting.value.map(work => Math.max(work.later?.at ?? 0, stalled.get(workKey(work))?.until ?? 0) - Date.now()).map(left => left > 0 ? left : pause))
+      const due = Math.min(...idle.map(work => Math.max(work.later?.at ?? 0, stalled.get(workKey(work))?.until ?? 0) - Date.now()).map(left => left > 0 ? left : pause))
       timer = setTimeout(() => look(), due)
     }
   }
