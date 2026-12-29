@@ -1,3 +1,5 @@
+import type { DeepReadonly } from 'vue'
+
 export interface DriveReference { id: string; resourceKey?: string }
 
 export type VideoRef =
@@ -37,6 +39,16 @@ export interface Breakdown {
   createdAt: number
   updatedAt: number
 }
+
+/**
+ * To show or read. It can't be passed to what takes a `Breakdown` or an array of Segments to change. TypeScript does let a
+ * single read-only Segment through as a `Segment`, so a function that only reads one takes a `ReadonlySegment`.
+ */
+export type ReadonlyBreakdown = DeepReadonly<Breakdown>
+export type ReadonlySegment = DeepReadonly<Segment>
+
+/** Cutting sets start times, and adds Segments or takes them away again. Everything else in a Segment stays. */
+export type CutSegment = Readonly<Omit<Segment, 'timestamp'>> & Pick<Segment, 'timestamp'>
 
 /** A move in the Move Library: a reusable name for Segments. Notes belong to a Segment, never to the library. */
 export interface Move {
