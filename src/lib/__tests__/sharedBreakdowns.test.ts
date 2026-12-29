@@ -9,6 +9,7 @@ import { exportBreakdown } from '../breakdown/transfer'
 import type { Breakdown } from '../breakdown/types'
 import { FakeDrive } from './fakeDrive'
 import { database, views } from './fakeViews'
+import { driveViews } from '../migration/__tests__/oldFormats'
 
 vi.mock('idb-keyval', () => import('./fakeViews'))
 
@@ -85,6 +86,25 @@ it('counts a Breakdown another tab opens while the cleanup question is on screen
   database.failRead = true
   await expect(cleanUp(d.workspace)).rejects.toThrow('Blocked')
   database.failRead = false
+  expect(ask).toHaveBeenCalledOnce()
+  expect(video.trashed).toBeFalsy()
+
+  // What an earlier version of the app remembered counts too, and gets a version. Its preview goes.
+  const old = driveViews()
+  views.clear()
+  const entry = { ...old['ana/shared/feedback'] as DriveFile, id: file.id, name: file.name }
+  views.set(key, entry)
+  views.set('reader/document/routine', old['ana/document/routine'])
+  const e = await connect(drive)
+  await cleanUp(e.workspace)
+  await vi.waitFor(() => expect(views.get(key)).toMatchObject({ version: 1, id: file.id }))
+  expect(views.has('reader/document/routine')).toBe(false)
+  // One from a later version can't be read. So nobody knows what it uses, and it stays as it is.
+  const later = { ...entry, version: 2 }
+  views.set(key, later)
+  e.workspace.opened(file)
+  await expect(cleanUp(e.workspace)).rejects.toThrow('can’t be read')
+  expect(views.get(key)).toEqual(later)
   expect(ask).toHaveBeenCalledOnce()
   expect(video.trashed).toBeFalsy()
 

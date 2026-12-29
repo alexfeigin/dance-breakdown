@@ -59,12 +59,12 @@ const validSegment = (segment: Partial<Segment> | null) => identifier(segment?.i
 /** Local import makes new IDs and tidies what it finds. Drive must give everything back exactly, or it isn't edited. */
 export function validBreakdown(value: unknown): value is Breakdown {
   if (!isObject(value)) return false
-  const { id, title, description, song, slug, bpm, createdAt, updatedAt, video, patterns } = value as Partial<Breakdown>
+  const { id, title, description, song, slug, bpm, createdAt, updatedAt, video, patterns: segments } = value as Partial<Breakdown>
   return identifier(id) && [title, description, song].every(text => typeof text === 'string')
     && (slug === null || typeof slug === 'string') && normalizeBpm(bpm) === bpm
     && Number.isFinite(createdAt) && Number.isFinite(updatedAt) && Number.isFinite(new Date(updatedAt!).getTime())
-    && validVideo(video as VideoRef | null) && Array.isArray(patterns) && patterns.every(validSegment)
-    && new Set(patterns.map(segment => segment.id)).size === patterns.length
+    && validVideo(video as VideoRef | null) && Array.isArray(segments) && segments.every(validSegment)
+    && new Set(segments.map(segment => segment.id)).size === segments.length
 }
 const validFile = (value: unknown): value is { plans: [Breakdown] } => isObject(value) && value.app === 'wcs-sequence-planner' && value.kind === 'plan'
   && Array.isArray(value.plans) && value.plans.length === 1 && validBreakdown(value.plans[0])
