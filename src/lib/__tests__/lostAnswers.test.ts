@@ -2,12 +2,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DriveFile } from '../drive/drive'
 import * as errors from '../drive/driveErrors'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
-import { documentContent } from '../drive/driveDocuments'
+import { exportBreakdown } from '../breakdown/transfer'
 import type { Breakdown } from '../breakdown/types'
 import { FakeDrive } from './fakeDrive'
 import { views } from './fakeViews'
-import { commit, crash, fakePage, fakeStorage, read, resetKv } from './fakeKv'
+import { commit, crash, fakePage, fakeStorage, read, resetKv, workDb } from './fakeKv'
 import { fakeLocks } from './fakeLocks'
+import { driveWork, sentDocument } from '../migration/__tests__/oldFormats'
 
 vi.mock('../kv', () => import('./fakeKv'))
 // Where the app keeps video files.
@@ -90,6 +91,32 @@ it('lost answers make nothing twice, also after a reload and an edit', async () 
   drive.files.find(file => file.name === 'Practice')!.trashed = true
   await add()
   expect(names()).toEqual(['Practice'])
+
+  // A save that an earlier version of the app sent. Another browser has upgraded the document since, or this one does now.
+  for (const upgraded of [false, true]) {
+    const { drive, target, lose } = await connect()
+    const text = (version: number) => sentDocument.text.replace('"schemaVersion":1', '"schemaVersion":' + version)
+    const data = new Blob([text(upgraded ? 2 : 1)], { type: 'application/json' })
+    await drive.upload({ id: 'sent', create: { parent: target.breakdowns.id, name: 'Sent.breakdown' }, data }, target.signal)
+    const account = target.account.permissionId
+    const work = driveWork(Date.now())['work:["ana","save","sent-b"]'] as object
+    workDb.set(`work:["${account}","save","sent-b"]`, { ...work, account, destination: { path: [], found: [target.breakdowns], missing: [] } })
+    const breakdown = JSON.parse(sentDocument.text).plans[0]
+    const stored = vi.spyOn(drive.contents, 'set')
+    const { file } = await (await reload()).resumeSave(target, breakdown)
+    expect([file.id, stored.mock.calls.length], String(upgraded)).toEqual(['sent', 0])
+
+    // Opening it upgrades it. The answer is lost, and nothing is sent again, also not after a reload.
+    lose('upload')
+    for (const visit of ['first', 'after a reload']) {
+      await reload()
+      const [{ useDriveSync }, { openDocument }] = await Promise.all([import('../../composables/driveSync'), import('../drive/driveDocuments')])
+      const remote = await openDocument(drive, file, target.signal)
+      const found = await useDriveSync(vi.fn()).upgrade({ ...target, documents: { remember() {} } } as never, target.signal, remote)
+      expect([found.older, await drive.contents.get('sent')!.text()], visit).toEqual([undefined, text(2)])
+      expect(stored, visit).toHaveBeenCalledTimes(upgraded ? 0 : 1)
+    }
+  }
 })
 
 let tabs = 0
@@ -144,7 +171,7 @@ it('an earlier try that was changed, shared or deleted in Drive is left alone', 
   const metadata = drive.metadata.bind(drive)
   const send = async (file: DriveFile, description: string) => {
     const changed = { ...await content(file.id), description }
-    await drive.upload({ id: file.id, data: new Blob([JSON.stringify(documentContent(changed))]) }, target.signal)
+    await drive.upload({ id: file.id, data: new Blob([JSON.stringify(exportBreakdown(changed))]) }, target.signal)
   }
   const edit = 'Private edit'
   const cases: [title: string, since: (file: DriveFile) => unknown, told: string | undefined, theirs: string, mine: string][] = [
@@ -267,6 +294,17 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   await pass()
   expect(names()).toEqual(['Turn.breakdown'])
   expect(await drive.contents.get(first.id)!.text()).toContain('Edited')
+
+  // A later version of the app stored what was sent. That stays, also when everything else is reset.
+  const spare = lesson({ title: 'Spare' })
+  const [spareKey, record] = [`work:["${target.account.permissionId}","save","${spare.id}"]`, { version: 2, at: Date.now(), sent: 'elsewhere' }]
+  workDb.set(spareKey, record)
+  tab.close()
+  tab = await openTab(locks, target, [spare])
+  await tab.save(spare)
+  await (await import('../drive/workStore')).clearWork()
+  expect([names(), [...workDb]]).toEqual([['Turn.breakdown'], [[spareKey, record]]])
+  workDb.clear()
 
   // Nothing can be stored, so nothing is sent.
   const whip = lesson({ title: 'Whip' })

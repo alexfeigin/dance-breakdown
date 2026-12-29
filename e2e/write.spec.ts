@@ -1,12 +1,10 @@
-import { readFile } from 'node:fs/promises'
 import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import type { Breakdown, Move } from '../src/lib/breakdown/types'
-import { documentContent, documentFile } from '../src/lib/drive/driveDocuments'
-import { recordsPendingSave, storedRecords } from '../src/lib/migration/__tests__/oldFormats'
-import { connect, person, useDrive } from './fakeGoogle'
+import { driveDocument, driveDraft, driveWork, recordsPendingSave, sentDocument, storedRecords } from '../src/lib/migration/__tests__/oldFormats'
+import { connect, expectSynced, person, useDrive } from './fakeGoogle'
 import {
   anotherTab, choose, downloadFrom, dismissAll, driveKeyPrefix, place, expect, expectSegments, expectSaved, openWith, segment, pendingKey,
-  openFolder, readDownload, seedStorage, test, tile, message, undo,
+  openFolder, readDownload, seedStorage, test, tile, message, undo, storedVersions,
 } from './fixtures'
 
 test('a first Breakdown is written offline and is there after a reload', async ({ page, context }) => {
@@ -114,21 +112,27 @@ test('data and links saved by an older version still open', async ({ page }) => 
   const newer = { ...oldBreakdown, title: 'Footwork (edited)' }
   const ana = person('ana')
   // Saves to Drive as version 7c296eb stored them: one whose answer was lost, and two that were stopped, one of them only in a note.
-  const [sent, stopped, noted] = ['Sent', 'Stopped', 'Noted'].map(title => makeBreakdown({ title, slug: title }))
-  const { data, hash, name } = await documentFile(sent)
-  await ana.drive.upload({ id: 'sent', create: { parent: ana.breakdowns.id, name }, data }, new AbortController().signal)
+  const sentText = sentDocument.text.replace('"slug":null', '"slug":"Sent"')
+  const sent: Breakdown = JSON.parse(sentText).plans[0]
+  const [stopped, noted] = ['Stopped', 'Noted'].map(title => makeBreakdown({ title, slug: title }))
+  const { sha256Checksum: sentHash } = await ana.putDocument('sent', 'Sent.breakdown', sentText)
   const at = Date.now()
-  const saving = ({ id, title }: Breakdown, going: boolean, document?: object) => ['work:' + JSON.stringify(['ana', 'save', id]),
-    { kind: 'save', account: 'ana', of: id, going, at, title, destination: { path: [], found: [ana.breakdowns], missing: [] }, document, sentTitle: title }] as const
-  const moveKey = 'work:["ana","move","routine"]'
+  const saving = ({ id, title }: Breakdown, going: boolean) => ['work:' + JSON.stringify(['ana', 'save', id]),
+    { kind: 'save', account: 'ana', of: id, going, at, title, destination: { path: [], found: [ana.breakdowns], missing: [] }, sentTitle: title }] as const
+  const moveKey = 'work:["ana","move","turns"]'
+  // A later one had these too: a copy and a Video that were stopped, another move, and what was asked of Drive.
+  const work = driveWork(at)
+  Object.assign(work['work:["ana","save","sent-b"]'] as object, {
+    destination: { path: [], found: [ana.breakdowns], missing: [] }, document: { id: 'sent', hashes: [sentHash] },
+  })
   // Records of a later release, which had no versions yet, and the lists it had left in place.
   const { plans: stored, library, ...kv } = storedRecords(at)
   const pending = recordsPendingSave()
   await seedStorage(page, {
     kv,
     plans: [...stored as Breakdown[], oldBreakdown, { ...oldBreakdown, id: 'old-2', title: 'Turns' }, sent, stopped, noted],
-    work: Object.fromEntries([saving(sent, true, { id: 'sent', hashes: [hash] }), saving(stopped, false), saving(noted, true),
-      [moveKey, { kind: 'move', account: 'ana', of: 'routine', name: 'Routine', going: true, at }]]),
+    work: { ...work, ...Object.fromEntries([saving(stopped, false), saving(noted, true),
+      [moveKey, { kind: 'move', account: 'ana', of: 'turns', name: 'Turns', going: true, at }]]) },
     library: [...library as Move[], { id: 'l1', name: 'Footwork drill', notes: 'Entries used to carry notes.' }],
     local: {
       [pendingKey]: JSON.stringify({ plans: [newer], library: [{ id: 'l1', name: 'Footwork drill' }] }),
@@ -136,13 +140,13 @@ test('data and links saved by an older version still open', async ({ page }) => 
       [driveKeyPrefix + 'stopped:' + saving(noted, true)[0]]: String(at),
     },
   })
-  const report = await readFile(new URL('../scripts/stored-versions.js', import.meta.url), 'utf8')
-  const versions = () => page.evaluate<Record<string, Record<string, number>>>(report)
+  const versions = () => storedVersions(page)
   expect(await versions()).toEqual({
     marker: { 'version 1': 1 }, 'old lists': { plans: 7, library: 3 },
     breakdown: { 'no version': 2 }, move: { 'no version': 2 }, folder: { 'no version': 2 }, choice: { 'no version': 1 }, 'choice > record': { 'no version': 1 },
     trash: { 'no version': 2 }, 'trash > breakdown': { 'no version': 2 }, 'trash > folder': { 'no version': 2 },
     'trash > choice': { 'no version': 1 }, 'trash > choice > record': { 'no version': 1 }, 'Pending Save': { 'no version': 2 },
+    work: { 'no version': 7 }, claim: { 'no version': 2 },
   })
   await page.goto('#/plan/old-1')
 
@@ -174,7 +178,7 @@ test('data and links saved by an older version still open', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Restore Archive' })).toHaveCount(0)
   await page.reload()
   await expect(page.getByRole('button', { name: 'Restore Thrown away' })).toBeVisible()
-  expect(await versions()).toEqual({
+  expect(await versions()).toMatchObject({
     marker: { 'version 1': 1 }, 'old lists': { plans: 7, library: 3 },
     breakdown: { 'version 1': 8 }, move: { 'version 1': 3 }, folder: { 'version 1': 5 }, choice: { 'version 1': 2 }, 'choice > record': { 'version 1': 2 },
     trash: { 'version 1': 1 }, 'trash > breakdown': { 'version 1': 1 },
@@ -183,19 +187,29 @@ test('data and links saved by an older version still open', async ({ page }) => 
 
   // Edits that never reached Drive, as earlier versions stored them. One was being saved with Keep both.
   await useDrive(page, ana)
-  await ana.save('routine', makeBreakdown({ title: 'Routine' }))
-  const old = { ...documentContent(makeBreakdown({ title: 'Typed before the update' })), baseHash: ana.file('routine').sha256Checksum,
-    copy: { id: 'copy', hashes: [], ids: {} } }
+  await ana.putDocument('routine', 'Routine.breakdown', driveDocument.text)
+  const old = driveDraft('never arrived')
   await page.evaluate(([key, value]) => localStorage.setItem(key, value),
-    ['wcs-sequence-planner:drive:draft:["ana","routine"]:1', JSON.stringify(old)])
+    [old.key + ':1', JSON.stringify({ ...JSON.parse(old.raw), copy: { id: 'copy', hashes: [], ids: {} } })])
   const resent: string[] = []
   page.on('request', request => { if (request.url().includes('/upload/drive/v3/files/sent')) resent.push(request.method()) })
   await connect(page, ana)
-  await expect(message(page, '“Routine” was being moved in Google Drive')).toBeVisible()
+  for (const name of ['Routine', 'Turns']) await expect(message(page, `“${name}” was being moved in Google Drive`)).toBeVisible()
   await expect(message(page, '“Sent” saved to Google Drive.')).toBeVisible()
   await tile(page, 'Routine').getByRole('link').click()
+  // The document was upgraded under the draft. That isn't another version, and the draft is still the user's to recover.
+  await page.getByRole('dialog').getByRole('button', { name: 'Not now' }).click()
+  expect(await ana.bytes('routine')).toBe(driveDocument.text.replace('"schemaVersion":1', '"schemaVersion":2'))
+  expect(await versions()).toMatchObject({ draft: { 'version 1': 1 }, 'draft > document': { 'version 2': 1 }, 'Drive document': { 'version 2': 1, 'earlier version, notOpened': 1 } })
+  await page.reload()
   await page.getByRole('dialog').getByRole('button', { name: 'Recover' }).click()
-  await expect.poll(async () => (await ana.saved('routine')).title).toBe('Typed before the update')
+  await expectSynced(page)
+  const { plans: [edited] } = JSON.parse(old.raw)
+  expect(await ana.saved('routine')).toEqual(edited)
+  expect(ana.sent).toEqual(['Routine.breakdown', 'Typed before the update.breakdown'])
+  // Everything about unfinished work has a version now.
+  await expect.poll(versions).toMatchObject({ claim: { 'version 1': 2 } })
+  expect((await versions()).work).toEqual({ 'version 1': expect.any(Number) })
   // What had arrived wasn't sent again, not even to the same file, and what was stopped is still only here.
   expect(ana.drive.files.filter(file => file.parents?.includes(ana.breakdowns.id)).map(file => file.id)).toEqual(['sent', 'routine'])
   expect(resent).toEqual([])

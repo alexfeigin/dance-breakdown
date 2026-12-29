@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { expect, type BrowserContext, type Page, type Route } from '@playwright/test'
 import type { DriveFile } from '../src/lib/drive/drive'
 import { AlreadyCreated, DriveError, FileUnavailable } from '../src/lib/drive/driveErrors'
-import { documentContent, readDocument } from '../src/lib/drive/driveDocuments'
+import { readDocument } from '../src/lib/drive/driveDocuments'
+import { exportBreakdown } from '../src/lib/breakdown/transfer'
 import type { Breakdown } from '../src/lib/breakdown/types'
 import { FakeDrive } from '../src/lib/__tests__/fakeDrive'
 
@@ -237,10 +238,14 @@ export function person(name: string) {
     name, breakdowns, videos,
     /** Puts a Breakdown in their Drive, or a newer version of it, as another device would. Its ID is `id`. */
     async save(id: string, breakdown: Breakdown, folder = breakdowns.id) {
-      const data = new Blob([JSON.stringify(documentContent(breakdown))], { type: 'application/json' })
+      const data = new Blob([JSON.stringify(exportBreakdown(breakdown))], { type: 'application/json' })
       const create = drive.contents.has(id) ? undefined : { parent: folder, name: breakdown.title + '.breakdown' }
       return drive.upload({ id, create, data }, signal)
     },
+    /** Puts exactly these bytes there, as an earlier version of the app did. */
+    putDocument: (id: string, name: string, text: string) =>
+      drive.upload({ id, create: { parent: breakdowns.id, name }, data: new Blob([text], { type: 'application/json' }) }, signal),
+    bytes: (id: string) => drive.contents.get(id)!.text(),
     /** Puts the six-second practice Video in their Drive. */
     saveVideo: (id: string, folder = videos.id) => drive.upload({
       id, create: { parent: folder, name: id + '.webm' },

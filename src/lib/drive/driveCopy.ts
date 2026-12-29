@@ -1,6 +1,6 @@
 import type { ConnectedWorkspace, Drive, DriveFile } from './drive'
 import { AccessLost, DriveError, GrantExpired, isPassing } from './driveErrors'
-import { checksum, documentFile, openDocument } from './driveDocuments'
+import { checksum, documentFile, holdsDocument, openDocument, type DriveDocument } from './driveDocuments'
 import { createOnce, EarlierFileFound, outcomeOf } from './driveOnce'
 import { checkDestination } from './driveSave'
 import type { CopyWork } from './workState'
@@ -18,9 +18,7 @@ import { untilAny } from '../signals'
 export type VideoChoice = 'reuse' | 'copy' | 'download' | 'none'
 
 /** A Breakdown and its Video, checked separately because their Drive rights can differ. */
-export interface CopySource {
-  file: DriveFile
-  breakdown: Breakdown
+export interface CopySource extends DriveDocument {
   video?: DriveFile
   /** Why the linked Video could not be read. */
   problem?: string
@@ -31,10 +29,10 @@ export interface CopySource {
 }
 
 export async function readCopySource(
-  drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: { file: DriveFile; breakdown: Breakdown }, keys?: VideoKeys,
+  drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: DriveDocument, keys?: VideoKeys,
 ): Promise<CopySource> {
-  const { file, breakdown } = await openDocument(drive, ref, signal, cached)
-  const source = { file: { ...file }, breakdown, keys }
+  const { file, breakdown, older, sameAs } = await openDocument(drive, ref, signal, cached)
+  const source = { file: { ...file }, breakdown, older, sameAs, keys }
   const linked = videoReference(breakdown, keys ?? { picked: [] })
   if (!linked) return source
   try {
@@ -123,7 +121,7 @@ function copyOf(source: Breakdown, { ids, made }: CopyWork): Breakdown {
  */
 async function settle(drive: Drive, work: CopyWork, current: CopySource, signal: AbortSignal, keep: () => Promise<unknown>) {
   const revision = await copyRevision(current, work.choice)
-  const [document, video] = [await outcomeOf(drive, work.document, signal), await outcomeOf(drive, work.video, signal)]
+  const [document, video] = [await outcomeOf(drive, work.document, signal, holdsDocument(drive, signal)), await outcomeOf(drive, work.video, signal)]
   const shared = [document, video].some(({ file }) => file && file.shared !== false)
   const same = work.revision === revision
   const usable = video.state === 'unclaimed' || video.state === 'sent'
@@ -160,8 +158,7 @@ export async function copyToDrive(
   const earlier = await settle(drive, work, current, signal, keep)
   const copy = copyOf(current.breakdown, work)
   if (earlier) {
-    const { breakdown } = await openDocument(drive, earlier.document, signal)
-    return { file: earlier.document, breakdown, elsewhere: elsewhere(earlier.document, breakdowns), videoElsewhere: elsewhere(earlier.video, videos) }
+    return { ...await openDocument(drive, earlier.document, signal), elsewhere: elsewhere(earlier.document, breakdowns), videoElsewhere: elsewhere(earlier.video, videos) }
   }
   await keep()
   await checkDestination(workspace, copy, signal)
@@ -186,15 +183,15 @@ export async function copyToDrive(
     signal.throwIfAborted()
     report('Saving Breakdown…')
     const breakdown = { ...copy, video }
-    const { data, hash, name } = await documentFile(breakdown)
+    const { data, hash, sameAs, name } = await documentFile(breakdown)
     const file = await createOnce({
-      drive, claim: work.document, hash,
+      drive, claim: work.document, hash, holds: holdsDocument(drive, signal),
       keep(claim) { work.document = claim; return keep() },
       forget() { work.document = undefined; return keep() },
       before: () => checkFolder(drive, breakdowns, signal),
       create: id => drive.upload({ id, create: { name, parent: breakdowns.id }, data }, signal),
     }, signal)
-    return { file, breakdown, elsewhere: elsewhere(file, breakdowns), videoElsewhere: elsewhere(copied, videos) }
+    return { file, breakdown, sameAs, older: undefined, elsewhere: elsewhere(file, breakdowns), videoElsewhere: elsewhere(copied, videos) }
   } catch (cause) {
     if (!copied || cause instanceof EarlierFileFound) throw cause
     throw new CopyIncomplete(cause, elsewhere(copied, videos))

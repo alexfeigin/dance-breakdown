@@ -2,17 +2,16 @@ import { isDocument } from '../lib/drive/driveLibrary'
 import { shallowReactive } from 'vue'
 import type { ConnectedWorkspace, DriveFile } from '../lib/drive/drive'
 import { AccessLost, GrantExpired } from '../lib/drive/driveErrors'
-import { DamagedDocument, openDocument } from '../lib/drive/driveDocuments'
-import type { Breakdown, DriveReference } from '../lib/breakdown/types'
-import type { CachedDocument, driveViewWriter } from '../lib/drive/driveViewCache'
+import { type DriveDocument, openDocument, unusable } from '../lib/drive/driveDocuments'
+import type { DriveReference } from '../lib/breakdown/types'
+import type { driveViewWriter } from '../lib/drive/driveViewCache'
 
 const refreshInterval = 5 * 60_000
 const recheckAfter = 60_000
-type Snapshot = Awaited<ReturnType<typeof openDocument>>
 
 /** The file can't be shown any more. A rejected token, a limit or a lost connection says nothing about the file. */
 function unreadable(cause: unknown) {
-  return cause instanceof DamagedDocument || (cause instanceof AccessLost && !(cause instanceof GrantExpired))
+  return unusable(cause) || (cause instanceof AccessLost && !(cause instanceof GrantExpired))
 }
 
 /**
@@ -21,14 +20,14 @@ function unreadable(cause: unknown) {
  * After the grant ends its previews stay readable, for the tiles left on screen.
  */
 export function createDocumentCache(
-  workspace: ConnectedWorkspace, remembered: CachedDocument[] = [], store?: ReturnType<typeof driveViewWriter>,
+  workspace: ConnectedWorkspace, remembered: DriveDocument[] = [], store?: ReturnType<typeof driveViewWriter>,
 ) {
   const { drive, signal } = workspace
-  const entries = shallowReactive(new Map<string, Snapshot | null>(remembered.map(entry => [entry.file.id, entry])))
-  const pending = new Map<string, Promise<Snapshot>>()
+  const entries = shallowReactive(new Map<string, DriveDocument | null>(remembered.map(entry => [entry.file.id, entry])))
+  const pending = new Map<string, Promise<DriveDocument>>()
   // When each document was last confirmed, so a listing replaced moments after a sweep is not checked twice.
   const checked = new Map<string, number>()
-  function keep(entry: Snapshot) {
+  function keep(entry: DriveDocument) {
     entries.set(entry.file.id, entry)
     void store?.document(entry)
   }
@@ -49,11 +48,11 @@ export function createDocumentCache(
     return !!entry && !entry.file.ownedByMe
   }
 
-  function remember(file: DriveFile, breakdown: Breakdown) {
+  function remember({ file, breakdown, older, sameAs }: DriveDocument) {
     if (signal.aborted) return
     // An older background read must never replace a confirmed save.
     pending.delete(file.id)
-    keep({ file, breakdown })
+    keep({ file, breakdown, older, sameAs })
   }
 
   function read(ref: DriveReference, fresh = false) {
