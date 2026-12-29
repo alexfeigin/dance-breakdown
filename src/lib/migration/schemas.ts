@@ -9,27 +9,27 @@ import { oldDraft, oldFile, oldPendingSave, oldWork } from './unversioned'
  * These are the versions that will be written. Nothing writes them yet, except the first one of `marker` (#127, #128).
  */
 
-/** For data that had only one format until it got a version. */
-const plain: Schema = { marker: 'version', first: 1, intake: input => input, steps: [] }
+/** Without `intake`, for data that had only one format until it got a version. Each has steps of its own. */
+const schema = (intake: Schema['intake'] = input => input): Schema => ({ marker: 'version', first: 1, intake, steps: [] })
 
 /** Exports, backups and Drive documents. `schemaVersion: 1` stands for several formats, so 2 is the first that says which. */
-export const file: Schema = { marker: 'schemaVersion', first: 2, intake: oldFile, steps: [] }
+export const file: Schema = { marker: 'schemaVersion', first: 2, before: [1], intake: oldFile, steps: [] }
 
 /** A stored Breakdown, move or folder, with its revision. The version belongs to the record. Inside `value` it would count as an edit. */
-export const breakdownRecord = plain
-export const moveRecord = plain
-export const folderRecord = plain
+export const breakdownRecord = schema()
+export const moveRecord = schema()
+export const folderRecord = schema()
 /** The records in these two have versions of their own. */
-export const choice = plain
-export const trashEntry = plain
+export const choice = schema()
+export const trashEntry = schema()
 /** The `records` entry. Every version of the app that has it refuses another number, which keeps older tabs from writing. */
-export const localMarker: Schema = { ...plain, intake: () => undefined }
-export const pendingSave: Schema = { ...plain, intake: oldPendingSave }
+export const localMarker = schema(() => undefined)
+export const pendingSave = schema(oldPendingSave)
 
 /** What a draft adds to the document in it. `schemaVersion` there is the version of the document. */
 export const draft: Schema = { marker: 'draftVersion', first: 1, intake: oldDraft, steps: [] }
-export const work: Schema = { ...plain, intake: oldWork }
+export const work = schema(oldWork)
 /** What was asked of Drive: Videos and folders. */
-export const claim = plain
+export const claim = schema()
 /** What is remembered of a shared Breakdown. Video cleanup relies on it, so it isn't only a cache. */
-export const sharedEntry = plain
+export const sharedEntry = schema()

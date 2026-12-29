@@ -10,8 +10,10 @@ export const isObject = (value: unknown): value is Fields => typeof value === 'o
 export interface Schema {
   /** The field that has its version. */
   marker: string
-  /** The first version that says exactly which format it is. Data without a marker, or with a lower one, goes through `intake`. */
+  /** The first version that says exactly which format it is. */
   first: number
+  /** Markers that were written before then, and didn't say it. Data with one of them, or with none, goes through `intake`. */
+  before?: number[]
   /** Data from before then as the `first` version. The only place that may tell formats apart by their shape. Undefined if it isn't sure. */
   intake(input: unknown): unknown
   /** From each version to the next, beginning with `first`. Undefined if the data isn't what its version says. */
@@ -34,7 +36,7 @@ export const currentVersion = ({ first, steps }: Schema) => first + steps.length
 
 /** `valid` is the owner's own check of the current format. */
 export function examine<T>(schema: Schema, input: unknown, valid: (value: unknown) => value is T): Examined<T> {
-  const { marker, first, steps } = schema
+  const { marker, first, before = [], steps } = schema
   const to = currentVersion(schema)
   const version = isObject(input) ? input[marker] : undefined
   if (version !== undefined && !Number.isInteger(version)) return { state: 'unrecognized' }
@@ -42,8 +44,9 @@ export function examine<T>(schema: Schema, input: unknown, valid: (value: unknow
   if (from !== undefined && from > to) return { state: 'newer', version: from }
   if (from === to) return valid(input) ? { state: 'current', value: input } : { state: 'damaged', version: from }
   const explicit = from !== undefined && from >= first
+  if (from !== undefined && !explicit && !before.includes(from)) return { state: 'unrecognized' }
   const value = steps.slice(explicit ? from - first : 0)
-    .reduce((before, step) => before === undefined ? undefined : step(before), explicit ? input : schema.intake(input))
+    .reduce((value, step) => value === undefined ? undefined : step(value), explicit ? input : schema.intake(input))
   const upgraded = isObject(value) ? { ...value, [marker]: to } : undefined
   if (valid(upgraded)) return { state: 'older', from, to, value: upgraded }
   return explicit ? { state: 'damaged', version: from } : { state: 'unrecognized' }
