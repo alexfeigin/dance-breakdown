@@ -32,9 +32,12 @@ A file has one job, and its name says which. Length isn't the measure. A second 
 
 ## The open Breakdown
 
-The editor, View mode, Cut mode and handout use only [`useOpenBreakdown`](src/composables/openBreakdown.ts). [`LocalView`](src/views/LocalView.vue) and
+The editor, View mode, Cut mode and handout use only [`openBreakdown.ts`](src/composables/openBreakdown.ts). [`LocalView`](src/views/LocalView.vue) and
 [`DriveView`](src/views/DriveView.vue) provide it, so something new that a screen needs is a member there. Never ask which place it is. Ask what is possible, as with
 `canDelete`. A difference between the two needs a reason in the [contract](docs/contracts/drive-documents.md#opening).
+
+**What a screen may change** is in the type that it gets: nothing with `useOpenBreakdown`, and only what is entered there with `useBreakdownInEditor` and
+`useBreakdownInCutMode`. Code that only reads takes a `ReadonlyBreakdown` or `ReadonlySegment`, never a cast.
 
 ## Side-effect ownership
 

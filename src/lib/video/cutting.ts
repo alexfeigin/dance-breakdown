@@ -1,4 +1,4 @@
-import type { Segment } from '../breakdown/types'
+import type { CutSegment, ReadonlySegment } from '../breakdown/types'
 import { makeSegment } from '../breakdown/seed'
 import { roundTime } from './time'
 
@@ -23,7 +23,7 @@ export interface CutSession {
 }
 
 /** A new session, picking up where timing left off: the first Segment without a time, else the top. */
-export function startSession(list: Segment[]): { session: CutSession; seekTo: number } {
+export function startSession(list: readonly ReadonlySegment[]): { session: CutSession; seekTo: number } {
   const firstUntimed = list.findIndex(p => p.timestamp == null)
   const index = firstUntimed > 0 ? firstUntimed : 0
   return {
@@ -33,7 +33,7 @@ export function startSession(list: Segment[]): { session: CutSession; seekTo: nu
 }
 
 /** Cut at `time`. Returns false when that was the last Segment and the session is over. */
-export function cut(session: CutSession, list: Segment[], time: number): boolean {
+export function cut(session: CutSession, list: CutSegment[], time: number): boolean {
   if (session.adding) {
     list.push(makeSegment({ title: '', timestamp: roundTime(time) }))
     session.undo.push({ index: list.length - 1, previous: null, added: true })
@@ -47,7 +47,7 @@ export function cut(session: CutSession, list: Segment[], time: number): boolean
 }
 
 /** Keep this Segment's time and move on. Returns false when the session is over. */
-export function skip(session: CutSession, list: Segment[]): boolean {
+export function skip(session: CutSession, list: readonly ReadonlySegment[]): boolean {
   if (session.adding) return true
   session.undo.push({ index: session.index, previous: list[session.index].timestamp, added: false })
   return ++session.index < list.length
@@ -57,7 +57,7 @@ export function skip(session: CutSession, list: Segment[]): boolean {
  * Take back the last Cut or skip. Returns where to rewind the Video to catch it again (a few
  * seconds before it, but not past the previous Segment's start), or null if there was nothing to undo.
  */
-export function undo(session: CutSession, list: Segment[]): number | null {
+export function undo(session: CutSession, list: CutSegment[]): number | null {
   const step = session.undo.pop()
   const segment = step && list[step.index]
   if (!step || !segment) return null

@@ -1,4 +1,4 @@
-import type { Breakdown } from './types'
+import type { Breakdown, ReadonlyBreakdown } from './types'
 import { formatTime } from '../video/time'
 import { breakdownTitle, segmentTitle } from '../wording'
 
@@ -15,7 +15,7 @@ function bulletLines(text: string): string {
 }
 
 /** A Breakdown as Markdown. */
-export function formatBreakdown(breakdown: Breakdown): string {
+export function formatBreakdown(breakdown: ReadonlyBreakdown): string {
   const head = ['# ' + breakdownTitle(breakdown.title).trim()]
   const song = songLine(breakdown)
   if (song) head.push(song)

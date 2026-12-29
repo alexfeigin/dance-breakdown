@@ -1,4 +1,4 @@
-import type { Move, Segment, Breakdown, VideoRef } from './types'
+import type { Move, ReadonlyBreakdown, Segment, Breakdown, VideoRef } from './types'
 import { validPath, type LocalFolder } from './folders'
 import { newId } from '../ids'
 import { makeSegment, makeBreakdown } from './seed'
@@ -14,7 +14,7 @@ export interface BackupFile {
   /** 'plan' and `plans` are the old name for a Breakdown, kept so the file format stays the same. */
   kind: 'backup' | 'plan'
   exportedAt: string
-  plans: Breakdown[]
+  plans: readonly ReadonlyBreakdown[]
   library?: Move[]
   /** The folders of Local Breakdowns, with the empty ones. Each Breakdown also names its own. */
   folders?: string[][]
@@ -33,11 +33,11 @@ export function exportBackup(breakdowns: Breakdown[], library: Move[], folders: 
 }
 
 /** A Breakdown without the folder it has in this browser. */
-export function withoutFolder({ folder: _, ...breakdown }: Breakdown): Breakdown {
+export function withoutFolder<T extends ReadonlyBreakdown>({ folder: _, ...breakdown }: T): Omit<T, 'folder'> {
   return breakdown
 }
 
-export function exportBreakdown(breakdown: Breakdown): BackupFile {
+export function exportBreakdown(breakdown: ReadonlyBreakdown): BackupFile {
   return {
     app: 'wcs-sequence-planner',
     schemaVersion: currentVersion(file),

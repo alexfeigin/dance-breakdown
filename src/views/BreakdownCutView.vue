@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useOpenBreakdown } from '../composables/openBreakdown'
+import { useBreakdownInCutMode } from '../composables/openBreakdown'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faCheck, faPause, faPlay, faRotateLeft, faScissors } from '@fortawesome/free-solid-svg-icons'
@@ -15,7 +15,7 @@ import { useEventListener } from '@vueuse/core'
  * so the place to tap never moves. Almost any key cuts, and so does a tap or click anywhere outside
  * the Video and the buttons: you can keep your eyes on the dancing.
  */
-const open = useOpenBreakdown()
+const open = useBreakdownInCutMode()
 const breakdown = computed(() => open.breakdown)
 const segments = computed(() => breakdown.value.patterns)
 

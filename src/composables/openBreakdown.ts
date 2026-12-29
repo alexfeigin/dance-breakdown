@@ -1,11 +1,20 @@
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import { inject, type InjectionKey } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import type { Breakdown, Segment } from '../lib/breakdown/types'
+import type { Breakdown, CutSegment, ReadonlyBreakdown, ReadonlySegment, Segment } from '../lib/breakdown/types'
 
 /*
  * The Breakdown on screen, wherever it is kept. `LocalView` and `DriveView` each provide it for their place, and
  * View mode, the editor, Cut mode and the handout use only this. What differs between the places is in those two.
+ *
+ * All screens get the same object, and the type says what each may change in it:
+ * - `useOpenBreakdown`: nothing. For View mode, the handout and the player.
+ * - `useBreakdownInEditor` and `useBreakdownInCutMode`: what the user can enter there, and nothing else.
+ *
+ * What a screen changes in place, a field, a Segment or their list, is an edit, and the provider saves it. Installing a
+ * version from another tab or device is the provider's, and no edit: Drive's is another object, and the one from this
+ * browser's store is put into the same object. So a screen reads `breakdown` again each time. What depends on the place,
+ * such as the Video, is the provider's too.
  */
 
 export type Screen = 'view' | 'edit' | 'cut' | 'print'
@@ -20,8 +29,9 @@ export interface VideoWay {
   run?: () => void
 }
 
-export interface OpenBreakdown {
-  readonly breakdown: Breakdown
+/** `Content` is the Breakdown with what the screen may change. */
+export interface OpenBreakdown<Content = ReadonlyBreakdown> {
+  readonly breakdown: Content
   /** For messages that name this Breakdown. Take it before waiting for anything: afterwards another account can be here. */
   readonly accountSignal?: AbortSignal
   readonly editable: boolean
@@ -29,7 +39,7 @@ export interface OpenBreakdown {
   /** Why something can't be done right now. */
   readonly unavailable: { duplicate?: string; delete?: string }
   /** What stays the same while this Segment is on screen, also when another tab or device changes the Breakdown. */
-  segmentKey(segment: Segment): string | number
+  segmentKey(segment: ReadonlySegment): string | number
   address(screen: Screen): RouteLocationRaw
   /** Show another screen, with the Video at the same point. */
   go(screen: Screen, time?: number | null): void
@@ -57,5 +67,12 @@ export interface OpenBreakdown {
   }
 }
 
-export const openBreakdownKey: InjectionKey<OpenBreakdown> = Symbol('openBreakdown')
-export const useOpenBreakdown = () => inject(openBreakdownKey)!
+type ReadonlyExcept<Changeable> = Omit<ReadonlyBreakdown, keyof Changeable> & Changeable
+export type BreakdownInEditor = ReadonlyExcept<Pick<Breakdown, 'title' | 'description' | 'song' | 'bpm'> & { patterns: Segment[] }>
+export type BreakdownInCutMode = ReadonlyExcept<{ readonly patterns: CutSegment[] }>
+
+/** Providers give the Breakdown itself. The functions below narrow it to what a screen may change. */
+export const openBreakdownKey: InjectionKey<OpenBreakdown<Breakdown>> = Symbol('openBreakdown')
+export const useOpenBreakdown = (): OpenBreakdown => inject(openBreakdownKey)!
+export const useBreakdownInEditor = (): OpenBreakdown<BreakdownInEditor> => inject(openBreakdownKey)!
+export const useBreakdownInCutMode = (): OpenBreakdown<BreakdownInCutMode> => inject(openBreakdownKey)!

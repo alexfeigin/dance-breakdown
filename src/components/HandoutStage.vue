@@ -3,7 +3,7 @@ import { nextTick, ref, shallowRef, useTemplateRef } from 'vue'
 import { toBlob } from 'html-to-image'
 import { fileSlug } from '../lib/breakdown/markdown'
 import { partRange, splitIntoParts, type ImagePart } from '../lib/breakdown/splitParts'
-import type { Breakdown } from '../lib/breakdown/types'
+import type { ReadonlyBreakdown } from '../lib/breakdown/types'
 import HandoutSheet from './HandoutSheet.vue'
 
 /**
@@ -28,7 +28,7 @@ const stylePropsWithoutHeight = () =>
   ))
 
 /** What is being drawn. */
-const breakdown = shallowRef<Breakdown>()
+const breakdown = shallowRef<ReadonlyBreakdown>()
 /** The Segments of each image, once the heights are known. */
 const parts = ref<number[][]>([])
 const wholeSheet = useTemplateRef('wholeSheet')
@@ -48,7 +48,7 @@ function split(): number[][] {
 
 defineExpose({
   /** The images of this version, which nothing may change meanwhile. The caller frees their URLs. */
-  async render(version: Breakdown): Promise<ImagePart[]> {
+  async render(version: ReadonlyBreakdown): Promise<ImagePart[]> {
     breakdown.value = version
     parts.value = []
     try {
