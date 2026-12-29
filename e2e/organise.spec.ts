@@ -77,7 +77,9 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await ana.save('whip', lesson('Whip'), course.id)
   // Drive goes on listing this access after the move, so whether it lasts is unknown.
   for (const id of [course.id, 'turn', 'whip']) ana.drive.grants.set(id, [{ id: 'ben', type: 'user', role: 'reader', emailAddress: 'ben@example.test' }])
-  await useDrive(page, ana)
+  const ben = person('ben')
+  await ben.save('of-ben', lesson('Of Ben'))
+  await useDrive(page, ana, ben)
   await page.goto('')
   await connect(page, ana)
   const drive = place(page, 'Google Drive')
@@ -139,7 +141,7 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await expect.poll(told).toBe(1)
   await dismiss(await message(first, cutOff).count() ? first : second, cutOff)
 
-  // The same one is moved out again, and that is cut off too. It gets a warning of its own.
+  // The same one is moved out again, and Disconnect cuts that off. It gets a warning of its own, but only once Ana is back.
   ana.file('whip').parents = [course.id]
   const again = place(first, 'Google Drive')
   await first.goto('')
@@ -150,12 +152,16 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await first.getByRole('dialog').getByRole('button', { name: 'Move' }).click()
   await expect.poll(() => ana.file('whip').parents).toEqual([ana.breakdowns.id])
   expect(await told()).toBe(0)
-  await first.close()
-  await second.goto('')
-  await expect(message(second, cutOff)).toBeVisible()
-  await second.reload()
-  await expect(tile(second, 'Whip')).toBeVisible()
-  await expect(message(second, cutOff)).toHaveCount(0)
+  await choose(first, 'Drive account', 'Disconnect')
+  await connect(first, ben)
+  await expect(tile(first, 'Of Ben')).toBeVisible()
+  expect(await told()).toBe(0)
+  await choose(first, 'Drive account', 'Disconnect')
+  await connect(first, ana)
+  await expect.poll(told).toBe(1)
+  await first.reload()
+  await expect(tile(first, 'Whip')).toBeVisible()
+  await expect(message(first, cutOff)).toHaveCount(0)
   // Nobody was given access again.
   expect(granted).toEqual([])
 })

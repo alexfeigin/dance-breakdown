@@ -219,7 +219,8 @@ takes and leaves it), [`driveDraft.ts`](../../src/lib/drive/driveDraft.ts) and
 - **A request that has already left can't be recalled.** If the previous tab's upload lands after the next tab's newer save,
   it replaces it. The next tab recognizes that upload while the Breakdown stays open and
   connected there, on a refresh or when it starts editing again, and brings the newer
-  version back as a draft in conflict.
+  version back as a draft in conflict. The same goes for a version from elsewhere that [waited for the user's choice](#two-versions):
+  the edits here are saved, and then the user chooses between them and that version.
 - **Without Web Locks** (Safari before 15.4), every tab can edit and they share one draft entry. An entry that
   another tab changed is not replaced, but that comparison is not atomic.
 

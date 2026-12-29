@@ -95,12 +95,12 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     reading = undefined
     session = reader = undefined
     retryRequested = false
-    sent = []
     deciding.value = false
     file.value = undefined
     refreshError.value = ''
     if (dirty.value) happened({ type: 'goOn' })
     else {
+      sent = []
       happened({ type: 'settle' })
       breakdown.value = undefined
       owner.value = warning.value = ''
@@ -601,25 +601,30 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     }
   }
 
-  /** This tab's newer version, if `remote` is an earlier upload that landed late, on top of it. */
+  /**
+   * The version that Drive had, if `remote` is an earlier upload that landed late, on top of it. It is this tab's newer
+   * one, or the one that competes with the edits here. Those edits contain everything else that Drive can have had.
+   */
   function replacedByLateSave({ file: { sha256Checksum: hash } }: Snapshot) {
     const known = confirmed.value
-    return !dirty.value && known && hash && sent.includes(hash) && known.file.sha256Checksum !== hash ? known : undefined
+    if (!known || !hash || !sent.includes(hash) || known.file.sha256Checksum === hash) return
+    if (dirty.value && !conflict.value) return
+    return { ...known, whose: conflict.value ? 'the other version before you chose. That one' : 'your newer version. Yours' }
   }
 
   /**
    * An earlier upload, from here or from the tab before, landed after a newer save and replaced it. Drive
-   * has no conditional write to prevent that. Bring the newer version back as a draft.
+   * has no conditional write to prevent that. Bring that version back as a draft, which the user is asked about next.
    */
-  function overwritten(newer: Snapshot) {
+  function overwritten({ whose, ...newer }: Snapshot & { whose: string }) {
     if (!session) return
     try {
       storeDraft(owner.value, newer.file.id, newer.breakdown, newer.file.sha256Checksum)
       noteWritten(owner.value, newer.file.id, true)
       rescued.value++
-      warning.value = 'An earlier save arrived late and replaced your newer version in Drive. Yours is kept as a draft.'
+      warning.value = 'An earlier save arrived late and replaced ' + whose + ' is kept as a draft.'
     } catch {
-      warning.value = 'An earlier save arrived late and replaced your newer version in Drive, and the browser could not keep a copy.'
+      warning.value = 'An earlier save arrived late and replaced ' + whose + ' is gone from Drive, and the browser could not keep a copy.'
     }
   }
 

@@ -121,5 +121,16 @@ it('says whose access Undo could not take back, and to nobody after Disconnect',
   await session.disconnect()
   await cutOff
   expect([...messages, ...missed]).toEqual([])
-  expect(await unfinishedWork(again.account.permissionId)).toMatchObject([{ kind: 'move', name: 'Turn' }])
+  const cut = await unfinishedWork(again.account.permissionId)
+  expect(cut).toMatchObject([{ kind: 'move', name: 'Turn' }])
+  // A later move of the same thing, which ends well, leaves that to be told.
+  vi.mocked(drive.permissions).mockRestore()
+  await session.connect()
+  item.parents = [course.id]
+  drive.grants.set(item.id, [])
+  drive.grants.set(course.id, [])
+  const later = moveInDrive(session.workspace.value!, item, [breakdowns, course], [breakdowns])
+  await vi.waitFor(() => confirmation.value!.finish({ alternative: false }))
+  expect((await later)!.problem).toBeUndefined()
+  expect(await unfinishedWork(again.account.permissionId)).toEqual(cut)
 })
