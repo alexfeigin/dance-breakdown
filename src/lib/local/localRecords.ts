@@ -185,6 +185,12 @@ export const currentRecord = <T extends Item>(kind: Kind<T>, input: unknown) => 
   return kind.valid(record?.value) && text(record.revision) && Array.isArray(record.history) && Number.isFinite(record.position)
 })
 
+/** The same for what is stored under `key`, which has to be the one for its ID. Whoever writes or deletes goes by the ID. */
+export function recordAt<T extends Item>(kind: Kind<T>, key: string, stored: unknown) {
+  const record = currentRecord(kind, stored)
+  return record && key === kind.prefix + record.value.id ? record : undefined
+}
+
 /** What `apply` answers when both sides changed the item. Nothing was stored, and the caller decides what becomes of the change. */
 export const competes = Symbol('competes')
 
@@ -197,15 +203,21 @@ export class Records<T extends Item> {
     const records: StoredRecord<T>[] = []
     for (const [key, value] of this.values) {
       if (!key.startsWith(this.kind.prefix)) continue
-      const record = currentRecord(this.kind, value)
-      if (!record || key !== this.kind.prefix + record.value.id) throw Error('Invalid local data')
-      records.push(record)
+      records.push(this.read(key, value))
     }
     return records.sort((a, b) => a.position - b.position || (a.value.id < b.value.id ? -1 : 1))
   }
 
+  private read(key: string, value: unknown) {
+    const record = recordAt(this.kind, key, value)
+    if (!record) throw Error('Invalid local data')
+    return record
+  }
+
+  /** Throws if it is damaged, so nothing replaces or deletes that. */
   get(id: string) {
-    return this.values.get(this.kind.prefix + id) as StoredRecord<T> | undefined
+    const key = this.kind.prefix + id
+    return this.values.has(key) ? this.read(key, this.values.get(key)) : undefined
   }
 
   others(id: string) {
@@ -219,6 +231,7 @@ export class Records<T extends Item> {
   }
 
   delete(id: string) {
+    this.get(id)
     this.values.delete(this.kind.prefix + id)
   }
 

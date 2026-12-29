@@ -45,7 +45,7 @@ function currentList<T>(list: T[], current: (item: unknown) => T | undefined) {
 }
 
 /** A stored entry in the current format with everything in it, the very object if it already is. Undefined if any of it isn't understood. */
-export function currentEntry(input: unknown): TrashEntry | undefined {
+function currentEntry(input: unknown): TrashEntry | undefined {
   const entry = upgraded(trashEntry, input, validEntry)
   if (!entry) return undefined
   const breakdowns = currentList(entry.breakdowns, item => currentRecord(breakdownKind, item))
@@ -56,9 +56,15 @@ export function currentEntry(input: unknown): TrashEntry | undefined {
   return { ...entry, breakdowns, folders, choices }
 }
 
+/** The same for what is stored under `key`, which has to be the one for its ID. */
+export function entryAt(key: string, stored: unknown) {
+  const entry = currentEntry(stored)
+  return entry && key === prefix + entry.id ? entry : undefined
+}
+
 /** One that is damaged or from a later version is left out, and stays as it is. It must not keep the rest of the app from working. */
 const entries = (values: Map<string, unknown>) =>
-  [...values].flatMap(([key, value]) => key.startsWith(prefix) ? currentEntry(value) ?? [] : [])
+  [...values].flatMap(([key, value]) => entryAt(key, value) ?? [])
 
 export const trashedItems = (values: Map<string, unknown>): TrashedItem[] => entries(values)
   .sort((a, b) => b.deletedAt - a.deletedAt)
@@ -101,7 +107,7 @@ export function trashFolder(values: Map<string, unknown>, path: FolderPath, entr
  * Returns where it is now, or nothing if it wasn't restored.
  */
 export function restoreEntry(values: Map<string, unknown>, id: string, undo = false): { folder: string[]; moved: boolean } | undefined {
-  const entry = currentEntry(values.get(prefix + id))
+  const entry = entryAt(prefix + id, values.get(prefix + id))
   if (!entry) return undefined
   const breakdowns = new Records(breakdownKind, values)
   const folders = new Records(folderKind, values)
@@ -137,7 +143,13 @@ function returnRecord<T extends { id: string }>(values: Map<string, unknown>, ki
   if (!same(value, record.value)) new Records(kind, values).put(value, record.position, newId())
 }
 
-export const deleteForever = (values: Map<string, unknown>, id: string) => values.delete(prefix + id)
+/** Returns whether it is gone. One that isn't understood by now stays. */
+export function deleteForever(values: Map<string, unknown>, id: string) {
+  const key = prefix + id
+  if (values.has(key) && !entryAt(key, values.get(key))) return false
+  values.delete(key)
+  return true
+}
 
 export function clearExpired(values: Map<string, unknown>) {
   for (const { id, deletedAt } of entries(values)) if (Date.now() - deletedAt > keptFor) values.delete(prefix + id)

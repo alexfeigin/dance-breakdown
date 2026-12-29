@@ -1,8 +1,9 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { newId } from '../ids'
-import { waitFromOldList } from './localChoices'
-import { breakdownKind, fingerprint, libraryKind, nowhere, Records, same, type Kind } from './localRecords'
+import { choiceAt, waitFromOldList } from './localChoices'
+import { entryAt } from './localTrash'
+import { breakdownKind, fingerprint, folderKind, libraryKind, nowhere, Records, same, type Kind } from './localRecords'
 import { currentVersion, isObject, upgraded } from '../migration/examine'
 import { localMarker } from '../migration/schemas'
 import { oldLists } from '../migration/unversioned'
@@ -120,6 +121,7 @@ export function importOldLists(values: Map<string, unknown>, { pending, seed }: 
   const library = new Records(libraryKind, values)
   breakdowns.all()
   library.all()
+  new Records(folderKind, values).all()
   const { breakdowns: oldBreakdowns, library: entries } = oldLists(values.get(breakdownsKey) ?? [], values.get(libraryKey))
   if (!validList(breakdownKind, oldBreakdowns) || !(entries === undefined || validList(libraryKind, entries))) throw Error('Invalid local data')
   const marker: Marker = existing ?? { version: currentVersion(localMarker), seeded: !seed, imported: { breakdowns: {}, library: {} } }
@@ -142,11 +144,15 @@ export function importOldLists(values: Map<string, unknown>, { pending, seed }: 
   return copies
 }
 
-/** Delete everything, but remember what was seen, so a tab running an older version cannot bring it back. */
+/** Delete everything that this version understands, but remember what was seen, so a tab running an older version cannot bring it back. */
 export function clearRecords(values: Map<string, unknown>) {
   importOldLists(values, { seed: false })
   const marker = readMarker(values)!
-  values.clear()
+  // The records were just checked. What waits or is in the trash can be damaged or from a later version, and stays then.
+  const known = [breakdownKind, libraryKind, folderKind].map(kind => kind.prefix)
+  for (const [key, value] of [...values]) {
+    if (key === breakdownsKey || key === libraryKey || known.some(prefix => key.startsWith(prefix)) || choiceAt(key, value) || entryAt(key, value)) values.delete(key)
+  }
   values.set(markerKey, { ...marker, seeded: false })
 }
 

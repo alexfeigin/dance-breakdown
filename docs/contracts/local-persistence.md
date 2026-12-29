@@ -69,6 +69,7 @@ app has loaded, except in the old lists, is an entry that the app doesn't unders
   earlier version can go on storing its format, and that is upgraded the next time.
 - **What isn't understood stays as it is**, whether it is damaged or from a later version of the app. A record, the marker or a Pending Save like that stops the
   app, as below. A version that waits for a choice, or something in the trash, isn't shown, and the rest works.
+  Each write checks this again, because another tab can have a later version. So nothing that isn't understood is replaced or deleted, also not by a reset.
 - A failed read never leads to a write. When IndexedDB rejects, holds an
   invalid collection, or the Pending Save is damaged, the app stops before
   autosave or page-hide saving is registered. No view mounts, and reset is
@@ -134,6 +135,7 @@ app has loaded, except in the old lists, is an entry that the app doesn't unders
   Disconnect: the remembered connection, listings and previews are forgotten
   before the page reloads. Local players release cached Drive recordings first,
   so those are cleared as well.
+- What this version of the app [doesn't understand](#desired-behaviour) stays. If that is a record, or the marker, nothing is reset. A Pending Save like that is offered for download after the reload.
 - If any part of reset fails, autosave resumes with the current in-memory
   data, so the half-cleared storage is written back.
 - Other open tabs drop what they had not edited. A tab running an older version
