@@ -44,6 +44,7 @@ Each kind of write has one owner, and views and errors ask it to act.
 | --- | --- |
 | Local Breakdowns and Folders, the Move Library, this browser's Trash, Pending Saves | [`localStore`](src/lib/local/localStore.ts), through [`store`](src/composables/store.ts) |
 | Edits of a Drive Breakdown and their drafts | [`driveSync`](src/composables/driveSync.ts), through [`driveDraft`](src/lib/drive/driveDraft.ts), while its tab has the lease. [`createInDrive`](src/composables/createInDrive.ts) stores a duplicate's first draft, and [`driveDrafts`](src/composables/driveDrafts.ts) discards one that never reached Drive |
+| Which Drive Breakdown is on screen, over which connection, and whether its stored draft comes with it. Nothing in Drive but the view time | [`driveOpening`](src/composables/driveOpening.ts), for [`DriveView`](src/views/DriveView.vue) and, once that is left, for [`driveEdits`](src/composables/driveEdits.ts). [`driveEditing`](src/composables/driveEditing.ts) holds the lease |
 | Access to Drive files | [`driveSharing`](src/lib/drive/driveSharing.ts) |
 | The Video of a saved Drive Breakdown | [`driveVideoChange`](src/composables/driveVideoChange.ts) and [`uploadVideo`](src/composables/uploadVideo.ts), through [`driveVideoChoice`](src/lib/drive/driveVideoChoice.ts) |
 | New files in Drive | [`driveCreate`](src/lib/drive/driveCreate.ts) (also for a duplicate, by [`createInDrive`](src/composables/createInDrive.ts)), [`driveSave`](src/lib/drive/driveSave.ts), [`driveCopy`](src/lib/drive/driveCopy.ts) |
