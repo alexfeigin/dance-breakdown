@@ -48,8 +48,6 @@ export interface Kind<T extends Item> {
   /** Newest items come first. */
   newestFirst: boolean
   valid(value: unknown): value is T
-  /** Fill in what older versions left out. */
-  normalize(value: T): T
   /** Name items from an old list that have no URL yet. */
   prepare(values: T[], stored: T[]): T[]
   /** The result when both sides changed parts that don't compete. */
@@ -100,7 +98,6 @@ export const breakdownKind: Kind<Breakdown> = {
         text(segment?.id) && text(segment.title) && text(segment.notes) && text(segment.leaders)
         && text(segment.followers) && (segment.timestamp === null || Number.isFinite(segment.timestamp)))
   },
-  normalize: value => ({ ...value, song: value.song ?? '', bpm: value.bpm ?? null, slug: value.slug ?? null }),
   prepare(values, stored) {
     const taken = slugs([...stored, ...values])
     return values.map(value => {
@@ -142,8 +139,6 @@ export const libraryKind: Kind<Move> = {
   valid(value): value is Move {
     return text((value as Move)?.id) && text((value as Move).name)
   },
-  // Entries once carried default notes.
-  normalize: ({ id, name }) => ({ id, name }),
   prepare: values => values,
   combine: () => undefined,
   // The name is the whole entry, so two versions already tell themselves apart.
@@ -163,7 +158,6 @@ export const folderKind: Kind<LocalFolder> = {
     const folder = value as LocalFolder
     return text(folder?.id) && validPath(folder.path) && folder.path.length > 0
   },
-  normalize: value => value,
   prepare: values => values,
   // Moved in two tabs. The Breakdowns in it follow the same rule, one at a time.
   combine: (_base, ours) => ours,

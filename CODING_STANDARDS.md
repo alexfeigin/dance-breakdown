@@ -7,7 +7,7 @@ What the app does is in [`docs/contracts/`](docs/contracts/), its words in [`GLO
 
 Code, visible text and accessibility text all use the glossary's terms, and each concept has one name. A new concept goes into the
 glossary first. When a term drifted, fix every use in the same change. Stored names, backups and old links stay readable, so only the key keeps an old
-word: `const { patterns: segments } = breakdown`. Changing them is a migration, tested with old data.
+word: `const { patterns: segments } = breakdown`. Changing them is a [migration](#stored-data).
 
 ## Where code goes
 
@@ -15,6 +15,7 @@ A file has one job, and its name says which. Length isn't the measure. A second 
 
 - **[`src/lib`](src/lib)** works without the app's state or screens. `breakdown` is what a Breakdown is, `local` and
   `drive` are the two places it is kept, and `video` is about playing and cutting.
+  `migration` is what earlier versions of the app stored.
 - **`src/composables`** has state that the app shares, and what a component does. A page with several jobs gets a composable for each, and passes
   what it needs as an object of named members, like [`driveMoving.ts`](src/composables/driveMoving.ts).
 - **A component with a mode that switches half of it off** is two components, like the library and [`DriveVideoFolder`](src/components/DriveVideoFolder.vue).
@@ -55,6 +56,12 @@ Each kind of write has one owner, and views and errors ask it to act.
 | Workspace folders and their cached IDs | `discoverWorkspace` in [`drive.ts`](src/lib/drive/drive.ts) |
 | Downloaded Videos on this browser | [`videoCache`](src/lib/video/videoCache.ts), through [`driveVideo`](src/lib/drive/driveVideo.ts) |
 | Preferences, and the open Local Folder | [`settings`](src/composables/settings.ts), [`openFolder`](src/composables/openFolder.ts) |
+
+## Stored data
+
+- **Another format is another version**, also with only one more field: a step in [`schemas.ts`](src/lib/migration/schemas.ts), with old data in
+  [`oldFormats.ts`](src/lib/migration/__tests__/oldFormats.ts) made by the old code. The rules are in [ADR 0004](docs/adr/0004-give-stored-data-explicit-versions.md).
+- **Earlier formats are known only in [`src/lib/migration`](src/lib/migration/unversioned.ts).** `examine` says what the data is, and the owner of it writes. What isn't understood stays as it is.
 
 ## States and lifetimes
 

@@ -1,7 +1,9 @@
-import { readDocument } from './driveDocuments'
+import { DamagedDocument, readDocument } from './driveDocuments'
 import type { Claim } from './driveOnce'
 import { tabIsOpen, thisTab } from './editLease'
 import { newId } from '../ids'
+import { examine, isObject } from '../migration/examine'
+import { draft } from '../migration/schemas'
 import { drivePrefix } from '../storageKeys'
 import { exportBreakdown } from '../breakdown/transfer'
 import type { Breakdown, DriveReference } from '../breakdown/types'
@@ -21,6 +23,10 @@ function validNew(create: Partial<NewDocument> | undefined): create is NewDocume
   return typeof create?.id === 'string' && [create.path, create.agreed, create.hashes].every(Array.isArray)
     && !!create.path!.length && create.path!.every(folder => typeof folder?.id === 'string' && typeof folder.name === 'string')
 }
+
+/** What a draft adds to the document in it. The rest of it is checked where it is used. */
+interface Added { baseHash?: unknown; sent: string[]; create?: Partial<NewDocument>; by?: unknown }
+const validAdded = (value: unknown): value is Added => isObject(value) && Array.isArray(value.sent)
 
 const sharedKey = (account: string, id: string) => drivePrefix + 'draft:' + JSON.stringify([account, id])
 
@@ -160,8 +166,10 @@ function openEntry(key: string, elsewhere?: () => string) {
   /** The Breakdown this entry last held, also after another tab took it over. */
   let last = breakdown && JSON.stringify(breakdown)
 
-  // `sentHash` is the last one sent. Drafts from before #121 have only that, and tabs that run an older version read it.
-  const { baseHash, sentHash, sentHashes, create, by } = previous === null ? {} : JSON.parse(previous)
+  const examined = previous === null ? undefined : examine(draft, JSON.parse(previous), validAdded)
+  // Without what it is based on, the next edit would replace it as if it were based on nothing.
+  if (examined && !('value' in examined)) throw new DamagedDocument()
+  const { baseHash, sent, create, by }: Added = examined?.value ?? { sent: [] }
 
   function current() {
     return localStorage.getItem(key) === previous
@@ -173,7 +181,7 @@ function openEntry(key: string, elsewhere?: () => string) {
     by: typeof by === 'string' ? by : undefined,
     baseHash: typeof baseHash === 'string' ? baseHash : undefined,
     /** Checksums of what was sent without an answer, oldest first. */
-    sent: (Array.isArray(sentHashes) && sentHashes.at(-1) === sentHash ? sentHashes : [sentHash]).filter(hash => typeof hash === 'string') as string[],
+    sent,
     /** Set until Drive has the file. Stored with the next `replace`. */
     create: validNew(create) ? create : undefined as NewDocument | undefined,
     replace(next?: Breakdown, baseHash?: string, sent: readonly string[] = []) {
@@ -186,6 +194,7 @@ function openEntry(key: string, elsewhere?: () => string) {
       }
       const old = mine && previous !== null ? key : undefined
       if (next) {
+        // `sentHash` is the last one sent, which is all that tabs with an older version read.
         const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash: sent.at(-1), sentHashes: sent.length > 1 ? sent : undefined, create: entry.create, by: thisTab() })
         // A new key for every version. A tab that is just taking this draft over removes
         // only the version it read, never one stored a moment later.

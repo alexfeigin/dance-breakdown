@@ -3,8 +3,11 @@ import { validPath, type LocalFolder } from './folders'
 import { newId } from '../ids'
 import { makeSegment, makeBreakdown } from './seed'
 import { slugify } from './slug'
+import { examine, isObject, type Fields } from '../migration/examine'
+import { file } from '../migration/schemas'
 import { UserFacingError } from '../userFacingError'
 
+/** What this version writes, and the only one that it edits in Drive. Which formats that can be is in ADR 0004. */
 export const SCHEMA_VERSION = 1
 
 export interface BackupFile {
@@ -54,8 +57,6 @@ export interface ImportResult {
 }
 
 const str = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback)
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function toSegment(raw: unknown): Segment | null {
   if (!isObject(raw)) return null
@@ -106,31 +107,27 @@ function toMove(raw: unknown): Move | null {
   return { id: newId(), name: raw.name }
 }
 
+const isExport = (value: unknown): value is Fields => isObject(value) && value.app === 'wcs-sequence-planner'
+
 /**
  * Validate and normalise an imported JSON value. Accepts this app's backup /
  * Breakdown files, and from before there was an app a bare array of
  * {title, notes, leaders, followers}. Everything gets fresh ids.
  */
 export function parseImport(data: unknown): ImportResult {
-  if (Array.isArray(data)) {
-    const segments = data.map(toSegment)
-    if (!data.length || segments.some(p => p === null)) throw new UserFacingError('This file is not a recognised Breakdown.')
-    return {
-      breakdowns: [makeBreakdown({ title: 'Imported Breakdown', patterns: segments as Segment[] })],
-      library: [],
-      folders: [],
-    }
-  }
-  if (!isObject(data) || data.app !== 'wcs-sequence-planner') throw new UserFacingError('This file is not a Dance Breakdown export.')
-  if (typeof data.schemaVersion !== 'number' || data.schemaVersion > SCHEMA_VERSION) {
+  const examined = examine(file, data, isExport)
+  if (!('value' in examined)) {
+    if (Array.isArray(data)) throw new UserFacingError('This file is not a recognised Breakdown.')
+    if (!isExport(data)) throw new UserFacingError('This file is not a Dance Breakdown export.')
     throw new UserFacingError('This file was made by a newer version of the app.')
   }
-  const rawBreakdowns = Array.isArray(data.plans) ? data.plans : []
+  const { value } = examined
+  const rawBreakdowns = Array.isArray(value.plans) ? value.plans : []
   const breakdowns = rawBreakdowns.map(toBreakdown)
   if (breakdowns.some(p => p === null)) throw new UserFacingError('One of the Breakdowns in this file is damaged.')
-  const library = (Array.isArray(data.library) ? data.library : [])
+  const library = (Array.isArray(value.library) ? value.library : [])
     .map(toMove)
     .filter((e): e is Move => e !== null)
-  const folders = (Array.isArray(data.folders) ? data.folders : []).map(toPath).filter(path => path.length)
+  const folders = (Array.isArray(value.folders) ? value.folders : []).map(toPath).filter(path => path.length)
   return { breakdowns: breakdowns as Breakdown[], library, folders }
 }

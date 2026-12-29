@@ -61,8 +61,8 @@ export interface CopyWork extends Common {
   revision?: string
   /** New Breakdown and Segment IDs, by those in the source. */
   ids: Record<string, string>
-  /** The date in the copy. Every try has the same one. Records from before #121 have it in `at`. */
-  made?: number
+  /** The date in the copy. Every try has the same one. */
+  made: number
   video?: Claim
   document?: Claim
 }
@@ -100,7 +100,7 @@ export type WorkEvent =
 function foundBy(earlier: Work): Partial<SaveWork> | Partial<CopyWork> {
   switch (earlier.kind) {
     case 'save': return { document: earlier.document, sentTitle: earlier.sentTitle }
-    case 'copy': return { ids: earlier.ids, made: earlier.made ?? earlier.at, revision: earlier.revision, document: earlier.document, video: earlier.video }
+    case 'copy': return { ids: earlier.ids, made: earlier.made, revision: earlier.revision, document: earlier.document, video: earlier.video }
     default: return {}
   }
 }

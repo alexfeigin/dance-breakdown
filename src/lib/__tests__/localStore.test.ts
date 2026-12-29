@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
+import { tabPendingSave } from '../migration/__tests__/oldFormats'
 
 vi.mock('../kv', () => import('./fakeKv'))
 const kv = await import('./fakeKv')
@@ -285,6 +286,13 @@ describe('data from older versions', () => {
     pending('Stale tab', breakdown.updatedAt - 1)
     expect((await open()).titles()).toEqual(['Newer work'])
     expect(waiting()).toEqual(['Stale tab'])
+
+    // Later each tab had its own, at first without folders.
+    storage.items.set(pendingKey + ':tab', tabPendingSave())
+    const later = await open()
+    expect(later.find('old-1')).toMatchObject({ title: 'Footwork', slug: 'Footwork', patterns: [{ notes: 'One-foot crawl.', timestamp: 6 }] })
+    expect(later.names().sort()).toEqual(['Footwork drill', 'Move'])
+    expect(storage.items.size).toBe(0)
   })
 
   it('migrates once, leaves the old lists alone and can be interrupted', async () => {
@@ -566,7 +574,7 @@ describe('folders, backups and saving to Drive', () => {
   })
 
   it('removes a Breakdown that Drive confirmed only if nothing changed meanwhile', async () => {
-    for (const meanwhile of ['an edit', 'an edit in another tab', 'unsaved edits of another tab', 'an expired connection', 'nothing']) {
+    for (const meanwhile of ['an edit', 'an edit in another tab', 'unsaved edits of another tab', 'an expired connection', 'a later version of the app', 'nothing']) {
       kv.resetKv()
       storage.items.clear()
       const tab = await open()
@@ -577,6 +585,7 @@ describe('folders, backups and saving to Drive', () => {
       if (meanwhile === 'an edit') breakdown.title = 'Newer'
       if (meanwhile === 'an edit in another tab') db.set(record, { ...db.get(record) as object, revision: 'theirs', value: { ...sent, title: 'Theirs' } })
       if (meanwhile === 'unsaved edits of another tab') storage.items.set(pendingKey, 'unsaved')
+      if (meanwhile === 'a later version of the app') db.set('records', { ...db.get('records') as object, version: 2 })
       const removed = await tab.removeSavedLocal(breakdown, sent, () => meanwhile !== 'an expired connection')
       await settle()
       expect([meanwhile, removed, storedBreakdowns().length]).toEqual([meanwhile, meanwhile === 'nothing', meanwhile === 'nothing' ? 0 : 1])
