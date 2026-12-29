@@ -342,6 +342,8 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   await openTab(locks, target, [spin])
   await pass(5000)
   works()
+  // One that opens now looks before this tab tries to store it again.
+  await openTab(locks, target, [spin])
   await pass(65_000)
   expect(names()).not.toContain('Spin.breakdown')
   // Until the user asks for it again.
