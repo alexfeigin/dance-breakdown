@@ -5,7 +5,7 @@ How a Breakdown is created, saved, opened, edited and copied in Drive.
 ## Format and identity
 
 The Drive file ID identifies a document. The file is JSON, named by its [title](#the-title-and-the-filename) with
-`.breakdown`, in the format of a single export (`exportBreakdown` in [`transfer.ts`](../../src/lib/breakdown/transfer.ts)).
+`.breakdown`, in the format of a single export with `schemaVersion: 1` (`documentContent` in [`driveDocuments.ts`](../../src/lib/drive/driveDocuments.ts)).
 
 - **It reads back exactly**, with its IDs, order, Cuts and notes. Unchanged content gives the same bytes, so a checksum
   tells whether Drive has it. A local import differs: it makes new IDs and drops Drive links.

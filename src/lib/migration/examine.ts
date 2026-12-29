@@ -51,3 +51,9 @@ export function examine<T>(schema: Schema, input: unknown, valid: (value: unknow
   if (valid(upgraded)) return { state: 'older', from, to, value: upgraded }
   return explicit ? { state: 'damaged', version: from } : { state: 'unrecognized' }
 }
+
+/** For an owner that treats everything it can't use alike: the current content, the very object if it already was, or undefined. */
+export function upgraded<T>(schema: Schema, input: unknown, valid: (value: unknown) => value is T): T | undefined {
+  const examined = examine(schema, input, valid)
+  return 'value' in examined ? examined.value : undefined
+}

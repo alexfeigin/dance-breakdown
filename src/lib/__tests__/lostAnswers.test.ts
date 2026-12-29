@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DriveFile } from '../drive/drive'
 import * as errors from '../drive/driveErrors'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
-import { exportBreakdown } from '../breakdown/transfer'
+import { documentContent } from '../drive/driveDocuments'
 import type { Breakdown } from '../breakdown/types'
 import { FakeDrive } from './fakeDrive'
 import { views } from './fakeViews'
@@ -144,7 +144,7 @@ it('an earlier try that was changed, shared or deleted in Drive is left alone', 
   const metadata = drive.metadata.bind(drive)
   const send = async (file: DriveFile, description: string) => {
     const changed = { ...await content(file.id), description }
-    await drive.upload({ id: file.id, data: new Blob([JSON.stringify(exportBreakdown(changed))]) }, target.signal)
+    await drive.upload({ id: file.id, data: new Blob([JSON.stringify(documentContent(changed))]) }, target.signal)
   }
   const edit = 'Private edit'
   const cases: [title: string, since: (file: DriveFile) => unknown, told: string | undefined, theirs: string, mine: string][] = [
