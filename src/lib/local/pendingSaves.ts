@@ -1,4 +1,6 @@
 import { newId } from '../ids'
+import { examine, isObject } from '../migration/examine'
+import { pendingSave } from '../migration/schemas'
 import { pendingKey } from '../storageKeys'
 import { validList } from './localMarker'
 import { breakdownKind, folderKind, libraryKind, Records, same, type Change, type Kind, type LocalData } from './localRecords'
@@ -38,21 +40,29 @@ function validChanges(changes: unknown): changes is Change<never>[] {
     && Array.isArray(change.lineage) && change.lineage.every((item: unknown) => typeof item === 'string'))
 }
 
+type Contents = Omit<LocalData, 'breakdowns'> & { plans: LocalData['breakdowns']; changes: Changes; kept?: PendingSave['kept'] }
+
+const validLists = (value: unknown): value is Contents => isObject(value)
+  && validList(breakdownKind, value.plans) && validList(libraryKind, value.library) && validList(folderKind, value.folders)
+const validContents = (value: unknown): value is Contents => {
+  if (!validLists(value)) return false
+  const { changes, kept } = value
+  return validChanges(changes?.breakdowns) && validChanges(changes.library) && validChanges(changes.folders)
+    && (!kept || (validKept(kept.breakdowns) && validKept(kept.library) && validKept(kept.folders)))
+}
+
 export function parsePendingSave(key: string, raw: string): PendingSave | undefined {
   try {
-    // Pending Saves from before there were folders have none.
-    const { plans: breakdowns, library, folders = [], changes, kept } = JSON.parse(raw)
-    if (!validList(breakdownKind, breakdowns) || !validList(libraryKind, library) || !validList(folderKind, folders)) return undefined
+    const examined = examine(pendingSave, JSON.parse(raw), key === pendingKey ? validLists : validContents)
+    if (!('value' in examined)) return undefined
+    const { plans: breakdowns, library, folders, changes, kept } = examined.value
     const data = { breakdowns, library, folders }
     if (key === pendingKey) return { key, raw, data }
-    const folderChanges = changes?.folders ?? []
-    if (!validChanges(changes?.breakdowns) || !validChanges(changes.library) || !validChanges(folderChanges)) return undefined
-    if (kept && !(validKept(kept.breakdowns) && validKept(kept.library) && validKept(kept.folders ?? {}))) return undefined
     const values = <T extends { id: string }>(items: T[], list: Change<T>[]) =>
       list.map(change => ({ ...change, value: items.find(item => item.id === change.id) }))
     return {
-      key, raw, data, kept: kept && { folders: {}, ...kept },
-      changes: { breakdowns: values(breakdowns, changes.breakdowns), library: values(library, changes.library), folders: values(folders, folderChanges) },
+      key, raw, data, kept,
+      changes: { breakdowns: values(breakdowns, changes.breakdowns), library: values(library, changes.library), folders: values(folders, changes.folders) },
     }
   } catch {
     // Preserve the original bytes for manual recovery, including truncated JSON.

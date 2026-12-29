@@ -3,6 +3,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { newId } from '../ids'
 import { waitFromOldList } from './localChoices'
 import { breakdownKind, fingerprint, libraryKind, nowhere, Records, same, type Kind } from './localRecords'
+import { completeBreakdown, completeMove } from '../migration/unversioned'
 import { seedLibrary } from '../breakdown/seed'
 import type { Breakdown, Move } from '../breakdown/types'
 
@@ -46,13 +47,15 @@ export const validList = <T extends { id: string }>(kind: Kind<T>, list: unknown
  * Bring in what a tab running an older version saved. Each version of an item is
  * taken once, so a list that still holds a deleted item doesn't bring it back.
  * An item missing from the list is not a deletion: that tab may never have seen it.
- * `wait` takes a version that competes with the stored one. Without it, both are kept as items of their own.
+ * `complete` fills in what older versions left out. `wait` takes a version that competes with the stored one. Without it, both are kept as items of their own.
  */
-function importList<T extends { id: string }>(records: Records<T>, list: T[], imported: ImportedItems, wait?: (id: string, value: T) => void): { imported: ImportedItems; copies: string[] } {
+function importList<T extends { id: string }>(
+  records: Records<T>, list: T[], complete: (value: T) => T, imported: ImportedItems, wait?: (id: string, value: T) => void,
+): { imported: ImportedItems; copies: string[] } {
   const { kind } = records
   const next = { ...imported }
   const copies: string[] = []
-  const normalized = list.map(kind.normalize)
+  const normalized = list.map(complete)
   const prepared = kind.prepare(normalized, records.all().map(record => record.value))
   // Older versions fill in a missing URL when they load, without the user editing anything.
   const items = normalized.map((value, i) => ({ value: prepared[i], hash: digest({ ...value, slug: null }) }))
@@ -119,8 +122,8 @@ export function importOldLists(values: Map<string, unknown>, { pending, seed }: 
   const next = { ...marker, imported: { ...marker.imported } }
   const copies: string[] = []
   for (const list of [{ breakdowns: oldBreakdowns, library: entries ?? [] }, ...pending ? [pending] : []]) {
-    const first = importList(breakdowns, list.breakdowns, next.imported.breakdowns, (id, value) => waitFromOldList(values, id, value))
-    const second = importList(library, list.library, next.imported.library)
+    const first = importList(breakdowns, list.breakdowns, completeBreakdown, next.imported.breakdowns, (id, value) => waitFromOldList(values, id, value))
+    const second = importList(library, list.library, completeMove, next.imported.library)
     next.imported = { breakdowns: first.imported, library: second.imported }
     copies.push(...first.copies, ...second.copies)
   }

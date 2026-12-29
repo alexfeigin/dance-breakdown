@@ -2,6 +2,7 @@ import { clear, createStore, del, get, keys, set } from 'idb-keyval'
 import type { Claim } from './driveOnce'
 import { next, type Work, type WorkEvent, type WorkId } from './workState'
 import { openKv } from '../kv'
+import { oldWork } from '../migration/unversioned'
 import { drivePrefix, workDatabase, workFilesDatabase } from '../storageKeys'
 import { UserFacingError } from '../userFacingError'
 import { clone } from '../clone'
@@ -38,9 +39,11 @@ const use = <T>(change: (values: Map<string, unknown>) => T): Promise<T> =>
     if (memory) return change(memory)
     throw new RecordUnavailable(cause)
   })
+/** A record, also one that an older version stored. */
+const read = (values: Map<string, unknown>, key: string) => oldWork(values.get(key)) as Work | undefined
 /** Returns the record as it is afterwards. */
 const apply = (key: string, event: WorkEvent) => use(values => {
-  const before = values.get(key) as Work | undefined
+  const before = read(values, key)
   const after = next(before, event)
   if (after === before) return before
   if (after) values.set(key, clone(after))
@@ -116,7 +119,7 @@ export async function beginWork(work: Work): Promise<Work | undefined> {
   // The user's own wish needs no permission from these. If they can't be read, what was created is only looked for again.
   try { [stopped, finished] = [noted(key, 'stopped'), noted(key, 'finished')] } catch { /* unknown */ }
   const { begun, earlier } = await use(values => {
-    const earlier = values.get(key) as Work | undefined
+    const earlier = read(values, key)
     const usable = earlier && earlier.at > finished && !isOld(earlier) ? earlier : undefined
     const begun = clone(next(usable, { type: 'begin', work, after: Math.max(stopped, finished, earlier?.at ?? 0) })!)
     values.set(key, begun)
@@ -163,7 +166,7 @@ export async function endWork(work: Work) {
 /** As stored, or as a note says. Rejects if that can't be told, because it may have been stopped. */
 export async function loadWork<W extends WorkId>(which: W) {
   const key = workKey(which)
-  const stored = await use(values => values.get(key) as Work | undefined)
+  const stored = await use(values => read(values, key))
   return stored && !isOld(stored) ? asNoted(key, stored) as Extract<Work, { kind: W['kind'] }> : undefined
 }
 /** Only work that goes on needs the notes, so storage that can't be read stops nothing else. */
@@ -181,7 +184,7 @@ export async function unfinishedWork(account: string): Promise<Work[]> {
   const files = await storedFiles()
   const all = await use(values => new Map(values))
   const going = [...all].filter(([key, value]) => key.startsWith(workPrefix) && !isOld(value))
-    .map(([key, value]) => asNoted(key, value as Work)).filter(({ going }) => going)
+    .map(([key, value]) => asNoted(key, oldWork(value) as Work)).filter(({ going }) => going)
   const needed = new Set(going.map(({ kept }) => kept))
   // A stop that isn't stored can still be undone by closing this tab.
   if (!unstored.size) for (const key of files) if (!needed.has(key)) void del(key, store()).catch(() => {})

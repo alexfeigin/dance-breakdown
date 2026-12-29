@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { exportBackup, exportBreakdown, parseImport } from '../breakdown/transfer'
+import { firstBackup } from '../migration/__tests__/oldFormats'
 
 const asFile = (data: unknown) => JSON.parse(JSON.stringify(data))
 const file = (breakdowns: unknown[], schemaVersion = 1) => ({ app: 'wcs-sequence-planner', schemaVersion, plans: breakdowns })
@@ -28,7 +29,13 @@ it('round-trips a backup and a single Breakdown with fresh IDs', () => {
 it('opens old and incomplete files and rejects junk', () => {
   const first = (data: unknown) => parseImport(data).breakdowns[0]
   expect(first([{ title: 'Starter step', followers: 'x' }]).patterns[0], 'the first format').toMatchObject({ title: 'Starter step', followers: 'x', timestamp: null })
-  expect(first(file([{ title: 'Old', patterns: [] }]))).toMatchObject({ song: '', bpm: null })
+  expect(parseImport(firstBackup()), 'the first release').toMatchObject({
+    breakdowns: [{
+      title: 'Footwork', description: 'Saved by an early version.', slug: null, song: '', bpm: null, video: { kind: 'local', fileName: 'lesson.mp4' },
+      patterns: [{ title: 'Starter step', notes: 'One-foot crawl.', leaders: 'Lead the crawl.', followers: 'Free leg stays active.', timestamp: 6 }],
+    }],
+    library: [{ id: expect.any(String), name: 'Footwork drill' }], folders: [],
+  })
   expect(first(file([{ title: 'Old', patterns: [], video: { kind: 'link', url: 'https://example.com' } }])).video, 'an unknown kind of Video').toBeNull()
   const tempos = ['96', 95.6, 'fast', 5, 1000].map(bpm => first(file([{ title: 'T', bpm, patterns: [] }])).bpm)
   expect(tempos).toEqual([96, 96, null, null, null])

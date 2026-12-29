@@ -9,6 +9,7 @@ The Drive file ID identifies a document. The file is JSON, named by its [title](
 
 - **It reads back exactly**, with its IDs, order, Cuts and notes. Unchanged content gives the same bytes, so a checksum
   tells whether Drive has it. A local import differs: it makes new IDs and drops Drive links.
+- **`schemaVersion` is 1.** A document with another one is refused like a damaged one, and stays as it is ([ADR 0004](../adr/0004-give-stored-data-explicit-versions.md)).
 - **The Video** is `null` or `{ "kind": "drive", "id": "…", "resourceKey": "…" }`, without the key if there is none.
 - No Video bytes, access rights or recipients are in it.
 
