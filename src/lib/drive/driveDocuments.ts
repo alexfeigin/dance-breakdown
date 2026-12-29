@@ -1,5 +1,5 @@
 import type { Drive, DriveFile } from './drive'
-import { DownloadDenied, DriveError } from './driveErrors'
+import { DownloadDenied, DriveError, NotConfirmedYet } from './driveErrors'
 import { confirmed } from './driveOnce'
 import { exportBreakdown, normalizeBpm, SCHEMA_VERSION } from '../breakdown/transfer'
 import { DEFAULT_TITLES } from '../breakdown/slug'
@@ -59,7 +59,8 @@ export async function openDocument(
     return { file, breakdown: cached.breakdown }
   }
   const data = await drive.download(file, signal)
-  return { file, breakdown: readDocument(await data.text()) }
+  // Drive can take a while to compute a checksum. Edits need one to say which version they are based on.
+  return { file: file.sha256Checksum ? file : { ...file, sha256Checksum: await checksum(data) }, breakdown: readDocument(await data.text()) }
 }
 
 export async function checksum(data: Blob) {
@@ -93,6 +94,7 @@ export async function saveEdits(
   const current = await drive.metadata(ref, signal)
   if (!current.capabilities?.canDownload) throw new DownloadDenied('Download denied. Ask the owner for access.')
   if (!current.capabilities.canEdit) throw new EditingDenied('Editing denied. Check your Drive access.')
+  if (expectedHash && !current.sha256Checksum) throw new NotConfirmedYet(current.name)
   if (expectedHash && current.sha256Checksum !== expectedHash) {
     throw new RevisionChanged(current.sha256Checksum)
   }

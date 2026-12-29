@@ -1,13 +1,15 @@
-import { onScopeDispose, ref, shallowReactive, shallowRef, watch } from 'vue'
+import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { DriveFile } from '../lib/drive/drive'
 import { rememberedAccount } from '../lib/drive/rememberedGrant'
 import { breakdownTitle, count } from '../lib/wording'
-import { endWork, loadWork, RecordUnavailable, unfinishedWork, type Work } from '../lib/drive/workStore'
+import type { MoveWork, Work } from '../lib/drive/workState'
+import { loadWork, RecordUnavailable, unfinishedWork, workKey } from '../lib/drive/workStore'
+import { causedBy } from '../lib/userFacingError'
 import { carryOutCopy } from './copyToDrive'
 import { driveSession } from './driveSession'
 import type { Workspace } from './driveWorkspace'
-import { canContinue, isRunning, lockFor, runningNow, whenAnnounced } from './driveWork'
+import { canContinue, isRunning, lockFor, pause, runningNow, stall, stalled, storageFailed, tellIfCutOff, whenAnnounced } from './driveWork'
 import { tell, tellWhile } from './messages'
 import { carryOutSave } from './saveToDrive'
 import { readFailed } from './store'
@@ -20,13 +22,14 @@ import { useEventListener } from '@vueuse/core'
  * and as soon as that account is connected.
  */
 
-interface Kind<W extends Work> {
+type Continued = Exclude<Work, MoveWork>
+interface Kind<W extends Continued> {
   /** Goes on, and tells what came of it. */
   resume: (target: Workspace, work: W, open: (file: DriveFile) => Promise<unknown>) => Promise<unknown>
-  /** What isn't finished, and what is safe meanwhile. Nothing if it doesn't wait for a connection. */
-  unfinished?: (work: W) => [what: string, kept: string]
+  /** What isn't finished, and what is safe meanwhile. */
+  unfinished: (work: W) => [what: string, kept: string]
 }
-const kinds: { [K in Work['kind']]: Kind<Extract<Work, { kind: K }>> } = {
+const kinds: { [K in Continued['kind']]: Kind<Extract<Work, { kind: K }>> } = {
   save: {
     resume: (target, work) => carryOutSave(target, work, undefined, true),
     unfinished: ({ title }) => ['Saving “' + breakdownTitle(title) + '” to Google Drive', 'It is still on this browser.'],
@@ -37,32 +40,23 @@ const kinds: { [K in Work['kind']]: Kind<Extract<Work, { kind: K }>> } = {
   },
   video: {
     resume: (target, work) => carryOutVideo(target, work),
-    unfinished: ({ title, fileName }) => ['Uploading “' + fileName + '” for “' + breakdownTitle(title) + '”', 'The Breakdown is unchanged.'],
-  },
-  // Nothing is given or taken by itself: who should have access can have changed since.
-  move: {
-    async resume(target, work) {
-      await endWork(work)
-      tell('“' + work.name + '” was being moved in Google Drive when the page closed. Check in Drive where it is and who has access to it.',
-        { tone: 'warning', signal: target.accountSignal })
-    },
+    unfinished: ({ title, fileName }) => ['Uploading “' + fileName + '” for “' + breakdownTitle(title) + '”', 'The Breakdown may not use it yet.'],
   },
 }
-const kindOf = <W extends Work>(work: W) => kinds[work.kind] as unknown as Kind<W>
-
-/** Before looking again, if nothing says when that makes sense. */
-const pause = 30_000
+const kindOf = <W extends Continued>(work: W) => kinds[work.kind] as unknown as Kind<W>
+/** Everything but a move. Nothing is given or taken by itself: who should have access can have changed since. */
+const goesOn = (work: Work): work is Continued => work.kind !== 'move'
+const tellMove = (target: Workspace) => ({ name }: MoveWork) => tell('“' + name + '” was being moved in Google Drive when the page closed or the account was disconnected. '
+  + 'Check in Drive where it is and who has access to it.', { tone: 'warning', signal: target.accountSignal })
 
 /** For the app itself, once. */
 export function useUnfinishedWork() {
   const router = useRouter()
   const open = async (file: DriveFile) => !await router.push({ name: 'drive', params: { fileId: file.id } })
   /** What waits for a connection, and isn't being done in any tab. */
-  const waiting = shallowRef<Work[]>([])
-  /** By lock, with the connection it is lined up for. */
+  const waiting = shallowRef<Continued[]>([])
+  /** By record, with the connection it is lined up for. */
   const queued = new Map<string, AbortSignal>()
-  /** What could not even begin, by lock, and why. Only here, because storage may be the reason. */
-  const failed = shallowReactive(new Map<string, { until: number; why: string }>())
   /** What is unfinished isn't known. */
   const unreadable = ref(false)
   let turn: Promise<unknown> = Promise.resolve()
@@ -74,13 +68,14 @@ export function useUnfinishedWork() {
   const account = () => driveSession.workspace.value?.account.permissionId ?? driveSession.lapsed.value?.account ?? rememberedAccount()
 
   async function resume(target: Workspace, found: Work, now: boolean) {
-    const name = lockFor(found)
-    if (queued.get(name) === target.signal || isRunning(found)) return
-    if (!now && (failed.get(name)?.until ?? 0) > Date.now()) return
-    queued.set(name, target.signal)
+    const key = workKey(found)
+    if (queued.get(key) === target.signal || isRunning(found)) return
+    if (!now && (stalled.get(key)?.until ?? 0) > Date.now()) return
+    queued.set(key, target.signal)
     try {
+      if (!goesOn(found)) return await tellIfCutOff(target, found, tellMove(target))
       // Another tab that is doing it keeps the lock. When that closes, this one goes on.
-      await navigator.locks.request(name, { signal: target.signal }, () => {})
+      await navigator.locks.request(lockFor(found), { signal: target.signal }, () => {})
       const next = turn.then(async () => {
         // It may be finished, stopped or begun again by now.
         const work = await loadWork(found)
@@ -88,15 +83,17 @@ export function useUnfinishedWork() {
         // The tab that had it is waiting for Drive. `now` says that this can work already, unless that was found out since.
         if (work.later && work.later.at > Date.now() && !(now && work.later.tries === found.later?.tries)) return
         await kindOf(work).resume(target, work, open)
-        failed.delete(name)
       }).catch(cause => {
         console.error('Going on with work failed', cause)
-        failed.set(name, { until: Date.now() + pause, why: cause instanceof RecordUnavailable ? 'This browser’s storage doesn’t answer right now.' : 'It could not begin.' })
+        stall(key, causedBy(cause, RecordUnavailable) ? storageFailed : 'It could not begin.')
       })
       turn = next
       await next
-    } catch { /* The connection ended first. The next one looks again. */ } finally {
-      if (queued.get(name) === target.signal) queued.delete(name)
+    } catch (cause) {
+      // Otherwise the connection ended first, and the next one looks again.
+      if (!target.signal.aborted) throw cause
+    } finally {
+      if (queued.get(key) === target.signal) queued.delete(key)
     }
   }
 
@@ -130,14 +127,16 @@ export function useUnfinishedWork() {
     const works = id ? await unfinishedWork(id) : []
     const held = new Set(canContinue() ? (await navigator.locks.query()).held?.map(lock => lock.name) : [])
     if (id !== account()) return
-    const unfinished = works.filter(work => kindOf(work).unfinished)
-    waiting.value = unfinished.filter(work => !isRunning(work) && !held.has(lockFor(work))
-      && queued.get(lockFor(work)) !== (driveSession.workspace.value?.signal ?? null))
+    const unfinished = works.filter(goesOn)
+    /** Neither done nor lined up for in this tab, so only the timer brings it back here. */
+    const idle = unfinished.filter(work => !isRunning(work) && queued.get(workKey(work)) !== (driveSession.workspace.value?.signal ?? null))
+    waiting.value = idle.filter(work => !held.has(lockFor(work)))
     clearTimeout(timer)
     trying.value = unfinished.some(work => work.later)
-    if (waiting.value.length && driveSession.workspace.value && canContinue()) {
+    // Also what another tab holds: this one can have lost the race for it, and that one can close.
+    if (idle.length && driveSession.workspace.value && canContinue()) {
       // This just looked. What is due and still waits didn't work, so it never tries again without a pause.
-      const due = Math.min(...waiting.value.map(work => Math.max(work.later?.at ?? 0, failed.get(lockFor(work))?.until ?? 0) - Date.now()).map(left => left > 0 ? left : pause))
+      const due = Math.min(...idle.map(work => Math.max(work.later?.at ?? 0, stalled.get(workKey(work))?.until ?? 0) - Date.now()).map(left => left > 0 ? left : pause))
       timer = setTimeout(() => look(), due)
     }
   }
@@ -162,10 +161,10 @@ export function useUnfinishedWork() {
     if (unreadable.value) return 'This browser’s storage doesn’t answer, so the app can’t tell whether work with Google Drive is unfinished. It keeps trying.'
     const [first, ...others] = waiting.value.filter(work => work.account === mine)
     if (!first) return ''
-    const [what, kept] = kindOf(first).unfinished!(first)
+    const [what, kept] = kindOf(first).unfinished(first)
     const more = others.length ? ' ' + count(others.length, 'other task') + ' also ' + (others.length === 1 ? 'waits.' : 'wait.') : ''
     return what + ' isn’t finished. ' + kept + ' ' + (!canContinue() ? 'This browser can’t go on with it by itself, so start it again.'
-      : driveSession.workspace.value ? (failed.get(lockFor(first))?.why ?? 'Drive doesn’t answer right now.') + ' The app keeps trying.'
+      : driveSession.workspace.value ? (stalled.get(workKey(first))?.why ?? 'Drive doesn’t answer right now.') + ' The app keeps trying.'
         : 'It goes on when you reconnect.') + more
   }, () => (toldFor = account(), {
     tone: 'warning',

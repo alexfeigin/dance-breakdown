@@ -183,7 +183,8 @@ export class FakeDrive implements Drive {
   reserve = async () => this.permissionId + '-' + this.nextId++
 
   async metadata(ref: DriveReference) {
-    return this.withView(await this.live(ref))
+    // An answer doesn't change when the file does later.
+    return { ...this.withView(await this.live(ref)) }
   }
 
   /** The stored file itself, for changes. */

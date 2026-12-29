@@ -63,7 +63,7 @@ export function duplicateInDrive(target: Workspace, file: DriveFile, page: Abort
       try {
         const made = await createDocument({ drive: lease ? leasedDrive(drive, lease) : drive, account, signal }, doc, breakdown, confirm, hash => {
           doc.hashes.push(hash)
-          draft.replace(breakdown, undefined, hash)
+          draft.replace(breakdown, undefined, [hash])
         })
         draft.replace()
         if (!made) return false

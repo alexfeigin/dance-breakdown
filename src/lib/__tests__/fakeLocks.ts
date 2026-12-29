@@ -20,13 +20,17 @@ export function fakeLocks() {
     if (index >= 0) queue.splice(index, 1)[0].grant()
   }
 
-  class Channel {
+  class Channel extends EventTarget {
     onmessage?: (event: { data: unknown }) => void
     readonly tab = tab
-    constructor(readonly name: string) { channels.add(this) }
+    constructor(readonly name: string) {
+      super()
+      channels.add(this)
+      this.addEventListener('message', event => this.onmessage?.(event as MessageEvent))
+    }
     postMessage(data: unknown) {
       for (const other of channels) {
-        if (other !== this && other.name === this.name) deliver(other.tab, () => { if (channels.has(other)) other.onmessage?.({ data }) })
+        if (other !== this && other.name === this.name) deliver(other.tab, () => { if (channels.has(other)) other.dispatchEvent(new MessageEvent('message', { data })) })
       }
     }
     close() { channels.delete(this) }
@@ -50,7 +54,10 @@ export function fakeLocks() {
           deliver(clientId, () => Promise.resolve(run({ name })).then(result => {
             if (held.get(name) === lock) lock.end(false)
             resolve(result)
-          }, reject))
+          }, cause => {
+            if (held.get(name) === lock) lock.end(false)
+            reject(cause)
+          }))
         }
         const waiting = { name, grant }
         const abort = () => {

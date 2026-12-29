@@ -8,7 +8,8 @@ import { exclusively } from '../locks'
 import { drivePrefix } from '../storageKeys'
 import { withoutFolder } from '../breakdown/transfer'
 import type { Breakdown } from '../breakdown/types'
-import { loadWork, videoClaim, type SaveWork } from './workStore'
+import type { SaveWork } from './workState'
+import { videoClaim } from './workStore'
 import { clone } from '../clone'
 import { untilAny } from '../signals'
 
@@ -32,7 +33,7 @@ export async function uploadVideo(workspace: ConnectedWorkspace, file: File, sig
   const hash = await checksum(file)
   signal.throwIfAborted()
   const { drive, videos, account } = workspace
-  const { key, load, keep } = videoClaim(account.permissionId, videos.id, hash)
+  const { key, load, keep, forget } = videoClaim(account.permissionId, videos.id, hash)
   return exclusively(drivePrefix + key, signal, async () => {
     const existing = (await children(drive, videos.id, signal)).find(item =>
       item.ownedByMe && item.sha256Checksum === hash && item.capabilities?.canDownload)
@@ -46,7 +47,7 @@ export async function uploadVideo(workspace: ConnectedWorkspace, file: File, sig
     }
     report('Uploading Video · 0%')
     const uploaded = await createOnce({
-      drive, claim, keep, hash,
+      drive, claim, keep, forget, hash,
       before: () => checkFolder(drive, videos, signal),
       create: id => drive.upload({ id, create: { name: file.name, parent: videos.id }, data: file }, signal,
         bytes => report('Uploading Video · ' + Math.floor(100 * bytes / file.size) + '%')),
@@ -57,16 +58,11 @@ export async function uploadVideo(workspace: ConnectedWorkspace, file: File, sig
   })
 }
 
-/** The record for a save that the user asks for now. It goes on with the document of an earlier try. */
-export async function saveWork({ account }: ConnectedWorkspace, { id, title }: Breakdown, destination: Destination, file?: File): Promise<SaveWork> {
-  const which = { kind: 'save', account: account.permissionId, of: id } as const
-  const earlier = await loadWork(which)
-  return {
-    ...which, going: true, at: Date.now(), title, destination,
-    file: file && { name: file.name, size: file.size, lastModified: file.lastModified },
-    document: earlier?.document, sentTitle: earlier?.sentTitle,
-  }
-}
+/** The record for a save that the user asks for now. */
+export const saveWork = ({ account }: ConnectedWorkspace, { id, title }: Breakdown, destination: Destination, file?: File): SaveWork => ({
+  kind: 'save', account: account.permissionId, of: id, going: true, at: Date.now(), title, destination,
+  file: file && { name: file.name, size: file.size, lastModified: file.lastModified },
+})
 
 /** The recording is needed again, and this browser doesn't have it any more. */
 export class VideoNeeded extends DriveError {
@@ -123,7 +119,7 @@ export async function saveLocal(
   const before = work.sentTitle
   let folders: DriveFile[] | undefined
   let document = await createOnce({
-    drive, claim: work.document, hash,
+    drive, claim: work.document, hash, forget: end,
     async keep(claim) {
       Object.assign(work, { document: claim, sentTitle: saved.title })
       await keep()
@@ -139,20 +135,12 @@ export async function saveLocal(
     work.document!.hashes.push(hash)
     work.sentTitle = saved.title
     await keep()
-    let shared: DriveFile | undefined
     document = await saveEdits(drive, document, breakdown, signal, document.sha256Checksum, (_, now) => {
       // It can be shared after the first check. Newer private edits must not follow.
       if (now.shared === false) return
-      shared = now
-      throw new EarlierFileFound({ ...now })
-    }, before).catch(async cause => {
-      if (shared) await end()
-      throw cause
-    })
-    if (document.shared !== false) {
-      await end()
-      throw new EarlierFileFound({ ...document })
-    }
+      throw new EarlierFileFound({ ...now }, end)
+    }, before)
+    if (document.shared !== false) throw new EarlierFileFound({ ...document }, end)
   }
   folders ??= await confirmDestination(workspace, work.destination, signal).then(({ found }) => found, () => [])
   // An earlier try can have used another folder, or the user moved it since.

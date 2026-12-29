@@ -113,7 +113,7 @@ export const peekDraft = (account: string, id: string) => openEntry(keys(account
 
 /** The entries with a draft. First the one that continues `current`, the revision in Drive, and then the newest. */
 function waiting(account: string, id: string, current?: string) {
-  const continues = ({ baseHash, sentHash }: DriveDraft) => !!current && [baseHash, sentHash].includes(current)
+  const continues = ({ baseHash, sent }: DriveDraft) => !!current && [baseHash, ...sent].includes(current)
   return keys(account, id).map(key => ({ key, entry: openEntry(key) })).filter(({ entry }) => entry.breakdown)
     .sort((a, b) => Number(continues(b.entry)) - Number(continues(a.entry)) || b.entry.breakdown!.updatedAt - a.entry.breakdown!.updatedAt)
 }
@@ -160,7 +160,8 @@ function openEntry(key: string, elsewhere?: () => string) {
   /** The Breakdown this entry last held, also after another tab took it over. */
   let last = breakdown && JSON.stringify(breakdown)
 
-  const { baseHash, sentHash, create, by } = previous === null ? {} : JSON.parse(previous)
+  // `sentHash` is the last one sent. Drafts from before #121 have only that, and tabs that run an older version read it.
+  const { baseHash, sentHash, sentHashes, create, by } = previous === null ? {} : JSON.parse(previous)
 
   function current() {
     return localStorage.getItem(key) === previous
@@ -171,10 +172,11 @@ function openEntry(key: string, elsewhere?: () => string) {
     /** The tab that wrote it. Drafts from before #100 don't say. */
     by: typeof by === 'string' ? by : undefined,
     baseHash: typeof baseHash === 'string' ? baseHash : undefined,
-    sentHash: typeof sentHash === 'string' ? sentHash : undefined,
+    /** Checksums of what was sent without an answer, oldest first. */
+    sent: (Array.isArray(sentHashes) && sentHashes.at(-1) === sentHash ? sentHashes : [sentHash]).filter(hash => typeof hash === 'string') as string[],
     /** Set until Drive has the file. Stored with the next `replace`. */
     create: validNew(create) ? create : undefined as NewDocument | undefined,
-    replace(next?: Breakdown, baseHash?: string, sentHash?: string) {
+    replace(next?: Breakdown, baseHash?: string, sent: readonly string[] = []) {
       const mine = current()
       const content = next && JSON.stringify(next)
       if (!mine) {
@@ -184,7 +186,7 @@ function openEntry(key: string, elsewhere?: () => string) {
       }
       const old = mine && previous !== null ? key : undefined
       if (next) {
-        const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash, create: entry.create, by: thisTab() })
+        const text = JSON.stringify({ ...exportBreakdown(next), baseHash, sentHash: sent.at(-1), sentHashes: sent.length > 1 ? sent : undefined, create: entry.create, by: thisTab() })
         // A new key for every version. A tab that is just taking this draft over removes
         // only the version it read, never one stored a moment later.
         const to = elsewhere?.() ?? key

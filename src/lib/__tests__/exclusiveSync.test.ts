@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createDocumentCache } from '../../composables/documentCache'
 import { useDriveSync } from '../../composables/driveSync'
 import { discoverWorkspace } from '../drive/drive'
-import { openDocument, readDocument } from '../drive/driveDocuments'
+import { openDocument, readDocument, saveEdits } from '../drive/driveDocuments'
 import type { EditLease } from '../drive/editLease'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { FakeDrive } from './fakeDrive'
@@ -75,7 +75,7 @@ async function setup() {
     })
     return release
   }
-  return { drive, file, open, read, upload, saved, lateUpload }
+  return { drive, file, workspace, open, read, upload, saved, lateUpload }
 }
 
 
@@ -132,7 +132,7 @@ it('a tab that wakes up after losing the lease cannot write to its successor’s
 })
 
 it('brings a newer version back when the previous tab’s upload lands on top of it', async () => {
-  const { open, saved, lateUpload } = await setup()
+  const { drive, file, workspace, open, saved, lateUpload } = await setup()
   const lease = fakeLease()
   const a = await open(lease)
   await a.type('First')
@@ -150,8 +150,29 @@ it('brings a newer version back when the previous tab’s upload lands on top of
   expect(await saved()).toBe('First')
   await b.refresh()
   expect(b.rescued.value).toBe(1)
-  expect(b.warning.value).toContain('Yours is kept as a draft.')
+  expect(b.warning.value).toContain('your newer version. Yours is kept as a draft.')
   await b.take(fakeLease())
   await pass(5000)
   expect([b.conflict.value, b.breakdown.value!.title, await saved()]).toEqual([true, 'Second', 'First'])
+  await b.resolveDraft('discard', async () => true)
+
+  // Another device's version waits for a choice, and an upload from here lands on top of it.
+  const arrive = lateUpload()
+  await b.type('Third')
+  const saving = b.save()
+  await pass()
+  b.detach()
+  await saveEdits(drive, file, makeBreakdown({ title: 'From the phone' }), forever)
+  b.attach({ ...workspace, documents: createDocumentCache(workspace) }, forever)
+  await pass()
+  expect([b.conflict.value, b.theirs.value?.title]).toEqual([true, 'From the phone'])
+  arrive()
+  await saving
+  await pass()
+  expect(await saved()).toBe('Third')
+  await b.refresh()
+  await pass(5000)
+  expect([b.dirty.value, b.breakdown.value!.title]).toEqual([false, 'Third'])
+  await b.take(fakeLease())
+  expect([b.conflict.value, b.breakdown.value!.title, b.theirs.value?.title]).toEqual([true, 'From the phone', 'Third'])
 })

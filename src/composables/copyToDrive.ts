@@ -3,7 +3,7 @@ import { CopySourceChanged, copyToDrive, readCopySource, type CopySource } from 
 import { EarlierFileFound } from '../lib/drive/driveOnce'
 import { explain } from '../lib/userFacingError'
 import { about } from '../lib/wording'
-import type { CopyWork } from '../lib/drive/workStore'
+import type { CopyWork } from '../lib/drive/workState'
 import type { Workspace } from './driveWorkspace'
 import { carryOut } from './driveWork'
 import { tell } from './messages'

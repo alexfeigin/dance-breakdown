@@ -130,26 +130,30 @@ export async function seedStorage(page: Page, data: {
   plans?: unknown
   library?: unknown
   local?: Record<string, string>
+  /** Unfinished work with Drive, by key. */
+  work?: Record<string, unknown>
 }) {
   await page.route('**/__seed', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>seed</title>' }))
   await page.goto('__seed')
-  await page.evaluate(async ({ plans, library, local }) => {
+  await page.evaluate(async ({ plans, library, local, work = {} }) => {
     for (const [key, value] of Object.entries(local ?? {})) localStorage.setItem(key, value)
-    if (plans === undefined && library === undefined) return
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('wcs-sequence-planner')
-      request.onupgradeneeded = () => request.result.createObjectStore('kv')
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => reject(request.error)
-    })
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction('kv', 'readwrite')
-      if (plans !== undefined) tx.objectStore('kv').put(plans, 'plans')
-      if (library !== undefined) tx.objectStore('kv').put(library, 'library')
-      tx.oncomplete = () => resolve()
-      tx.onerror = () => reject(tx.error)
-    })
-    db.close()
+    for (const [name, store, values] of [['wcs-sequence-planner', 'kv', { plans, library }], ['dance-breakdown-work', 'work', work]] as const) {
+      const entries = Object.entries(values).filter(([, value]) => value !== undefined)
+      if (!entries.length) continue
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name)
+        request.onupgradeneeded = () => request.result.createObjectStore(store)
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite')
+        for (const [key, value] of entries) tx.objectStore(store).put(value, key)
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error)
+      })
+      db.close()
+    }
   }, data)
   await page.unroute('**/__seed')
 }

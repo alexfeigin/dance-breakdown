@@ -22,3 +22,5 @@ export const entries = async () => {
 export const set = async (key: string, value: unknown) => { views.set(key, value) }
 export const del = async (key: string) => { views.delete(key) }
 export const clear = async () => { views.clear() }
+export const get = async (key: string) => views.get(key)
+export const keys = async () => [...views.keys()]

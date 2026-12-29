@@ -8,6 +8,7 @@ import { folderHover, openDelay } from '../folderHover'
 import { exportBreakdown } from '../breakdown/transfer'
 import { makeBreakdown } from '../breakdown/seed'
 import { FakeDrive } from './fakeDrive'
+import { unfinishedWork } from '../drive/workStore'
 
 vi.mock('idb-keyval', () => import('./fakeViews'))
 // Files of this browser play in a page, which there is none of here.
@@ -103,6 +104,33 @@ it('says whose access Undo could not take back, and to nobody after Disconnect',
   await session.connect()
   expect(messages).toEqual([])
   expect(missed.map(message => message.text)).toContain('“Turn” was not shared')
+  // Disconnect ends another move before Drive says who has access. That is told when this account is back.
+  const again = session.workspace.value!
+  item.parents = [course.id]
+  drive.grants.set(item.id, [guest])
+  const asked = new Promise<void>(resolve => {
+    vi.spyOn(drive, 'permissions').mockImplementation(async file => {
+      if (item.parents![0] === course.id) return FakeDrive.prototype.permissions.call(drive, file)
+      resolve()
+      return new Promise((_, reject) => again.signal.addEventListener('abort', () => reject(again.signal.reason)))
+    })
+  })
+  const cutOff = moveInDrive(again, item, [breakdowns, course], [breakdowns]).catch(() => {})
+  await vi.waitFor(() => confirmation.value!.finish({ alternative: false }))
+  await asked
   await session.disconnect()
+  await cutOff
   expect([...messages, ...missed]).toEqual([])
+  const cut = await unfinishedWork(again.account.permissionId)
+  expect(cut).toMatchObject([{ kind: 'move', name: 'Turn' }])
+  // A later move of the same thing, which ends well, leaves that to be told.
+  vi.mocked(drive.permissions).mockRestore()
+  await session.connect()
+  item.parents = [course.id]
+  drive.grants.set(item.id, [])
+  drive.grants.set(course.id, [])
+  const later = moveInDrive(session.workspace.value!, item, [breakdowns, course], [breakdowns])
+  await vi.waitFor(() => confirmation.value!.finish({ alternative: false }))
+  expect((await later)!.problem).toBeUndefined()
+  expect(await unfinishedWork(again.account.permissionId)).toEqual(cut)
 })

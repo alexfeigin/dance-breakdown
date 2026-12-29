@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ask } from '../composables/confirmation'
+import { useLifetime } from '../composables/lifetime'
 import type { Breakdown } from '../lib/breakdown/types'
 import { differences } from '../lib/breakdown/versions'
+import { untilAny } from '../lib/signals'
 import { breakdownTitle } from '../lib/wording'
 
 /*
@@ -14,6 +16,8 @@ interface Version { label: string; breakdown: Breakdown; unavailable?: string }
 const props = defineProps<{ first: Version; second: Version; busy?: boolean; signal?: AbortSignal }>()
 const emit = defineEmits<{ keep: [version: 'first' | 'second'] }>()
 const versions = computed(() => (['first', 'second'] as const).map(key => ({ key, ...props[key] })))
+/** The question goes with the panel, such as when one of the versions is gone. */
+const lifetime = useLifetime()
 const different = computed(() => differences(props.first.breakdown, props.second.breakdown))
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
 const changed = ({ updatedAt }: Breakdown) => updatedAt ? 'Changed ' + dates.format(updatedAt) : ''
@@ -26,7 +30,7 @@ async function keep(key: 'first' | 'second') {
     title: 'Keep this version?',
     message: `${kept.label} of “${breakdownTitle(kept.breakdown.title)}” stays. ${other.label} is replaced, and can’t be brought back.`,
     action: 'Keep this version', destructive: true,
-  }, props.signal)) return
+  }, untilAny(props.signal, lifetime))) return
   const now = key === 'first' ? [props.first, props.second] : [props.second, props.first]
   if (JSON.stringify(now.map(version => version.breakdown)) === seen) emit('keep', key)
 }
@@ -42,8 +46,8 @@ async function keep(key: 'first' | 'second') {
         <p class="muted">{{ changed(version.breakdown) }}</p>
         <dl v-if="different.length">
           <template v-for="(item, i) in different" :key="i">
-            <dt>{{ item.what }}</dt>
-            <dd>{{ item[version.key] }}</dd>
+            <dt>{{ item[version.key].what }}</dt>
+            <dd>{{ item[version.key].is }}</dd>
           </template>
         </dl>
         <p v-if="version.unavailable" class="muted">{{ version.unavailable }}</p>
