@@ -23,9 +23,9 @@ export const videoWork = (target: Workspace, document: DriveReference, breakdown
   document: { id: document.id, resourceKey: document.resourceKey }, title: breakdown.title, fileName: file.name, previous: driveVideo(breakdown),
 })
 
-/** The Video is in Drive, and the Breakdown doesn't use it yet. */
+/** The Video is in Drive, and this tab didn't put it in the Breakdown. An earlier try can have, without an answer. */
 export function tellVideoWaits(target: Workspace, { fileName, title }: VideoWork) {
-  tell('“' + fileName + '” is in your Videos folder. “' + breakdownTitle(title) + '” doesn’t use it yet. Open it to add the Video from there.',
+  tell('“' + fileName + '” is in your Videos folder. “' + breakdownTitle(title) + '” may not use it yet. Open it to check, and to add the Video from there.',
     { tone: 'warning', signal: target.accountSignal })
 }
 
@@ -68,10 +68,10 @@ export async function carryOutVideo(target: Workspace, work: VideoWork) {
     if (ending.value) tell(about(title, 'Video change saved.'), { signal: accountSignal })
     else tellVideoWaits(target, work)
   } else if (ending.state === 'stopped') {
-    tell(about(title, 'The upload of “' + work.fileName + '” was stopped. The Breakdown is unchanged.'), { tone: 'warning', signal: accountSignal })
+    tell(about(title, 'The upload of “' + work.fileName + '” was stopped. The Breakdown may use it already, so check that before you choose it again.'), { tone: 'warning', signal: accountSignal })
   } else if (ending.state === 'failed') {
-    tell(about(title, '“' + work.fileName + '” was not added. ' + (ending.cause instanceof VideoNeeded
-      ? 'The page closed before it was sent, and this browser could not keep it. Choose the file again.'
-      : explain(ending.cause) ?? 'Choose the file again.')), { tone: 'error', signal: accountSignal })
+    tell(about(title, 'It isn’t confirmed that “' + work.fileName + '” was added. ' + (ending.cause instanceof VideoNeeded
+      ? 'The page closed meanwhile, and this browser could not keep the file. '
+      : explain(ending.cause) ? explain(ending.cause) + ' ' : '') + 'If the Breakdown doesn’t use it, choose the file again.'), { tone: 'error', signal: accountSignal })
   }
 }

@@ -5,12 +5,16 @@ import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { exportBreakdown } from '../breakdown/transfer'
 import type { Breakdown } from '../breakdown/types'
 import { FakeDrive } from './fakeDrive'
-import { commit, fakePage, fakeStorage, read, resetKv } from './fakeKv'
+import { views } from './fakeViews'
+import { commit, crash, fakePage, fakeStorage, read, resetKv } from './fakeKv'
 import { fakeLocks } from './fakeLocks'
 
 vi.mock('../kv', () => import('./fakeKv'))
+// Where the app keeps video files.
+vi.mock('idb-keyval', () => import('./fakeViews'))
 beforeEach(() => {
   resetKv()
+  views.clear()
   // A browser that has a database. Without one, the app remembers things only for the page.
   vi.stubGlobal('indexedDB', {})
 })
@@ -88,6 +92,52 @@ it('lost answers make nothing twice, also after a reload and an edit', async () 
   expect(names()).toEqual(['Practice'])
 })
 
+let tabs = 0
+/** The app in a tab, connected, with these Breakdowns on this browser. Only its storage, its page and Google are fakes. */
+async function openTab(locks: ReturnType<typeof fakeLocks>, target: Awaited<ReturnType<typeof connect>>['target'], breakdowns: Breakdown[], hasLocks = true) {
+  await reload()
+  const name = 'tab ' + ++tabs
+  locks.use(name)
+  if (!hasLocks) vi.stubGlobal('navigator', {})
+  // Files of this browser play in a page, which there is none of here.
+  vi.doMock('../../composables/localVideos', () => ({ getLocalVideo: () => undefined, releaseLocalVideo: () => undefined }))
+  const page = fakePage()
+  const [{ createApp, effectScope }, { state }, { driveSession }, { carryOutSave }, { useUnfinishedWork }, { messages, missed, act }, { saveWork }, { routerKey }, { carryOutCopy }, { copyWork, readCopySource }] = await Promise.all([
+    import('vue'), import('../../composables/localState'), import('../../composables/driveSession'), import('../../composables/saveToDrive'),
+    import('../../composables/unfinishedWork'), import('../../composables/messages'), import('../drive/driveSave'), import('vue-router'), import('../../composables/copyToDrive'), import('../drive/driveCopy')])
+  const tab = new AbortController()
+  const workspace = { ...target, signal: tab.signal, accountSignal: tab.signal, documents: { remember() {} }, added() {}, selected() {} } as never
+  state.breakdowns = breakdowns
+  state.loaded = true
+  driveSession.workspace.value = workspace
+  const scope = effectScope()
+  // It asks for the router, to open a copy.
+  createApp({}).provide(routerKey, {} as never).runWithContext(() => scope.run(useUnfinishedWork))
+  return {
+    save: (breakdown: Breakdown, file?: File) => carryOutSave(workspace, saveWork(target, breakdown, { path: [], found: [target.breakdowns], missing: [] }, file), file),
+    async copy(id: string) {
+      const source = await readCopySource(target.drive, { id }, tab.signal)
+      return carryOutCopy(workspace, await copyWork(target, source, 'none'), async () => {}, source)
+    },
+    look: () => page.window.dispatchEvent(new Event('online')),
+    said: () => [...messages, ...missed].map(({ text }) => text).join(' | '),
+    cancel() {
+      const message = messages.find(({ actions }) => actions[0]?.label === 'Cancel upload')!
+      return act(message, message.actions[0])
+    },
+    close() {
+      locks.close(name)
+      scope.stop()
+      tab.abort()
+    },
+  }
+}
+/** Lets timers run, and the checksums and transactions that fake timers don't wait for. */
+async function pass(ms = 0) {
+  await vi.advanceTimersByTimeAsync(ms)
+  for (let i = 0; i < 60; i++) await crypto.subtle.digest('SHA-256', new Uint8Array(1))
+}
+
 it('an earlier try that was changed, shared or deleted in Drive is left alone', async () => {
   const { drive, target, lose, names, content } = await connect()
   const metadata = drive.metadata.bind(drive)
@@ -126,49 +176,60 @@ it('an earlier try that was changed, shared or deleted in Drive is left alone', 
     expect((await content(file.id)).description, title).toBe(mine)
     expect(names().filter(name => name === title + '.breakdown'), title).toHaveLength(told ? 2 : 1)
   }
-})
 
-let tabs = 0
-/** The app in a tab, connected, with these Breakdowns on this browser. Only its storage, its page and Google are fakes. */
-async function openTab(locks: ReturnType<typeof fakeLocks>, target: Awaited<ReturnType<typeof connect>>['target'], breakdowns: Breakdown[], hasLocks = true) {
-  await reload()
-  const name = 'tab ' + ++tabs
-  locks.use(name)
-  if (!hasLocks) vi.stubGlobal('navigator', {})
-  // Files of this browser play in a page, which there is none of here.
-  vi.doMock('../../composables/localVideos', () => ({ getLocalVideo: () => undefined, releaseLocalVideo: () => undefined }))
-  const page = fakePage()
-  const [{ createApp, effectScope }, { state }, { driveSession }, { carryOutSave }, { useUnfinishedWork }, { messages, missed, act }, { saveWork }, { routerKey }] = await Promise.all([
-    import('vue'), import('../../composables/localState'), import('../../composables/driveSession'), import('../../composables/saveToDrive'),
-    import('../../composables/unfinishedWork'), import('../../composables/messages'), import('../drive/driveSave'), import('vue-router')])
-  const tab = new AbortController()
-  const workspace = { ...target, signal: tab.signal, accountSignal: tab.signal, documents: { remember() {} }, added() {} } as never
-  state.breakdowns = breakdowns
-  state.loaded = true
-  driveSession.workspace.value = workspace
-  const scope = effectScope()
-  // It asks for the router, to open a copy.
-  createApp({}).provide(routerKey, {} as never).runWithContext(() => scope.run(useUnfinishedWork))
-  return {
-    save: (breakdown: Breakdown) => carryOutSave(workspace, saveWork(target, breakdown, { path: [], found: [target.breakdowns], missing: [] })),
-    look: () => page.window.dispatchEvent(new Event('online')),
-    said: () => [...messages, ...missed].map(({ text }) => text).join(' | '),
-    cancel() {
-      const message = messages.find(({ actions }) => actions[0]?.label === 'Cancel upload')!
-      return act(message, message.actions[0])
-    },
-    close() {
-      locks.close(name)
-      scope.stop()
-      tab.abort()
-    },
+  // The same when the app goes on by itself, wherever the tab dies while it finds that out.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+  vi.stubGlobal('IDBKeyRange', { bound: (from: string, to: string) => [from, to] })
+  fakeStorage()
+  const locks = fakeLocks()
+  for (const what of ['Document', 'Video', 'Copy'] as const) for (const write of [1, 2, 3, 4]) {
+    const title = what + ' ' + write
+    const file = what === 'Video' ? new File([title], title + '.mp4', { type: 'video/mp4' }) : undefined
+    const breakdown = lesson({ title, video: file ? { kind: 'local', fileName: file.name } : null })
+    const source = what === 'Copy' ? (await (await reload()).save(target, breakdown)).file.id : undefined
+    const start = () => openTab(locks, target, source ? [] : [breakdown])
+    const ask = () => source ? tab.copy(source) : tab.save(breakdown, file)
+    const sent = () => drive.files.filter(({ name }) => name === (file?.name ?? title + (source ? ' (copy)' : '') + '.breakdown'))
+    let tab = await start()
+    lose('upload')
+    await ask()
+    expect(sent(), title).toHaveLength(1)
+    Object.assign(sent()[0], { shared: true, parents: file ? ['elsewhere'] : sent()[0].parents })
+    let left = write
+    commit.mockImplementation(async () => { if (!--left) crash() })
+    await pass(31_000)
+    // Until it died, or had nothing more to store.
+    for (let i = 0; i < 5 && left > 0; i++) await pass()
+    commit.mockReset().mockImplementation(async () => {})
+    tab.close()
+    tab = await start()
+    await pass(65_000)
+    expect(sent(), title).toHaveLength(1)
+    // The user asks again. If nobody told them yet, the first answer does.
+    await ask()
+    if (sent().length === 1) await ask()
+    expect(sent(), title).toHaveLength(2)
+    tab.close()
+    await pass()
   }
-}
-/** Lets timers run, and the checksums and transactions that fake timers don't wait for. */
-async function pass(ms = 0) {
-  await vi.advanceTimersByTimeAsync(ms)
-  for (let i = 0; i < 60; i++) await crypto.subtle.digest('SHA-256', new Uint8Array(1))
-}
+
+  // Two Breakdowns need the same Video. Giving up an old upload for one keeps what the other has sent since.
+  const { uploadVideo } = await import('../drive/driveSave')
+  const file = new File(['shared'], 'shared.mp4', { type: 'video/mp4' })
+  const upload = () => uploadVideo(target, file, new AbortController().signal, vi.fn()).catch(error => error)
+  const sent = () => drive.files.filter(({ name }) => name === file.name)
+  lose('upload')
+  await upload()
+  Object.assign(sent()[0], { shared: true, parents: ['elsewhere'] })
+  const [first, second] = [await upload(), await upload()]
+  await errors.forgetEarlier(first)
+  lose('upload')
+  await upload()
+  Object.assign(sent()[1], { parents: ['elsewhere'] })
+  await errors.forgetEarlier(second)
+  expect((await upload()).id).toBe(sent()[1].id)
+  expect(sent()).toHaveLength(2)
+})
 
 it('while the browser can’t read or store what was done, nothing is sent and nothing stopped comes back', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
@@ -275,6 +336,9 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   await tab.cancel()
   await again
   expect(tab.said()).toContain('could not store that this was stopped')
+  // The user asks again, and that can't be stored either. Then the stop still counts.
+  await tab.save(spin)
+  expect(tab.said()).toContain('can’t store what it needs')
   await openTab(locks, target, [spin])
   await pass(5000)
   works()

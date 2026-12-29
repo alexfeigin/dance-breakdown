@@ -171,8 +171,8 @@ Level 1 · target 90%
 | 1 | A folder that others can see is named before anything is created or duplicated in it | Browser: creating in a shared folder asks first |
 | 1 | Losing edit rights keeps the unsaved edits, also through a reload or after leaving the page, and losing access hides the Breakdown | Browser: losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown |
 | 1 | What is typed during a save is saved after it | Unit: serializes edits during a held acknowledgement and refreshes an idle editor without echoing the change |
-| 1 | A save whose answer was lost is recognized, also with newer edits or an undo, after others without an answer, or once access is back | Unit: recognizes a lost acknowledgement while newer edits still need saving |
-| 1 | An older offline draft never replaces newer notes, nor does a choice made before the user saw them | Unit: protects phone notes when a laptop reopens an older offline draft |
+| 1 | A save whose answer was lost is recognized, also with newer edits or an undo, after any number of others without an answer, or once access is back | Unit: recognizes a lost acknowledgement while newer edits still need saving |
+| 1 | An older offline draft never replaces newer notes, nor does a choice made before the user saw them. Keeping the version in Drive discards nothing if Drive has another one by then or doesn’t answer | Unit: protects phone notes when a laptop reopens an older offline draft |
 | 1 | Drive is checked again right before each save, and a draft without a known base replaces nothing | Unit: checks the draft base again when Drive changes between reopen and retry |
 | 1 | A failed save or create keeps the edits, for their account only | Unit: retains failed drafts through a different account, a failed retry and loss of edit rights |
 | 1 | A late save never lands in what was opened since | Unit: does not route a late save into a reopened document or clear its newer draft |
@@ -299,7 +299,7 @@ Level 2 · target 85%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | A Video upload goes on on another page and after a closed tab, with the file chosen last. If that couldn’t be kept, the app asks for it | Browser: an interrupted Video upload goes on with the file chosen last, or asks for it |
+| 1 | A Video upload goes on on another page and after a closed tab, with the file chosen last. If that couldn’t be kept, the app asks for it. Cancel after it was sent doesn’t say that nothing changed | Browser: an interrupted Video upload goes on with the file chosen last, or asks for it |
 | 1 | A Video is attached, replaced and detached with all Cuts and notes kept, and only a yes detaches or trashes anything. Back moves between View mode, the editor and Cut mode, and a reload stays there | Browser: a Drive Video is attached, detached and trashed only after a yes |
 | 2 | An uploaded Video replaces another, and a failed clean-up is told apart from the change | Browser: an uploaded Video replaces the old one and starts a Breakdown of its own |
 | 2 | A Video is downloaded once and plays again after a reload | Browser: a Video is downloaded once, plays again after a reload and stops when access ends |
@@ -325,9 +325,9 @@ Level 2 · target 85%
 | 1 | Only the same account goes on with a save, in one tab, and never after Cancel. No message about it reaches another account, also while storage can’t be read | Browser: only the same account goes on with an interrupted save, in one tab, and not after Cancel |
 | 2 | Work that can’t go on says whether Drive or storage is the reason, is tried again after a pause by one tab, and is finished once it can be | Browser: a save that can’t go on says why and is tried again until it is done |
 | 1 | Lost answers make no second file or folder, also after a reload and an edit | Unit: lost answers make nothing twice, also after a reload and an edit |
-| 1 | While what was done can’t be read or stored, nothing is sent, what the user stopped stays stopped, and the rest ends in one file once storage works | Unit: while the browser can’t read or store what was done, nothing is sent and nothing stopped comes back |
+| 1 | While what was done can’t be read or stored, nothing is sent, what the user stopped stays stopped, also if asking again can’t be stored, and the rest ends in one file once storage works | Unit: while the browser can’t read or store what was done, nothing is sent and nothing stopped comes back |
 | 1 | A save goes on only with the Video that the user agreed to | Unit: a save doesn’t go on with another Video than the user agreed to |
-| 1 | What an earlier try left in Drive counts only while it is unchanged, private and not deleted. Otherwise it stays as it is, and the next save makes a new one | Unit: an earlier try that was changed, shared or deleted in Drive is left alone |
+| 1 | What an earlier try left in Drive counts only while it is unchanged, private and not deleted. Otherwise it stays as it is, and only the user’s next save or copy makes a new one, also if the tab closes while the app finds that out | Unit: an earlier try that was changed, shared or deleted in Drive is left alone |
 | 1 | With the browser’s database broken, the latest edits can be downloaded, and importing them elsewhere adds to what is there | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |
 | 1 | Import and export keep every field, with new identities | Unit: round-trips a backup and a single Breakdown with fresh IDs |
 | 2 | Old and incomplete files open, and other files are refused | Unit: opens old and incomplete files and rejects junk |
@@ -364,7 +364,7 @@ Level 3 · target 80%
 | --- | --- | --- |
 | 1 | A reader’s copy is their own, with the Video chosen for it. After a closed tab it goes on, and is made once | Browser: a reader makes a copy of their own, with the original Video, a copy of it or none |
 | 2 | A copy on this browser plays after Disconnect | Browser: a copy saved on this browser plays after Disconnect |
-| 1 | A retry finishes the same copy, for its own account, and never one that others see | Unit: continues the same copy after a lost answer, never in another account |
+| 1 | A retry finishes the same copy, for its own account, and never one that others see. If the Video can’t be read for a moment, it waits | Unit: continues the same copy after a lost answer, never in another account |
 | 2 | Rights decide which choices are offered | Unit: reads the two sets of rights separately and never picks another choice |
 | 1 | A source that changed since the choice is asked about again, and an interrupted copy of it doesn’t go on | Unit: asks again when either file changed since the choice, but ignores a Video being left out |
 | 1 | A copy that couldn’t be stored, was cancelled or whose Video changed leaves nothing behind | Unit: a local copy that fails or is cancelled leaves nothing behind |

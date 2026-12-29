@@ -40,7 +40,7 @@ const kinds: { [K in Continued['kind']]: Kind<Extract<Work, { kind: K }>> } = {
   },
   video: {
     resume: (target, work) => carryOutVideo(target, work),
-    unfinished: ({ title, fileName }) => ['Uploading “' + fileName + '” for “' + breakdownTitle(title) + '”', 'The Breakdown is unchanged.'],
+    unfinished: ({ title, fileName }) => ['Uploading “' + fileName + '” for “' + breakdownTitle(title) + '”', 'The Breakdown may not use it yet.'],
   },
 }
 const kindOf = <W extends Continued>(work: W) => kinds[work.kind] as unknown as Kind<W>

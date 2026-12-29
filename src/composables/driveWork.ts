@@ -1,12 +1,12 @@
 import { computed, shallowReactive } from 'vue'
-import { isPassing } from '../lib/drive/driveErrors'
+import { forgetEarlier, isPassing } from '../lib/drive/driveErrors'
 import { newId } from '../lib/ids'
 import { retryDelay } from '../lib/retry'
 import { drivePrefix } from '../lib/storageKeys'
 import { causedBy } from '../lib/userFacingError'
 import type { MoveWork, Work } from '../lib/drive/workState'
 import {
-  beginWork, dropFile, endWork, fileOf, isStored, keepFile, keepWork, loadWork, postponeWork, RecordUnavailable, resumeWork, stopWork, Superseded, workKey,
+  beginWork, dropFile, endWork, fileOf, isUnstored, keepFile, keepWork, loadWork, postponeWork, RecordUnavailable, resumeWork, stopWork, storeEnd, Superseded, workKey,
 } from '../lib/drive/workStore'
 import type { Workspace } from './driveWorkspace'
 import { during, tell } from './messages'
@@ -75,36 +75,46 @@ export async function carryOut<T, W extends Work>(target: Workspace, work: W, ta
   running.set(key, work)
   try {
     if (!canContinue()) return await perform(target, work, task)
-    // The user asks again for what they stopped.
-    if (!task.continued) await holding.get(key)?.()
+    // The user asks again for what this tab still holds. It holds on, in case that can't be stored either.
+    const again = holding.get(key)
+    if (again && !task.continued) return await new Promise((resolve, reject) => { again(() => perform(target, work, task).then(resolve, reject)) })
     return await new Promise((resolve, reject) => {
-      const lock: Promise<unknown> = navigator.locks.request(lockFor(work), { ifAvailable: true }, async got => {
-        if (!got) return resolve(taken)
-        resolve(await perform(target, work, task))
-        await holdUntilStored(work, () => lock)
-      })
-      lock.catch(reject)
+      navigator.locks.request(lockFor(work), { ifAvailable: true }, async lock => {
+        if (!lock) return resolve(taken)
+        const ending = await perform(target, work, task)
+        const held = holdUntilStored(work)
+        resolve(ending)
+        await held
+      }).catch(reject)
     })
   } finally {
     running.delete(key)
   }
 }
 
-/** By record: lets go of the lock that this tab holds for work that ended, and resolves when it is free. */
-const holding = new Map<string, () => Promise<unknown>>()
+/** By record: does something under the lock that this tab holds for work that ended. */
+const holding = new Map<string, (work: () => Promise<unknown>) => void>()
 /**
  * Nothing in this browser could store that the work ended. Another tab doesn't know that, and must not go on with it.
- * So this one keeps the lock until it could be stored.
+ * So this one keeps the lock until that is stored, or a new try of the user, which replaces it.
  */
-async function holdUntilStored(work: Work, free: () => Promise<unknown>) {
+async function holdUntilStored(work: Work) {
   const key = workKey(work)
-  const wake = new AbortController()
-  for (let tries = 1; !await isStored(work) && !wake.signal.aborted; tries++) {
-    holding.set(key, () => { wake.abort(); return free() })
-    await new Promise<void>(resolve => {
-      const timer = setTimeout(resolve, retryDelay(tries))
-      wake.signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
-    })
+  if (!isUnstored(work)) return
+  let next: (() => Promise<unknown>) | undefined
+  let wake = () => {}
+  holding.set(key, task => { next = task; wake() })
+  // What is asked for just as the end was stored is still done here.
+  for (let tries = 1; next || isUnstored(work); tries++) {
+    if (!next) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await new Promise<void>(resolve => { wake = resolve; timer = setTimeout(resolve, retryDelay(tries)) })
+      clearTimeout(timer)
+    }
+    const task = next
+    next = undefined
+    if (task) await task()
+    else await storeEnd(work)
   }
   holding.delete(key)
 }
@@ -159,7 +169,10 @@ async function perform<T, W extends Work>(target: Workspace, work: W, { text, ca
         return { state: 'waiting' }
       }
     }
-    if (!await (stopping ?? stopWork(work))) {
+    const stored = await (stopping ?? stopWork(work))
+    // Not after Cancel: the user hasn't heard of it, so the next try tells.
+    if (stored && !stopping) await forgetEarlier(cause)
+    if (!stored) {
       tell('This browser could not store that this was stopped. It stays stopped while this tab is open, and the app keeps trying to store it: ' + text(work),
         { tone: 'warning', signal: target.accountSignal })
     }

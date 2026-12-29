@@ -4,7 +4,17 @@ import { causedBy, UserFacingError } from '../userFacingError'
  * What Drive's answers mean. Every request goes through `driveClient`, so the same answer is the same error everywhere.
  */
 
-export class DriveError extends UserFacingError {}
+export class DriveError extends UserFacingError {
+  /**
+   * What an earlier try made can't be used any more, so the user's next one makes something new. This forgets the old one.
+   * Only for whoever stopped the work: until that is stored, another tab could go on, and would make it a second time.
+   */
+  forget?: () => Promise<unknown>
+}
+/** Forget what the work can't use any more. Call it once the work is stopped for good. If it fails, the next try tells the user again. */
+export async function forgetEarlier(cause: unknown) {
+  for (let error = cause; error instanceof Error; error = error.cause) if (error instanceof DriveError) await error.forget?.().catch(() => {})
+}
 /** Drive can't do it right now, such as at a request limit. The same request can work a little later. */
 export class DriveBusy extends DriveError {}
 /** Drive has the file but no checksum for it yet, which can take a while. So what it holds isn't known. */
