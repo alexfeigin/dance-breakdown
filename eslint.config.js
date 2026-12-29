@@ -123,6 +123,16 @@ export default tseslint.config(
       }],
     },
   },
+  // Type checking accepts `v-model` on a read-only property, although it assigns to it.
+  {
+    files: ['src/views/Breakdown{Watch,Cut,Print}View.vue', 'src/components/{VideoPanel,HandoutSheet,HandoutStage,HandoutParts,SegmentCard}.vue'],
+    rules: {
+      'vue/no-restricted-syntax': ['error', {
+        selector: "VAttribute[directive=true][key.name.name='model'] > VExpressionContainer > MemberExpression",
+        message: 'This component can’t change the Breakdown with `v-model`. The editor does that, and others emit what should change.',
+      }],
+    },
+  },
   // The e2e build has a placeholder client ID: specs without the fixture's fake
   // sign-in would load Google's real script.
   {

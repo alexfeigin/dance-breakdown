@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ask } from '../composables/confirmation'
-import { useOpenBreakdown } from '../composables/openBreakdown'
+import { useBreakdownInEditor } from '../composables/openBreakdown'
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import type { Segment } from '../lib/breakdown/types'
@@ -28,7 +28,7 @@ import { useLifetime } from '../composables/lifetime'
 import { useSegmentList } from '../composables/segmentList'
 import { useSegmentPlayback } from '../composables/segmentPlayback'
 
-const open = useOpenBreakdown()
+const open = useBreakdownInEditor()
 const breakdown = computed(() => open.breakdown)
 
 /* ---------- song ---------- */

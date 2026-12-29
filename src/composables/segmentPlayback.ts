@@ -1,17 +1,17 @@
 import { ref, type ShallowRef } from 'vue'
 import type VideoPanel from '../components/VideoPanel.vue'
-import type { Segment } from '../lib/breakdown/types'
+import type { ReadonlySegment } from '../lib/breakdown/types'
 import { segmentTitle } from '../lib/wording'
 
 /** Seconds a Segment's playback runs past the start of the next Segment. */
 const LOOP_OVERLAP = 1.25
 
 /** Plays the stretch of the Video that belongs to a Segment, once or on repeat. */
-export function useSegmentPlayback(segments: () => Segment[], player: Readonly<ShallowRef<InstanceType<typeof VideoPanel> | null>>) {
+export function useSegmentPlayback(segments: () => readonly ReadonlySegment[], player: Readonly<ShallowRef<InstanceType<typeof VideoPanel> | null>>) {
   /** The Segment that is on repeat. */
   const loopingId = ref<string | null>(null)
 
-  function start(segment: Segment, repeat: boolean) {
+  function start(segment: ReadonlySegment, repeat: boolean) {
     if (segment.timestamp == null) return
     const start = segment.timestamp
     const later = segments().map(p => p.timestamp).filter((t): t is number => t != null && t > start)
@@ -22,12 +22,12 @@ export function useSegmentPlayback(segments: () => Segment[], player: Readonly<S
     loopingId.value = repeat ? segment.id : null
   }
   /** On the Segment that is on repeat, start it again and keep repeating. */
-  function play(segment: Segment) {
+  function play(segment: ReadonlySegment) {
     if (loopingId.value === segment.id && segment.timestamp != null) player.value?.seek(segment.timestamp)
     else start(segment, false)
   }
   /** Repeat this Segment, or stop if it is the one on repeat. */
-  function toggleLoop(segment: Segment) {
+  function toggleLoop(segment: ReadonlySegment) {
     if (loopingId.value === segment.id) player.value?.clearLoop()
     else start(segment, true)
   }

@@ -185,7 +185,7 @@ provide(openBreakdownKey, {
     get problem() { return playback.status.value ? { text: playback.status.value, ways: videoWays() } : undefined },
     failed: playback.unplayable,
   },
-} satisfies OpenBreakdown)
+} satisfies OpenBreakdown<Breakdown>)
 const duplicating = ref(false)
 async function duplicate() {
   const target = workspace.value

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
-import type { Breakdown } from '../lib/breakdown/types'
+import type { ReadonlyBreakdown } from '../lib/breakdown/types'
 import { formatTime } from '../lib/video/time'
 import { noteLines, songLine } from '../lib/breakdown/markdown'
 import { breakdownTitle, segmentTitle } from '../lib/wording'
@@ -10,7 +10,7 @@ import { breakdownTitle, segmentTitle } from '../lib/wording'
  * (`indices`) as one part of a multi-image export.
  */
 const props = defineProps<{
-  breakdown: Breakdown
+  breakdown: ReadonlyBreakdown
   /** Segment indices to show; all when omitted. */
   indices?: number[]
   /** Which part this is, for multi-image exports. */
