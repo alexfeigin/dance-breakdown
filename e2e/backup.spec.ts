@@ -72,7 +72,7 @@ test('a Breakdown moves to Drive with its folder and Video, and stays here if th
   await choose(tile(other, 'Deleted meanwhile'), 'Actions for Deleted meanwhile', 'Delete')
   await expect(tile(page, 'Deleted meanwhile')).toHaveCount(0)
   await page.getByRole('dialog').getByRole('button', { name: 'Save to Drive' }).click()
-  await expect(message(page, '“Deleted meanwhile” was deleted, so it was not saved to Google Drive.')).toBeVisible()
+  await expect(message(page, '“Deleted meanwhile” was deleted on this browser, so the app stopped saving it to Google Drive.')).toBeVisible()
   await dismissAll(page)
 
   await openFolder(local, 'Lessons')

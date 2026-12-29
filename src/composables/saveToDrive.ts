@@ -137,13 +137,13 @@ export async function carryOutSave(target: Workspace, work: SaveWork, file?: Fil
   const { cause } = ending
   if (cause instanceof BreakdownGone) return void tell(gone(title), { tone: 'warning', signal: accountSignal })
   if (cause instanceof VideoNeeded && continued) {
-    return void tell('“' + title + '” was not saved to Google Drive, because the page closed before its Video was sent and this browser could not keep it. '
+    return void tell('“' + title + '” is not completely saved to Google Drive, because the page closed meanwhile and this browser could not keep its Video. '
       + cause.message + copyKept, { tone: 'warning', signal: accountSignal })
   }
-  tell(about(title, (explain(cause) ?? 'It was not saved to Google Drive. Try again.') + copyKept), { tone: 'error', signal: accountSignal })
+  tell(about(title, (explain(cause) ?? 'It isn’t confirmed that it was saved to Google Drive. Trying again uses what is there.') + copyKept), { tone: 'error', signal: accountSignal })
 }
 class BreakdownGone extends Error {}
-const gone = (title: string) => '“' + title + '” was deleted, so it was not saved to Google Drive.'
+const gone = (title: string) => '“' + title + '” was deleted on this browser, so the app stopped saving it to Google Drive.'
 
 /** Asks where a Local Breakdown goes in Drive, and saves it there. For the editor and for a tile's menu. */
 export function useSaveToDrive() {

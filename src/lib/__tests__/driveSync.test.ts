@@ -6,6 +6,7 @@ import { discoverWorkspace } from '../drive/drive'
 import { beginDocument, finishDocument, newDocument } from '../drive/driveCreate'
 import { newDrafts } from '../drive/driveDraft'
 import { openDocument, readDocument, saveEdits } from '../drive/driveDocuments'
+import { ConnectionLost } from '../drive/driveErrors'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { FakeDrive } from './fakeDrive'
 import { save } from './work'
@@ -234,6 +235,35 @@ it('protects phone notes when a laptop reopens an older offline draft', async ()
   await vi.waitFor(() => expect(reopened.dirty.value).toBe(false))
   expect((await saved()).title).toBe('Laptop title 2')
   expect(entries.size).toBe(0)
+
+  // Keeping the version in Drive gives up the one here only for the version that was shown.
+  const latest = await drive.contents.get(file.id)!.text()
+  reopened.breakdown.value!.title = 'Laptop title 3'
+  await nextTick()
+  const compete = async (leaders: string) => {
+    phone.patterns[0].leaders = leaders
+    await saveEdits(drive, file, phone, new AbortController().signal)
+  }
+  await compete('Phone notes 4')
+  await reopened.refresh()
+  await compete('Phone notes 5')
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.conflict.value, reopened.breakdown.value!.title, reopened.theirs.value?.patterns[0].leaders]).toEqual([true, 'Laptop title 3', 'Phone notes 5'])
+  expect(entries.size).toBe(1)
+  // Nor if Drive can't tell which one it has.
+  drive.getErrors.set(file.id, new ConnectionLost())
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.conflict.value, reopened.breakdown.value!.title, entries.size]).toEqual([true, 'Laptop title 3', 1])
+  expect(reopened.warning.value).toContain('nothing was discarded')
+  drive.getErrors.clear()
+  // Nor if there is nothing to choose any more.
+  await put(latest)
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.conflict.value, reopened.breakdown.value!.title]).toEqual([false, 'Laptop title 3'])
+  await compete('Phone notes 6')
+  await reopened.refresh()
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.dirty.value, reopened.breakdown.value!.patterns[0].leaders, entries.size]).toEqual([false, 'Phone notes 6', 0])
 })
 
 it('checks the draft base again when Drive changes between reopen and retry', async () => {
@@ -315,9 +345,10 @@ it('recognizes a lost acknowledgement while newer edits still need saving', asyn
   await vi.waitFor(() => expect(undoing.dirty.value).toBe(false))
   expect((await saved()).title).toBe('Mine')
 
-  // Two uploads get no answer, and the older one arrives last. Meanwhile access was gone for a moment.
+  // Many uploads get no answer, and the oldest one arrives last. Meanwhile access was gone for a moment.
   const late: (() => Promise<unknown>)[] = []
-  for (const description of ['One', 'Two']) {
+  for (let i = 1; i <= 25; i++) {
+    const description = 'Try ' + i
     upload.mockImplementationOnce(async (...args) => {
       late.push(() => FakeDrive.prototype.upload.call(drive, ...args))
       throw new TypeError('Failed to fetch')

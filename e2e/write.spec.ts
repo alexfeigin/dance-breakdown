@@ -113,7 +113,7 @@ test('data and links saved by an older version still open', async ({ page }) => 
   const newer = { ...oldBreakdown, title: 'Footwork (edited)' }
   const ana = person('ana')
   // Saves to Drive as version 7c296eb stored them: one whose answer was lost, and two that were stopped, one of them only in a note.
-  const [sent, stopped, noted] = ['Sent', 'Stopped', 'Noted'].map(title => makeBreakdown({ title }))
+  const [sent, stopped, noted] = ['Sent', 'Stopped', 'Noted'].map(title => makeBreakdown({ title, slug: title }))
   const { data, hash, name } = await documentFile(sent)
   await ana.drive.upload({ id: 'sent', create: { parent: ana.breakdowns.id, name }, data }, new AbortController().signal)
   const at = Date.now()
@@ -152,14 +152,17 @@ test('data and links saved by an older version still open', async ({ page }) => 
     copy: { id: 'copy', hashes: [], ids: {} } }
   await page.evaluate(([key, value]) => localStorage.setItem(key, value),
     ['wcs-sequence-planner:drive:draft:["ana","routine"]:1', JSON.stringify(old)])
+  const resent: string[] = []
+  page.on('request', request => { if (request.url().includes('/upload/drive/v3/files/sent')) resent.push(request.method()) })
   await connect(page, ana)
   await expect(message(page, '“Routine” was being moved in Google Drive')).toBeVisible()
   await expect(message(page, '“Sent” saved to Google Drive.')).toBeVisible()
   await tile(page, 'Routine').getByRole('link').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Recover' }).click()
   await expect.poll(async () => (await ana.saved('routine')).title).toBe('Typed before the update')
-  // What had arrived wasn't sent again, and what was stopped is still only here.
+  // What had arrived wasn't sent again, not even to the same file, and what was stopped is still only here.
   expect(ana.drive.files.filter(file => file.parents?.includes(ana.breakdowns.id)).map(file => file.id)).toEqual(['sent', 'routine'])
+  expect(resent).toEqual([])
   await page.goto('#/')
   for (const title of ['Stopped', 'Noted']) await expect(place(page, 'On this browser').getByRole('listitem').filter({ hasText: title })).toBeVisible()
 })

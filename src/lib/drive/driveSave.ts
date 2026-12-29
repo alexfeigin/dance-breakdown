@@ -33,7 +33,7 @@ export async function uploadVideo(workspace: ConnectedWorkspace, file: File, sig
   const hash = await checksum(file)
   signal.throwIfAborted()
   const { drive, videos, account } = workspace
-  const { key, load, keep } = videoClaim(account.permissionId, videos.id, hash)
+  const { key, load, keep, forget } = videoClaim(account.permissionId, videos.id, hash)
   return exclusively(drivePrefix + key, signal, async () => {
     const existing = (await children(drive, videos.id, signal)).find(item =>
       item.ownedByMe && item.sha256Checksum === hash && item.capabilities?.canDownload)
@@ -47,7 +47,7 @@ export async function uploadVideo(workspace: ConnectedWorkspace, file: File, sig
     }
     report('Uploading Video · 0%')
     const uploaded = await createOnce({
-      drive, claim, keep, hash,
+      drive, claim, keep, forget, hash,
       before: () => checkFolder(drive, videos, signal),
       create: id => drive.upload({ id, create: { name: file.name, parent: videos.id }, data: file }, signal,
         bytes => report('Uploading Video · ' + Math.floor(100 * bytes / file.size) + '%')),
@@ -119,7 +119,7 @@ export async function saveLocal(
   const before = work.sentTitle
   let folders: DriveFile[] | undefined
   let document = await createOnce({
-    drive, claim: work.document, hash,
+    drive, claim: work.document, hash, forget: end,
     async keep(claim) {
       Object.assign(work, { document: claim, sentTitle: saved.title })
       await keep()
@@ -135,20 +135,12 @@ export async function saveLocal(
     work.document!.hashes.push(hash)
     work.sentTitle = saved.title
     await keep()
-    let shared: DriveFile | undefined
     document = await saveEdits(drive, document, breakdown, signal, document.sha256Checksum, (_, now) => {
       // It can be shared after the first check. Newer private edits must not follow.
       if (now.shared === false) return
-      shared = now
-      throw new EarlierFileFound({ ...now })
-    }, before).catch(async cause => {
-      if (shared) await end()
-      throw cause
-    })
-    if (document.shared !== false) {
-      await end()
-      throw new EarlierFileFound({ ...document })
-    }
+      throw new EarlierFileFound({ ...now }, end)
+    }, before)
+    if (document.shared !== false) throw new EarlierFileFound({ ...document }, end)
   }
   folders ??= await confirmDestination(workspace, work.destination, signal).then(({ found }) => found, () => [])
   // An earlier try can have used another folder, or the user moved it since.

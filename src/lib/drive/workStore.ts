@@ -80,7 +80,7 @@ function forgetNotes(key: string, at: number) {
   } catch { /* It is about an earlier try than the next one, so it does no harm. */ }
 }
 
-/** Resolves to whether that is stored in this browser. Otherwise only this tab knows, and `isStored` tries again. */
+/** Resolves to whether that is stored in this browser. Otherwise only this tab knows, and `storeEnd` tries again. */
 async function conclude(work: Work, end: End) {
   const key = workKey(work)
   const { at } = work
@@ -99,10 +99,12 @@ async function conclude(work: Work, end: End) {
     }
   }
 }
-/** Tries again to store that this work ended. True if there is nothing left to store. */
-export async function isStored(work: Work) {
+/** Whether only this tab knows that this work ended, whichever try of it. */
+export const isUnstored = (work: Work) => unstored.has(workKey(work))
+/** Tries again to store that. */
+export async function storeEnd(work: Work) {
   const left = unstored.get(workKey(work))
-  return left?.at !== work.at || conclude(work, left.end)
+  if (left) await conclude({ ...work, at: left.at }, left.end)
 }
 
 /* ---------- the records ---------- */
@@ -235,6 +237,10 @@ function claimAt<C extends Claim>(...what: string[]) {
     keep: (claim: C | undefined) => use(values => {
       if (claim) values.set(key, { ...clone(claim), at: Date.now() })
       else values.delete(key)
+    }),
+    /** Other work can need the same file and have a newer claim by now. That one stays. */
+    forget: ({ id }: Claim) => use(values => {
+      if ((values.get(key) as C | undefined)?.id === id) values.delete(key)
     }),
   }
 }

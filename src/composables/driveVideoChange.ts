@@ -1,5 +1,6 @@
 import type { Ref } from 'vue'
 import type { Breakdown, DriveReference } from '../lib/breakdown/types'
+import { isPassing } from '../lib/drive/driveErrors'
 import { itemName } from '../lib/drive/driveLibrary'
 import { changeVideo, chosenVideo, type NewVideo } from '../lib/drive/driveVideoChoice'
 import { leasedWorkspace, trackWrites } from '../lib/drive/editLease'
@@ -43,7 +44,7 @@ export function useDriveVideoChange(page: {
       { text: () => 'Uploading Video…', cancel: 'Cancel upload', file, until: editing.lease.value?.signal, run })
     const say = (text: string) => tell(about(from.title || file.name, text), { tone: 'warning', signal: target.accountSignal })
     if (ending.state === 'busy') say('A Video is already being uploaded for this Breakdown. Wait for it, or cancel it first.')
-    if (ending.state === 'stopped') say('The Video change was stopped. If its upload had finished, the Video is in your Videos folder.')
+    if (ending.state === 'stopped') say('The Video change was stopped. If its upload had finished, the Video is in your Videos folder, and the Breakdown may use it already.')
     return ending
   }
   /** The Video of a new Breakdown is an edit like any other, so the first save has it. */
@@ -113,7 +114,9 @@ export function useDriveVideoChange(page: {
           && documentFile.value?.shared && !signal.aborted) page.shareAgain()
       } catch (cause) {
         if (signal.aborted && (saved || !sent())) return
-        tell(about(itemName(file), (!signal.aborted && explain(cause)) || 'The Video change is not confirmed. Check Drive before retrying.'),
+        // Drive can have done it even if it answered that it couldn't.
+        const unknown = signal.aborted || (sent() && isPassing(cause))
+        tell(about(itemName(file), (!unknown && explain(cause)) || 'The Video change is not confirmed. Check Drive before retrying.'),
           { tone: 'error', signal: target.accountSignal })
       }
     })

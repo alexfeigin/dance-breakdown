@@ -31,9 +31,6 @@ type Session = { target: Target; signal: AbortSignal }
  * connection: `detach` when that ends, `attach` when the same account is back.
  */
 
-/** Without the older ones, an upload that lands after all that is only a question to the user. */
-const maxSent = 20
-
 /** With `exclusive`, only a tab that was given a lease reads the stored draft, edits and saves. */
 export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdown) => void, exclusive = false) {
   const breakdown = ref<Breakdown>()
@@ -463,7 +460,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       }
       const sending = (hash: string) => {
         if (session !== active) throw new Error('Save cancelled')
-        sent = [...sent.filter(other => other !== hash), hash].slice(-maxSent)
+        sent = [...sent.filter(other => other !== hash), hash]
         creation?.doc.hashes.push(hash)
         // The originating tab may close before Drive accepts the upload.
         durable.value = persist(breakdown.value)
@@ -562,6 +559,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     deciding.value = true
     const accepted = await confirm()
     if (!deciding.value || session !== active || active?.signal.aborted) return
+    if (accepted && action === 'discard' && conflict.value && !await stillChosen(active)) return
     deciding.value = false
     if (!accepted) {
       if (dirty.value && !conflict.value && editable.value) schedule()
@@ -599,6 +597,34 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       breakdown.value = undefined
       owner.value = ''
     }
+  }
+
+  /**
+   * The edits here are about to go for the version in Drive that the user was shown. Whether Drive still has that one.
+   * Otherwise they stay, and what it has now decides what follows.
+   */
+  async function stillChosen(active?: Session) {
+    const shown = confirmed.value
+    const kept = 'Could not check which version Google Drive has now, so nothing was discarded. '
+    if (!active || !file.value || !shown) {
+      deciding.value = false
+      warning.value = kept + 'Reconnect, then choose again.'
+      return false
+    }
+    try {
+      const remote = await openDocument(active.target.drive, file.value, active.signal, shown)
+      if (!deciding.value || session !== active || active.signal.aborted) return false
+      warning.value = ''
+      if (remote.file.sha256Checksum === shown.file.sha256Checksum) return true
+      deciding.value = false
+      follow(active, remote)
+      if (dirty.value && !conflict.value && editable.value) schedule()
+    } catch (cause) {
+      if (session !== active || active.signal.aborted) return false
+      deciding.value = false
+      if (!restrict(cause)) warning.value = kept + (explain(cause) ?? 'Check your connection, then choose again.')
+    }
+    return false
   }
 
   /**
@@ -681,5 +707,5 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
 
   return { breakdown, file, editable, owner, state, dirty, durable, saving, failure, retrying, warning, refreshError, theirs, leftBehind,
     absent, pause, resume, owned, rescued, start, attach, detach, claim, relinquish, settle, stop, accept, snapshot: () => confirmed.value, save, refresh, reconnect,
-    invalidateRead, conflict, deciding, resolveDraft, recover, abandon, unavailable, unavailableDraft }
+    invalidateRead, conflict, unanswered: () => sent.length > 0, deciding, resolveDraft, recover, abandon, unavailable, unavailableDraft }
 }

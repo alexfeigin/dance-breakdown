@@ -54,7 +54,10 @@ export function fakeLocks() {
           deliver(clientId, () => Promise.resolve(run({ name })).then(result => {
             if (held.get(name) === lock) lock.end(false)
             resolve(result)
-          }, reject))
+          }, cause => {
+            if (held.get(name) === lock) lock.end(false)
+            reject(cause)
+          }))
         }
         const waiting = { name, grant }
         const abort = () => {
