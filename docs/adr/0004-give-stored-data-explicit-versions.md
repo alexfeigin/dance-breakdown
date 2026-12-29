@@ -2,7 +2,7 @@
 
 Stored data changed its format several times without saying so. `schemaVersion` has been 1 since the first release, although songs, tempo, URLs, folders and the removal of YouTube came later. Readers therefore guessed from the fields, each in its own place. Every kind of stored data now gets a version of its own, and [`src/lib/migration/`](../../src/lib/migration/examine.ts) is the only place that knows earlier formats ([#125](https://github.com/alexfeigin/dance-breakdown/issues/125)).
 
-This record sets the rules. **Nothing writes the new versions yet.** Local data and backups follow in [#127](https://github.com/alexfeigin/dance-breakdown/issues/127), Drive data in [#128](https://github.com/alexfeigin/dance-breakdown/issues/128). Until then the readers that were there before stay, and take what they know of earlier formats from the module.
+This record sets the rules. Local data, exports and backups have their versions since [#127](https://github.com/alexfeigin/dance-breakdown/issues/127). **Drive documents, drafts and work with Drive follow in [#128](https://github.com/alexfeigin/dance-breakdown/issues/128).** Until then their readers stay as they were, and documents and drafts are written with `schemaVersion: 1`.
 
 ## What is stored
 
@@ -31,7 +31,7 @@ This record sets the rules. **Nothing writes the new versions yet.** Local data 
 | The Google grant, preferences, the open folder, drafts this tab wrote | none | none | A sign-in, a preference or a question |
 
 - **What has no version** is either a bare value, whose key says what it is, or replaceable. A reader checks it and does without if it doesn't fit. If its format changes, it gets a new key or is dropped, never migrated.
-- **A stored record keeps its own version** when it moves to the trash or waits for a choice, because it comes back unchanged. Any other Breakdown has the version of what it is in, so a change to Breakdowns is a new version of each of those.
+- **A stored record keeps its own version** when it moves to the trash or waits for a choice, because it comes back unchanged. If one in there can't be read, the whole entry stays as it is. Any other Breakdown has the version of what it is in, so a change to Breakdowns is a new version of each of those.
 - **A preview stands in for the document** if its checksum matches Drive's: `openDocument` then doesn't download or check anything. So a preview has to be checked like the document before a version decision relies on it, and [no earlier app may find one of a later format](#interruptions-and-versions-of-the-app-side-by-side).
 
 ## The rules
@@ -78,7 +78,7 @@ This record sets the rules. **Nothing writes the new versions yet.** Local data 
 
 This limits what ADR 0003 says about unknown fields. They are kept, but a field that describes the value can then be wrong.
 
-**Old backups** are read for as long as the app exists, and never rewritten. Import already reads `schemaVersion: 2`, before anything writes it.
+**Old backups** are read for as long as the app exists, and never rewritten. Releases from before #125 refuse an export with `schemaVersion: 2` and say that a newer version made it.
 
 **Going back to an earlier release** is safe for local data until the marker is raised. Drive documents and drafts with version 2 don't open there, and stay as they are, as long as their previews have a new key. A release that writes a new version is therefore repaired by a newer one, not by going back.
 
@@ -96,8 +96,8 @@ There is no promise to read what every development build stored.
 
 A change of format now takes a version, a step, an example and a look at the table above. In return, code outside the module handles one format only, once #127, #128 and #130 are done. Until then these still know earlier formats outside the module:
 
-- `breakdownKind.valid` accepts a Breakdown without song, tempo or URL, and `localMarker.ts` imports the old lists.
-- `readDocument` and `exportBreakdown` have `schemaVersion: 1`.
+- `breakdownKind.valid` accepts a Breakdown without song, tempo or URL. `localMarker.ts` imports the old lists, which the module completes first.
+- `driveDocuments.ts` has `schemaVersion: 1`. So an export that somebody puts into Drive by hand doesn't open there until #128.
 - Drafts can lack `by`, `MoveWork` can lack `move`, and remembered shared Breakdowns can have only an ID and a key.
 - `localRecords.ts` knows the title “(conflicting copy)”, which is content and not a format.
 

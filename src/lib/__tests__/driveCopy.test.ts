@@ -3,7 +3,7 @@ import { CopySourceChanged, copyWork, readCopySource, restriction } from '../dri
 import { discoverWorkspace, type DriveFile } from '../drive/drive'
 import { ConnectionLost, DriveBusy, DriveError, isPassing, MissingFile } from '../drive/driveErrors'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
-import { exportBreakdown } from '../breakdown/transfer'
+import { documentContent } from '../drive/driveDocuments'
 import { FakeDrive } from './fakeDrive'
 import { beginWork } from '../drive/workStore'
 import { copy, resumeCopy } from './work'
@@ -23,7 +23,7 @@ async function setup(breakdown = makeBreakdown({
   }
   const clip = await teacher('clip', 'Class.mp4', new Blob(['recording'], { type: 'video/mp4' }), 'video-key')
   const doc = await teacher('doc', 'Feedback.breakdown',
-    new Blob([JSON.stringify(exportBreakdown(breakdown))], { type: 'application/json' }), 'doc-key')
+    new Blob([JSON.stringify(documentContent(breakdown))], { type: 'application/json' }), 'doc-key')
   const read = () => readCopySource(drive, { id: 'doc', resourceKey: 'doc-key' }, signal)
   const own = (folder: DriveFile) => drive.files.filter(file => file.parents?.includes(folder.id))
   return { drive, workspace, signal, breakdown, doc, clip, read, videos: () => own(workspace.videos), documents: () => own(workspace.breakdowns) }
@@ -80,7 +80,7 @@ it('asks again when either file changed since the choice, but ignores a Video be
     else {
       later.doc.capabilities!.canEdit = true
       const edited = { ...later.breakdown, description: 'Changed' }
-      await later.drive.upload({ id: 'doc', resourceKey: 'doc-key', data: new Blob([JSON.stringify(exportBreakdown(edited))]) }, later.signal)
+      await later.drive.upload({ id: 'doc', resourceKey: 'doc-key', data: new Blob([JSON.stringify(documentContent(edited))]) }, later.signal)
     }
     await expect(resumeCopy(later.workspace, 'doc'), changed).rejects.toThrow('changed in Drive')
     expect(later.documents(), changed).toEqual([])

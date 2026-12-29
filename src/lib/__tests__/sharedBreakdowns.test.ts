@@ -5,7 +5,7 @@ import { DriveError, AccessLost } from '../drive/driveErrors'
 import { offerVideoTrash } from '../drive/driveVideoUses'
 import { makeBreakdown } from '../breakdown/seed'
 import { drivePrefix } from '../storageKeys'
-import { exportBreakdown } from '../breakdown/transfer'
+import { documentContent } from '../drive/driveDocuments'
 import type { Breakdown } from '../breakdown/types'
 import { FakeDrive } from './fakeDrive'
 import { database, views } from './fakeViews'
@@ -31,7 +31,7 @@ afterEach(async () => {
 })
 
 async function share(drive: FakeDrive, id: string, change: Partial<DriveFile> = {}, video: Breakdown['video'] = null) {
-  const data = new Blob([JSON.stringify(exportBreakdown(makeBreakdown({ title: id, video })))], { type: 'application/json' })
+  const data = new Blob([JSON.stringify(documentContent(makeBreakdown({ title: id, video })))], { type: 'application/json' })
   const file = await drive.upload({ id, create: { parent: 'elsewhere', name: id + '.breakdown' }, data }, signal)
   return Object.assign(file, { ownedByMe: false, parents: undefined, capabilities: { canDownload: true } }, change)
 }

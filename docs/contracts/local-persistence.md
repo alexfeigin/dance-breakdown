@@ -6,7 +6,8 @@ failures, resets and edits in several tabs. Code: [`store.ts`](../../src/composa
 [`localRecords.ts`](../../src/lib/local/localRecords.ts) (the format and
 the rules for combining edits), [`localCollection.ts`](../../src/lib/local/localCollection.ts)
 (what this tab changed, and showing what others did), [`localChoices.ts`](../../src/lib/local/localChoices.ts) (versions that wait for the user),
-[`pendingSaves.ts`](../../src/lib/local/pendingSaves.ts) and [`localMarker.ts`](../../src/lib/local/localMarker.ts) (the migration).
+[`pendingSaves.ts`](../../src/lib/local/pendingSaves.ts), [`localMarker.ts`](../../src/lib/local/localMarker.ts) (the old lists) and
+[`localUpgrade.ts`](../../src/lib/local/localUpgrade.ts) (records of earlier formats).
 The states an edit can be in are in [`editState.ts`](../../src/lib/breakdown/editState.ts), here and in Drive.
 
 ## Storage format
@@ -18,17 +19,17 @@ a newer one, and how data is upgraded is in [ADR 0004](../adr/0004-give-stored-d
 - IndexedDB database `wcs-sequence-planner`, object store `kv`
   ([ADR 0003](../adr/0003-store-each-local-item-separately.md)):
   - `breakdown:<id>` and `move:<id>`: one record per Breakdown and per move in
-    the Move Library, `{ revision, history, position, value }`. Unknown fields and
+    the Move Library, `{ version, revision, history, position, value }`. Unknown fields and
     keys are kept.
   - `folder:<id>`: the same kind of record for each [Local Folder](#folders), with the value `{ id, path }`.
-  - `choice:<id>`: `{ of, record }`, a version of the Breakdown `of` that [waits for the user](#two-versions), with its whole record. Older versions of the app ignore it.
+  - `choice:<id>`: `{ version, id, of, record }`, a version of the Breakdown `of` that [waits for the user](#two-versions), with its whole record. Older versions of the app ignore it.
   - `trash:<id>`: [what one deletion took away](trash.md#on-this-browser).
   - `records`: marks the migration as done, what was taken from the old lists, and
     the revisions last stored for each tab (`stored`).
   - `plans` (the Breakdowns) and `library`: the lists older versions read and
     write. This version reads them and never changes them, except on reset.
 - localStorage `wcs-sequence-planner:pending:<tab>`: one tab's Pending Save,
-  JSON `{ plans, library, folders, changes, kept }`. One without `folders` is still read. `changes` names the edited items and
+  JSON `{ version, plans, library, folders, changes, kept }`. One without `folders` is still read. `changes` names the edited items and
   the revisions they were based on, and `kept` the revisions of the others. If
   everything doesn't fit, `plans`, `library` and `folders` hold only the edited items.
 - localStorage `wcs-sequence-planner:pending`: a Pending Save from an older
@@ -41,9 +42,13 @@ a newer one, and how data is upgraded is in [ADR 0004](../adr/0004-give-stored-d
 - IndexedDB database `dance-breakdown-drive`: [remembered Drive listings and previews](drive-workspace.md#remembered-across-reloads).
 - IndexedDB databases `dance-breakdown-work` and `dance-breakdown-work-files`: [unfinished work with Drive](drive-documents.md#when-something-interrupts-drive-work)
   and the video files it still has to send. A reset empties both.
-- Backups (`transfer.ts`) keep the `app: 'wcs-sequence-planner'` envelope and
+- Exports and backups (`transfer.ts`) have `schemaVersion: 2`. They keep the `app: 'wcs-sequence-planner'` envelope and
   `plans` field so that every backup ever exported still imports. `folders` lists the paths of all
   Local Folders, and each Breakdown has its own `folder`.
+
+**Which versions a browser has:** paste [`scripts/stored-versions.js`](../../scripts/stored-versions.js) into the console on the app's page. It counts
+the entries of each kind by version, without titles, IDs or text, and changes nothing. It also works when the app couldn't read its data. Something that still has no version after the
+app has loaded, except in the old lists, is an entry that the app doesn't understand.
 
 ## Desired behaviour
 
@@ -59,6 +64,12 @@ a newer one, and how data is upgraded is in [ADR 0004](../adr/0004-give-stored-d
   after another page recovered it, what is stored by then stands, even if the item
   was deleted. Anything typed since is a new edit. A tab is remembered as long as
   its Pending Save is still there, and otherwise among the last 500.
+- **What an earlier version stored is upgraded** in the transaction that finds it: on load, with each save, and when something is restored.
+  It keeps its IDs, revisions, order and dates. Until that transaction is stored, the old data is there unchanged. Current data isn't written again. A tab with an
+  earlier version can go on storing its format, and that is upgraded the next time.
+- **What isn't understood stays as it is**, whether it is damaged or from a later version of the app. A record, the marker or a Pending Save like that stops the
+  app, as below. A version that waits for a choice, or something in the trash, isn't shown, and the rest works.
+  Each write checks this again, because another tab can have a later version. So nothing that isn't understood is replaced or deleted, also not by a reset.
 - A failed read never leads to a write. When IndexedDB rejects, holds an
   invalid collection, or the Pending Save is damaged, the app stops before
   autosave or page-hide saving is registered. No view mounts, and reset is
@@ -124,6 +135,7 @@ a newer one, and how data is upgraded is in [ADR 0004](../adr/0004-give-stored-d
   Disconnect: the remembered connection, listings and previews are forgotten
   before the page reloads. Local players release cached Drive recordings first,
   so those are cleared as well.
+- What this version of the app [doesn't understand](#desired-behaviour) stays. If that is a record, or the marker, nothing is reset. A Pending Save like that is offered for download after the reload.
 - If any part of reset fails, autosave resumes with the current in-memory
   data, so the half-cleared storage is written back.
 - Other open tabs drop what they had not edited. A tab running an older version

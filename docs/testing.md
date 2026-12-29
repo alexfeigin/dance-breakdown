@@ -114,16 +114,16 @@ A file belongs to the highest-level flow that relies on it.
 
 Level 1 · target 90%
 
-**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts` `lib/clone.ts` `components/AddSegmentMenu.vue` `composables/segmentList.ts` `composables/localState.ts` `composables/localBreakdowns.ts` `composables/localUrls.ts` `composables/moveLibrary.ts` `lib/local/pendingSaves.ts` `lib/local/localCollection.ts` `lib/migration/examine.ts` `lib/migration/schemas.ts` `lib/migration/unversioned.ts`
+**Files**: `views/LocalView.vue` `composables/openBreakdown.ts` `views/BreakdownEditorView.vue` `components/SegmentCard.vue` `lib/wording.ts` `lib/timings.ts` `components/SegmentTitleInput.vue` `components/DropMenu.vue` `components/AutoTextarea.vue` `composables/store.ts` `lib/local/localStore.ts` `lib/local/localRecords.ts` `lib/local/localMarker.ts` `lib/local/localChoices.ts` `lib/breakdown/editState.ts` `lib/retry.ts` `lib/kv.ts` `lib/breakdown/seed.ts` `lib/ids.ts` `lib/breakdown/types.ts` `lib/clone.ts` `components/AddSegmentMenu.vue` `composables/segmentList.ts` `composables/localState.ts` `composables/localBreakdowns.ts` `composables/localUrls.ts` `composables/moveLibrary.ts` `lib/local/pendingSaves.ts` `lib/local/localCollection.ts` `lib/local/localUpgrade.ts` `lib/migration/examine.ts` `lib/migration/schemas.ts` `lib/migration/unversioned.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | A first Breakdown is written without a connection and is there after a reload | Browser: a first Breakdown is written offline and is there after a reload |
 | 1 | Segments are added, named, reordered, deleted and brought back with their notes and Cut | Browser: Segments are added, reordered, deleted and brought back |
 | 1 | What was typed right before the tab closes is there next time | Browser: an edit made right before the tab closes is there next time |
-| 1 | Data and links from older versions open, also edits that never reached Drive. Unfinished work goes on without repeating what was done, and what was stopped stays stopped | Browser: data and links saved by an older version still open |
+| 1 | Data and links from older versions open and get their current version, also folders, the trash, versions that wait for a choice and edits that never reached Drive. Unfinished work goes on without repeating what was done, and what was stopped stays stopped | Browser: data and links saved by an older version still open |
 | 1 | Damaged unsaved edits can be downloaded, are discarded only after a yes, and what was saved is back then | Browser: damaged unsaved edits can be downloaded, then discarded to reach the saved ones |
-| 1 | After a failed or damaged read nothing is written or reset | Unit: a failed or damaged read never leads to a write |
+| 1 | After a failed or damaged read nothing is written or reset, and what is damaged or from a later version stays as it is | Unit: a failed or damaged read never leads to a write |
 | 1 | A page that is being hidden stores its edits before anything else | Unit: a page that is hidden stores its edits at once |
 | 1 | A damaged Pending Save stays until the user discards that one | Unit: a damaged Pending Save stays until the user discards that one |
 | 1 | Every tab that closed with unsaved edits gets them back | Unit: recovers the edits of two tabs that closed together |
@@ -131,7 +131,7 @@ Level 1 · target 90%
 | 1 | Recovering never brings back what was deleted since | Unit: a Pending Save that could not be removed does not bring back what was deleted since |
 | 1 | An older Pending Save never replaces newer work | Unit: recovers an old Pending Save, but not over newer work |
 | 1 | What is typed or undone while an edit is being stored is kept, also after a crash, and a save that failed is tried again | Unit: what is typed or undone while an edit is being stored is kept |
-| 1 | Old data is converted once, an interruption loses nothing, and an old tab brings back nothing that was deleted or reset | Unit: migrates once, leaves the old lists alone and can be interrupted |
+| 1 | Old data is converted once without changing anything else, also what waits for a choice or is in the trash. An interruption loses nothing, and an old tab brings back nothing that was deleted or reset | Unit: migrates once, leaves the old lists alone and can be interrupted |
 | 1 | Old data that can’t be converted can be downloaded | Unit: offers everything as a backup when the migration cannot be stored |
 | 1 | A reset that fails keeps the data, and one that works keeps what belongs to Drive | Unit: a reset that fails keeps the data and goes on saving |
 | 1 | An open tab writes its data again if the browser emptied its storage | Unit: writes everything again if storage was emptied under an open tab |
@@ -330,7 +330,7 @@ Level 2 · target 85%
 | 1 | A save goes on only with the Video that the user agreed to | Unit: a save doesn’t go on with another Video than the user agreed to |
 | 1 | What an earlier try left in Drive counts only while it is unchanged, private and not deleted. Otherwise it stays as it is, and only the user’s next save or copy makes a new one, also if the tab closes while the app finds that out | Unit: an earlier try that was changed, shared or deleted in Drive is left alone |
 | 1 | With the browser’s database broken, the latest edits can be downloaded, and importing them elsewhere adds to what is there | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |
-| 1 | Import and export keep every field, with new identities | Unit: round-trips a backup and a single Breakdown with fresh IDs |
+| 1 | Import and export keep every field, with new identities, also from an old backup. An export says which format it has | Unit: round-trips a backup and a single Breakdown with fresh IDs |
 | 2 | Old and incomplete files open, and other files are refused | Unit: opens old and incomplete files and rejects junk |
 | 1 | A local copy that changed during the save is kept | Unit: removes a Breakdown that Drive confirmed only if nothing changed meanwhile |
 | 1 | A backup from a broken database has every tab’s edits | Unit: the backup offered when the database cannot be read has the edits of every tab |
