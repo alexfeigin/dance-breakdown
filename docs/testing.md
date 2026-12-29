@@ -160,7 +160,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `views/DriveView.vue` `lib/drive/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/drive/driveDraft.ts` `lib/drive/draftStanding.ts` `lib/drive/driveDocuments.ts` `lib/drive/driveCreate.ts` `composables/createInDrive.ts` `lib/drive/driveClient.ts` `lib/drive/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts` `composables/driveWorkspace.ts` `components/DriveBar.vue` `composables/driveScreens.ts` `components/DriveDrafts.vue` `composables/driveDrafts.ts` `lib/signals.ts` `composables/lifetime.ts`
+**Files**: `views/DriveView.vue` `lib/drive/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `composables/driveOpening.ts` `lib/drive/driveDraft.ts` `lib/drive/draftStanding.ts` `lib/drive/driveDocuments.ts` `lib/drive/driveCreate.ts` `composables/createInDrive.ts` `lib/drive/driveClient.ts` `lib/drive/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts` `composables/driveWorkspace.ts` `components/DriveBar.vue` `composables/driveScreens.ts` `components/DriveDrafts.vue` `composables/driveDrafts.ts` `lib/signals.ts` `composables/lifetime.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -196,7 +196,7 @@ Level 1 · target 90%
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | The connection lasts through reloads until it expires, one click brings it back, and a tile of the first account doesn’t open for another | Browser: a connection lasts through reloads until it expires, then one click brings it back |
-| 1 | An expiry keeps an open Breakdown and its edits, and an ordinary click or Reconnect brings the connection back and saves them | Browser: unsaved edits outlive an expired connection and are saved once a click or Reconnect brings it back |
+| 1 | An expiry keeps an open Breakdown and its edits, and an ordinary click or Reconnect brings the connection back and saves them, also after leaving the page | Browser: unsaved edits outlive an expired connection and are saved once a click or Reconnect brings it back |
 | 1 | A renewal never changes the account, and Google’s window isn’t opened again by the next click | Unit: a renewal is for the same account, is tried once until the user reconnects, and stops at Disconnect |
 | 1 | Another account sees and saves nothing of the first, also of what it opened or was sent, also in messages and the drawer of missed ones | Browser: another account sees nothing of the first one and never saves its edits |
 | 1 | Disconnect clears the account from every tab and from this browser’s storage, and unsaved edits wait for it | Browser: Disconnect clears the account from every tab and keeps its unsaved edits |
