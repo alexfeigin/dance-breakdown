@@ -6,7 +6,7 @@ import { discoverWorkspace } from '../drive/drive'
 import { beginDocument, finishDocument, newDocument } from '../drive/driveCreate'
 import { newDrafts } from '../drive/driveDraft'
 import { openDocument, readDocument, saveEdits } from '../drive/driveDocuments'
-import { ConnectionLost } from '../drive/driveErrors'
+import { ConnectionLost, MissingFile } from '../drive/driveErrors'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { FakeDrive } from './fakeDrive'
 import { save } from './work'
@@ -264,6 +264,17 @@ it('protects phone notes when a laptop reopens an older offline draft', async ()
   await reopened.refresh()
   await reopened.resolveDraft('discard', async () => true)
   expect([reopened.dirty.value, reopened.breakdown.value!.patterns[0].leaders, entries.size]).toEqual([false, 'Phone notes 6', 0])
+
+  // The file goes while the user has to choose. That keeps the edits, and discarding them still works.
+  reopened.breakdown.value!.title = 'Laptop title 4'
+  await nextTick()
+  await compete('Phone notes 7')
+  await reopened.refresh()
+  drive.getErrors.set(file.id, new MissingFile('Missing'))
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.file.value, entries.size]).toEqual([undefined, 1])
+  await reopened.resolveDraft('discard', async () => true)
+  expect([reopened.dirty.value, entries.size]).toEqual([false, 0])
 })
 
 it('checks the draft base again when Drive changes between reopen and retry', async () => {
@@ -448,6 +459,9 @@ it('discards only the draft that the question was about', async () => {
   const mine = await open()
   mine.breakdown.value!.title = 'Private'
   await nextTick()
+  // It was sent, and nobody knows whether it arrived. The question about it says so, also after a failed open.
+  upload.mockRejectedValueOnce(new ConnectionLost())
+  await mine.save()
   mine.stop()
   const failed = useDriveSync(vi.fn())
   failed.unavailable('other', file.id)
@@ -455,11 +469,12 @@ it('discards only the draft that the question was about', async () => {
   expect(entries.size).toBe(1)
   failed.unavailable('owner', file.id)
   expect(failed.breakdown.value).toBeUndefined()
+  expect(failed.unanswered()).toBe(true)
   await failed.resolveDraft('discard', async () => false)
   expect(entries.size).toBe(1)
   await failed.resolveDraft('discard', async () => true)
   expect(entries.size).toBe(0)
-  expect(upload).not.toHaveBeenCalled()
+  expect(upload).toHaveBeenCalledTimes(1)
 })
 
 it('renames a file with its title, unless it was renamed in Drive', async () => {
