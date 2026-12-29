@@ -171,7 +171,7 @@ Level 1 · target 90%
 | 1 | A folder that others can see is named before anything is created or duplicated in it | Browser: creating in a shared folder asks first |
 | 1 | Losing edit rights keeps the unsaved edits, also through a reload or after leaving the page, and losing access hides the Breakdown | Browser: losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown |
 | 1 | What is typed during a save is saved after it | Unit: serializes edits during a held acknowledgement and refreshes an idle editor without echoing the change |
-| 1 | A save whose answer was lost is recognized, also with newer edits or an undo | Unit: recognizes a lost acknowledgement while newer edits still need saving |
+| 1 | A save whose answer was lost is recognized, also with newer edits or an undo, after others without an answer, or once access is back | Unit: recognizes a lost acknowledgement while newer edits still need saving |
 | 1 | An older offline draft never replaces newer notes, nor does a choice made before the user saw them | Unit: protects phone notes when a laptop reopens an older offline draft |
 | 1 | Drive is checked again right before each save, and a draft without a known base replaces nothing | Unit: checks the draft base again when Drive changes between reopen and retry |
 | 1 | A failed save or create keeps the edits, for their account only | Unit: retains failed drafts through a different account, a failed retry and loss of edit rights |
@@ -252,12 +252,12 @@ Level 2 · target 85%
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | Folders on this browser: make, move, undo a move, open, and all of it after a reload. A new Breakdown is kept with any input or with a URL of its own, and dropped only without both | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
-| 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access. Each move that was cut off before access was settled is told once, by one tab, and nobody is given access again | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
+| 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access. Each move that was cut off before access was settled, by a closed tab or Disconnect, is told once, by one tab and only to its account, and nobody is given access again | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
 | 1 | On this browser, a tile is dragged through folders and out again, a cancelled drag changes nothing, Undo works, and pressing a tile still opens it. Dropping on the bin deletes that item only, never by letting go where the bin appeared, and Undo puts it back in its folder | Browser: tiles on this browser are dragged through folders and stay there after a reload |
 | 1 | In Drive, a drag that changes who has access moves only after a yes, by the sharing at that moment. A drop in an opened folder goes there, and an expiry ends the drag. Dropping on the bin deletes that item only, in the version the user saw, and Undo puts it back in its folder | Browser: a tile dragged into a shared Drive folder moves only after a yes |
 | 1 | A move asks again if the sharing changes while it asks, and not if the same people have access | Unit: a move asks only about other people, by the sharing at that moment |
 | 1 | Undo of a move takes back the access it added, no other, and never opens the item to others | Unit: Undo takes back the access that a move added, and no other |
-| 1 | Access that Undo couldn’t take back is said, and an Undo message goes with its account | Unit: says whose access Undo could not take back, and to nobody after Disconnect |
+| 1 | Access that Undo couldn’t take back is said, and an Undo message goes with its account. A move that was cut off stays known until it is told, also after a later one | Unit: says whose access Undo could not take back, and to nobody after Disconnect |
 | 1 | A dropped item goes where it was dropped, even if a listing arrives late | Unit: a dropped item goes where it was dropped, even if a listing arrives late |
 | 3 | A resting pointer opens one folder, not a chain | Unit: a resting pointer opens one folder, not a chain |
 | 2 | Search covers this browser, the open Drive folder and shared Breakdowns | Browser: one search finds Breakdowns on this browser, in Drive and shared by others |
@@ -351,7 +351,7 @@ Level 3 · target 80%
 | 1 | A tab whose edits exist nowhere else is never overruled, nor one that only just got editing | Unit: a tab that refuses keeps editing, however long the other waits |
 | 1 | Closing the editing tab lets the next one edit | Unit: closing the editing tab frees the lease, and a waiting tab gets it |
 | 1 | A tab that wakes up can’t write over its successor | Unit: a tab that wakes up after losing the lease cannot write to its successor’s draft or to Drive |
-| 1 | A late upload that lands on newer edits doesn’t lose them | Unit: brings a newer version back when the previous tab’s upload lands on top of it |
+| 1 | A late upload that lands on newer edits, or on a version that waits for a choice, doesn’t lose them | Unit: brings a newer version back when the previous tab’s upload lands on top of it |
 | 1 | Edits that couldn’t be stored stay in their tab | Unit: edits the browser cannot store stay in their tab, unsaved, until editing returns |
 
 ### Save a copy

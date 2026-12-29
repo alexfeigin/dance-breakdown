@@ -36,16 +36,16 @@ async function setup() {
     title: 'Initial', patterns: [makeSegment({ title: 'A' }), makeSegment({ title: 'B' })],
   }), undefined, signal)
   const upload = vi.spyOn(drive, 'upload')
+  const as = (account: string) => ({ ...workspace, account: { permissionId: account }, documents: createDocumentCache(workspace) })
   async function open(account = 'owner') {
     const sync = useDriveSync(vi.fn())
     const remote = await openDocument(drive, file, signal)
-    const target = { ...workspace, account: { permissionId: account }, documents: createDocumentCache(workspace) }
-    sync.start(target, signal, structuredClone(remote))
+    sync.start(as(account), signal, structuredClone(remote))
     await nextTick()
     return sync
   }
   const saved = async () => readDocument(await drive.contents.get(file.id)!.text())
-  return { drive, file, upload, open, saved }
+  return { drive, file, upload, open, saved, signal, target: as('owner') }
 }
 
 it('serializes edits during a held acknowledgement and refreshes an idle editor without echoing the change', async () => {
@@ -273,7 +273,7 @@ it('checks the draft base again when Drive changes between reopen and retry', as
 })
 
 it('recognizes a lost acknowledgement while newer edits still need saving', async () => {
-  const { open, drive, upload, saved } = await setup()
+  const { open, drive, file, upload, saved, signal, target } = await setup()
   const editor = await open()
   upload.mockImplementationOnce(async (...args) => {
     await FakeDrive.prototype.upload.call(drive, ...args)
@@ -314,6 +314,29 @@ it('recognizes a lost acknowledgement while newer edits still need saving', asyn
   await vi.advanceTimersByTimeAsync(2000)
   await vi.waitFor(() => expect(undoing.dirty.value).toBe(false))
   expect((await saved()).title).toBe('Mine')
+
+  // Two uploads get no answer, and the older one arrives last. Meanwhile access was gone for a moment.
+  const late: (() => Promise<unknown>)[] = []
+  for (const description of ['One', 'Two']) {
+    upload.mockImplementationOnce(async (...args) => {
+      late.push(() => FakeDrive.prototype.upload.call(drive, ...args))
+      throw new TypeError('Failed to fetch')
+    })
+    undoing.breakdown.value!.description = description
+    await nextTick()
+    await undoing.save()
+  }
+  undoing.breakdown.value!.description = 'Three'
+  await nextTick()
+  await late[0]()
+  file.trashed = true
+  await undoing.refresh()
+  file.trashed = false
+  undoing.start(target, signal, await openDocument(drive, file, signal))
+  expect(undoing.conflict.value).toBe(false)
+  await vi.advanceTimersByTimeAsync(2000)
+  await vi.waitFor(() => expect(undoing.dirty.value).toBe(false))
+  expect((await saved()).description).toBe('Three')
 })
 
 async function begun() {
