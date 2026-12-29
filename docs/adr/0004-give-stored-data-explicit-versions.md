@@ -1,0 +1,92 @@
+# Give stored data explicit versions and one migration module
+
+Stored data changed its format several times without saying so. `schemaVersion` has been 1 since the first release, although songs, tempo, URLs, folders and the removal of YouTube came later. Readers therefore guessed from the fields, each in its own place. Every kind of stored data now gets a version of its own, and [`src/lib/migration/`](../../src/lib/migration/examine.ts) is the only place that knows earlier formats ([#125](https://github.com/alexfeigin/dance-breakdown/issues/125)).
+
+This record sets the rules. **Nothing writes the new versions yet.** Local data and backups follow in [#127](https://github.com/alexfeigin/dance-breakdown/issues/127), Drive data in [#128](https://github.com/alexfeigin/dance-breakdown/issues/128). Until then the readers that were there before stay, and take what they know of earlier formats from the module.
+
+## What is stored
+
+“Lost” says what happens if the data goes. The owners are in the [coding standards](../../CODING_STANDARDS.md#side-effect-ownership), and the keys and fields in the [local](../contracts/local-persistence.md#storage-format) and [Drive](../contracts/drive-documents.md) contracts.
+
+| Data | Breakdowns in it | Version field, first version | Lost |
+| --- | --- | --- | --- |
+| Exports and backups | `plans` | `schemaVersion`, 2 | The user's own file. Never rewritten. |
+| Drive document | `plans`, exactly one | `schemaVersion`, 2 | Work |
+| `breakdown:`, `move:` and `folder:` records | `value` | `version` on the record, 1 | Work |
+| `choice:` record | a whole record | `version`, 1, and the record has its own | Work |
+| `trash:` record | whole records, also in its `choices` | `version`, 1, and each record has its own | Work, for 30 days |
+| `records` marker | none, only digests | `version`, 1, as it is | Deleted items return from the old lists |
+| Old lists `plans` and `library` | all | none. Only old versions of the app write them | Work, until they were imported |
+| Pending Save | `plans`, and `base` in each of `changes.breakdowns` | `version`, 1 | Work |
+| Draft of a Drive Breakdown | the document in it | `draftVersion`, 1, beside the document's `schemaVersion` | Work |
+| Unfinished work | none | `version`, 1 | Files made twice, or work that doesn't go on |
+| Claims on Videos and folders | none | `version`, 1 | Files made twice |
+| Kept video files | none | none. Only bytes, named by their work | The file has to be chosen again |
+| `stopped:` and `finished:` notes | none | none. A bare time, and the key says what it means | Stopped work goes on |
+| Remembered shared Breakdowns | none | `version`, 1 | Video cleanup can miss a use, so this isn't only a cache |
+| Remembered previews | `plan` | none | Nothing. Drive has it. |
+| Remembered listings, folders and Recent, cached Videos | none | none | Nothing |
+| Workspace folder IDs | none | none. A bare ID | The app looks for the folders again |
+| The Google grant, preferences, the open folder, drafts this tab wrote | none | none | A sign-in, a preference or a question |
+
+- **What has no version** is either a bare value, whose key says what it is, or replaceable. A reader checks it and does without if it doesn't fit. If its format changes, it gets a new key or is dropped, never migrated.
+- **A stored record keeps its own version** when it moves to the trash or waits for a choice, because it comes back unchanged. Any other Breakdown has the version of what it is in, so a change to Breakdowns is a new version of each of those.
+- **A preview counts as current without being read again** if its checksum matches Drive's (`openDocument`). So a preview must be checked like the document before a version decision relies on it.
+
+## The rules
+
+- **A version says only which format it is.** `revision` and `history` say which edit a record holds, and a checksum which bytes a file has. The version of a record is outside `value`, because everything in `value` is compared, digested and exported.
+- **A new format is a new version**, also if it only adds a field. It comes with a step from the version before, and with an example of the old data made by the old code.
+- **Only `intake` may look at the shape**, for data without a version and for `schemaVersion: 1`. The formats it knows are in [`unversioned.ts`](../../src/lib/migration/unversioned.ts), and that list is closed. It has what releases on `master` and `drive-key-setup` wrote, not every commit in between. A YouTube link isn't in it, because the owner says that no Breakdown has one (#96).
+- **`examine` answers**, and never writes. The owner of the data then acts within its own transaction, lock, lease and rights:
+
+  | Answer | What the owner does |
+  | --- | --- |
+  | `current` | Uses it. Writes nothing. |
+  | `older` | Uses the upgraded value, and stores it if it may write. Otherwise the upgrade is pending. |
+  | `newer`, `damaged`, `unrecognized` | Leaves the stored data as it is and says so. Never guesses, resets or overwrites. |
+
+- **An upgrade isn't an edit.** It keeps IDs, the times of edits, `revision` and `history`.
+- **An upgrade gives the same result everywhere**, so it uses no clock and no new IDs. Two tabs or browsers that upgrade the same data store the same bytes.
+- **What the old lists contain is compared by digest** after `completeBreakdown` or `completeMove`. These two must never give another result, or deleted items would return.
+
+## Interruptions, and versions of the app side by side
+
+**An interrupted upgrade** leaves the old data or the new, because the owner replaces it in one transaction or one upload. The next read answers `older` again. Old data in `localStorage` is removed only after its replacement is stored. An upload whose answer was lost is recognized by its checksum, like any other.
+
+**A new checksum isn't somebody's edit.** Upgrading a Drive document changes its bytes. Drafts and claims that name the old checksum have to follow, but only when it is known that this very revision was upgraded. Otherwise it is a change in Drive like any other, and the user is asked.
+
+**Another tab can still run an earlier version of the app.** What that does with a version it doesn't know:
+
+| Data | An earlier version of the app | So |
+| --- | --- | --- |
+| Drive document, draft | Refuses another `schemaVersion`. A tab that has the Breakdown open sees another checksum before it saves | Safe |
+| `records` marker | Refuses another `version`: loading stops, and a save fails and stays in the Pending Save | This is the fence |
+| Records, `choice:`, `trash:` | Ignores the version. An edit **keeps the new version and stores the value in its own format** | Needs the fence |
+| Pending Save | Ignores the version, and recovers it in a transaction that reads the marker | Needs the fence |
+| Unfinished work, claims, shared entries | Ignores the version | Needs a new key |
+
+- **The first versions need no fence.** They name the format that the app already writes, so what an earlier tab stores is right.
+- **A later version that an earlier app could get wrong** raises the version of the `records` marker in the same transaction that stores the first upgraded record. Old tabs then stop saving, and their edits wait in Pending Saves, which the new version reads. Tabs from before [ADR 0003](0003-store-each-local-item-separately.md) don't know the marker. They write only the old lists, which are still imported.
+- **Nothing but records may be in the work database.** The app removes entries there that have no recent `at`, so a version marker of its own would go.
+
+This limits what ADR 0003 says about unknown fields. They are kept, but a field that describes the value can then be wrong.
+
+**Old backups** are read for as long as the app exists, and never rewritten. Import already reads `schemaVersion: 2`, before anything writes it.
+
+**Going back to an earlier release** is safe for local data until the marker is raised. Drive documents and drafts with version 2 don't open there, and stay as they are. A release that writes a new version is therefore repaired by a newer one, not by going back.
+
+## Retiring old writers and readers
+
+There is no promise to read what every development build stored.
+
+- **An old writer is retired** when a fence keeps it from writing. For Drive documents that is `schemaVersion: 2`, for local records a raised marker. Without a fence, a tab can stay open for any length of time, so its writes have to stay readable.
+- **A reader of old data goes** only after the accounts and browsers in use were opened and checked ([#129](https://github.com/alexfeigin/dance-breakdown/issues/129)), with the backups that people keep accounted for. Then [#130](https://github.com/alexfeigin/dance-breakdown/issues/130) removes it. `intake` for exports stays because of those backups.
+- **The module stays**, with the versions, the steps and the old data.
+- **Old links** aren't stored data, and have rules of their own.
+
+## Consequences
+
+A change of format now takes a version, a step, an example and a look at the table above. In return, code outside the module handles one format only, once #127, #128 and #130 are done. Until then a few checks still accept what older versions left out, such as `breakdownKind.valid`.
+
+A Drive document gets a new checksum with every new version, so opening it for writing costs one upload.

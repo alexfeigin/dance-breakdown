@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
+import { tabPendingSave } from '../migration/__tests__/oldFormats'
 
 vi.mock('../kv', () => import('./fakeKv'))
 const kv = await import('./fakeKv')
@@ -285,6 +286,13 @@ describe('data from older versions', () => {
     pending('Stale tab', breakdown.updatedAt - 1)
     expect((await open()).titles()).toEqual(['Newer work'])
     expect(waiting()).toEqual(['Stale tab'])
+
+    // Later each tab had its own, at first without folders.
+    storage.items.set(pendingKey + ':tab', tabPendingSave())
+    const later = await open()
+    expect(later.find('old-1')).toMatchObject({ title: 'Footwork', slug: 'Footwork', patterns: [{ notes: 'One-foot crawl.', timestamp: 6 }] })
+    expect(later.names().sort()).toEqual(['Footwork drill', 'Move'])
+    expect(storage.items.size).toBe(0)
   })
 
   it('migrates once, leaves the old lists alone and can be interrupted', async () => {
