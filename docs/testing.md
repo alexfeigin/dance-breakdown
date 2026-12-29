@@ -121,7 +121,7 @@ Level 1 · target 90%
 | 1 | A first Breakdown is written without a connection and is there after a reload | Browser: a first Breakdown is written offline and is there after a reload |
 | 1 | Segments are added, named, reordered, deleted and brought back with their notes and Cut | Browser: Segments are added, reordered, deleted and brought back |
 | 1 | What was typed right before the tab closes is there next time | Browser: an edit made right before the tab closes is there next time |
-| 1 | Data and links from older versions open, also edits that never reached Drive | Browser: data and links saved by an older version still open |
+| 1 | Data and links from older versions open, also edits that never reached Drive. Unfinished work goes on without repeating what was done, and what was stopped stays stopped | Browser: data and links saved by an older version still open |
 | 1 | Damaged unsaved edits can be downloaded, are discarded only after a yes, and what was saved is back then | Browser: damaged unsaved edits can be downloaded, then discarded to reach the saved ones |
 | 1 | After a failed or damaged read nothing is written or reset | Unit: a failed or damaged read never leads to a write |
 | 1 | A page that is being hidden stores its edits before anything else | Unit: a page that is hidden stores its edits at once |
@@ -160,7 +160,7 @@ Level 1 · target 90%
 
 Level 1 · target 90%
 
-**Files**: `views/DriveView.vue` `lib/drive/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/drive/driveDraft.ts` `lib/drive/driveDocuments.ts` `lib/drive/driveCreate.ts` `composables/createInDrive.ts` `lib/drive/driveClient.ts` `lib/drive/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts` `composables/driveWorkspace.ts` `components/DriveBar.vue` `composables/driveScreens.ts` `components/DriveDrafts.vue` `composables/driveDrafts.ts` `lib/signals.ts` `composables/lifetime.ts`
+**Files**: `views/DriveView.vue` `lib/drive/drive.ts` `composables/driveSync.ts` `composables/driveEdits.ts` `lib/drive/driveDraft.ts` `lib/drive/draftStanding.ts` `lib/drive/driveDocuments.ts` `lib/drive/driveCreate.ts` `composables/createInDrive.ts` `lib/drive/driveClient.ts` `lib/drive/driveErrors.ts` `composables/documentCache.ts` `App.vue` `main.ts` `router.ts` `env.d.ts` `composables/driveWorkspace.ts` `components/DriveBar.vue` `composables/driveScreens.ts` `components/DriveDrafts.vue` `composables/driveDrafts.ts` `lib/signals.ts` `composables/lifetime.ts`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -252,7 +252,7 @@ Level 2 · target 85%
 | Level | Outcome | Test |
 | --- | --- | --- |
 | 1 | Folders on this browser: make, move, undo a move, open, and all of it after a reload. A new Breakdown is kept with any input or with a URL of its own, and dropped only without both | Browser: Breakdowns and folders on this browser are moved, and stay there after a reload |
-| 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access. A move that was cut off before access was settled is told | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
+| 1 | Folders in Drive: browse, make, move, undo a move, and a move asks first if someone gains or loses access. Each move that was cut off before access was settled is told once, by one tab, and nobody is given access again | Browser: Breakdowns and folders in Drive are moved, and a move out of a shared folder says so |
 | 1 | On this browser, a tile is dragged through folders and out again, a cancelled drag changes nothing, Undo works, and pressing a tile still opens it. Dropping on the bin deletes that item only, never by letting go where the bin appeared, and Undo puts it back in its folder | Browser: tiles on this browser are dragged through folders and stay there after a reload |
 | 1 | In Drive, a drag that changes who has access moves only after a yes, by the sharing at that moment. A drop in an opened folder goes there, and an expiry ends the drag. Dropping on the bin deletes that item only, in the version the user saw, and Undo puts it back in its folder | Browser: a tile dragged into a shared Drive folder moves only after a yes |
 | 1 | A move asks again if the sharing changes while it asks, and not if the same people have access | Unit: a move asks only about other people, by the sharing at that moment |
@@ -315,7 +315,7 @@ Level 2 · target 85%
 
 Level 2 · target 85%
 
-**Files**: `lib/breakdown/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/drive/driveSave.ts` `lib/drive/driveOnce.ts` `lib/drive/driveFolderOnce.ts` `lib/drive/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts` `lib/breakdown/downloads.ts` `components/BackupMenu.vue`
+**Files**: `lib/breakdown/transfer.ts` `composables/saveToDrive.ts` `lib/storageKeys.ts` `lib/drive/driveSave.ts` `lib/drive/driveOnce.ts` `lib/drive/driveFolderOnce.ts` `lib/drive/workState.ts` `lib/drive/workStore.ts` `lib/locks.ts` `composables/driveWork.ts` `composables/unfinishedWork.ts` `lib/breakdown/downloads.ts` `components/BackupMenu.vue`
 
 | Level | Outcome | Test |
 | --- | --- | --- |
@@ -325,7 +325,7 @@ Level 2 · target 85%
 | 1 | Only the same account goes on with a save, in one tab, and never after Cancel. No message about it reaches another account, also while storage can’t be read | Browser: only the same account goes on with an interrupted save, in one tab, and not after Cancel |
 | 2 | Work that can’t go on says whether Drive or storage is the reason, is tried again after a pause by one tab, and is finished once it can be | Browser: a save that can’t go on says why and is tried again until it is done |
 | 1 | Lost answers make no second file or folder, also after a reload and an edit | Unit: lost answers make nothing twice, also after a reload and an edit |
-| 1 | While what was done can’t be read or stored, nothing is sent, and what the user stopped stays stopped | Unit: while the browser can’t read or store what was done, nothing is sent and nothing stopped comes back |
+| 1 | While what was done can’t be read or stored, nothing is sent, what the user stopped stays stopped, and the rest ends in one file once storage works | Unit: while the browser can’t read or store what was done, nothing is sent and nothing stopped comes back |
 | 1 | A save goes on only with the Video that the user agreed to | Unit: a save doesn’t go on with another Video than the user agreed to |
 | 1 | What an earlier try left in Drive counts only while it is unchanged, private and not deleted. Otherwise it stays as it is, and the next save makes a new one | Unit: an earlier try that was changed, shared or deleted in Drive is left alone |
 | 1 | With the browser’s database broken, the latest edits can be downloaded, and importing them elsewhere adds to what is there | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |
@@ -342,7 +342,7 @@ Level 3 · target 80%
 
 | Level | Outcome | Test |
 | --- | --- | --- |
-| 1 | Tabs show each other’s changes, and after competing edits the user chooses. There is never a second Breakdown | Browser: two tabs follow each other, and competing edits wait for a choice |
+| 1 | Tabs show each other’s changes, and after competing edits the user chooses, also between Segments with the same name. There is never a second Breakdown | Browser: two tabs follow each other, and competing edits wait for a choice |
 | 1 | Both versions are safe until the choice, and what the user hasn’t seen isn’t dropped | Unit: a version that waits for a choice is safe until the user makes it |
 | 1 | Editing a Drive Breakdown moves to the tab that asks, with the last edits, unless they exist nowhere else. A draft that another tab left comes up before a deletion | Browser: editing moves to the tab that asks for it, with the last edits |
 | 1 | A tab that doesn’t answer loses editing and writes nothing after that | Browser: a tab that does not answer loses editing and writes nothing more |

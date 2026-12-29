@@ -8,7 +8,8 @@ import { exclusively } from '../locks'
 import { drivePrefix } from '../storageKeys'
 import { withoutFolder } from '../breakdown/transfer'
 import type { Breakdown } from '../breakdown/types'
-import { loadWork, videoClaim, type SaveWork } from './workStore'
+import type { SaveWork } from './workState'
+import { videoClaim } from './workStore'
 import { clone } from '../clone'
 import { untilAny } from '../signals'
 
@@ -57,16 +58,11 @@ export async function uploadVideo(workspace: ConnectedWorkspace, file: File, sig
   })
 }
 
-/** The record for a save that the user asks for now. It goes on with the document of an earlier try. */
-export async function saveWork({ account }: ConnectedWorkspace, { id, title }: Breakdown, destination: Destination, file?: File): Promise<SaveWork> {
-  const which = { kind: 'save', account: account.permissionId, of: id } as const
-  const earlier = await loadWork(which)
-  return {
-    ...which, going: true, at: Date.now(), title, destination,
-    file: file && { name: file.name, size: file.size, lastModified: file.lastModified },
-    document: earlier?.document, sentTitle: earlier?.sentTitle,
-  }
-}
+/** The record for a save that the user asks for now. */
+export const saveWork = ({ account }: ConnectedWorkspace, { id, title }: Breakdown, destination: Destination, file?: File): SaveWork => ({
+  kind: 'save', account: account.permissionId, of: id, going: true, at: Date.now(), title, destination,
+  file: file && { name: file.name, size: file.size, lastModified: file.lastModified },
+})
 
 /** The recording is needed again, and this browser doesn't have it any more. */
 export class VideoNeeded extends DriveError {

@@ -126,9 +126,38 @@ test('Breakdowns and folders in Drive are moved, and a move out of a shared fold
   await page.getByRole('button', { name: 'Move here' }).click()
   await dialog.getByRole('button', { name: 'Move' }).click()
   await asked
-  const next = await anotherTab(page, '#/library')
+  const cutOff = '“Whip” was being moved in Google Drive when the page closed or the account was disconnected. Check in Drive where it is and who has access to it.'
+  const granted: string[] = []
+  page.context().on('request', request => { if (request.method() !== 'GET' && request.url().includes('/permissions')) granted.push(request.url()) })
+  // Two tabs wait for the end of the move. Only one of them tells of it.
+  const [first, second] = [await anotherTab(page, '#/library'), await anotherTab(page, '#/library')]
+  const waiting = () => second.evaluate(async () => (await navigator.locks.query()).pending!.filter(({ name }) => name!.includes('"move"')).length)
+  const told = async () => await message(first, cutOff).count() + await message(second, cutOff).count()
+  await expect.poll(waiting).toBe(2)
   await page.close()
-  await expect(message(next, '“Whip” was being moved in Google Drive when the page closed. Check in Drive where it is and who has access to it.')).toBeVisible()
+  await expect.poll(waiting).toBe(0)
+  await expect.poll(told).toBe(1)
+  await dismiss(await message(first, cutOff).count() ? first : second, cutOff)
+
+  // The same one is moved out again, and that is cut off too. It gets a warning of its own.
+  ana.file('whip').parents = [course.id]
+  const again = place(first, 'Google Drive')
+  await first.goto('')
+  await openFolder(again, 'Course')
+  await choose(tile(first, 'Whip'), 'Actions for Whip.breakdown', 'Move to folder')
+  await openFolder(again.getByRole('navigation', { name: 'Drive folders' }), 'Breakdowns')
+  await first.getByRole('button', { name: 'Move here' }).click()
+  await first.getByRole('dialog').getByRole('button', { name: 'Move' }).click()
+  await expect.poll(() => ana.file('whip').parents).toEqual([ana.breakdowns.id])
+  expect(await told()).toBe(0)
+  await first.close()
+  await second.goto('')
+  await expect(message(second, cutOff)).toBeVisible()
+  await second.reload()
+  await expect(tile(second, 'Whip')).toBeVisible()
+  await expect(message(second, cutOff)).toHaveCount(0)
+  // Nobody was given access again.
+  expect(granted).toEqual([])
 })
 
 test('tiles on this browser are dragged through folders and stay there after a reload', async ({ page }) => {

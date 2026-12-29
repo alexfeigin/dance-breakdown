@@ -1,5 +1,5 @@
 import type { Drive, DriveFile } from './drive'
-import { AlreadyCreated, DriveError, MissingFile, TrashedFile } from './driveErrors'
+import { AlreadyCreated, DriveError, MissingFile, NotConfirmedYet, TrashedFile } from './driveErrors'
 import type { DriveReference } from '../breakdown/types'
 
 /*
@@ -23,8 +23,7 @@ export async function outcomeOf(drive: Drive, claim: Claim & DriveReference | un
   if (!claim?.hashes.length) return { state: 'unclaimed' }
   try {
     const file = await drive.metadata({ id: claim.id }, signal)
-    // Drive can take a while to compute one. That says nothing about the content.
-    if (!file.sha256Checksum) throw new DriveError('Drive can’t confirm “' + file.name + '” yet. Try again later.')
+    if (!file.sha256Checksum) throw new NotConfirmedYet(file.name)
     return { state: claim.hashes.includes(file.sha256Checksum) ? 'sent' : 'changed', file: { ...file } }
   } catch (cause) {
     if (cause instanceof MissingFile) return { state: 'missing' }
@@ -34,6 +33,7 @@ export async function outcomeOf(drive: Drive, claim: Claim & DriveReference | un
 }
 
 export function confirmed(file: DriveFile, id: string, hash: string) {
+  if (file.id === id && !file.trashed && !file.sha256Checksum) throw new NotConfirmedYet(file.name)
   if (file.id !== id || file.trashed || file.sha256Checksum !== hash) {
     throw new DriveError('Could not confirm this revision. Check Drive before retrying.')
   }

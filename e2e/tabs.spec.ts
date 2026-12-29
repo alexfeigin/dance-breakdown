@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
 import { readDocument } from '../src/lib/drive/driveDocuments'
 import { connect, expectSynced, loseConnection, person, refuseSaves, useDrive } from './fakeGoogle'
-import { anotherTab, expect, expectSegments, expectSaved, keep, openMenu, openWith, segment, practiceVideo, test, tile, version } from './fixtures'
+import { anotherTab, choose, expect, expectSegments, expectSaved, keep, openMenu, openWith, segment, practiceVideo, test, tile, version } from './fixtures'
 
 const title = (page: Page) => page.getByLabel('Breakdown title')
 const moved = (page: Page) => page.getByText('Editing moved to another tab.')
@@ -11,6 +11,10 @@ async function rename(page: Page, text: string) {
   await title(page).press('Enter')
 }
 const breakdown = makeBreakdown({ title: 'Routine', patterns: [makeSegment({ title: 'Whip' }), makeSegment({ title: 'Anchor' })] })
+/** Competing edits: the tabs save without hearing of each other, as when both do at once. */
+const silence = async (...tabs: Page[]) => {
+  for (const tab of tabs) await tab.evaluate(() => { BroadcastChannel.prototype.postMessage = () => {} })
+}
 
 /** Ana's Breakdown in Drive, open in the editor of one tab. */
 async function openRoutine(page: Page) {
@@ -39,8 +43,7 @@ test('two tabs follow each other, and competing edits wait for a choice', async 
   await other.getByRole('button', { name: '+ Add Segment at end' }).click()
   await expectSegments(page, ['Whip', 'Anchor', 'New Segment'])
 
-  // Neither hears of the other's edit, as when both save at once.
-  for (const tab of [page, other]) await tab.evaluate(() => { BroadcastChannel.prototype.postMessage = () => {} })
+  await silence(page, other)
   for (const [tab, notes] of [[page, 'From here'], [other, 'From there']] as const) {
     await (await segment(tab, 'Whip')).getByRole('button', { name: '+ Notes' }).click()
     await tab.getByLabel('Segment notes').fill(notes)
@@ -61,6 +64,31 @@ test('two tabs follow each other, and competing edits wait for a choice', async 
   await page.reload()
   await expect(page.getByLabel('Segment notes')).toHaveValue('From there')
   await expect(version(page, 'The other version')).toHaveCount(0)
+
+  // Now two Segments have the same name, and one tab changes their order.
+  await (await segment(page, 'Anchor')).getByRole('combobox').fill('Whip')
+  await page.getByRole('article').nth(1).getByRole('button', { name: '+ Notes' }).click()
+  await page.getByLabel('Segment notes').nth(1).fill('Slowly')
+  await expectSaved(page)
+  await other.goto('')
+  await other.goto(page.url())
+  await other.reload()
+  await expectSegments(other, ['Whip', 'Whip', 'New Segment'])
+  await silence(page, other)
+  await choose(page.getByRole('article').first(), 'Segment actions', 'Move down')
+  await expectSaved(page)
+  await other.getByLabel('Song').fill('Lucy')
+  await expect(version(other, 'The other version')).toContainText('Lucy')
+  const [mine, theirs] = ['The version on screen', 'The other version'].map(name => version(other, name))
+  await expect(mine).toContainText(/1\. Whip · Notes: Slowly\s*2\. Whip · Notes: From there/)
+  await expect(theirs).toContainText(/1\. Whip · Notes: From there\s*2\. Whip · Notes: Slowly/)
+  await keep(other, 'The other version', 'Cancel')
+  await expect(theirs).toBeVisible()
+  await keep(other, 'The version on screen')
+  await expect(other.getByLabel('Segment notes').first()).toHaveValue('Slowly')
+  await other.reload()
+  await expect(other.getByLabel('Segment notes').first()).toHaveValue('Slowly')
+  await expect(other.getByLabel('Song')).toHaveValue('')
 })
 
 test('editing moves to the tab that asks for it, with the last edits', async ({ page }) => {

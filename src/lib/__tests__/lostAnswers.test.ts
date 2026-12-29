@@ -5,7 +5,8 @@ import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { exportBreakdown } from '../breakdown/transfer'
 import type { Breakdown } from '../breakdown/types'
 import { FakeDrive } from './fakeDrive'
-import { commit, fakeStorage, read, resetKv } from './fakeKv'
+import { commit, fakePage, fakeStorage, read, resetKv } from './fakeKv'
+import { fakeLocks } from './fakeLocks'
 
 vi.mock('../kv', () => import('./fakeKv'))
 beforeEach(() => {
@@ -13,7 +14,11 @@ beforeEach(() => {
   // A browser that has a database. Without one, the app remembers things only for the page.
   vi.stubGlobal('indexedDB', {})
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 /** The app after a reload: only what the browser stored is left. */
 async function reload() {
@@ -123,36 +128,160 @@ it('an earlier try that was changed, shared or deleted in Drive is left alone', 
   }
 })
 
-it('while the browser can’t read or store what was done, nothing is sent and nothing stopped comes back', async () => {
-  fakeStorage()
-  const { target, lose, names } = await connect()
-  const breakdown = lesson()
-  lose('upload')
-  await expect((await reload()).save(target, breakdown)).rejects.toThrow()
-  const app = await reload()
-  read.mockRejectedValueOnce(new Error('Busy'))
-  await expect(app.save(target, breakdown)).rejects.toThrow('can’t store')
-  await app.save(target, breakdown)
-  expect(names()).toEqual(['Turn.breakdown'])
-
-  commit.mockRejectedValue(new Error('Full'))
-  await expect(app.save(target, lesson({ title: 'Whip' }))).rejects.toThrow('can’t store')
-  expect(names()).toEqual(['Turn.breakdown'])
-
-  // Stopped by the user, until they ask for it again.
-  commit.mockImplementation(async () => {})
+let tabs = 0
+/** The app in a tab, connected, with these Breakdowns on this browser. Only its storage, its page and Google are fakes. */
+async function openTab(locks: ReturnType<typeof fakeLocks>, target: Awaited<ReturnType<typeof connect>>['target'], breakdowns: Breakdown[]) {
   await reload()
-  const store = await import('../drive/workStore')
-  const work = (await store.loadWork({ kind: 'save', account: target.account.permissionId, of: breakdown.id }))!
-  const going = async () => (await (await reload(), import('../drive/workStore'))).unfinishedWork(work.account)
-  await store.keepWork(work)
-  expect(await going()).toHaveLength(1)
-  commit.mockRejectedValue(new Error('Full'))
-  expect(await store.stopWork(work)).toBe(true)
-  expect(await going()).toEqual([])
-  commit.mockImplementation(async () => {})
-  await store.keepWork(work)
-  expect(await going()).toHaveLength(1)
+  const name = 'tab ' + ++tabs
+  locks.use(name)
+  // Files of this browser play in a page, which there is none of here.
+  vi.doMock('../../composables/localVideos', () => ({ getLocalVideo: () => undefined, releaseLocalVideo: () => undefined }))
+  const page = fakePage()
+  const [{ createApp, effectScope }, { state }, { driveSession }, { carryOutSave }, { useUnfinishedWork }, { messages, missed, act }, { saveWork }, { routerKey }] = await Promise.all([
+    import('vue'), import('../../composables/localState'), import('../../composables/driveSession'), import('../../composables/saveToDrive'),
+    import('../../composables/unfinishedWork'), import('../../composables/messages'), import('../drive/driveSave'), import('vue-router')])
+  const tab = new AbortController()
+  const workspace = { ...target, signal: tab.signal, accountSignal: tab.signal, documents: { remember() {} }, added() {} } as never
+  state.breakdowns = breakdowns
+  state.loaded = true
+  driveSession.workspace.value = workspace
+  const scope = effectScope()
+  // It asks for the router, to open a copy.
+  createApp({}).provide(routerKey, {} as never).runWithContext(() => scope.run(useUnfinishedWork))
+  return {
+    save: (breakdown: Breakdown) => carryOutSave(workspace, saveWork(target, breakdown, { path: [], found: [target.breakdowns], missing: [] })),
+    look: () => page.window.dispatchEvent(new Event('online')),
+    said: () => [...messages, ...missed].map(({ text }) => text).join(' | '),
+    cancel() {
+      const message = messages.find(({ actions }) => actions[0]?.label === 'Cancel upload')!
+      return act(message, message.actions[0])
+    },
+    close() {
+      locks.close(name)
+      scope.stop()
+      tab.abort()
+    },
+  }
+}
+/** Lets timers run, and the checksums and transactions that fake timers don't wait for. */
+async function pass(ms = 0) {
+  await vi.advanceTimersByTimeAsync(ms)
+  for (let i = 0; i < 60; i++) await crypto.subtle.digest('SHA-256', new Uint8Array(1))
+}
+
+it('while the browser can’t read or store what was done, nothing is sent and nothing stopped comes back', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.stubGlobal('IDBKeyRange', { bound: (from: string, to: string) => [from, to] })
+  const storage = fakeStorage()
+  const locks = fakeLocks()
+  const readNote = storage.getItem.getMockImplementation()!
+  const { drive, target, lose, names } = await connect()
+  const broken = (what: 'read' | 'commit') => (what === 'read' ? read : commit).mockRejectedValue(new Error('Busy'))
+  const works = () => { for (const fake of [read, commit]) fake.mockReset().mockImplementation(async () => {}) }
+  const breakdown = lesson()
+  let tab = await openTab(locks, target, [breakdown])
+  const reopen = async () => {
+    tab.close()
+    await pass()
+    tab = await openTab(locks, target, [breakdown])
+  }
+
+  // Sent, and the answer was lost. The user asks again while the browser can't read that.
+  lose('upload')
+  await tab.save(breakdown)
+  expect(names()).toEqual(['Turn.breakdown'])
+  const [first] = drive.files.filter(file => file.name === 'Turn.breakdown')
+  const upload = vi.spyOn(drive, 'upload').mockClear()
+  broken('read')
+  await tab.save(breakdown)
+  works()
+  expect(tab.said()).toContain('can’t store')
+  expect(upload).not.toHaveBeenCalled()
+  // What was sent is still known, so an edit goes to the same file.
+  breakdown.description = 'Edited'
+  await reopen()
+  await pass()
+  expect(names()).toEqual(['Turn.breakdown'])
+  expect(await drive.contents.get(first.id)!.text()).toContain('Edited')
+
+  // Nothing can be stored, so nothing is sent.
+  const whip = lesson({ title: 'Whip' })
+  broken('commit')
+  await tab.save(whip)
+  expect(names()).toEqual(['Turn.breakdown'])
+  works()
+
+  // Going on fails because of storage, for longer than one try. It isn't given up, and ends in one file.
+  const tuck = lesson({ title: 'Tuck' })
+  tab.close()
+  tab = await openTab(locks, target, [tuck])
+  upload.mockRejectedValueOnce(new errors.ConnectionLost())
+  await tab.save(tuck)
+  broken('commit')
+  tuck.description = 'Edited'
+  await pass(65_000)
+  expect(tab.said()).toContain('Saving “Tuck” to Google Drive isn’t finished. It is still on this browser. This browser’s storage doesn’t answer right now.')
+  expect(names()).toEqual(['Turn.breakdown'])
+  works()
+  await pass(31_000)
+  expect(names()).toEqual(['Turn.breakdown', 'Tuck.breakdown'])
+
+  // Cancelled while the database refuses that. A note beside it is all that says so.
+  const spin = lesson({ title: 'Spin' })
+  tab.close()
+  tab = await openTab(locks, target, [spin])
+  let arrive = () => {}
+  upload.mockImplementationOnce((_, signal) => new Promise((_, reject) => {
+    arrive = () => reject(signal.reason)
+  }))
+  const saving = tab.save(spin)
+  await pass(1000)
+  broken('commit')
+  await tab.cancel()
+  await pass()
+  // The tab closes before Drive's answer.
+  tab.close()
+  works()
+  for (const unreadable of [true, false]) {
+    storage.getItem.mockImplementation(key => {
+      if (unreadable && key.includes('stopped')) throw new Error('Unreadable')
+      return readNote(key)
+    })
+    tab = await openTab(locks, target, [spin])
+    tab.look()
+    await pass(65_000)
+    if (unreadable) expect(tab.said()).toContain('can’t tell whether work with Google Drive is unfinished')
+    else expect(tab.said()).toBe('')
+    expect(names()).not.toContain('Spin.breakdown')
+    if (unreadable) tab.close()
+  }
+  // Its late end in the closed tab changes nothing, and neither do the claims it still stores.
+  arrive()
+  await saving
+  await reopen()
+  await pass(65_000)
+  expect(names()).not.toContain('Spin.breakdown')
+
+  // Neither can store it. This tab still knows, and other tabs wait until it is stored.
+  tab.close()
+  tab = await openTab(locks, target, [spin])
+  upload.mockImplementationOnce((_, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))))
+  const again = tab.save(spin)
+  await pass(1000)
+  broken('commit')
+  storage.setItem.mockImplementation(() => { throw new Error('Full') })
+  await tab.cancel()
+  await again
+  expect(tab.said()).toContain('could not store that this was stopped')
+  await openTab(locks, target, [spin])
+  await pass(5000)
+  works()
+  await pass(65_000)
+  expect(names()).not.toContain('Spin.breakdown')
+  // Until the user asks for it again.
+  await tab.save(spin)
+  expect(names()).toContain('Spin.breakdown')
 })
 
 it('a save doesn’t go on with another Video than the user agreed to', async () => {
