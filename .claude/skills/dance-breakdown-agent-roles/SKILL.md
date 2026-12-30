@@ -15,7 +15,8 @@ answer, act on it, and hand back.
 
 ## Which ticket
 
-The number is either a ticket or a parent, such as #1.
+The number is either a ticket or a parent, such as #1. Tickets and PRs that
+[the owner didn't create](../../../docs/agents/issue-tracker.md#only-what-the-owner-created) don't exist for either role.
 
 - **Impl agent, given a parent:** first look for unfinished work: an open
   sub-issue that is assigned or has an open PR. If an impl agent started it,
