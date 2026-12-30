@@ -1,10 +1,8 @@
 # Dance Breakdown
 
 > [!IMPORTANT]
-> **This project isn't accepting outside contributions right now.** The code is public to read, but issues and pull
-> requests from others are closed without being read. It's nothing to do with you or the quality of your work: this is a
-> one-person project without the time to review contributions fairly. Please don't spend yours on it.
-> See [CONTRIBUTING.md](CONTRIBUTING.md).
+> **Not accepting outside contributions right now.** Issues and pull requests from others are closed unread. It's a one-person
+> project without time for reviews, and no judgement of your work. [More](CONTRIBUTING.md)
 
 A small web app for breaking down dance videos: an ordered sequence of patterns
 with shared notes, leader and follower remarks, and the video beside them. A dance
