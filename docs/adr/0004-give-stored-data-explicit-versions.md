@@ -6,7 +6,7 @@ This record sets the rules. Local data, exports and backups have their versions 
 
 ## The supported baseline
 
-**What is read is what 038ef5c (31 December 2026) wrote, and everything since.** Its formats are current, except for the `records` marker, which has one step. A draft or unfinished work from then can still name the checksum of a document with `schemaVersion: 1`. If that document was upgraded since, the app no longer knows that it is the same: the user chooses between the draft and Drive, and what an earlier try left counts as changed. Nothing is overwritten or lost. [#129](https://github.com/alexfeigin/dance-breakdown/issues/129) checked the accounts and browsers in use before the older readers went. The tables below say “before #130” where they describe releases from before then.
+**What is read is what 038ef5c (31 December 2026) wrote, and everything since.** Its formats are current, except for the `records` marker and unfinished work, which have one step each. A draft or unfinished work from then can still name the checksum of a document with `schemaVersion: 1`. If that document was upgraded since, the app no longer knows that it is the same: the user chooses between the draft and Drive, and what an earlier try left counts as changed. Nothing is overwritten or lost. [#129](https://github.com/alexfeigin/dance-breakdown/issues/129) checked the accounts and browsers in use before the older readers went. The tables below say “before #130” where they describe releases from before then.
 
 | Data from before that | What the app does |
 | --- | --- |
@@ -32,7 +32,7 @@ This record sets the rules. Local data, exports and backups have their versions 
 | Old lists `plans` and `library` | all | none. Not read any more | Nothing. They were imported |
 | Pending Save | `plans`, and `base` in each of `changes.breakdowns` | `version`, 1 | Work |
 | Draft of a Drive Breakdown | the document in it | `draftVersion`, 1, beside the document's `schemaVersion` | Work |
-| Unfinished work | none | `version`, 1 | Files made twice, or work that doesn't go on |
+| Unfinished work | none | `version`, 1, now 2 | Files made twice, or work that doesn't go on |
 | Claims on Videos and folders | none | `version`, 1 | Files made twice |
 | Kept video files | none | none. Only bytes, named by their work | The file has to be chosen again |
 | `stopped:` and `finished:` notes | none | none. A bare time, and the key says what it means | Stopped work goes on |
@@ -79,10 +79,11 @@ This record sets the rules. Local data, exports and backups have their versions 
 | `records` marker | Refuses another `version`: loading stops, and a save fails and stays in the Pending Save. One write ignores it, see below | This is the fence |
 | Records, `choice:`, `trash:` | Ignores the version. An edit **keeps the new version and stores the value in its own format** | Needs the fence |
 | Pending Save | Ignores the version, and recovers it in a transaction that reads the marker | Needs the fence |
-| Unfinished work, claims, shared entries | Ignores the version | Needs a new key |
+| Unfinished work, claims, shared entries | Releases from before #128 ignore the version. Later ones refuse another one, and then send nothing | Safe with a new version, stored before anything goes on |
 
 - **The first versions needed no fence.** They named the format that the app already wrote, so what an earlier tab stored was right.
 - **#130 raised the marker to 2**, with no other change of format. The app no longer reads the lists and the data without versions that earlier releases could still write, so those releases have to stop. Every release with the marker does, and its edits wait in Pending Saves in a format that is still read, if it is from after #127.
+- **#130 raised unfinished work to 2** for the same reason. The marker doesn't guard it, and the fields are the same, but a note beside the database now says only `finished` for work that finished. Earlier releases look only for `stopped`, and would send it again, over newer content. `loadWork` and `beginWork` store the new version before anything goes on or ends, so they refuse it.
 - **A later version that an earlier app could get wrong** raises the version of the `records` marker in the same transaction that stores the first upgraded record. Old tabs then stop saving, and their edits wait in Pending Saves, which the new version reads. Tabs from before [ADR 0003](0003-store-each-local-item-separately.md) don't know the marker. They write only the old lists, which nothing reads any more. #129 found none in use.
 - **One write passed the fence** in releases before this record. When a save to Drive ends, `removeSaved` deleted the local Breakdown without reading the marker. It does so only if the stored `value` is exactly what Drive confirmed, so nothing is lost: an upgrade that changed the value isn't deleted, and a version that waits for a choice becomes the Breakdown. Later releases read the marker there too. Every new write to these records has to.
 - **Previews of a new document version get a new key**, in the same release that first writes such documents, which was `/document-2/` instead of `/document/`. Earlier apps ignore keys they don't know, so they download the document and refuse it, also after going back to an earlier release. Checking previews in the new release isn't enough, because it is the earlier one that would trust them.

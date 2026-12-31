@@ -20,7 +20,7 @@ export const recordsBackup = () => structuredClone({ app: 'wcs-sequence-planner'
 
 /*
  * What 038ef5c (31 December 2026) stored, the last build that read data without versions. All of it is still in the
- * current format, except for the marker `records`.
+ * current format, except for the marker `records` and unfinished work.
  */
 
 /**

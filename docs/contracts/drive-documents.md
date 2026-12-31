@@ -273,7 +273,7 @@ another page doesn't stop them.** The message about them has a button that does.
   | The database, when the user stops something | A note in `localStorage` says that it is stopped. While that can't be read, nothing goes on. |
   | Both, when the user stops something | A message says so. This tab keeps other tabs away and tries again until it is stored. If it closes before, the work can go on. Asking for the same again replaces the stop only once the new try is stored. |
 - **Records have a version** ([ADR 0004](../adr/0004-give-stored-data-explicit-versions.md)). One that is damaged, has no version or is
-  from a later version is never replaced or removed, not even by a reset, and nothing is sent for it. While there is one, no kept video file is cleaned up.
+  from a later version is never replaced or removed, not even by a reset, and nothing is sent for it. Before anything goes on, its record gets the current version, so a tab with an earlier build of the app never repeats or replaces what this one finished. While there is one that can't be read, no kept video file is cleaned up.
 - **What is remembered**, in this browser only: the account, the IDs reserved, checksums of what was sent, the destination or choice, and
   the title or file name for the messages. Never someone else's content. The video file is kept too, until it is in Drive
   or another one is chosen for the same Breakdown.

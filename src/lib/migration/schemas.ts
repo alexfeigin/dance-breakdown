@@ -34,7 +34,11 @@ export const pendingSave = schema()
 
 /** What a draft adds to the document in it. `schemaVersion` there is the version of the document. */
 export const draft: Schema = { ...schema(), marker: 'draftVersion' }
-export const work = schema()
+/**
+ * Unfinished work with Drive. In version 1, a `stopped` note was written for work that finished too. Builds with that
+ * version look for no other note, and refuse a later version, so they never go on with work that finished here.
+ */
+export const work = schema(input => input)
 /** What was asked of Drive: Videos and folders. */
 export const claim = schema()
 /** What is remembered of a shared Breakdown. Video cleanup relies on it, so it isn't only a cache. */

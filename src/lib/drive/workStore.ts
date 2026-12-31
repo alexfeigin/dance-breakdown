@@ -206,10 +206,17 @@ export async function endWork(work: Work) {
   return stored
 }
 
-/** As stored, or as a note says. Rejects if that can't be told, because it may have been stopped. */
+/**
+ * As stored, or as a note says. Rejects if that can't be told, because it may have been stopped. Whoever loads it can go on
+ * with it or end it, so it is in the current format from then on: a tab with an earlier build knows only some of the notes.
+ */
 export async function loadWork<W extends WorkId>(which: W) {
   const key = workKey(which)
-  const stored = await use(values => read<Work>(values, key))
+  const stored = await use(values => {
+    const work = read<Work>(values, key)
+    upgradeAt(values, key)
+    return work
+  })
   return stored && !isOld(stored) ? asNoted(key, stored) as Extract<Work, { kind: W['kind'] }> : undefined
 }
 /** Only work that goes on needs the notes, so storage that can't be read stops nothing else. */
@@ -244,8 +251,12 @@ function tidy(values: Map<string, unknown>) {
     const examined = examineAt(key, stored)
     if (!('value' in examined)) continue
     if (isOld(examined.value)) values.delete(key)
-    else if (examined.state === 'older') values.set(key, examined.value)
+    else upgradeAt(values, key)
   }
+}
+function upgradeAt(values: Map<string, unknown>, key: string) {
+  const examined = examineAt(key, values.get(key))
+  if (examined.state === 'older') values.set(key, examined.value)
 }
 
 /* ---------- the video file, for as long as it isn't in Drive ---------- */

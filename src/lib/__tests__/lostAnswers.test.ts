@@ -290,7 +290,7 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   const account = target.account.permissionId
   const spareKey = `work:["${account}","save","${spare.id}"]`
   const good = { version: 1, kind: 'save', account, of: spare.id, going: false, at: Date.now(), title: 'Spare', destination: { path: [], found: [target.breakdowns], missing: [] } }
-  for (const record of [{ version: 2, at: Date.now(), sent: 'elsewhere' }, { ...good, version: undefined }, { ...good, document: { hashes: ['lost'] } },
+  for (const record of [{ version: 3, at: Date.now(), sent: 'elsewhere' }, { ...good, version: undefined }, { ...good, document: { hashes: ['lost'] } },
     { ...good, document: { id: 'sent', hashes: 'lost' } }, { ...good, video: { id: 'clip' } }, { ...good, destination: { path: [] } }]) {
     workDb.set(spareKey, record)
     tab.close()
@@ -315,13 +315,21 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   }
 
   // Finished while the database refuses that. The note beside it says so, and it doesn't go on again.
-  const [copyKey, copied] = others.find(([key]) => key.includes('"copy"'))! as [string, Parameters<typeof endWork>[0]]
-  workDb.set(copyKey, { ...copied, going: true })
-  broken('commit')
-  await endWork(copied)
-  works()
-  expect(await loadWork(copied)).toMatchObject({ going: false })
-  await clearWork()
+  // The build before this one looks for another note, so before anything goes on, the record has a version that it refuses.
+  for (const [key, value] of Object.entries(driveWork(Date.now()))) {
+    if (!key.startsWith('work:')) continue
+    const work = value as Parameters<typeof endWork>[0]
+    workDb.set(key, { ...work, going: true })
+    broken('commit')
+    await expect(loadWork(work), key).rejects.toThrow('can’t store')
+    works()
+    expect(await loadWork(work), key).toMatchObject({ going: true })
+    broken('commit')
+    await endWork(work)
+    works()
+    expect([await loadWork(work), workDb.get(key)], key).toMatchObject([{ going: false }, { version: 2 }])
+    await clearWork()
+  }
 
   // Nothing can be stored, so nothing is sent.
   const whip = lesson({ title: 'Whip' })
