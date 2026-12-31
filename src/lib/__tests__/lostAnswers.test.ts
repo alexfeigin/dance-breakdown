@@ -301,7 +301,7 @@ it('while the browser can’t read or store what was done, nothing is sent and n
     workDb.clear()
   }
   // Every other kind of work has its own claims.
-  const { clearWork } = await import('../drive/workStore')
+  const { clearWork, endWork, loadWork } = await import('../drive/workStore')
   const others = Object.entries(driveWork(Date.now())).filter(([key]) => !key.includes('"save"'))
   for (const [key, value] of others) {
     const damaged = key.startsWith('claim:') ? { ...value as object, id: undefined } : key.includes('"copy"') ? { ...value as object, document: { hashes: ['lost'] } }
@@ -313,6 +313,15 @@ it('while the browser can’t read or store what was done, nothing is sent and n
     }
     workDb.clear()
   }
+
+  // Finished while the database refuses that. The note beside it says so, and it doesn't go on again.
+  const [copyKey, copied] = others.find(([key]) => key.includes('"copy"'))! as [string, Parameters<typeof endWork>[0]]
+  workDb.set(copyKey, { ...copied, going: true })
+  broken('commit')
+  await endWork(copied)
+  works()
+  expect(await loadWork(copied)).toMatchObject({ going: false })
+  await clearWork()
 
   // Nothing can be stored, so nothing is sent.
   const whip = lesson({ title: 'Whip' })
