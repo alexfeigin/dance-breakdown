@@ -65,7 +65,6 @@ const oldWordsAllowedIn = {
   'src/lib/drive/driveViewCache.ts': /\bplan:|`plan`/g,
   'src/lib/migration/__tests__/oldFormats.ts': /"plan"/g,
   'e2e/drive.spec.ts': /result\.plan\b/g,
-  'e2e/fixtures.ts': /\bplans\b/g,
   'docs/contracts/local-persistence.md': /\{ (version, )?plans,/g,
 }
 

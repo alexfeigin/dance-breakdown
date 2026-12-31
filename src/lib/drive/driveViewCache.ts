@@ -3,8 +3,8 @@ import { driveCacheDatabase } from '../storageKeys'
 import type { DriveFile } from './drive'
 import type { Breakdown, DriveReference } from '../breakdown/types'
 import { clone } from '../clone'
-import { currentVersion, examine, isObject, upgraded } from '../migration/examine'
-import { file as documentSchema, sharedEntry } from '../migration/schemas'
+import { currentVersion, examine, isObject } from '../migration/examine'
+import { document as documentSchema, sharedEntry } from '../migration/schemas'
 import { type DriveDocument, rememberedDocument, validBreakdown } from './driveDocuments'
 
 /**
@@ -23,7 +23,7 @@ export interface CachedListing {
   path?: DriveFile[]
 }
 /** As it is stored: `plan` is the old name for a Breakdown. */
-type StoredDocument = Pick<DriveDocument, 'file' | 'older'> & { plan: Breakdown }
+type StoredDocument = Pick<DriveDocument, 'file'> & { plan: Breakdown }
 /** It stands in for the document as long as the checksum is the same, so it is checked like that. */
 function validPreview(value: unknown): value is StoredDocument {
   if (!isObject(value)) return false
@@ -32,7 +32,7 @@ function validPreview(value: unknown): value is StoredDocument {
 }
 /** A visited folder: its checked path from the library root and its children. */
 export interface CachedFolder { path: DriveFile[]; files: DriveFile[] }
-/** A shared document opened or listed here. Before #17 only its ID and key were stored. */
+/** A shared document opened or listed here. Only its ID is sure: some entries of version 1 have just that and a key. */
 export type CachedShared = DriveReference & Partial<DriveFile> & { storedAt?: number }
 /** A Breakdown in Recent. Drive has the list itself. This copy shows before Drive answers, or without a connection. */
 export type CachedRecent = DriveFile & { storedAt?: number }
@@ -45,10 +45,8 @@ const db = () => store ??= createStore(driveCacheDatabase, 'views')
 const listingKey = (account: string) => account + '/listing'
 /** Previews of another version of documents have another key. An earlier version of the app would take them for its own, and save over the document (ADR 0004). */
 const documentPrefix = (account: string) => account + '/document-' + currentVersion(documentSchema) + '/'
-const isOutdated = (key: string, account: string) => key.startsWith(account + '/document/')
 // One entry per file, so a tab never erases what another remembered: Drive's list can leave
-// a file out, and this is then the only record that it uses a Video. Entries from before #17
-// hold only the ID and key.
+// a file out, and this is then the only record that it uses a Video.
 const sharedPrefix = (account: string) => account + '/shared/'
 // One entry per file here too, so tabs don't erase what another just opened.
 const recentPrefix = (account: string) => account + '/recent/'
@@ -117,14 +115,12 @@ export async function loadDriveView(account: string) {
       if (key === listingKey(account)) listing = value as CachedListing
       else if (key.startsWith(documentPrefix(account))) {
         if (!validPreview(value)) continue
-        const { file, plan: breakdown, older } = value
-        const document = await rememberedDocument({ file, breakdown, older })
+        const { file, plan: breakdown } = value
+        const document = await rememberedDocument({ file, breakdown })
         if (document) documents.push(document)
-      } else if (isOutdated(key, account)) void enqueue(() => del(key, db()))
-      else if (key.startsWith(sharedPrefix(account))) {
+      } else if (key.startsWith(sharedPrefix(account))) {
         const file = sharedAt(value)
         if (file) shared.push(file)
-        if (examine(sharedEntry, value, validShared).state === 'older') void enqueue(() => change(key, stored => upgraded(sharedEntry, stored, validShared) ?? stored))
       } else if (key.startsWith(recentPrefix(account))) recent.push(value as CachedRecent)
       else if (key.startsWith(folderPrefix(account))) folders.push(value as CachedFolder)
     }
@@ -170,8 +166,8 @@ export function driveViewWriter(account: string, live: () => boolean) {
     })),
     dropRecent: (id: string, since: number) => dropBefore(recentPrefix(account) + id, since),
     listing: (value: CachedListing) => write(() => set(listingKey(account), clone(value), db())),
-    document: ({ file, breakdown, older }: DriveDocument) =>
-      write(() => set(documentPrefix(account) + file.id, clone<StoredDocument>({ file, plan: breakdown, older }), db())),
+    document: ({ file, breakdown }: DriveDocument) =>
+      write(() => set(documentPrefix(account) + file.id, clone<StoredDocument>({ file, plan: breakdown }), db())),
     drop: (id: string) => write(() => del(documentPrefix(account) + id, db())),
     folder: (value: CachedFolder) => write(() => set(folderPrefix(account) + value.path.at(-1)!.id, clone(value), db())),
   }

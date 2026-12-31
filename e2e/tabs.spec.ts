@@ -111,7 +111,7 @@ test('editing moves to the tab that asks for it, with the last edits', async ({ 
     const [key, draft] = Object.entries(localStorage).find(([key]) => key.includes('drive:draft:'))!
     const older = JSON.parse(draft)
     older.plans[0].title = 'Left behind'
-    localStorage.setItem(key + '-older', JSON.stringify({ ...older, baseHash: 'an earlier revision', sentHash: undefined }))
+    localStorage.setItem(key + '-older', JSON.stringify({ ...older, baseHash: 'an earlier revision' }))
   })
   await page.getByRole('button', { name: 'Edit here' }).click()
   await expect(title(page)).toHaveValue('Typed offline')

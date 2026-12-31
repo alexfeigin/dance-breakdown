@@ -41,7 +41,7 @@ test('every main screen fits a small phone, a phone and a desktop', async ({ pag
   const ana = person('ana')
   await ana.save('drive', breakdown)
   await useDrive(page, ana)
-  await seedStorage(page, { plans: [{ ...breakdown, id: 'class' }], library: [{ id: 'a', name }] })
+  await seedStorage(page, { breakdowns: [{ ...breakdown, id: 'class' }], library: [{ id: 'a', name }] })
   await page.goto('')
   await connect(page, ana)
   for (const [address, content] of [
@@ -65,7 +65,7 @@ test('every main screen fits a small phone, a phone and a desktop', async ({ pag
 
 test('a menu is used with the arrow keys', async ({ page }) => {
   await seedStorage(page, {
-    plans: [makeBreakdown({ title: 'Routine', patterns: ['Whip', 'Tuck turn'].map(title => makeSegment({ title })) })], library: [{ id: 'pivot', name: 'Pivot' }],
+    breakdowns: [makeBreakdown({ title: 'Routine', patterns: ['Whip', 'Tuck turn'].map(title => makeSegment({ title })) })], library: [{ id: 'pivot', name: 'Pivot' }],
   })
   await page.goto('#/breakdown/Routine')
   const press = async (...keys: string[]) => { for (const key of keys) await page.keyboard.press(key) }

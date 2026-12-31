@@ -58,12 +58,6 @@ export function wait(values: Map<string, unknown>, { id: of, copyId: id, value, 
   putChoice(values, { id, of, record: newRecord(breakdownKind, { revision, history: lineage.slice(-20), position, value: value! }) })
 }
 
-/** The same for an edit from a tab that runs an older version. That tab knows no revisions, so its newest version stands for all of them. */
-export function waitFromOldList(values: Map<string, unknown>, of: string, value: Breakdown) {
-  const { position } = new Records(breakdownKind, values).get(of)!
-  putChoice(values, { id: 'old:' + of, of, record: newRecord(breakdownKind, { revision: newId(), history: [], position, value }) })
-}
-
 /**
  * The user chose. The other version goes, but its revisions are remembered, so a Pending Save that still has it
  * doesn't ask again. `seen` is the revision of the stored version that the user compared it with. Returns whether

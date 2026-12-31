@@ -3,7 +3,7 @@ import { choose, expect, expectSegments, expectSaved, openMenu, segment, seedSto
 
 test('names in the Move Library are added, changed, deleted and offered while writing', async ({ page }) => {
   await seedStorage(page, {
-    plans: [makeBreakdown({ title: 'Routine', patterns: [makeSegment({ title: 'Whip' })] })], library: [{ id: 'whip', name: 'Whip' }],
+    breakdowns: [makeBreakdown({ title: 'Routine', patterns: [makeSegment({ title: 'Whip' })] })], library: [{ id: 'whip', name: 'Whip' }],
   })
   await page.goto('#/library')
   await expect(page.getByText('used 1×')).toBeVisible()

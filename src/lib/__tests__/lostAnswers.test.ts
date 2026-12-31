@@ -92,37 +92,21 @@ it('lost answers make nothing twice, also after a reload and an edit', async () 
   await add()
   expect(names()).toEqual(['Practice'])
 
-  // A save that an earlier version of the app sent. Another browser has upgraded the document since, or this one does now.
-  for (const upgraded of [false, true]) {
-    const { drive, target, lose } = await connect()
-    const text = (version: number) => sentDocument.text.replace('"schemaVersion":1', '"schemaVersion":' + version)
-    const data = new Blob([text(upgraded ? 2 : 1)], { type: 'application/json' })
-    await drive.upload({ id: 'sent', create: { parent: target.breakdowns.id, name: 'Sent.breakdown' }, data }, target.signal)
-    const account = target.account.permissionId
-    const work = driveWork(Date.now())['work:["ana","save","sent-b"]'] as object
-    workDb.set(`work:["${account}","save","sent-b"]`, { ...work, account, destination: { path: [], found: [target.breakdowns], missing: [] } })
-    const breakdown = JSON.parse(sentDocument.text).plans[0]
-    const stored = vi.spyOn(drive.contents, 'set')
-    const { file } = await (await reload()).resumeSave(target, breakdown)
-    expect([file.id, stored.mock.calls.length], String(upgraded)).toEqual(['sent', 0])
+  // One that another visit left. It arrived, so nothing is sent again.
+  const other = await connect()
+  const data = new Blob([sentDocument.text], { type: 'application/json' })
+  const account = other.target.account.permissionId
+  await other.drive.upload({ id: 'sent', create: { parent: other.target.breakdowns.id, name: 'Sent.breakdown' }, data }, other.target.signal)
+  const work = driveWork(Date.now())['work:["ana","save","sent-b"]'] as object
+  workDb.set(`work:["${account}","save","sent-b"]`, { ...work, account, destination: { path: [], found: [other.target.breakdowns], missing: [] } })
+  const breakdown = JSON.parse(sentDocument.text).plans[0]
+  const stored = vi.spyOn(other.drive.contents, 'set')
+  const { file } = await (await reload()).resumeSave(other.target, breakdown)
+  expect([file.id, stored.mock.calls.length]).toEqual(['sent', 0])
 
-    // With something in it that the app didn't send, it isn't only that save any more.
-    await drive.upload({ id: 'sent', data: new Blob([text(2).replace(/}$/, ',"library":[]}')]) }, target.signal)
-    await expect((await reload()).resumeSave(target, breakdown)).rejects.toThrow('was changed there since')
-    await drive.upload({ id: 'sent', data }, target.signal)
-    stored.mockClear()
-
-    // Opening it upgrades it. The answer is lost, and nothing is sent again, also not after a reload.
-    lose('upload')
-    for (const visit of ['first', 'after a reload']) {
-      await reload()
-      const [{ useDriveSync }, { openDocument }] = await Promise.all([import('../../composables/driveSync'), import('../drive/driveDocuments')])
-      const remote = await openDocument(drive, file, target.signal)
-      const found = await useDriveSync(vi.fn()).upgrade({ ...target, documents: { remember() {} } } as never, target.signal, remote)
-      expect([found.older, await drive.contents.get('sent')!.text()], visit).toEqual([undefined, text(2)])
-      expect(stored, visit).toHaveBeenCalledTimes(upgraded ? 0 : 1)
-    }
-  }
+  // With something in it that the app didn't send, it isn't only that save any more.
+  await other.drive.upload({ id: 'sent', data: new Blob([sentDocument.text.replace(/}$/, ',"library":[]}')]) }, other.target.signal)
+  await expect((await reload()).resumeSave(other.target, breakdown)).rejects.toThrow('was changed there since')
 })
 
 let tabs = 0

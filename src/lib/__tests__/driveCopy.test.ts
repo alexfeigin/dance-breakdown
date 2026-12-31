@@ -1,12 +1,10 @@
 import { expect, it, vi } from 'vitest'
-import { CopySourceChanged, copyWork, readCopySource, restriction } from '../drive/driveCopy'
+import { CopySourceChanged, readCopySource, restriction } from '../drive/driveCopy'
 import { discoverWorkspace, type DriveFile } from '../drive/drive'
 import { ConnectionLost, DriveBusy, DriveError, isPassing, MissingFile } from '../drive/driveErrors'
 import { makeBreakdown, makeSegment } from '../breakdown/seed'
 import { exportBreakdown } from '../breakdown/transfer'
 import { FakeDrive } from './fakeDrive'
-import { workKey } from '../drive/workStore'
-import { workDb } from './fakeKv'
 import { copy, resumeCopy } from './work'
 
 vi.mock('../kv', () => import('./fakeKv'))
@@ -105,14 +103,6 @@ it('continues the same copy after a lost answer, never in another account', asyn
   expect(retried.breakdown.id).toBe(attempted)
   expect(first.documents()).toHaveLength(1)
   expect(second.documents()).toHaveLength(1)
-
-  // Records from before #121 have the date of the copy in `at`. Another one would make another document.
-  const old = await setup()
-  const { made: _, ...before } = await copyWork(old.workspace, await old.read(), 'none')
-  before.at -= 60_000
-  // It had come as far as sending the document.
-  workDb.set(workKey(before), { ...before, revision: before.agreed })
-  expect((await resumeCopy(old.workspace, 'doc')).breakdown).toMatchObject({ createdAt: before.at, updatedAt: before.at })
 
   // A Video that Drive did copy is used too, also after reconnecting.
   for (const cut of ['the user cancelled', 'the answer was lost']) {

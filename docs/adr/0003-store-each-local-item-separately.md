@@ -1,5 +1,7 @@
 # Store each Local Breakdown and each move separately
 
+> **Status:** the records are in use. The import of the old lists, and tabs that still write them, were retired with [#130](https://github.com/alexfeigin/dance-breakdown/issues/130): see the [supported baseline](0004-give-stored-data-explicit-versions.md#the-supported-baseline). What is said about them below is history.
+
 The app saved all Local Breakdowns as one list and the Move Library as another. Every save replaced both, so a tab that had been open for a while deleted what other tabs had created ([#30](https://github.com/alexfeigin/dance-breakdown/issues/30)). Each item is now its own record with a revision. A save writes only the items its tab changed, and compares revisions and writes in one IndexedDB transaction. When two tabs changed the same item, both versions are kept, because we don't merge content ([#33](https://github.com/alexfeigin/dance-breakdown/issues/33)).
 
 The records sit beside the old lists in the same database and object store: `breakdown:<id>`, `move:<id>` and a `records` marker. A database version upgrade would have been the usual way to add them, but a tab running the old version can block one for as long as it stays open.

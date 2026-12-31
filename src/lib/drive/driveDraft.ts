@@ -1,5 +1,4 @@
-import { continues } from './draftStanding'
-import { DamagedDocument, examineDocument } from './driveDocuments'
+import { DamagedDocument, readDocument } from './driveDocuments'
 import type { Claim } from './driveOnce'
 import { tabIsOpen, thisTab } from './editLease'
 import { exportBreakdown } from '../breakdown/transfer'
@@ -31,19 +30,14 @@ const validAdded = (value: unknown): value is Added => isObject(value) && Array.
 
 /** Both the draft and the document in it have a version. Throws if either can't be read, and then the entry stays as it is. */
 function readEntry(text: string) {
-  const { breakdown, older } = examineDocument(text)
+  const breakdown = readDocument(text)
   const examined = examine(draft, JSON.parse(text), validAdded)
   // Without what it is based on, the next edit would replace it as if it were based on nothing.
   if (!('value' in examined)) throw new DamagedDocument()
-  return { breakdown, added: examined.value, older: older || examined.state === 'older' }
+  return { breakdown, added: examined.value }
 }
 const entryText = (breakdown: Breakdown, { baseHash, sent, create, by }: Added) =>
   JSON.stringify({ ...exportBreakdown(breakdown), draftVersion: currentVersion(draft), baseHash, sent, create, by })
-/** The same draft in the current format, still by the tab that wrote it. */
-function upgradedEntry(text: string) {
-  const { breakdown, added, older } = readEntry(text)
-  return older ? entryText(breakdown, added) : text
-}
 
 const sharedKey = (account: string, id: string) => drivePrefix + 'draft:' + JSON.stringify([account, id])
 
@@ -134,17 +128,17 @@ export const driveDraft = (account: string, id: string) => openEntry(sharedKey(a
 /** Whatever draft there is, without taking it over. */
 export const peekDraft = (account: string, id: string) => openEntry(keys(account, id)[0] ?? sharedKey(account, id))
 
-/** The entries with a draft. First the one that continues what Drive has, whose checksums are `current`, and then the newest. */
-function waiting(account: string, id: string, current: readonly string[] = []) {
-  const goesOn = ({ baseHash: base, sent }: DriveDraft) => continues({ base, sent }, current)
+/** The entries with a draft. First the one that continues what Drive has, whose checksum is `current`, and then the newest. */
+function waiting(account: string, id: string, current?: string) {
+  const goesOn = ({ baseHash: base, sent }: DriveDraft) => !!current && (base === current || sent.includes(current))
   return keys(account, id).map(key => ({ key, entry: openEntry(key) })).filter(({ entry }) => entry.breakdown)
     .sort((a, b) => Number(goesOn(b.entry)) - Number(goesOn(a.entry)) || b.entry.breakdown!.updatedAt - a.entry.breakdown!.updatedAt)
 }
 /** The edits that opening the Breakdown would bring up. Throws if they can't be read. */
-export const readDraft = (account: string, id: string, current?: readonly string[]) => waiting(account, id, current)[0]?.entry.breakdown
+export const readDraft = (account: string, id: string, current?: string) => waiting(account, id, current)[0]?.entry.breakdown
 
 /** Whether the tab that last worked on those edits is still open. If it handed them over, there is nothing to ask. */
-export async function writerIsOpen(account: string, id: string, current?: readonly string[]) {
+export async function writerIsOpen(account: string, id: string, current?: string) {
   try {
     const by = waiting(account, id, current)[0]?.entry.by
     return !!by && await tabIsOpen(by)
@@ -158,14 +152,14 @@ export async function writerIsOpen(account: string, id: string, current?: readon
  * its lease while frozen can therefore never overwrite or delete its successor's
  * draft. What it still had to store stays in an entry of its own.
  */
-export function takeDraft(account: string, id: string, owner: string, current?: readonly string[]) {
+export function takeDraft(account: string, id: string, owner: string, current?: string) {
   const shared = sharedKey(account, id)
   const own = () => shared + ':' + newId()
   const key = shared + ':' + owner
   const from = waiting(account, id, current)[0]?.key
   if (from && from !== key) {
     try {
-      localStorage.setItem(key, upgradedEntry(localStorage.getItem(from)!))
+      localStorage.setItem(key, localStorage.getItem(from)!)
     } catch (cause) {
       // Continuing in the old entry could overwrite what its owner still stores there.
       throw new DraftStorageFull(cause)
@@ -192,7 +186,7 @@ function openEntry(key: string, elsewhere?: () => string) {
 
   const entry = {
     breakdown, current,
-    /** The tab that wrote it. Drafts from before #100 don't say. */
+    /** The tab that wrote it. Undefined if that can't be read. */
     by: typeof by === 'string' ? by : undefined,
     baseHash: typeof baseHash === 'string' ? baseHash : undefined,
     /** Checksums of what was sent without an answer, oldest first. */

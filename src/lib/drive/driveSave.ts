@@ -1,6 +1,6 @@
 import { checkVideoSize } from '../video/videoSize'
 import { children, type ConnectedWorkspace, type DriveFile } from './drive'
-import { checksum, documentFile, holdsDocument, saveEdits, type DriveDocument } from './driveDocuments'
+import { checksum, documentFile, saveEdits } from './driveDocuments'
 import { DriveError } from './driveErrors'
 import { checkFolder, confirmDestination, openDestination, type Destination } from './driveFolders'
 import { confirmed, createOnce, EarlierFileFound, outcomeOf } from './driveOnce'
@@ -115,11 +115,11 @@ export async function saveLocal(
   checkVideo(saved)
   const breakdown = withoutFolder(saved)
   if (work.video && fileName !== undefined) breakdown.video = { kind: 'drive', id: work.video.id, resourceKey: work.video.resourceKey }
-  const { data, hash, sameAs, name } = await documentFile(breakdown)
+  const { data, hash, name } = await documentFile(breakdown)
   const before = work.sentTitle
   let folders: DriveFile[] | undefined
   let document = await createOnce({
-    drive, claim: work.document, hash, holds: holdsDocument(drive, signal), forget: end,
+    drive, claim: work.document, hash, forget: end,
     async keep(claim) {
       Object.assign(work, { document: claim, sentTitle: saved.title })
       await keep()
@@ -130,8 +130,7 @@ export async function saveLocal(
     },
     create: id => drive.upload({ id, create: { name, parent: folders!.at(-1)!.id }, data }, signal),
   }, signal)
-  // One that an earlier version of the app sent is complete too. Opening it upgrades it.
-  if (!sameAs.includes(document.sha256Checksum!)) {
+  if (document.sha256Checksum !== hash) {
     // An earlier try arrived, and the Breakdown was edited here since. It goes on as the same file.
     work.document!.hashes.push(hash)
     work.sentTitle = saved.title
@@ -145,6 +144,5 @@ export async function saveLocal(
   }
   folders ??= await confirmDestination(workspace, work.destination, signal).then(({ found }) => found, () => [])
   // An earlier try can have used another folder, or the user moved it since.
-  const stored: DriveDocument = { file: document, breakdown, sameAs, older: document.sha256Checksum === hash ? undefined : 'notOpened' }
-  return { ...stored, saved, folders: document.parents?.includes(folders.at(-1)?.id ?? '') ? folders : [] }
+  return { file: document, breakdown, saved, folders: document.parents?.includes(folders.at(-1)?.id ?? '') ? folders : [] }
 }

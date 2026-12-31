@@ -66,7 +66,7 @@ only through a folder. A Breakdown appears after its first approval, on any brow
   loses its tile but keeps its entry, because it can still use a Video. A late answer after
   a switch, expiry or Disconnect changes nothing. Disconnect clears the
   browser's copy, and reconnecting lists the files again.
-- **Old entries** with only an ID and key count for Video cleanup and are checked with
+- **Entries** with only an ID and key count for Video cleanup and are checked with
   the list. Drive's answer turns each into a tile or drops it.
 - **[Video cleanup](drive-documents.md#changing-videos-deleting-and-retiming)** reads the complete list from Drive before it offers
   to trash a Video, and again after the user agrees. Because Drive can leave out an approved Breakdown, those this browser has remembered, from any tab, count too.

@@ -53,8 +53,6 @@ export interface Kind<T extends Item> {
   /** Newest items come first. */
   newestFirst: boolean
   valid(value: unknown): value is T
-  /** Name items from an old list that have no URL yet. */
-  prepare(values: T[], stored: T[]): T[]
   /** The result when both sides changed parts that don't compete. */
   combine(base: T | undefined, ours: T, theirs: T): T | undefined
   /** The same content as an item of its own, for a move or a backup. A Breakdown in the app never doubles by itself. */
@@ -94,25 +92,14 @@ export const breakdownKind: Kind<Breakdown> = {
   prefix: 'breakdown:',
   schema: breakdownRecord,
   newestFirst: true,
-  // Old Breakdowns predate song, bpm and slug. Their IDs and annotations are required.
   valid(value): value is Breakdown {
     const breakdown = value as Breakdown
     return text(breakdown?.id) && text(breakdown.title) && text(breakdown.description)
       && (breakdown.folder === undefined || validPath(breakdown.folder))
-      && (breakdown.slug == null || text(breakdown.slug)) && (breakdown.song == null || text(breakdown.song))
+      && (breakdown.slug === null || text(breakdown.slug)) && text(breakdown.song) && (breakdown.bpm === null || Number.isFinite(breakdown.bpm))
       && Array.isArray(breakdown.patterns) && breakdown.patterns.every(segment =>
         text(segment?.id) && text(segment.title) && text(segment.notes) && text(segment.leaders)
         && text(segment.followers) && (segment.timestamp === null || Number.isFinite(segment.timestamp)))
-  },
-  prepare(values, stored) {
-    const taken = slugs([...stored, ...values])
-    return values.map(value => {
-      const named = withSlug(value)
-      if (named === value) return value
-      const slug = uniqueSlug(named.slug!, taken)
-      taken.push(slug)
-      return { ...value, slug }
-    })
   },
   // The URL or the folder can change in one tab while the content changes in another.
   combine(base, ours, theirs) {
@@ -146,7 +133,6 @@ export const libraryKind: Kind<Move> = {
   valid(value): value is Move {
     return text((value as Move)?.id) && text((value as Move).name)
   },
-  prepare: values => values,
   combine: () => undefined,
   // The name is the whole entry, so two versions already tell themselves apart.
   copy: (value, id) => ({ ...value, id }),
@@ -166,7 +152,6 @@ export const folderKind: Kind<LocalFolder> = {
     const folder = value as LocalFolder
     return text(folder?.id) && validPath(folder.path) && folder.path.length > 0
   },
-  prepare: values => values,
   // Moved in two tabs. The Breakdowns in it follow the same rule, one at a time.
   combine: (_base, ours) => ours,
   copy: (value, id) => ({ ...value, id }),

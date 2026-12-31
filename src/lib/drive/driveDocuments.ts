@@ -5,35 +5,12 @@ import { exportBreakdown, normalizeBpm } from '../breakdown/transfer'
 import { DEFAULT_TITLES } from '../breakdown/slug'
 import type { Breakdown, DriveReference, Segment, VideoRef } from '../breakdown/types'
 import { examine, isObject } from '../migration/examine'
-import { file as fileSchema } from '../migration/schemas'
-import { asOldFile } from '../migration/unversioned'
-
-/** Why Drive still has a document in an earlier format. Whoever opens it and may change it upgrades it. */
-export type Pending =
-  /** It holds something that the app doesn't know, which writing it again would remove. */
-  | 'moreContent'
-  /** Only listed or read so far. That never writes. */
-  | 'notOpened'
-  /** Only someone who may edit it can. */
-  | 'readOnly'
-  /** Another tab is editing it, and does it with its next save. */
-  | 'otherTab'
-  /** Its draft in this browser couldn't be told from edits of another version afterwards. */
-  | 'draft'
-  /** Drive refused it, didn't answer, or had another version by then. */
-  | 'failed'
+import { document as documentSchema } from '../migration/schemas'
 
 /** What Drive has of a Breakdown. */
 export interface DriveDocument {
   file: DriveFile
   breakdown: Breakdown
-  /** Set if it is in an earlier format there. */
-  older: Pending | undefined
-  /**
-   * Checksums that stand for exactly this content: that of the file, and what this and earlier versions of the app write
-   * for it. So a file that was only upgraded is known from one that somebody changed.
-   */
-  sameAs: readonly string[]
 }
 
 /** Drive returned the content, and it isn't a usable Breakdown. */
@@ -71,34 +48,19 @@ export function validBreakdown(value: unknown): value is Breakdown {
 const validFile = (value: unknown): value is { plans: [Breakdown] } => isObject(value) && value.app === 'wcs-sequence-planner' && value.kind === 'plan'
   && Array.isArray(value.plans) && value.plans.length === 1 && validBreakdown(value.plans[0])
 
-/** The one decision about the version of a document, also of the one in a draft. `older`: it is in an earlier format. */
-export function examineDocument(text: string) {
+/** The one decision about the version of a document, also of the one in a draft. */
+export function readDocument(text: string): Breakdown {
   let content
   try { content = JSON.parse(text) } catch { throw damaged() }
-  const examined = examine(fileSchema, content, validFile)
+  const examined = examine(documentSchema, content, validFile)
   if (examined.state === 'newer') throw new NewerDocument()
   if (!('value' in examined)) throw damaged()
-  const [breakdown] = examined.value.plans
-  return { breakdown, older: examined.state === 'older', complete: holdsAll(contentOf(breakdown), content) }
+  return examined.value.plans[0]
 }
-/** Whether writing the document again keeps everything in it. Its version and the time it was exported say nothing about the Breakdown. */
-function holdsAll(written: object, original: object) {
-  const keeps = (after: object, before: object, except: string[] = []) => Object.entries(before)
-    .every(([key, value]) => except.includes(key) || JSON.stringify(after[key as keyof typeof after]) === JSON.stringify(value))
-  const { plans: [after] } = written as { plans: [Breakdown] }
-  const { plans: [before] } = original as { plans: [Breakdown] }
-  return keeps(written, original, ['schemaVersion', 'exportedAt', 'plans']) && keeps(after, before)
-}
-export const readDocument = (text: string) => examineDocument(text).breakdown
 
 /** The same content always gives the same bytes. */
 const contentOf = (breakdown: Breakdown) => ({ ...exportBreakdown(breakdown), exportedAt: new Date(breakdown.updatedAt).toISOString() })
-const encode = (content: object) => new Blob([JSON.stringify(content)], { type: 'application/json' })
-/** What this version of the app writes for it, and then what earlier ones wrote. */
-const checksumsOf = (breakdown: Breakdown) => {
-  const content = contentOf(breakdown)
-  return Promise.all([content, asOldFile(content)].map(version => checksum(encode(version))))
-}
+const encode = (breakdown: Breakdown) => new Blob([JSON.stringify(contentOf(breakdown))], { type: 'application/json' })
 
 export async function openDocument(drive: Drive, ref: DriveReference, signal: AbortSignal, cached?: DriveDocument): Promise<DriveDocument> {
   if (!identifier(ref.id)) throw damaged()
@@ -117,13 +79,7 @@ export async function openDocument(drive: Drive, ref: DriveReference, signal: Ab
     hash = await checksum(data)
     if (file.sha256Checksum && file.sha256Checksum !== hash) throw new NotConfirmedYet(file.name)
   }
-  const { breakdown, older, complete } = examineDocument(await data.text())
-  return {
-    file: { ...file, sha256Checksum: hash }, breakdown,
-    // What the app doesn't know in it belongs to the content, so only its own checksum stands for that.
-    sameAs: complete ? [...new Set([hash, ...await checksumsOf(breakdown)])] : [hash],
-    older: !older ? undefined : !complete ? 'moreContent' : file.capabilities?.canEdit ? 'notOpened' : 'readOnly',
-  }
+  return { file: { ...file, sha256Checksum: hash }, breakdown: readDocument(await data.text()) }
 }
 async function readable(drive: Drive, ref: DriveReference, signal: AbortSignal) {
   const file = await drive.metadata(ref, signal)
@@ -135,18 +91,9 @@ async function readable(drive: Drive, ref: DriveReference, signal: AbortSignal) 
  * A remembered document, if its checksum is that of its content. It then stands in for the one in Drive, so nothing
  * else that was stored with it is trusted. Undefined for bytes that the app didn't write itself: those are read again.
  */
-export async function rememberedDocument({ file, breakdown, older }: Pick<DriveDocument, 'file' | 'breakdown' | 'older'>): Promise<DriveDocument | undefined> {
-  const sameAs = await checksumsOf(breakdown)
-  const format = sameAs.indexOf(file.sha256Checksum!)
-  return format < 0 ? undefined : { file, breakdown, sameAs, older: format ? older ?? 'notOpened' : undefined }
+export async function rememberedDocument({ file, breakdown }: DriveDocument): Promise<DriveDocument | undefined> {
+  return file.sha256Checksum === await checksum(encode(breakdown)) ? { file, breakdown } : undefined
 }
-
-/** For `outcomeOf`: whether a document still holds what was sent, although its file has another checksum since it was upgraded. */
-export const holdsDocument = (drive: Drive, signal: AbortSignal) => (file: DriveFile, sent: readonly string[]) =>
-  openDocument(drive, file, signal).then(({ sameAs }) => sameAs.some(hash => sent.includes(hash)), cause => {
-    if (unusable(cause)) return false
-    throw cause
-  })
 
 export async function checksum(data: Blob) {
   const hash = await crypto.subtle.digest('SHA-256', await data.arrayBuffer())
@@ -168,14 +115,14 @@ function newName(current: string, before: string | undefined, title: string) {
   return named && current !== fileName(title) ? fileName(title) : undefined
 }
 
-type BeforeUpload = (hash: string, current: DriveFile) => void
-
 /** Replace the content of a file, if this account may and Drive still has `expectedHash`. Nothing can keep Drive from changing right after that check (#116). */
-async function replaceContent(
-  drive: Drive, ref: DriveReference, breakdown: Breakdown, signal: AbortSignal, expectedHash: string | undefined,
-  beforeUpload: BeforeUpload | undefined, rename: (current: string) => string | undefined,
+export async function saveEdits(
+  drive: Drive, ref: DriveReference, breakdown: Breakdown, signal: AbortSignal, expectedHash?: string,
+  beforeUpload?: (hash: string, current: DriveFile) => void,
+  /** The title in Drive before this save. A file named by it follows the new one. */
+  before?: string,
 ): Promise<DriveDocument> {
-  const { data, hash, sameAs } = await documentFile(breakdown)
+  const { data, hash } = await documentFile(breakdown)
   const current = await drive.metadata(ref, signal)
   if (!current.capabilities?.canDownload) throw new DownloadDenied('Download denied. Ask the owner for access.')
   if (!current.capabilities.canEdit) throw new EditingDenied('Editing denied. Check your Drive access.')
@@ -185,30 +132,14 @@ async function replaceContent(
   }
   signal.throwIfAborted()
   beforeUpload?.(hash, current)
-  const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data, rename: rename(current.name) }, signal)
-  return { file: { ...confirmed(file, ref.id, hash) }, breakdown, sameAs, older: undefined }
+  const file = await drive.upload({ id: ref.id, resourceKey: ref.resourceKey, data, rename: newName(current.name, before, breakdown.title) }, signal)
+  return { file: { ...confirmed(file, ref.id, hash) }, breakdown }
 }
-
-export const saveEdits = (
-  drive: Drive, ref: DriveReference, breakdown: Breakdown, signal: AbortSignal, expectedHash?: string, beforeUpload?: BeforeUpload,
-  /** The title in Drive before this save. A file named by it follows the new one. */
-  before?: string,
-) => replaceContent(drive, ref, breakdown, signal, expectedHash, beforeUpload, current => newName(current, before, breakdown.title))
-
-/** Write a document of an earlier format again in the current one. Nothing else about the file changes, not even its name. */
-export async function upgradeDocument(drive: Drive, { file, breakdown, sameAs }: DriveDocument, signal: AbortSignal, beforeUpload: BeforeUpload) {
-  const upgraded = await replaceContent(drive, file, breakdown, signal, file.sha256Checksum!, beforeUpload, () => undefined)
-  return { ...upgraded, sameAs }
-}
-
-/** Whether what Drive has can be told from an edit after it was upgraded, by anyone who only knows its checksum. */
-export const isTraceable = async ({ file, breakdown }: DriveDocument) => (await checksumsOf(breakdown)).includes(file.sha256Checksum!)
 
 export async function documentFile(breakdown: Breakdown) {
-  const content = contentOf(breakdown)
-  if (!validFile(content)) throw damaged()
-  const sameAs = await checksumsOf(breakdown)
-  return { data: encode(content), hash: sameAs[0], sameAs, name: fileName(breakdown.title) }
+  if (!validFile(contentOf(breakdown))) throw damaged()
+  const data = encode(breakdown)
+  return { data, hash: await checksum(data), name: fileName(breakdown.title) }
 }
 
 /** The file as Drive has it, if its content is still what the caller knows. */

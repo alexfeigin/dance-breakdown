@@ -6,7 +6,7 @@ failures, resets and edits in several tabs. Code: [`store.ts`](../../src/composa
 [`localRecords.ts`](../../src/lib/local/localRecords.ts) (the format and
 the rules for combining edits), [`localCollection.ts`](../../src/lib/local/localCollection.ts)
 (what this tab changed, and showing what others did), [`localChoices.ts`](../../src/lib/local/localChoices.ts) (versions that wait for the user),
-[`pendingSaves.ts`](../../src/lib/local/pendingSaves.ts), [`localMarker.ts`](../../src/lib/local/localMarker.ts) (the old lists) and
+[`pendingSaves.ts`](../../src/lib/local/pendingSaves.ts), [`localMarker.ts`](../../src/lib/local/localMarker.ts) (whether this data may be read and written at all) and
 [`localUpgrade.ts`](../../src/lib/local/localUpgrade.ts) (records of earlier formats).
 The states an edit can be in are in [`editState.ts`](../../src/lib/breakdown/editState.ts), here and in Drive.
 
@@ -22,18 +22,17 @@ a newer one, and how data is upgraded is in [ADR 0004](../adr/0004-give-stored-d
     the Move Library, `{ version, revision, history, position, value }`. Unknown fields and
     keys are kept.
   - `folder:<id>`: the same kind of record for each [Local Folder](#folders), with the value `{ id, path }`.
-  - `choice:<id>`: `{ version, id, of, record }`, a version of the Breakdown `of` that [waits for the user](#two-versions), with its whole record. Older versions of the app ignore it.
+  - `choice:<id>`: `{ version, id, of, record }`, a version of the Breakdown `of` that [waits for the user](#two-versions), with its whole record.
   - `trash:<id>`: [what one deletion took away](trash.md#on-this-browser).
-  - `records`: marks the migration as done, what was taken from the old lists, and
-    the revisions last stored for each tab (`stored`).
-  - `plans` (the Breakdowns) and `library`: the lists older versions read and
-    write. This version reads them and never changes them, except on reset.
+  - `records`: the marker, `{ version, seeded, stored }`. `seeded` says that the Move Library had its first-run contents, and `stored`
+    has the revisions last stored for each tab. Every transaction checks its version, which is 2.
+  - `plans` (the Breakdowns) and `library`: the lists of versions before ADR 0003. They aren't read any more, and never changed except by a reset.
 - localStorage `wcs-sequence-planner:pending:<tab>`: one tab's Pending Save,
-  JSON `{ version, plans, library, folders, changes, kept }`. One without `folders` is still read. `changes` names the edited items and
+  JSON `{ version, plans, library, folders, changes, kept }`. `changes` names the edited items and
   the revisions they were based on, and `kept` the revisions of the others. If
   everything doesn't fit, `plans`, `library` and `folders` hold only the edited items.
-- localStorage `wcs-sequence-planner:pending`: a Pending Save from an older
-  version, `{ plans, library }` with everything and no revisions.
+- localStorage `wcs-sequence-planner:pending`: a Pending Save that all tabs of an older version shared. It isn't read any more, but
+  [offered for download](#desired-behaviour) like a damaged one.
 - localStorage `wcs-sequence-planner:settings` (preferences), `wcs-sequence-planner:folder`
   (the Local Folder shown last, also removed by a reset) and
   `wcs-sequence-planner:drive:…` (Drive folder IDs, see
@@ -47,8 +46,7 @@ a newer one, and how data is upgraded is in [ADR 0004](../adr/0004-give-stored-d
   Local Folders, and each Breakdown has its own `folder`.
 
 **Which versions a browser has:** paste [`scripts/stored-versions.js`](../../scripts/stored-versions.js) into the console on the app's page. It counts
-the entries of each kind by version, also those about Drive and [the documents there](drive-documents.md#upgrading-an-earlier-format), without titles, IDs or text, and changes nothing. It also works when the app couldn't read its data. Something that still has no version after the
-app has loaded, except in the old lists, is an entry that the app doesn't understand.
+the entries of each kind by version, also those about Drive and [the documents there](drive-documents.md#document-versions), without titles, IDs or text, and changes nothing. It also works when the app couldn't read its data. Something without a version, except the old lists, is an entry that the app doesn't understand.
 
 ## Desired behaviour
 
@@ -65,17 +63,17 @@ app has loaded, except in the old lists, is an entry that the app doesn't unders
   was deleted. Anything typed since is a new edit. A tab is remembered as long as
   its Pending Save is still there, and otherwise among the last 500.
 - **What an earlier version stored is upgraded** in the transaction that finds it: on load, with each save, and when something is restored.
-  It keeps its IDs, revisions, order and dates. Until that transaction is stored, the old data is there unchanged. Current data isn't written again. A tab with an
-  earlier version can go on storing its format, and that is upgraded the next time.
-- **What isn't understood stays as it is**, whether it is damaged or from a later version of the app. A record, the marker or a Pending Save like that stops the
-  app, as below. A version that waits for a choice, or something in the trash, isn't shown, and the rest works.
+  It keeps its IDs, revisions, order and dates. Until that transaction is stored, the old data is there unchanged. Current data isn't written again.
+  Only the marker has an earlier version that is read. Since it was raised, tabs with an earlier version of the app can't load or save, and their last edits wait in their Pending Saves, which this one recovers.
+- **What isn't understood stays as it is**, whether it is damaged, from a later version of the app or from one that [isn't read any more](../adr/0004-give-stored-data-explicit-versions.md#the-supported-baseline). A record, the marker or a Pending Save like that stops the
+  app, as below. So do the old lists without a marker, because that isn't an unused browser. A version that waits for a choice, or something in the trash, isn't shown, and the rest works.
   Each write checks this again, because another tab can have a later version. So nothing that isn't understood is replaced or deleted, also not by a reset.
 - A failed read never leads to a write. When IndexedDB rejects, holds an
   invalid collection, or the Pending Save is damaged, the app stops before
   autosave or page-hide saving is registered. No view mounts, and reset is
   refused.
 - From that stopped state the freshest copy stays reachable:
-  - **Data that was read but could not be stored**, such as a migration without
+  - **Data that was read but could not be stored**, such as an upgrade without
     enough space, downloads as an importable backup.
   - **Valid Pending Saves while IndexedDB fails** download the same way, combined
     under the same rules, so the backup has every tab's edits and both versions
@@ -138,9 +136,7 @@ app has loaded, except in the old lists, is an entry that the app doesn't unders
 - What this version of the app [doesn't understand](#desired-behaviour) stays. If that is a record, or the marker, nothing is reset. Unfinished work with Drive that it doesn't understand stays, and doesn't stop the reset. A Pending Save like that is offered for download after the reload.
 - If any part of reset fails, autosave resumes with the current in-memory
   data, so the half-cleared storage is written back.
-- Other open tabs drop what they had not edited. A tab running an older version
-  cannot bring the deleted items back by saving its list, only items edited there
-  since.
+- Other open tabs drop what they had not edited.
 
 ## Folders
 
@@ -202,15 +198,6 @@ A Breakdown never becomes two by itself. If it was changed in two places, the ve
 - **Keep this version** asks first, and says that the other one goes. There is no way to keep both here. A backup from before the choice has both.
 - What the user hasn't seen isn't dropped: if either version changed since the panel showed it, the choice does nothing and the panel shows the new one.
 - [Deleting](trash.md) takes both to the trash and back. A URL or folder that changed in only one of them needs no choice.
-
-**Older versions.** The first load creates the records from `plans` and `library`
-in one transaction. If it is interrupted, nothing was written and the next load
-starts over. Tabs still running an older version keep writing the lists. Their
-new edits are taken on load and when a tab becomes visible. A Breakdown edited in both
-versions waits for [the user's choice](#two-versions), and the old tab's later edits replace the version that waits.
-They know no folders, so an edit from one leaves the Breakdown where it is. Deletions there are not followed, because a stale list looks the same. A Pending
-Save in the old format wins over the list, but one older than what is stored
-waits for the user's choice.
 
 ## What isn't protected
 

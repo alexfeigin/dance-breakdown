@@ -2,9 +2,9 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { DriveFile } from '../lib/drive/drive'
 import { AccessLost, NotConfirmedYet } from '../lib/drive/driveErrors'
 import { standing } from '../lib/drive/draftStanding'
-import { DraftStorageFull, driveDraft, type DriveDraft, hasDraft, type NewDocument, noteWritten, peekDraft, storeDraft, takeDraft, writtenHere } from '../lib/drive/driveDraft'
+import { DraftStorageFull, driveDraft, type DriveDraft, type NewDocument, noteWritten, peekDraft, storeDraft, takeDraft, writtenHere } from '../lib/drive/driveDraft'
 import { leasedDrive, type EditLease } from '../lib/drive/editLease'
-import { type DriveDocument, EditingDenied, isTraceable, openDocument, type Pending, RevisionChanged, saveEdits, unusable, upgradeDocument } from '../lib/drive/driveDocuments'
+import { type DriveDocument, EditingDenied, openDocument, RevisionChanged, saveEdits } from '../lib/drive/driveDocuments'
 import { createDocument, type ConfirmShared, type Created } from '../lib/drive/driveCreate'
 import { isUnsaved, next as after, saved, type EditEvent, type EditState } from '../lib/breakdown/editState'
 import { retryDelay } from '../lib/retry'
@@ -85,8 +85,6 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   let timer: ReturnType<typeof setTimeout> | undefined
   let reading: symbol | undefined
   let retryRequested = false
-  /** Ends when the running upgrade does. It never rejects. */
-  let upgrading: Promise<unknown> | undefined
 
   function stop() {
     unavailableDraft.value = false
@@ -187,7 +185,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       return true
     }
     if (found === 'arrived') {
-      // Only that exact upload, or the same content in another format, advances the base. The newer edits are still to be saved.
+      // Only that exact upload advances the base. The newer edits are still to be saved.
       baseHash = remote.file.sha256Checksum
       arrived(remote)
       happened({ type: 'goOn' })
@@ -204,52 +202,8 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     happened({ type: 'goOn' })
     return true
   }
-  /** While Drive still has the earlier format, an upgrade that was sent can still arrive. */
-  const arrived = ({ file, older, sameAs }: Snapshot) => {
-    sent = sent.filter(hash => older ? hash !== file.sha256Checksum : !sameAs.includes(hash))
-  }
-
-  /**
-   * What Drive has, after its document was brought to the current format if it was in an earlier one. Call it before
-   * anything of it can be edited here, so nothing else is being sent. It is no edit: whatever goes wrong, the
-   * Breakdown opens as it is, and nothing is tried again until it is opened again. Rejects only if it can't be opened any more.
-   */
-  function upgrade(target: Target, signal: AbortSignal, remote: Snapshot, lease?: EditLease): Promise<Snapshot> {
-    if (!remote.older) return Promise.resolve(remote)
-    const running = bringUpToDate(target, signal, remote, lease)
-    const ended = running.catch(() => {}).finally(() => { if (upgrading === ended) upgrading = undefined })
-    upgrading = ended
-    return running
-  }
-  async function bringUpToDate(target: Target, signal: AbortSignal, remote: Snapshot, lease?: EditLease) {
-    if (remote.older === 'moreContent') return remote
-    const { file } = remote
-    const ended = (now: Snapshot) => {
-      target.documents.remember(now)
-      return now
-    }
-    const pending = (older: Pending) => ended({ ...remote, older })
-    if (!file.capabilities?.canEdit) return pending('readOnly')
-    if (exclusive && !lease) return pending('otherTab')
-    // Edits here know only the checksum they are based on. They must not look like edits of another version afterwards.
-    if ((dirty.value || hasDraft(target.account.permissionId, file.id)) && !await isTraceable(remote)) return pending('draft')
-    signal.throwIfAborted()
-    try {
-      const now = await upgradeDocument(lease ? leasedDrive(target.drive, lease) : target.drive, remote,
-        untilAny(signal, lease?.signal, AbortSignal.timeout(10_000)), hash => { sent = [...sent.filter(other => other !== hash), hash] })
-      arrived(now)
-      return ended(now)
-    } catch {
-      signal.throwIfAborted()
-      // Only the answer can be lost, or somebody else was faster. What Drive has now decides, and nothing is sent again.
-      const now = await openDocument(target.drive, file, untilAny(signal, AbortSignal.timeout(10_000)), remote).catch(cause => {
-        if (cause instanceof AccessLost || unusable(cause)) throw cause
-        return remote
-      })
-      signal.throwIfAborted()
-      if (!now.older) arrived(now)
-      return ended(now.older && now.older !== 'moreContent' ? { ...now, older: 'failed' } : now)
-    }
+  const arrived = ({ file }: Snapshot) => {
+    sent = sent.filter(hash => hash !== file.sha256Checksum)
   }
 
   function start(target: Target, signal: AbortSignal, remote: Snapshot, lease?: EditLease, creation?: Creation) {
@@ -351,7 +305,6 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
     clearTimeout(timer)
     let expired: ReturnType<typeof setTimeout> | undefined
     const finished = async () => {
-      await upgrading
       if (saving.value) await new Promise<void>(resolve => {
         const unwatch = watch(saving, busy => { if (!busy) { unwatch(); resolve() } })
       })
@@ -373,10 +326,9 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       if (unreadable) warning.value = ''
       unreadable = false
       try {
-        draft.value = held ? takeDraft(account, remote.file.id, held.id, remote.sameAs) : driveDraft(account, remote.file.id)
+        draft.value = held ? takeDraft(account, remote.file.id, held.id, remote.file.sha256Checksum) : driveDraft(account, remote.file.id)
         if (draft.value.breakdown) {
           baseHash = draft.value.baseHash
-          // Such as an upgrade whose answer was lost.
           const others = sent
           sent = [...others, ...draft.value.sent]
           // Changed in Drive too, or not there at all: the user decides about more than whether to recover it.
@@ -525,16 +477,11 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
         result = made
         absent.value = draft.value!.create = undefined
         creation.created(made)
-        // An earlier version of the app had sent it. Somebody can edit it before the upgrade gets there.
-        if (!made.changed) result = await upgrade(active.target, active.signal, made, held)
-        if (session !== active || active.signal.aborted) return
-        const changed = !result.sameAs.some(hash => made.sameAs.includes(hash))
-        if (made.changed || changed) {
-          confirmed.value = result
-          file.value = result.file
+        if (made.changed) {
+          confirmed.value = made
+          file.value = made.file
           baseHash = undefined
-          // The upgrade can still land.
-          if (!changed) sent = []
+          sent = []
           happened({ type: 'compete' })
           durable.value = persist(breakdown.value)
           return
@@ -671,7 +618,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
       const remote = await openDocument(active.target.drive, file.value, active.signal, shown)
       if (!deciding.value || session !== active || active.signal.aborted) return false
       warning.value = ''
-      if (remote.sameAs.includes(shown.file.sha256Checksum!)) return true
+      if (remote.file.sha256Checksum === shown.file.sha256Checksum) return true
       deciding.value = false
       follow(active, remote)
       if (dirty.value && !conflict.value && editable.value) schedule()
@@ -689,8 +636,7 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
    */
   function replacedByLateSave({ file: { sha256Checksum: hash } }: Snapshot) {
     const known = confirmed.value
-    // An upgrade has the same content, so it replaced nothing.
-    if (!known || !hash || !sent.includes(hash) || known.sameAs.includes(hash)) return
+    if (!known || !hash || !sent.includes(hash) || known.file.sha256Checksum === hash) return
     if (dirty.value && !conflict.value) return
     return { ...known, whose: conflict.value ? 'the other version before you chose. That one' : 'your newer version. Yours' }
   }
@@ -763,6 +709,6 @@ export function useDriveSync(onRemoteChange: (before: Breakdown, after: Breakdow
   }
 
   return { breakdown, file, editable, owner, state, dirty, durable, saving, failure, retrying, warning, refreshError, theirs, leftBehind,
-    absent, pause, resume, owned, rescued, upgrade, start, attach, detach, claim, relinquish, settle, stop, accept, snapshot: () => confirmed.value, save, refresh, reconnect,
+    absent, pause, resume, owned, rescued, start, attach, detach, claim, relinquish, settle, stop, accept, snapshot: () => confirmed.value, save, refresh, reconnect,
     invalidateRead, conflict, unanswered, deciding, resolveDraft, recover, abandon, unavailable, unavailableDraft }
 }

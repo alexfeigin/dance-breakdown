@@ -71,14 +71,14 @@ const channel = typeof BroadcastChannel === 'undefined' ? undefined : new Broadc
 const announce = () => channel?.postMessage('stored')
 
 /** Store this tab's edits and show other tabs' newer versions. */
-async function flush(older = false): Promise<void> {
+async function flush(): Promise<void> {
   clearTimeout(saveTimer)
   if (wiped) return
   try {
     await inTurn(async () => {
       if (wiped) return
       happened({ type: 'send' })
-      if (await storage.sync(state, older)) announce()
+      if (await storage.sync(state)) announce()
       happened({ type: 'stored' })
     })
   } catch (error) {
@@ -137,8 +137,8 @@ export function loadStore(): Promise<void> {
     })
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') onHide()
-      // Tabs running an older version don't announce their saves.
-      else void flush(true)
+      // Another tab's announcement can be missed while this one is suspended.
+      else void flush()
     })
     channel?.addEventListener('message', () => void flush())
   })()
@@ -157,7 +157,7 @@ async function changeStored(change: ExtraChange) {
   try {
     await inTurn(async () => {
       if (wiped) throw failed()
-      if (await storage.sync(state, false, change)) announce()
+      if (await storage.sync(state, change)) announce()
     })
   } catch (error) {
     console.error('Changing stored data failed', error)
