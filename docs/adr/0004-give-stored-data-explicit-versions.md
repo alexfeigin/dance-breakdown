@@ -6,7 +6,7 @@ This record sets the rules. Local data, exports and backups have their versions 
 
 ## The supported baseline
 
-**What is read is what 038ef5c (31 December 2026) wrote, and everything since.** Its data is current, except for the `records` marker, which has one step. [#129](https://github.com/alexfeigin/dance-breakdown/issues/129) checked the accounts and browsers in use before the older readers went. The tables below say “before #130” where they describe releases from before then.
+**What is read is what 038ef5c (31 December 2026) wrote, and everything since.** Its formats are current, except for the `records` marker, which has one step. A draft or unfinished work from then can still name the checksum of a document with `schemaVersion: 1`. If that document was upgraded since, the app no longer knows that it is the same: the user chooses between the draft and Drive, and what an earlier try left counts as changed. Nothing is overwritten or lost. [#129](https://github.com/alexfeigin/dance-breakdown/issues/129) checked the accounts and browsers in use before the older readers went. The tables below say “before #130” where they describe releases from before then.
 
 | Data from before that | What the app does |
 | --- | --- |

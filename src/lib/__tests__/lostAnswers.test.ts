@@ -285,12 +285,12 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   expect(names()).toEqual(['Turn.breakdown'])
   expect(await drive.contents.get(first.id)!.text()).toContain('Edited')
 
-  // A later version of the app stored what was sent, or it is damaged. That stays, also when everything else is reset.
+  // A later version of the app stored what was sent, or one that isn't read any more, or it is damaged. That stays, also when everything else is reset.
   const spare = lesson({ title: 'Spare' })
   const account = target.account.permissionId
   const spareKey = `work:["${account}","save","${spare.id}"]`
   const good = { version: 1, kind: 'save', account, of: spare.id, going: false, at: Date.now(), title: 'Spare', destination: { path: [], found: [target.breakdowns], missing: [] } }
-  for (const record of [{ version: 2, at: Date.now(), sent: 'elsewhere' }, { ...good, document: { hashes: ['lost'] } },
+  for (const record of [{ version: 2, at: Date.now(), sent: 'elsewhere' }, { ...good, version: undefined }, { ...good, document: { hashes: ['lost'] } },
     { ...good, document: { id: 'sent', hashes: 'lost' } }, { ...good, video: { id: 'clip' } }, { ...good, destination: { path: [] } }]) {
     workDb.set(spareKey, record)
     tab.close()
@@ -306,7 +306,7 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   for (const [key, value] of others) {
     const damaged = key.startsWith('claim:') ? { ...value as object, id: undefined } : key.includes('"copy"') ? { ...value as object, document: { hashes: ['lost'] } }
       : key.includes('"video"') ? { ...value as object, document: {} } : { ...value as object, name: undefined }
-    for (const [stored, kept] of [[value, 0], [damaged, 1]] as const) {
+    for (const [stored, kept] of [[value, 0], [damaged, 1], [{ ...value as object, version: undefined }, 1]] as const) {
       workDb.set(key, stored)
       await clearWork()
       expect(workDb.size, key).toBe(kept)

@@ -127,7 +127,7 @@ Level 1 · target 90%
 | 1 | A page that is being hidden stores its edits before anything else | Unit: a page that is hidden stores its edits at once |
 | 1 | A damaged Pending Save stays until the user discards that one | Unit: a damaged Pending Save stays until the user discards that one |
 | 1 | Every tab that closed with unsaved edits gets them back | Unit: recovers the edits of two tabs that closed together |
-| 1 | Recovering never repeats or undoes later work | Unit: applies a Pending Save once, even if its tab lives on or two pages recover it |
+| 1 | Recovering never repeats or undoes later work, and an older Pending Save never replaces newer work | Unit: applies a Pending Save once, even if its tab lives on or two pages recover it |
 | 1 | Recovering never brings back what was deleted since | Unit: a Pending Save that could not be removed does not bring back what was deleted since |
 | 1 | What is typed or undone while an edit is being stored is kept, also after a crash, and a save that failed is tried again | Unit: what is typed or undone while an edit is being stored is kept |
 | 1 | Data of the build before opens unchanged, also what waits for a choice or is in the trash, and builds from before then can’t write it any more. An interruption loses nothing, and nothing that was deleted or reset comes back | Unit: opens data of the build before, which can’t write any more, and can be interrupted |

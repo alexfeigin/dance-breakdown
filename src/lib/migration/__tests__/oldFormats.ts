@@ -48,7 +48,8 @@ export const recordsPendingSave = () => ({ key: "wcs-sequence-planner:pending:id
 
 /*
  * The same for Google Drive, for the account `ana` and the Breakdown `routine`. Checksums are of the exact bytes, so the
- * documents are text.
+ * documents are text. That build had upgraded these from `schemaVersion: 1`. The documents have their current version here, and
+ * the draft and the work name the checksums of those, as they do for anything that was made since.
  */
 
 /** A Drive document, and its checksum. */
