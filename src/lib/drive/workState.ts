@@ -79,8 +79,8 @@ export interface VideoWork extends Common {
 export interface MoveWork extends Common {
   kind: 'move'
   name: string
-  /** Every move has a record of its own, so that the next one can't replace a warning that nobody saw. Those from before #121 have none. */
-  move?: string
+  /** Every move has a record of its own, so that the next one can't replace a warning that nobody saw. */
+  move: string
 }
 export type Work = SaveWork | CopyWork | VideoWork | MoveWork
 /** What tells one piece of work from another. */

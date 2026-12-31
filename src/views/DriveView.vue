@@ -253,7 +253,7 @@ async function openNew(target: Workspace, { doc, file, breakdown: initial }: Non
   }
   doc = now.doc
   // Not the page's lifetime: a save goes on without it.
-  sync.start(target, target.signal, { file, breakdown: initial, older: undefined, sameAs: [] }, got, {
+  sync.start(target, target.signal, { file, breakdown: initial }, got, {
     doc, created: edits.created,
     // It can be asked after this page is left too.
     confirmShared: confirmShared(target.signal),

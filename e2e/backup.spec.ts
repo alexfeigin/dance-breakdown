@@ -1,4 +1,5 @@
 import { makeBreakdown, makeSegment } from '../src/lib/breakdown/seed'
+import { recordsPendingSave } from '../src/lib/migration/__tests__/oldFormats'
 import type { Page } from '@playwright/test'
 import { answerSignIn, connect, expectSynced, hold, interrupt, refuseSaves, person, useDrive, type Person } from './fakeGoogle'
 import {
@@ -265,7 +266,8 @@ test('a save that can’t go on says why and is tried again until it is done', a
 
 test('with the browser’s database broken, the latest edits can be downloaded and imported elsewhere', async ({ page, anotherBrowser }) => {
   await breakIndexedDB(page)
-  await seedStorage(page, { local: { 'wcs-sequence-planner:pending': JSON.stringify({ plans: [lesson('Latest edits')], library: [] }) } })
+  const { key, raw } = recordsPendingSave()
+  await seedStorage(page, { local: { [key]: raw } })
   await page.goto('')
   await expect(page.getByRole('heading', { name: 'Couldn’t read your local data' })).toBeVisible()
   const backup = await readDownload(await downloadFrom(page, () => page.getByRole('button', { name: 'Download backup' }).click()))
@@ -274,11 +276,12 @@ test('with the browser’s database broken, the latest edits can be downloaded a
   await expect(page.getByRole('button', { name: 'Download backup' })).toBeVisible()
 
   const other = await anotherBrowser()
-  await seedStorage(other, { plans: [lesson('Already here')], library: [{ id: 'a', name: 'My own drill' }] })
+  await seedStorage(other, { breakdowns: [lesson('Already here')], library: [{ id: 'a', name: 'My own drill' }] })
   await other.goto('')
   await importFile(other, 'pending-backup.json', backup)
-  await tile(other, 'Latest edits').getByRole('link').click()
-  await expectSegments(other, ['Whip'])
+  await tile(other, 'Basics').getByRole('link').click()
+  await expectSegments(other, ['Anchor'])
+  await expect(other.getByLabel('Segment notes')).toHaveValue('Never stored')
   // An import adds to what is there.
   await other.goto('#/library')
   await expect(other.getByRole('button', { name: 'Remove My own drill' })).toBeVisible()

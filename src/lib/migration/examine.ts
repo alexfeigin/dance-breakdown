@@ -14,8 +14,8 @@ export interface Schema {
   first: number
   /** Markers that were written before then, and didn't say it. Data with one of them, or with none, goes through `intake`. */
   before?: number[]
-  /** Data from before then as the `first` version. The only place that may tell formats apart by their shape. Undefined if it isn't sure. */
-  intake(input: unknown): unknown
+  /** Data from before then as the `first` version. The only place that may tell formats apart by their shape. Undefined if it isn't sure. Without it, such data isn't read. */
+  intake?(input: unknown): unknown
   /** From each version to the next, beginning with `first`. Undefined if the data isn't what its version says. */
   steps: Array<(value: unknown) => unknown>
 }
@@ -46,7 +46,7 @@ export function examine<T>(schema: Schema, input: unknown, valid: (value: unknow
   const explicit = from !== undefined && from >= first
   if (from !== undefined && !explicit && !before.includes(from)) return { state: 'unrecognized' }
   const value = steps.slice(explicit ? from - first : 0)
-    .reduce((value, step) => value === undefined ? undefined : step(value), explicit ? input : schema.intake(input))
+    .reduce((value, step) => value === undefined ? undefined : step(value), explicit ? input : schema.intake?.(input))
   const upgraded = isObject(value) ? { ...value, [marker]: to } : undefined
   if (valid(upgraded)) return { state: 'older', from, to, value: upgraded }
   return explicit ? { state: 'damaged', version: from } : { state: 'unrecognized' }

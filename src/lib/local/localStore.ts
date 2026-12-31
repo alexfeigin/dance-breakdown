@@ -9,7 +9,7 @@ import {
   breakdownKind, competes, fingerprint, folderKind, keepFolders, libraryKind, nameBreakdowns, Records,
   type Change, type Kind, type LocalData,
 } from './localRecords'
-import { clearRecords, importOldLists, isMigrated, markSeeded, noteStored, storedFrom } from './localMarker'
+import { clearRecords, isStarted, markSeeded, noteStored, start, storedFrom } from './localMarker'
 import { clearExpired, lateEdit, takeOut, trashedItems, trashRecords, type TrashedItem } from './localTrash'
 import { databaseName, openFolderKey, settingsKey } from '../storageKeys'
 import type { Breakdown, Move } from '../breakdown/types'
@@ -89,11 +89,11 @@ export function browserLocalStore(events: LocalEvents) {
     return { breakdowns: store(breakdownKind, changes.breakdowns, applyBreakdown), library: store(libraryKind, changes.library), folders: store(folderKind, changes.folders) }
   }
 
-  /** Bring in old lists and Pending Saves. Returns the IDs of moves that were kept beside another one. */
+  /** Bring in Pending Saves. Returns the IDs of moves that were kept beside another one. */
   function recover(values: Map<string, unknown>, saves: PendingSave[], seed: boolean) {
-    const copies = importOldLists(values, { pending: saves.find(save => !save.changes)?.data, seed })
+    start(values, seed)
+    const copies: string[] = []
     for (const { key, changes } of saves) {
-      if (!changes) continue
       // It can still be in localStorage after it was stored, and its tab can write the same edits again.
       const before = storedFrom(values, key)
       const isNew = <T>(change: Change<T>) => !before.has(change.revision)
@@ -153,7 +153,7 @@ export function browserLocalStore(events: LocalEvents) {
 
   return {
     /**
-     * Fill `live` from storage. Migrates old data and recovers every Pending Save in
+     * Fill `live` from storage. Upgrades earlier formats and recovers every Pending Save in
      * the same transaction, so an interrupted load can simply run again.
      */
     async load(live: LocalData): Promise<boolean> {
@@ -189,18 +189,16 @@ export function browserLocalStore(events: LocalEvents) {
 
     /**
      * Store what changed in `live` and show what other tabs stored. Returns whether
-     * anything was written. `older` also takes edits from tabs running an older version.
-     * `change` deletes, restores or chooses something in the same transaction, after this tab's edits.
+     * anything was written. `change` deletes, restores or chooses something in the same transaction, after this tab's edits.
      */
-    async sync(live: LocalData, older = false, change?: ExtraChange): Promise<boolean> {
+    async sync(live: LocalData, change?: ExtraChange): Promise<boolean> {
       const pending = ownPending
       const sent = changesIn(live)
       const snapshots = {
         breakdowns: breakdowns.snapshot(live.breakdowns), library: library.snapshot(live.library), folders: folders.snapshot(live.folders),
       }
       const { result, wrote } = await transact(values => {
-        if (!isMigrated(values)) return undefined
-        const copies = older ? importOldLists(values, { seed: false }) : []
+        if (!isStarted(values)) return undefined
         const holders = applyChanges(values, sent, storedFrom(values, ownKey))
         noteStored(values, ownKey, [...new Set([...revisions(sent), ...pending?.revisions ?? []])], pendingKeys)
         if (sent.library.length) markSeeded(values)
@@ -208,16 +206,16 @@ export function browserLocalStore(events: LocalEvents) {
         settleChoices(values)
         keepFolders(values)
         clearExpired(values)
-        return { ...contents(values), copies, holders }
+        return { ...contents(values), copies: [], holders }
       })
       if (!result) {
-        // Storage was emptied under this tab, by an older version's reset or by the browser.
+        // The browser emptied its storage under this tab.
         // That says nothing about these items, so write them again.
         breakdowns.forget()
         library.forget()
         folders.forget()
-        await transact(values => importOldLists(values, { seed: false }))
-        return this.sync(live, older, change)
+        await transact(values => start(values, false))
+        return this.sync(live, change)
       }
       show(live, result, snapshots, sent)
       if (pending) {
@@ -273,7 +271,7 @@ export function browserLocalStore(events: LocalEvents) {
      */
     async add(breakdown: Breakdown): Promise<{ breakdown: Breakdown; folders: LocalFolder[] }> {
       const { result } = await transact(values => {
-        if (!isMigrated(values)) importOldLists(values, { seed: false })
+        start(values, false)
         const records = new Records(breakdownKind, values)
         records.add(breakdownKind.fit(clone(breakdown), records.others(breakdown.id), true)!)
         keepFolders(values)
@@ -292,7 +290,7 @@ export function browserLocalStore(events: LocalEvents) {
       await transact(values => {
         const records = new Records(breakdownKind, values)
         const record = records.get(saved.id)
-        if (!isMigrated(values) || !record || fingerprint(record.value) !== fingerprint(saved) || choicesFor(values, saved.id).length || pendingKeys().length || !stillCurrent()) {
+        if (!isStarted(values) || !record || fingerprint(record.value) !== fingerprint(saved) || choicesFor(values, saved.id).length || pendingKeys().length || !stillCurrent()) {
           throw Error('Local revision changed')
         }
         records.delete(saved.id)

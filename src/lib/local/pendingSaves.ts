@@ -2,7 +2,6 @@ import { newId } from '../ids'
 import { examine, isObject } from '../migration/examine'
 import { pendingSave } from '../migration/schemas'
 import { pendingKey } from '../storageKeys'
-import { validList } from './localMarker'
 import { breakdownKind, folderKind, libraryKind, newRecord, Records, same, type Change, type Kind, type LocalData } from './localRecords'
 
 /*
@@ -23,9 +22,8 @@ export interface PendingSave {
   key: string
   raw: string
   data: LocalData
-  /** Missing in the format older versions write, which holds everything and says nothing about what changed. */
-  changes?: Changes
-  kept?: { [K in keyof LocalData]: Kept }
+  changes: Changes
+  kept: { [K in keyof LocalData]: Kept }
 }
 
 /** Revision and position of the items a tab had not changed, by ID. */
@@ -40,24 +38,22 @@ function validChanges(changes: unknown): changes is Change<never>[] {
     && Array.isArray(change.lineage) && change.lineage.every((item: unknown) => typeof item === 'string'))
 }
 
-type Contents = Omit<LocalData, 'breakdowns'> & { plans: LocalData['breakdowns']; changes: Changes; kept?: PendingSave['kept'] }
+type Contents = Omit<LocalData, 'breakdowns'> & { plans: LocalData['breakdowns']; changes: Changes; kept: PendingSave['kept'] }
 
-const validLists = (value: unknown): value is Contents => isObject(value)
-  && validList(breakdownKind, value.plans) && validList(libraryKind, value.library) && validList(folderKind, value.folders)
+const validList = <T extends { id: string }>(kind: Kind<T>, list: unknown): list is T[] => Array.isArray(list) && list.every(kind.valid)
 const validContents = (value: unknown): value is Contents => {
-  if (!validLists(value)) return false
-  const { changes, kept } = value
+  if (!isObject(value) || !validList(breakdownKind, value.plans) || !validList(libraryKind, value.library) || !validList(folderKind, value.folders)) return false
+  const { changes, kept } = value as unknown as Contents
   return validChanges(changes?.breakdowns) && validChanges(changes.library) && validChanges(changes.folders)
-    && (!kept || (validKept(kept.breakdowns) && validKept(kept.library) && validKept(kept.folders)))
+    && validKept(kept?.breakdowns) && validKept(kept.library) && validKept(kept.folders)
 }
 
 export function parsePendingSave(key: string, raw: string): PendingSave | undefined {
   try {
-    const examined = examine(pendingSave, JSON.parse(raw), key === pendingKey ? validLists : validContents)
+    const examined = examine(pendingSave, JSON.parse(raw), validContents)
     if (!('value' in examined)) return undefined
     const { plans: breakdowns, library, folders, changes, kept } = examined.value
     const data = { breakdowns, library, folders }
-    if (key === pendingKey) return { key, raw, data }
     const values = <T extends { id: string }>(items: T[], list: Change<T>[]) =>
       list.map(change => ({ ...change, value: items.find(item => item.id === change.id) }))
     return {
@@ -70,7 +66,7 @@ export function parsePendingSave(key: string, raw: string): PendingSave | undefi
   }
 }
 
-// Each tab writes its own Pending Save. Older versions share `pendingKey`.
+// Each tab writes its own Pending Save. All tabs shared `pendingKey` once. One there isn't read any more, but offered like a damaged one.
 export const tabPrefix = pendingKey + ':'
 export function pendingKeys() {
   const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)
@@ -92,10 +88,10 @@ export const revisions = ({ breakdowns, library, folders }: Changes) => [...brea
  */
 export function rebuildRecords(saves: PendingSave[]) {
   const values = new Map<string, unknown>()
-  const rebuild = <T extends { id: string }>(kind: Kind<T>, tabs: { items: T[]; changes: Change<T>[]; kept?: Kept }[]) => {
+  const rebuild = <T extends { id: string }>(kind: Kind<T>, tabs: { items: T[]; changes: Change<T>[]; kept: Kept }[]) => {
     const put = (value: T, position: number, revision: string) => values.set(kind.prefix + value.id, newRecord(kind, { revision, history: [], position, value }))
     const unedited = new Map<string, { item: T; position: number; revision: string }[]>()
-    for (const { items, changes, kept = {} } of tabs) {
+    for (const { items, changes, kept } of tabs) {
       const changed = new Set(changes.map(change => change.id))
       items.forEach((item, i) => {
         if (changed.has(item.id)) return
@@ -120,9 +116,8 @@ export function rebuildRecords(saves: PendingSave[]) {
       }
     }
   }
-  const tabs = saves.filter(save => save.changes)
-  rebuild(breakdownKind, tabs.map(({ data, changes, kept }) => ({ items: data.breakdowns, changes: changes!.breakdowns, kept: kept?.breakdowns })))
-  rebuild(libraryKind, tabs.map(({ data, changes, kept }) => ({ items: data.library, changes: changes!.library, kept: kept?.library })))
-  rebuild(folderKind, tabs.map(({ data, changes, kept }) => ({ items: data.folders, changes: changes!.folders, kept: kept?.folders })))
+  rebuild(breakdownKind, saves.map(({ data, changes, kept }) => ({ items: data.breakdowns, changes: changes.breakdowns, kept: kept.breakdowns })))
+  rebuild(libraryKind, saves.map(({ data, changes, kept }) => ({ items: data.library, changes: changes.library, kept: kept.library })))
+  rebuild(folderKind, saves.map(({ data, changes, kept }) => ({ items: data.folders, changes: changes.folders, kept: kept.folders })))
   return values
 }

@@ -42,22 +42,17 @@ export function createDocumentCache(
     return entries.get(id)?.file.sha256Checksum
   }
 
-  /** Every checksum that stands for what the preview shows. */
-  function checksums(id: string) {
-    return entries.get(id)?.sameAs ?? []
-  }
-
   /** The preview is of someone else's document, which they can stop sharing at any time. */
   function borrowed(id: string) {
     const entry = entries.get(id)
     return !!entry && !entry.file.ownedByMe
   }
 
-  function remember({ file, breakdown, older, sameAs }: DriveDocument) {
+  function remember({ file, breakdown }: DriveDocument) {
     if (signal.aborted) return
     // An older background read must never replace a confirmed save.
     pending.delete(file.id)
-    keep({ file, breakdown, older, sameAs })
+    keep({ file, breakdown })
   }
 
   function read(ref: DriveReference, fresh = false) {
@@ -136,5 +131,5 @@ export function createDocumentCache(
     checked.delete(id)
     void store?.drop(id)
   }
-  return { preview, revision, checksums, borrowed, read, remember, show, follow, forget }
+  return { preview, revision, borrowed, read, remember, show, follow, forget }
 }

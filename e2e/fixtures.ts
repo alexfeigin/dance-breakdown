@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { test as base, expect, type BrowserContext, type Download, type Locator, type Page } from '@playwright/test'
 import type { Timings } from '../src/lib/timings'
-import type { Breakdown } from '../src/lib/breakdown/types'
+import { asRecords } from '../src/lib/__tests__/records'
+import type { Breakdown, Move } from '../src/lib/breakdown/types'
 import { recordCoverage } from './coverage'
 import { installFakeSignIn } from './fakeGoogle'
 
@@ -66,7 +67,7 @@ export const secondVideo = { ...practiceVideo, name: 'second.webm', buffer: Buff
 
 /** Opens the app with these Breakdowns saved on this browser. */
 export async function openWith(page: Page, breakdowns: Breakdown[], address = '') {
-  await seedStorage(page, { plans: breakdowns, library: [] })
+  await seedStorage(page, { breakdowns, library: [] })
   await page.goto(address)
 }
 
@@ -127,13 +128,13 @@ export async function choose(owner: Page | Locator, menu: string, action: string
 }
 
 /**
- * Write storage in the shape the app has always used, before the app loads.
+ * Write storage as the app does, before the app loads.
  * A blank page on the app's origin holds the origin's storage while it is seeded.
  */
 export async function seedStorage(page: Page, data: {
-  plans?: unknown
-  library?: unknown
-  /** Other entries beside the two lists, such as records. */
+  breakdowns?: Breakdown[]
+  library?: Move[]
+  /** Other entries beside those, or instead of them. */
   kv?: Record<string, unknown>
   local?: Record<string, string>
   /** Unfinished work with Drive, by key. */
@@ -141,9 +142,11 @@ export async function seedStorage(page: Page, data: {
 }) {
   await page.route('**/__seed', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>seed</title>' }))
   await page.goto('__seed')
-  await page.evaluate(async ({ plans, library, kv, local, work = {} }) => {
+  const { breakdowns, library, local, work } = data
+  const kv = { ...breakdowns || library ? asRecords({ breakdowns, library }) : {}, ...data.kv }
+  await page.evaluate(async ({ kv, local, work = {} }) => {
     for (const [key, value] of Object.entries(local ?? {})) localStorage.setItem(key, value)
-    for (const [name, store, values] of [['wcs-sequence-planner', 'kv', { ...kv, plans, library }], ['dance-breakdown-work', 'work', work]] as const) {
+    for (const [name, store, values] of [['wcs-sequence-planner', 'kv', kv], ['dance-breakdown-work', 'work', work]] as const) {
       const entries = Object.entries(values).filter(([, value]) => value !== undefined)
       if (!entries.length) continue
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -160,7 +163,7 @@ export async function seedStorage(page: Page, data: {
       })
       db.close()
     }
-  }, data)
+  }, { kv, local, work })
   await page.unroute('**/__seed')
 }
 

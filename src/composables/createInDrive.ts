@@ -27,11 +27,9 @@ export function tellExposed(target: Workspace, file: DriveFile) {
 
 /** What the user sees of a Breakdown, with edits that wait in this browser. */
 async function latest(target: Workspace, file: DriveFile): Promise<Breakdown> {
-  const { sha256Checksum: hash } = file
-  const seen = target.documents.checksums(file.id)
   let draft
   try {
-    draft = readDraft(target.account.permissionId, file.id, !hash ? [] : seen.includes(hash) ? seen : [hash])
+    draft = readDraft(target.account.permissionId, file.id, file.sha256Checksum)
   } catch {
     throw new UserFacingError('Its unsaved edits in this browser can’t be read, so it was not duplicated. Open it to check them first.')
   }

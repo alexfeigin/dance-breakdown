@@ -121,18 +121,17 @@ Level 1 · target 90%
 | 1 | A first Breakdown is written without a connection and is there after a reload | Browser: a first Breakdown is written offline and is there after a reload |
 | 1 | Segments are added, named, reordered, deleted and brought back with their notes and Cut | Browser: Segments are added, reordered, deleted and brought back |
 | 1 | What was typed right before the tab closes is there next time | Browser: an edit made right before the tab closes is there next time |
-| 1 | Data and links from older versions open and get their current version, also folders, the trash, versions that wait for a choice, and Drive documents with the edits that never reached them. Unfinished work goes on without repeating what was done, and what was stopped stays stopped | Browser: data and links saved by an older version still open |
+| 1 | Data, old links, an interrupted save and unsent edits are there after an update of the app and a reload, also folders, the trash and versions that wait for a choice. Unfinished work goes on without repeating what was done, and what was stopped stays stopped | Browser: data, links and unfinished work are there after an update and a reload |
 | 1 | Damaged unsaved edits can be downloaded, are discarded only after a yes, and what was saved is back then | Browser: damaged unsaved edits can be downloaded, then discarded to reach the saved ones |
-| 1 | After a failed or damaged read nothing is written or reset, and what is damaged or from a later version stays as it is | Unit: a failed or damaged read never leads to a write |
+| 1 | After a failed or damaged read nothing is written or reset, and what is damaged, from a later version or in a format that isn’t read any more stays as it is, also old lists without records | Unit: a failed or damaged read never leads to a write |
 | 1 | A page that is being hidden stores its edits before anything else | Unit: a page that is hidden stores its edits at once |
 | 1 | A damaged Pending Save stays until the user discards that one | Unit: a damaged Pending Save stays until the user discards that one |
 | 1 | Every tab that closed with unsaved edits gets them back | Unit: recovers the edits of two tabs that closed together |
-| 1 | Recovering never repeats or undoes later work | Unit: applies a Pending Save once, even if its tab lives on or two pages recover it |
+| 1 | Recovering never repeats or undoes later work, and an older Pending Save never replaces newer work | Unit: applies a Pending Save once, even if its tab lives on or two pages recover it |
 | 1 | Recovering never brings back what was deleted since | Unit: a Pending Save that could not be removed does not bring back what was deleted since |
-| 1 | An older Pending Save never replaces newer work | Unit: recovers an old Pending Save, but not over newer work |
 | 1 | What is typed or undone while an edit is being stored is kept, also after a crash, and a save that failed is tried again | Unit: what is typed or undone while an edit is being stored is kept |
-| 1 | Old data is converted once without changing anything else, also what waits for a choice or is in the trash. An interruption loses nothing, and an old tab brings back nothing that was deleted or reset | Unit: migrates once, leaves the old lists alone and can be interrupted |
-| 1 | Old data that can’t be converted can be downloaded | Unit: offers everything as a backup when the migration cannot be stored |
+| 1 | Data of the build before opens unchanged, also what waits for a choice or is in the trash, and builds from before then can’t write it any more. An interruption loses nothing, and nothing that was deleted or reset comes back | Unit: opens data of the build before, which can’t write any more, and can be interrupted |
+| 1 | Data whose upgrade can’t be stored can be downloaded | Unit: offers everything as a backup when an upgrade cannot be stored |
 | 1 | A reset that fails keeps the data, and one that works keeps what belongs to Drive | Unit: a reset that fails keeps the data and goes on saving |
 | 1 | An open tab writes its data again if the browser emptied its storage | Unit: writes everything again if storage was emptied under an open tab |
 
@@ -170,8 +169,8 @@ Level 1 · target 90%
 | 1 | A version that is newer in Drive is replaced only after a yes, and the user can tell the two apart | Browser: a newer version in Drive is replaced only after a yes |
 | 1 | A folder that others can see is named before anything is created or duplicated in it | Browser: creating in a shared folder asks first |
 | 1 | Losing edit rights keeps the unsaved edits, also through a reload or after leaving the page, and losing access hides the Breakdown | Browser: losing the right to edit keeps the unsaved edits, and losing access hides the Breakdown |
-| 1 | A Breakdown that an older version saved is upgraded once, in the same file, by opening it. Its name, sharing, Video, Cuts and notes stay, and nothing else writes, not even the library | Browser: a Breakdown saved by an older version is brought up to date once, when someone who may edit it opens it |
-| 1 | An upgrade never replaces a document that this tab may not change, that is damaged, from a later version, changed meanwhile or holds more than the app knows, and never makes a draft continue somebody else's edit | Unit: an upgrade never writes over what it may not change, can’t read or didn’t see, also not over a draft |
+| 1 | Listing and opening a Breakdown change nothing in Drive, and a remembered preview that isn’t what Drive has is never shown for it | Browser: opening a Breakdown changes nothing in Drive, and a preview that Drive doesn’t have is never shown for it |
+| 1 | A document or draft that is damaged, from a later version or in a format that isn’t read any more stays as it is. So does a document with something in it that the app doesn’t know, and a draft competes with it | Unit: a document or draft that can’t be read, or isn’t what Drive names, stays as it is |
 | 1 | What is typed during a save is saved after it | Unit: serializes edits during a held acknowledgement and refreshes an idle editor without echoing the change |
 | 1 | A save whose answer was lost is recognized, also with newer edits or an undo, after any number of others without an answer, or once access is back | Unit: recognizes a lost acknowledgement while newer edits still need saving |
 | 1 | An older offline draft never replaces newer notes, nor does a choice made before the user saw them. Keeping the version in Drive discards nothing if Drive has another one by then or doesn’t answer | Unit: protects phone notes when a laptop reopens an older offline draft |
@@ -182,7 +181,7 @@ Level 1 · target 90%
 | 1 | Discarding drops only the draft it asked about, and nothing if that fails. The app knows if some of it can be in Drive | Unit: discards only the draft that the question was about |
 | 2 | A file follows its title, unless it was renamed in Drive | Unit: renames a file with its title, unless it was renamed in Drive |
 | 1 | A create without an answer ends in one file with the latest edits | Unit: a new Breakdown whose answer was lost becomes one file with the latest edits |
-| 1 | A new Breakdown changed elsewhere before its answer came, or before its upgrade, is a conflict | Unit: a new Breakdown that landed and was then changed elsewhere is a conflict, not overwritten |
+| 1 | A new Breakdown changed elsewhere before its answer came is a conflict | Unit: a new Breakdown that landed and was then changed elsewhere is a conflict, not overwritten |
 | 1 | Nothing is created without a yes where others can see it, also through a folder around it or since the start | Unit: creates nothing without a yes when the folder was shared since the start |
 | 1 | A private save refuses a shared folder and belongs to one account | Unit: isolates retries by account, rejects unavailable files and refuses shared destinations |
 | 1 | Damaged documents are refused before editing | Unit: opens every kind of Video reference and refuses damaged documents |
@@ -233,7 +232,7 @@ Level 2 · target 85%
 | --- | --- | --- |
 | 1 | Only the chosen files are shared, a half-done share says so, and access can be taken back | Browser: sharing gives access to the chosen files, says when half of it failed, and can be undone |
 | 1 | Leaving the Video out leaves its access alone, and one attached since isn’t included by itself | Browser: sharing without the Video leaves its access alone |
-| 1 | The recipient approves both files once, sees the Breakdown and finds it again. If an older version saved it, that changes nothing in the file | Browser: a recipient approves both files once and finds the Breakdown again in any browser |
+| 1 | The recipient approves both files once, sees the Breakdown and finds it again. Opening it changes nothing in the file | Browser: a recipient approves both files once and finds the Breakdown again in any browser |
 | 1 | What someone else shared is hidden until Drive confirms access, and goes when access ends | Browser: a shared Breakdown stays hidden until Drive confirms access, and goes when access ends |
 | 1 | A replaced Video is offered to the recipients, never shared by itself or with someone whose access ended | Browser: a replaced Video is shared only after a yes |
 | 1 | Changing one file’s access leaves the other’s, and access from a folder can’t be changed here | Unit: keeps stronger rights and changes or revokes a single file only |
@@ -311,7 +310,7 @@ Level 2 · target 85%
 | 2 | The size limit holds with and without a listed size | Unit: accepts exactly 250 MB and refuses more, also when Drive omits the size |
 | 1 | A Video goes to trash only if nothing uses it, checked again after the yes | Unit: checks nested, shared and newly added uses before a Video is trashed |
 | 1 | If someone else’s Breakdown uses it or the uses can’t be known, the Video is kept without asking | Unit: keeps the Video without asking when its uses or rights are uncertain |
-| 1 | A Video used by a Breakdown that another tab opened is kept, also if an older version of the app opened it or a later one, and Disconnect forgets that Breakdown | Unit: counts a Breakdown another tab opens while the cleanup question is on screen |
+| 1 | A Video used by a Breakdown that another tab opened is kept, also if an earlier visit or a later version of the app opened it, and Disconnect forgets that Breakdown | Unit: counts a Breakdown another tab opens while the cleanup question is on screen |
 
 ### Backup, and moving between browser and Drive
 
@@ -327,8 +326,8 @@ Level 2 · target 85%
 | 1 | Only the same account goes on with a save, in one tab, and never after Cancel. No message about it reaches another account, also while storage can’t be read | Browser: only the same account goes on with an interrupted save, in one tab, and not after Cancel |
 | 1 | When several tabs try to go on at the same moment and the one that does closes, another one finishes it | Unit: any tab that is left goes on, also one that lost the race for it |
 | 2 | Work that can’t go on says whether Drive or storage is the reason, is tried again after a pause by one tab, and is finished once it can be | Browser: a save that can’t go on says why and is tried again until it is done |
-| 1 | Lost answers make no second file or folder, also after a reload, an edit or an upgrade, and an upgrade isn't sent twice | Unit: lost answers make nothing twice, also after a reload and an edit |
-| 1 | While what was done can’t be read or stored, or a later version stored it, or it is damaged, nothing is sent, what the user stopped stays stopped, also if asking again can’t be stored, and the rest ends in one file once storage works | Unit: while the browser can’t read or store what was done, nothing is sent and nothing stopped comes back |
+| 1 | Lost answers make no second file or folder, also after a reload or an edit | Unit: lost answers make nothing twice, also after a reload and an edit |
+| 1 | While what was done can’t be read or stored, or a later version stored it, or it is damaged, nothing is sent, what the user stopped stays stopped and what finished isn’t repeated, not even by a tab with the build before, also if asking again can’t be stored, and the rest ends in one file once storage works | Unit: while the browser can’t read or store what was done, nothing is sent and nothing stopped comes back |
 | 1 | A save goes on only with the Video that the user agreed to | Unit: a save doesn’t go on with another Video than the user agreed to |
 | 1 | What an earlier try left in Drive counts only while it is unchanged, private and not deleted. Otherwise it stays as it is, and only the user’s next save or copy makes a new one, also if the tab closes while the app finds that out | Unit: an earlier try that was changed, shared or deleted in Drive is left alone |
 | 1 | With the browser’s database broken, the latest edits can be downloaded, and importing them elsewhere adds to what is there | Browser: with the browser’s database broken, the latest edits can be downloaded and imported elsewhere |

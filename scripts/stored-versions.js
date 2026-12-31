@@ -56,8 +56,8 @@
   for (const [key, value] of await stored('dance-breakdown-work', 'work')) count(key.startsWith('claim:') ? 'claim' : 'work', value)
 
   /*
-   * What Drive had when this browser last looked, until Disconnect. An earlier version comes with why it still is one:
-   * see `Pending` in driveDocuments.ts. `not read` are listed Breakdowns that nobody opened here, or that can't be read.
+   * What Drive had when this browser last looked, until Disconnect. `earlier version` is what a build before #130 noted
+   * of a document that isn't read any more. `not read` are listed Breakdowns that nobody opened here, or that can't be read.
    */
   const add = (kind, name) => {
     counts[kind] ??= {}

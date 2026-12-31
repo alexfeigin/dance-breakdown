@@ -64,7 +64,7 @@ const kinds: Record<Work['kind'], Check> = {
     'video?': shape(claimed), 'document?': shape(claimed),
   }),
   video: shape({ document: shape(reference), title: text, fileName: text, 'previous?': text }),
-  move: shape({ name: text, 'move?': text }),
+  move: shape({ name: text, move: text }),
 }
 const common = shape({
   kind: value => text(value) && Object.hasOwn(kinds, value as string), account: text, of: text, going: value => typeof value === 'boolean', at: time,
@@ -109,17 +109,14 @@ const noteKey = (key: string, end: End) => drivePrefix + end + ':' + key
 const unstored = new Map<string, { at: number; end: End }>()
 const hasNotes = () => typeof localStorage !== 'undefined'
 
-/** Throws if the browser can't tell. */
-function noted(key: string, end: End) {
+/** The latest try that ended, or that ended like this. Throws if the browser can't tell. */
+function noted(key: string, end?: End) {
   const here = unstored.get(key)
-  const known = here && (end === 'stopped' || here.end === end) ? here.at : 0
-  return Math.max(known, hasNotes() ? Number(localStorage.getItem(noteKey(key, end)) ?? 0) : 0)
+  const known = here && (!end || here.end === end) ? here.at : 0
+  const ends: End[] = end ? [end] : ['stopped', 'finished']
+  return Math.max(known, ...hasNotes() ? ends.map(end => Number(localStorage.getItem(noteKey(key, end)) ?? 0)) : [])
 }
-function note(key: string, end: End, at: number) {
-  // Tabs with an earlier version only know this one.
-  localStorage.setItem(noteKey(key, 'stopped'), String(at))
-  if (end === 'finished') localStorage.setItem(noteKey(key, 'finished'), String(at))
-}
+const note = (key: string, end: End, at: number) => localStorage.setItem(noteKey(key, end), String(at))
 function forgetNotes(key: string, at: number) {
   if ((unstored.get(key)?.at ?? Infinity) <= at) unstored.delete(key)
   try {
@@ -161,13 +158,13 @@ export async function storeEnd(work: Work) {
 /** The user asks for it. `work` then also has what the try before it created. Resolves to that one, if there was one. */
 export async function beginWork(work: Work): Promise<Work | undefined> {
   const key = workKey(work)
-  let [stopped, finished] = [0, 0]
+  let [ended, finished] = [0, 0]
   // The user's own wish needs no permission from these. If they can't be read, what was created is only looked for again.
-  try { [stopped, finished] = [noted(key, 'stopped'), noted(key, 'finished')] } catch { /* unknown */ }
+  try { [ended, finished] = [noted(key), noted(key, 'finished')] } catch { /* unknown */ }
   const { begun, earlier } = await use(values => {
     const earlier = read<Work>(values, key)
     const usable = earlier && earlier.at > finished && !isOld(earlier) ? earlier : undefined
-    const begun = clone(next(usable, { type: 'begin', work, after: Math.max(stopped, finished, earlier?.at ?? 0) })!)
+    const begun = clone(next(usable, { type: 'begin', work, after: Math.max(ended, earlier?.at ?? 0) })!)
     write(values, key, workSchema, begun)
     return { begun, earlier }
   })
@@ -209,16 +206,23 @@ export async function endWork(work: Work) {
   return stored
 }
 
-/** As stored, or as a note says. Rejects if that can't be told, because it may have been stopped. */
+/**
+ * As stored, or as a note says. Rejects if that can't be told, because it may have been stopped. Whoever loads it can go on
+ * with it or end it, so it is in the current format from then on: a tab with an earlier build knows only some of the notes.
+ */
 export async function loadWork<W extends WorkId>(which: W) {
   const key = workKey(which)
-  const stored = await use(values => read<Work>(values, key))
+  const stored = await use(values => {
+    const work = read<Work>(values, key)
+    upgradeAt(values, key)
+    return work
+  })
   return stored && !isOld(stored) ? asNoted(key, stored) as Extract<Work, { kind: W['kind'] }> : undefined
 }
 /** Only work that goes on needs the notes, so storage that can't be read stops nothing else. */
 function asNoted(key: string, work: Work): Work {
   try {
-    return work.going && noted(key, 'stopped') >= work.at ? { ...work, going: false } : work
+    return work.going && noted(key) >= work.at ? { ...work, going: false } : work
   } catch (cause) {
     throw new RecordUnavailable(cause)
   }
@@ -247,8 +251,12 @@ function tidy(values: Map<string, unknown>) {
     const examined = examineAt(key, stored)
     if (!('value' in examined)) continue
     if (isOld(examined.value)) values.delete(key)
-    else if (examined.state === 'older') values.set(key, examined.value)
+    else upgradeAt(values, key)
   }
+}
+function upgradeAt(values: Map<string, unknown>, key: string) {
+  const examined = examineAt(key, values.get(key))
+  if (examined.state === 'older') values.set(key, examined.value)
 }
 
 /* ---------- the video file, for as long as it isn't in Drive ---------- */

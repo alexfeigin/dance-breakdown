@@ -92,37 +92,21 @@ it('lost answers make nothing twice, also after a reload and an edit', async () 
   await add()
   expect(names()).toEqual(['Practice'])
 
-  // A save that an earlier version of the app sent. Another browser has upgraded the document since, or this one does now.
-  for (const upgraded of [false, true]) {
-    const { drive, target, lose } = await connect()
-    const text = (version: number) => sentDocument.text.replace('"schemaVersion":1', '"schemaVersion":' + version)
-    const data = new Blob([text(upgraded ? 2 : 1)], { type: 'application/json' })
-    await drive.upload({ id: 'sent', create: { parent: target.breakdowns.id, name: 'Sent.breakdown' }, data }, target.signal)
-    const account = target.account.permissionId
-    const work = driveWork(Date.now())['work:["ana","save","sent-b"]'] as object
-    workDb.set(`work:["${account}","save","sent-b"]`, { ...work, account, destination: { path: [], found: [target.breakdowns], missing: [] } })
-    const breakdown = JSON.parse(sentDocument.text).plans[0]
-    const stored = vi.spyOn(drive.contents, 'set')
-    const { file } = await (await reload()).resumeSave(target, breakdown)
-    expect([file.id, stored.mock.calls.length], String(upgraded)).toEqual(['sent', 0])
+  // One that another visit left. It arrived, so nothing is sent again.
+  const other = await connect()
+  const data = new Blob([sentDocument.text], { type: 'application/json' })
+  const account = other.target.account.permissionId
+  await other.drive.upload({ id: 'sent', create: { parent: other.target.breakdowns.id, name: 'Sent.breakdown' }, data }, other.target.signal)
+  const work = driveWork(Date.now())['work:["ana","save","sent-b"]'] as object
+  workDb.set(`work:["${account}","save","sent-b"]`, { ...work, account, destination: { path: [], found: [other.target.breakdowns], missing: [] } })
+  const breakdown = JSON.parse(sentDocument.text).plans[0]
+  const stored = vi.spyOn(other.drive.contents, 'set')
+  const { file } = await (await reload()).resumeSave(other.target, breakdown)
+  expect([file.id, stored.mock.calls.length]).toEqual(['sent', 0])
 
-    // With something in it that the app didn't send, it isn't only that save any more.
-    await drive.upload({ id: 'sent', data: new Blob([text(2).replace(/}$/, ',"library":[]}')]) }, target.signal)
-    await expect((await reload()).resumeSave(target, breakdown)).rejects.toThrow('was changed there since')
-    await drive.upload({ id: 'sent', data }, target.signal)
-    stored.mockClear()
-
-    // Opening it upgrades it. The answer is lost, and nothing is sent again, also not after a reload.
-    lose('upload')
-    for (const visit of ['first', 'after a reload']) {
-      await reload()
-      const [{ useDriveSync }, { openDocument }] = await Promise.all([import('../../composables/driveSync'), import('../drive/driveDocuments')])
-      const remote = await openDocument(drive, file, target.signal)
-      const found = await useDriveSync(vi.fn()).upgrade({ ...target, documents: { remember() {} } } as never, target.signal, remote)
-      expect([found.older, await drive.contents.get('sent')!.text()], visit).toEqual([undefined, text(2)])
-      expect(stored, visit).toHaveBeenCalledTimes(upgraded ? 0 : 1)
-    }
-  }
+  // With something in it that the app didn't send, it isn't only that save any more.
+  await other.drive.upload({ id: 'sent', data: new Blob([sentDocument.text.replace(/}$/, ',"library":[]}')]) }, other.target.signal)
+  await expect((await reload()).resumeSave(other.target, breakdown)).rejects.toThrow('was changed there since')
 })
 
 let tabs = 0
@@ -301,12 +285,12 @@ it('while the browser can’t read or store what was done, nothing is sent and n
   expect(names()).toEqual(['Turn.breakdown'])
   expect(await drive.contents.get(first.id)!.text()).toContain('Edited')
 
-  // A later version of the app stored what was sent, or it is damaged. That stays, also when everything else is reset.
+  // A later version of the app stored what was sent, or one that isn't read any more, or it is damaged. That stays, also when everything else is reset.
   const spare = lesson({ title: 'Spare' })
   const account = target.account.permissionId
   const spareKey = `work:["${account}","save","${spare.id}"]`
   const good = { version: 1, kind: 'save', account, of: spare.id, going: false, at: Date.now(), title: 'Spare', destination: { path: [], found: [target.breakdowns], missing: [] } }
-  for (const record of [{ version: 2, at: Date.now(), sent: 'elsewhere' }, { ...good, document: { hashes: ['lost'] } },
+  for (const record of [{ version: 3, at: Date.now(), sent: 'elsewhere' }, { ...good, version: undefined }, { ...good, document: { hashes: ['lost'] } },
     { ...good, document: { id: 'sent', hashes: 'lost' } }, { ...good, video: { id: 'clip' } }, { ...good, destination: { path: [] } }]) {
     workDb.set(spareKey, record)
     tab.close()
@@ -317,17 +301,45 @@ it('while the browser can’t read or store what was done, nothing is sent and n
     workDb.clear()
   }
   // Every other kind of work has its own claims.
-  const { clearWork } = await import('../drive/workStore')
+  const { beginWork, clearWork, endWork, keepWork, loadWork } = await import('../drive/workStore')
   const others = Object.entries(driveWork(Date.now())).filter(([key]) => !key.includes('"save"'))
   for (const [key, value] of others) {
     const damaged = key.startsWith('claim:') ? { ...value as object, id: undefined } : key.includes('"copy"') ? { ...value as object, document: { hashes: ['lost'] } }
       : key.includes('"video"') ? { ...value as object, document: {} } : { ...value as object, name: undefined }
-    for (const [stored, kept] of [[value, 0], [damaged, 1]] as const) {
+    for (const [stored, kept] of [[value, 0], [damaged, 1], [{ ...value as object, version: undefined }, 1]] as const) {
       workDb.set(key, stored)
       await clearWork()
       expect(workDb.size, key).toBe(kept)
     }
     workDb.clear()
+  }
+
+  // Finished while the database refuses that. The note beside it says so, and it doesn't go on again.
+  // The build before this one looks for another note, so before anything goes on, the record has a version that it refuses.
+  for (const [key, value] of Object.entries(driveWork(Date.now()))) {
+    if (!key.startsWith('work:')) continue
+    const work = value as Parameters<typeof endWork>[0]
+    workDb.set(key, { ...work, going: true })
+    broken('commit')
+    await expect(loadWork(work), key).rejects.toThrow('can’t store')
+    works()
+    expect(await loadWork(work), key).toMatchObject({ going: true })
+    broken('commit')
+    await endWork(work)
+    works()
+    expect([await loadWork(work), workDb.get(key)], key).toMatchObject([{ going: false }, { version: 2 }])
+    await clearWork()
+    // The same for work that began here. Another tab can be the first to look, so this is what was stored, before anything loads it.
+    const fresh = { ...work, going: true }
+    await beginWork(fresh)
+    const begun = workDb.get(key)
+    await keepWork(fresh)
+    broken('commit')
+    await endWork(fresh)
+    works()
+    expect([begun, workDb.get(key)], key).toMatchObject([{ version: 2, going: true }, { version: 2, going: true }])
+    expect(await loadWork(fresh), key).toMatchObject({ going: false })
+    await clearWork()
   }
 
   // Nothing can be stored, so nothing is sent.
