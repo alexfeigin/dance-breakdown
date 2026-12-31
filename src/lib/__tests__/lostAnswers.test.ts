@@ -301,7 +301,7 @@ it('while the browser can’t read or store what was done, nothing is sent and n
     workDb.clear()
   }
   // Every other kind of work has its own claims.
-  const { clearWork, endWork, loadWork } = await import('../drive/workStore')
+  const { beginWork, clearWork, endWork, keepWork, loadWork } = await import('../drive/workStore')
   const others = Object.entries(driveWork(Date.now())).filter(([key]) => !key.includes('"save"'))
   for (const [key, value] of others) {
     const damaged = key.startsWith('claim:') ? { ...value as object, id: undefined } : key.includes('"copy"') ? { ...value as object, document: { hashes: ['lost'] } }
@@ -328,6 +328,17 @@ it('while the browser can’t read or store what was done, nothing is sent and n
     await endWork(work)
     works()
     expect([await loadWork(work), workDb.get(key)], key).toMatchObject([{ going: false }, { version: 2 }])
+    await clearWork()
+    // The same for work that began here. Another tab can be the first to look, so this is what was stored, before anything loads it.
+    const fresh = { ...work, going: true }
+    await beginWork(fresh)
+    const begun = workDb.get(key)
+    await keepWork(fresh)
+    broken('commit')
+    await endWork(fresh)
+    works()
+    expect([begun, workDb.get(key)], key).toMatchObject([{ version: 2, going: true }, { version: 2, going: true }])
+    expect(await loadWork(fresh), key).toMatchObject({ going: false })
     await clearWork()
   }
 
